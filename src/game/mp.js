@@ -19,7 +19,7 @@ import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
-import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
+import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
@@ -48,6 +48,7 @@ import { serviceMap } from './breakdown.js';
 import { carInit, carGas, carWear, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { raiseHedges } from '../landmarks/hedges.js';
+import { lazyLeft, lookAhead } from '../landmarks/lazy-tiles.js';
 import { breakBay, mendFences } from '../world/fence-fall.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
@@ -244,7 +245,7 @@ function loadModels(onPart) {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
     for (const key of ALL_CHARS) if (hasChar(key)) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), dronesSample(), ringSample()]) if (o) samples.add(o);
     loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -971,6 +972,7 @@ function die(byName, byId, why) {
     const self = !byName || byId === MP.id, r = DEATH_WHY[why];
     deadCard(self ? (r ? 'Вы погибли' : '') : 'Вас убил', self ? r || 'Вы погибли' : byName, []);
     MP.rsKey = null; el('mpRespawn').disabled = true; MP.specLbl = ''; el('mpDead').hidden = false;   // the countdown fills the button from empty (style.css #mpRespawn:disabled::before)
+    seekRespawn();   // and the place he comes back to is built meanwhile
   }
 }
 /* ---------- the storm's dead: the place, the way back to the lobby ----------
@@ -1003,7 +1005,7 @@ function leaveGame() {
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
-  STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false);
+  STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
   if (camera.fov !== SET.fov) { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
@@ -1013,7 +1015,7 @@ function leaveGame() {
   const over = el('mpOver').querySelector('h2'); if (over) over.textContent = 'Соединение с сервером потеряно';   // a kick wrote its reason there
   cityChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
   setCycle();   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
-  el('goPlay').disabled = false;
+  el('goPlay').disabled = false; nextAt = null; seekNext(+el('mpSpawn').value);
   window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note } }));
 }
 let bannerT = 0;
@@ -1030,6 +1032,21 @@ function blastFx(m, K) {
   if (dd < 11 * K && !MP.dead) deafen(1 - dd / (11 * K), dd / 340);
 }
 function banner(text, cls) { const b = el('mpBanner'); b.textContent = text; b.className = 'mp-banner ' + (cls || ''); b.hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, 3200); }
+/* The next place is chosen before it is asked for — in the lobby, and while the player lies dead — so that its houses,
+   yards and fences are built by the time he comes (lookAhead, src/landmarks/lazy-tiles.js). takeNext: the place to ask
+   the server for. Where the server chooses (the base of an arena, the hill) nothing is built ahead; beside a teammate it
+   is his place as he stands now. */
+let nextAt = null, nextOf = null;
+function seekNext(choice) {
+  if (nextAt && nextOf === choice) return;
+  nextOf = choice; nextAt = spawnPoint(choice); lookAhead(nextAt.x, nextAt.z);
+}
+function takeNext(choice) { seekNext(choice); const s = nextAt; nextAt = null; return s; }
+function seekRespawn() {
+  const v = el('mpRespawnAt').value; if (v === 'rand' || +v >= 0) { seekNext(v === 'rand' ? -1 : +v); return; }
+  nextAt = null; const m = v === 'mate' && [...remotes.values()].find(r => isMate(r) && r.buf.length), b = m && m.buf[m.buf.length - 1];
+  if (b) lookAhead(b.x, b.z); else lookAhead();
+}
 function spawnPoint(choice = MP.spawn) {
   const i = choice >= 0 ? choice : Math.floor(Math.random() * PLACES.length), pl = PLACES[i], a = Math.random() * 6.283, r = 3 + Math.random() * 20;
   return { x: pl[2] + Math.cos(a) * r, z: pl[3] + Math.sin(a) * r, yaw: pl[4] || 0 };
@@ -1268,7 +1285,7 @@ function respawn() {
   const v = el('mpRespawnAt').value; if (v === 'base') { MP.ws.send(gamePacket({ t: 'respawn' })); return; }
   if (v === 'hill') { MP.ws.send(gamePacket({ t: 'respawn', hill: true, ...spawnPoint(-1) })); return; }   // by the hill while the race runs (the server checks the enlistment), else anywhere
   if (v === 'mate') { MP.ws.send(gamePacket({ t: 'respawn', mate: true })); return; }
-  MP.ws.send(gamePacket({ t: 'respawn', ...spawnPoint(v === 'rand' ? -1 : +v) }));
+  MP.ws.send(gamePacket({ t: 'respawn', ...takeNext(v === 'rand' ? -1 : +v) }));
 }
 
 /* ---------- messages from the server ---------- */
@@ -1291,7 +1308,8 @@ function onMsg(m) {
       reportButtons();
       nadeCancel(); punchReset();
       const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
-      if (!MP.started) { MP.started = true; enterFight(); }
+      lookAhead(); nextAt = null;   // he is there
+      if (!MP.started) { MP.started = true; enterFight(); } else coverSpawn();
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(gamePacket({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       carSpawned();   // the car of the garage waits beside him (vehicles.js)
@@ -1504,18 +1522,19 @@ function onMsg(m) {
    goes once three frames in a row take under 45 ms, after 2.5 s at most (the spawn protection of the server is
    2.5 s), at once if a shot hits. */
 const WARM_MAX = 2500, WARM_CALM = 45;
+const fightNews = when => window.dispatchEvent(new CustomEvent('dpils-fight', { detail: when }));   // for the lobby (src/ui/lobby.js)
 function enterFight() {
   const t0 = performance.now(), msg = el('mpMsg');
   msg.textContent = 'Готовлю место появления…';
   try { loadSounds(ac()); } catch (e) {}   // start the requests while the spawn is still covered
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
-  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true);
+  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon');
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
     if (n === 2) { drawMini(); mapTick(100); }   // build the index and the map tiles near the spawn before the HUD appears
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
-    else calm = dt < WARM_CALM ? calm + 1 : 0;
+    else calm = dt < WARM_CALM && !lazyLeft(true) ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
     if (vm) vm.setWeapon(MP.weapon);
     lampRush(false); STATE.warmView = false;
@@ -1524,7 +1543,33 @@ function enterFight() {
   };
   requestAnimationFrame(tick);
 }
+/* ---------- coming back in the middle of a fight ----------
+   A respawn is a jump across the city, and all that the first spawn does behind the card fell into its first frames,
+   seen: the buffers of the place, the shadow maps of the sun and of the lamps, the map of the grass, the houses without
+   the answer of what they hide. The place is built before that, while the player lies dead (seekNext); what only its
+   first frames can do goes on behind a dark screen: it lifts after two calm frames (quick, or as long as the one before:
+   a weak video card) with nothing near left to build, a tenth of a second or two as a rule, COVER_MAX at most, at once if a shot hits. */
+const COVER_MAX = 900, COVER_CALM = 34;
+let coverT = 0, coverN = 0;
+function coverSpawn() {
+  const t0 = performance.now(), c = el('mpCover'), me = ++coverN; clearTimeout(coverT);
+  c.classList.remove('out'); c.hidden = false;
+  STATE.warmView = true; STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true);
+  let n = 0, calm = 0, last = t0, was = 0;
+  const tick = now => {
+    if (me !== coverN) return;   // another spawn, or he has left
+    const dt = now - last, even = dt < COVER_CALM || (dt > 0.8 * was && dt < 1.25 * was); last = now; was = dt; n++;
+    if (n === 2) { drawMini(); mapTick(20); }
+    calm = n > 2 && even && !lazyLeft(true) ? calm + 1 : 0;
+    if (calm < 2 && now - t0 < COVER_MAX && !MP.dead && hurtT < t0) { requestAnimationFrame(tick); return; }
+    lampRush(false); STATE.warmView = false;
+    c.classList.add('out'); coverT = setTimeout(() => { c.hidden = true; }, 300);
+  };
+  requestAnimationFrame(tick);
+}
+function coverOff() { coverN++; clearTimeout(coverT); el('mpCover').hidden = true; }
 function showGame() {
+  fightNews('now');
   firstGames(); try { ambStart(ac()); } catch (e) {}
   STATE.mp = true; MP.on = true; STATE.started = true; P.fly = false; document.body.classList.add('mp');
   $('start').hidden = true; $('hud').hidden = false; el('mpHud').hidden = false; $('cross').hidden = false; STATE.lodTimer = 0;
@@ -1541,7 +1586,7 @@ function join() {
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true;
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
   MP.ws = ws; MP.started = false;
-  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
+  ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.onmessage = e => { try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
   ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
@@ -1558,7 +1603,8 @@ function initUi() {   // the player fields: once, when the start card first need
   const acc = account(); if (acc) el('mpName').value = acc.name;   // the account's nick belongs to its key on the server
   el('mpName').placeholder = 'Игрок' + (100 + Math.floor(Math.random() * 900));
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
-  cityChoices(); el('mpRespawnAt').onchange = e => { MP.backPick = e.target.value; };
+  cityChoices(); el('mpRespawnAt').onchange = e => { MP.backPick = e.target.value; if (MP.dead) seekRespawn(); };
+  sel.onchange = () => { if (!MP.on) seekNext(+sel.value); };
   el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
   for (const id of ['mpReport', 'stormReport']) el(id).onclick = () => {
     if (!MP.dead || MP.ws?.readyState !== 1) return;
@@ -2065,6 +2111,6 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
   siegeMap(ctx, cx, cz, ppm, w, h);   // the siege: the dome of the prep and the altar of the assault
   dronesMap(ctx, cx, cz, ppm, w, h);   // the raid: the drones heard round you, red in the dive
 };
-function enablePlay() { initUi(); el('goPlay').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
+function enablePlay() { initUi(); el('goPlay').disabled = false; seekNext(+el('mpSpawn').value); window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 
 export { MP, fighters, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, warmSamples, aimPunch };
