@@ -11,7 +11,7 @@ import { allMats } from './materials.js';
 import { probeQuality, probeTime } from './cityprobe.js';
 import { mixCube, pmremLike } from './cubemix.js';
 import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
-import { LIGHTDIR, MAXTEX, U, hemi, renderer, scene, sun } from './renderer.js';
+import { LIGHTDIR, MAXTEX, POST, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
 import { DAY_MS, dayPhase } from '../../server/daycycle.mjs';
 import { IGPU, MEM, TOUCH } from './device.js';
@@ -245,7 +245,8 @@ const KNOBS = {   // what a player may change and to what: [min, max] of a numbe
   shadow: [0, 1024, 2048, 4096].filter(v => v <= MAXTEX >> 1), pr: [0.5, 2], far: [1000, 5000], det: [150, 900], tree: [30, 400], grass: [0, 36],
   msaa: [0, 2, 4], edge: [0, 1], ao: [0, 1], bloom: [0, 1], ssr: [0, 1], lamps: [2, 16], lampSh: [0, 12], mirror: [0, 1, 2], probes: [0, 1]
 };
-const LISTS = new Set(['shadow', 'msaa', 'edge', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
+if (TOUCH && POST) KNOBS.upscale = [0, 1];   // opt in until the cost has been measured on phones
+const LISTS = new Set(['shadow', 'msaa', 'edge', 'upscale', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
 const FPS = [0, 30, 60];   // the cap of the frame rate: none, 30, 60 a second
 /* The cap of the device till the player picks one: a phone or a tablet 60 a second. Their screens run at 90–120 Hz,
    and the city drawn at that rate only heats the phone and drains it (the mobile shooters hold 60 too); the frames
@@ -257,7 +258,12 @@ const FPS_AUTO = TOUCH ? 60 : 0;
    level is composed, as the pixel ratio itself is (applyGfx). */
 const prAuto = () => (IGPU ? Math.max(KNOBS.pr[0], Math.floor(0.75 * (window.devicePixelRatio || 1) * 20) / 20) : 0);
 // the level i as it is drawn here: at «авто» (dev) with the resolution of the device
-function levelOf(i, dev) { const q = { ...QUALITY[i] }, pr = dev ? prAuto() : 0; if (pr) q.pr = Math.min(q.pr, pr); return q; }
+function levelOf(i, dev) {
+  const q = { ...QUALITY[i] }, pr = dev ? prAuto() : 0;
+  if (pr) q.pr = Math.min(q.pr, pr);
+  if (KNOBS.upscale) q.upscale = 0;
+  return q;
+}
 function knob(k, v) {   // a stored value as one the knob takes, or undefined
   const r = KNOBS[k]; if (!r || typeof v !== 'number' || !isFinite(v)) return undefined;
   return LISTS.has(k) ? (r.includes(v) ? v : undefined) : Math.max(r[0], Math.min(r[1], v));
@@ -286,7 +292,6 @@ function applyGfx(full) {
   const on = renderer.shadowMap.enabled && sun.castShadow, want = GFX.shadow > 0;
   if (!full && want !== on) GFX.shadow = on ? sun.shadow.mapSize.x : 0;   // till the next load of the page
   const g = GFX, sh = g.shadow > 0;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, g.pr));
   lampMost(g.lamps);   // the most street lamps one point takes, nearest first (src/world/lamp-light.js)
   setLampShadows(sh ? g.lampSh : 0);   // how many of the nearest lamps have a shadow map (src/render/lamp-shadows.js); they need the sun's
   if (sh) { if (sun.shadow.map && sun.shadow.mapSize.x !== g.shadow) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(g.shadow, g.shadow); }

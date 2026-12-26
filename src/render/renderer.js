@@ -15,6 +15,9 @@ const canvas = $('view');
 // The HDR pipeline (scene → float target → ambient occlusion, bloom, tone mapping) needs WebGL 2 with float render targets
 // (asked of the probe context of src/render/device.js); without them the scene is drawn straight to the screen as before.
 const POST = FLOAT_RT;
+// Pixels of the scene before the optional enlargement of the finished picture. The mirror, LOD and
+// post-processing use these dimensions even if the canvas has more pixels.
+const VIEW = { w: 1, h: 1, upscale: false };
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !POST, powerPreference: 'high-performance' }); }
 catch (e) { progress.textContent = 'Браузер не смог запустить 3D-графику (WebGL).'; throw new Error('the city cannot be built'); }
@@ -132,4 +135,4 @@ function noCity(s, vert, frag) {
   s.vertexShader = def(s.vertexShader, vert); s.fragmentShader = def(s.fragmentShader, frag);
 }
 
-export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, POST, U, WEAK_GPU, camera, canvas, hemi, hook, noCity, renderer, scene, sun, terrUniforms };
+export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, POST, U, VIEW, WEAK_GPU, camera, canvas, hemi, hook, noCity, renderer, scene, sun, terrUniforms };
