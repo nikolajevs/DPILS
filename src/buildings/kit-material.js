@@ -4,6 +4,7 @@ import { ANISO, U, hook } from '../render/renderer.js';
 import { GLASS_GLSL, MU, glassLights } from '../render/mirror.js';
 import { PU } from '../render/cityprobe.js';
 import { LITE } from '../render/device.js';
+import { picture, uploaded } from '../render/picture.js';
 
 /* ---------- the material of the small parts of the houses ----------
    One for all the pieces of the atlas textures/kit.webp and the plain parts between them; what the attributes of a
@@ -29,20 +30,13 @@ const KIT_VERT = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint
 function kitTex(file, srgb) {
   const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#8080c0'; g.fillRect(0, 0, 1, 1);
   const t = new THREE.Texture(c); t.anisotropy = LITE ? Math.min(4, ANISO) : ANISO; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-  return { t, ready: loadPicture(file).then(img => { if (!img) return; t.dispose(); t.image = img; t.needsUpdate = true; }) };
-}
-// at half its size on a weak device. The colour under a clear pixel counts (it is the colour of paint, of glass): the
-// bitmap must not be multiplied by its alpha
-async function loadPicture(file) {
-  const img = await new Promise(res => new THREE.ImageLoader().load(file, res, undefined, () => res(null)));
-  if (!img || !LITE || !window.createImageBitmap) return img;
-  try { return await window.createImageBitmap(img, { resizeWidth: img.width >> 1, resizeHeight: img.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); } catch (e) { return img; }
+  // at half its size on a weak device
+  return { t, ready: picture(file, LITE).then(im => { t.dispose(); t.image = im; t.needsUpdate = true; uploaded(t); }, e => console.warn(e.message)) };
 }
 
 async function kitMaterials() {
   const col = kitTex('textures/kit.webp', true), nrm = kitTex('textures/kit_n.webp', false);
   await Promise.all([col.ready, nrm.ready]);
-  for (const { t } of [col, nrm]) if (window.ImageBitmap && t.image instanceof window.ImageBitmap) t.flipY = false;   // a bitmap is turned over when it is made, not when it is uploaded
   const tex = { uKit: { value: col.t }, uKitN: { value: nrm.t } };
   matKit = std({ roughness: 0.8, metalness: 0 }, 'kit', s => {
     Object.assign(s.uniforms, tex, PU, MU, { uNight: U.night, uLit: U.lit });

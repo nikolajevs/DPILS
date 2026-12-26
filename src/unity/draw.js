@@ -2,7 +2,7 @@ import { S } from './surface.js';
 import { LOOK } from './looks.js';
 import { Light, TAU } from './pen.js';
 import { windowPane } from '../buildings/house-windows.js';
-import { DEEP, FL, doors, edges, faces, isOpen, rooms, things, unityPlan, voids, walks, wins } from './plan.mjs';
+import { DEEP, edges, faces, isOpen, things, unityPlan, wins } from './plan.mjs';
 
 /* ---------- the rooms of Vienības nams: walls, floors, ceilings, windows, doors, stairs, lamps ----------
    A room is what the plan has cut out of the masonry: its walls are the faces of the masonry round it (plan.mjs faces: the same
@@ -94,7 +94,7 @@ function cove(P, a, c, n, t, at, L, prof, k) {
 }
 
 /* ---- the windows: what is behind the wall of the street (src/landmarks/unity-house.js draws it up to the glass) ---- */
-const GLASS = new Map(unityPlan().wins.map(p => [p.w, p]));
+const PLAN = unityPlan(), GLASS = new Map(PLAN.wins.map(p => [p.w, p]));
 function window1(P, panes, room, light, w) {
   const look = LOOK[room.look], z = GLASS.get(w), tu = -w.nv, tv = w.nu, h = w.w / 2, at = (s, d, y) => [w.u + tu * s - w.nu * d, w.v + tv * s - w.nv * d, y], In = [-w.nu, -w.nv, 0], side = [tu, tv, 0], wall = look.wall; P.room(light); P.seed(Math.abs(w.c * 7 + w.y0));
   const quad = (pts, n, k) => P.face(pts, n, [[0, 0], [1, 0], [1, 1], [0, 1]], k), box = (s0, s1, d0, d1, y0, y1, k, no = '') => { const A = at(s0, d0, 0), B = at(s1, d1, 0); P.box(Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1]), y0, y1, k, no); }, slant = w.ax === null;
@@ -105,7 +105,7 @@ function window1(P, panes, room, light, w) {
   const day = 0.55; P.small(...at(0, w.t + 0.3, (w.y0 + w.y1) / 2), 3); P.cube = P.cube.map(([d, l]) => [Math.max(d, day), l]);
   const bar = (s0, s1, y0, y1) => { if (!slant) return box(s0, s1, DEEP - 0.045, DEEP + 0.035, y0, y1, STEEL); for (const [d, n] of [[DEEP - 0.04, 1], [DEEP + 0.03, -1]]) quad([at(s0, d, y0), at(s1, d, y0), at(s1, d, y1), at(s0, d, y1)], In.map(x => -x * n), STEEL); }, [n, m] = w.grid, e = 0.05, cw = (w.w - 2 * e) / n, ch = (w.y1 - w.y0 - 2 * e) / m;
   for (const s of [-1, 1]) bar(s < 0 ? -h : h - e, s < 0 ? -h + e : h, w.y0, w.y1); bar(-h + e, h - e, w.y0, w.y0 + e); bar(-h + e, h - e, w.y1 - e, w.y1); for (let i = 1; i < n; i++) bar(-h + e + cw * i - 0.02, -h + e + cw * i + 0.02, w.y0 + e, w.y1 - e); for (let j = 1; j < m; j++) bar(-h + e, h - e, w.y0 + e + ch * j - 0.02, w.y0 + e + ch * j + 0.02);
-  P.free(); if (z) { z.tint = STEEL.c; windowPane(panes, null, z, null); } if (w.round) return ring(P, at, w, In, wall); if (slant) return;
+  P.free(); if (z) { z.tint = STEEL.c; windowPane(panes, PLAN, z, null); } if (w.round) return ring(P, at, w, In, wall); if (slant) return;
   const y = room.y0, low = w.y0 - y; if (w.look !== 'shop' && low > 0.5) box(-h - 0.06, h + 0.06, w.t - 0.02, w.t + 0.13, w.y0 - 0.035, w.y0, SILL, 'y-');
   // a radiator under it, the curtains
   if (low > 0.75 && low < 1.1 && w.look === 'steel' && w.w > 1.2) { const n = 11; P.small(...at(0, w.t + 0.3, y + 0.5), 1); for (let i = 0; i < n; i++) { const s = -0.55 + 0.1 * i; box(s, s + 0.075, w.t + 0.03, w.t + 0.11, y + 0.14, w.y0 - 0.14, RADIATOR, 'y-'); } P.free(); }
@@ -144,17 +144,17 @@ function door1(P, panes, d, lightAt) {
   const flat = (s, c) => { const e = d.c + c * (h + 0.05), f = d.c + c * (h + lw + 0.12), F1 = face(s); for (const q of [0.15, 0.5, 0.95]) { const x = e + (f - e) * q; if (isOpen(...X(F1 - s * 0.04, x), d.y0 + 1.2) || !isOpen(...X(F1 + s * 0.15, x), d.y0 + 1.2)) return false; } const [a, b] = [X(F1, e), X(F1 + s * 0.2, f)]; return free(Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), d.y0); };
   for (const c of n > 1 ? [-1, 1] : [d.c * 7 % 2 > 1 ? 1 : -1]) {
     const s = sides.find(q => flat(q, c)) ?? 0, z = s ? sides.find(q => q === s) : sides[sides.length - 1], f = face(z);
-    if (s) leaf(P, panes, d, look, X, box, H, [f + z * 0.05, f + z * 0.095], d.c + c * (h + 0.02), c, lw, true, z);
-    else { const deep = z > 0 ? d.hi - from : to - d.lo, start = Math.abs(to - from) > lw ? z > 0 ? to - lw : from + lw : f; void deep; leaf(P, panes, d, look, X, box, H, [d.c + c * (h - 0.05), d.c + c * (h - 0.005)], start, z, lw, false, -c); }
+    if (s) leaf(P, panes, d, look, X, box, H, [f + z * 0.05, f + z * 0.095], d.c + c * (h + 0.02), c, lw, true);
+    else { const start = Math.abs(to - from) > lw ? z > 0 ? to - lw : from + lw : f; leaf(P, panes, d, look, X, box, H, [d.c + c * (h - 0.05), d.c + c * (h - 0.005)], start, z, lw, false); }
   }
   P.free();
 }
 // a leaf: thin through [t0, t1], from its hinge at e, lw long the way g; along: whether it lies along the wall
-function leaf(P, panes, d, [k, metal], X, box, H, [t0, t1], e, g, lw, along, front) {
+function leaf(P, panes, d, [k, metal], X, box, H, [t0, t1], e, g, lw, along) {
   const y = d.y0 + 0.005, B = (a, b, y0, y1, u, v, q) => (along ? box(u, v, e + g * a, e + g * b, y0, y1, q) : box(e + g * a, e + g * b, u, v, y0, y1, q)), m = (t0 + t1) / 2, hw = Math.abs(t1 - t0) / 2;
   if (d.leaf === 'glass') { for (const [a, b, c, f] of [[0, 0.07, 0, H], [lw - 0.07, lw, 0, H], [0.07, lw - 0.07, 0, 0.16], [0.07, lw - 0.07, H - 0.08, H]]) B(a, b, y + c, y + f, m - hw, m + hw, k); B(lw - 0.12, lw - 0.09, y + 0.85, y + 1.35, m - hw - 0.04, m + hw + 0.04, metal); return; }
   B(0, lw, y, y + H, m - hw, m + hw, k); const inset = S(d.leaf === 'velvet' ? '#74302a' : d.leaf === 'wood' ? '#9a6a3b' : '#5b3f2a', 'wood', 0.5), rows = d.leaf === 'bronze' || d.leaf === 'street' || d.leaf === 'velvet' ? [[0.12, 0.8], [0.95, 1.6], [1.75, H - 0.14]] : [[0.12, 0.85], [1.02, H - 0.14]];
-  for (const [a, b] of rows) if (b > a) B(0.11, lw - 0.11, y + a, y + b, m - hw - 0.012, m + hw + 0.012, inset); B(lw - 0.09, lw - 0.06, y + 0.98, y + 1.14, m - hw - 0.05, m + hw + 0.05, metal); void front;
+  for (const [a, b] of rows) if (b > a) B(0.11, lw - 0.11, y + a, y + b, m - hw - 0.012, m + hw + 0.012, inset); B(lw - 0.09, lw - 0.06, y + 0.98, y + 1.14, m - hw - 0.05, m + hw + 0.05, metal);
 }
 
 /* ---- the stairs ---- */
@@ -183,4 +183,3 @@ function steps(P, room, light) {
 function guard(P, a, b, y, h = 0.95) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.13)); P.bar([...a, y + h], [...b, y + h], 0.055, HAND, 6); for (let i = 0; i <= n; i++) { const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; P.bar([...p, y], [...p, y + h], i % 8 ? 0.018 : 0.035, RAIL); } }
 
 export { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, door1, folds, guard, lightOf, shell, steps, uniq, window1, winsOf };
-void FL; void doors; void rooms; void voids; void walks;

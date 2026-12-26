@@ -6,6 +6,8 @@ class SegGrid {
     const i0 = Math.floor(Math.min(x1, x2) / c), i1 = Math.floor(Math.max(x1, x2) / c), j0 = Math.floor(Math.min(z1, z2) / c), j1 = Math.floor(Math.max(z1, z2) / c);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 2000) * 4096 + (j + 2000); let l = this.m.get(k); if (!l) this.m.set(k, l = []); l.push(id); }
   }
+  // the lists cut to what they hold (a list grows by half more than it needs): once the city stands
+  trim() { this.s = this.s.slice(); for (const [k, l] of this.m) this.m.set(k, l.slice()); }
   near(x, z, r, fn) {
     const c = this.cell, s = this.s, r2 = r * r * (1 + 1e-9);   // r2: a segment farther than this is left out before its exact distance is taken
     const i0 = Math.floor((x - r) / c), i1 = Math.floor((x + r) / c), j0 = Math.floor((z - r) / c), j1 = Math.floor((z + r) / c);

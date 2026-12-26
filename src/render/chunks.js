@@ -39,30 +39,34 @@ const chunkOf = (o, alone) => { const m = o.material; return LITE && (!layered(m
 // what the cut mesh keeps: a valid geometry with nothing in it (it is not drawn any more)
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 
+const grown = (a, n) => { const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 // the vertices `used` of an attribute one after another: a function for each kind of array (one for all of them ran four
 // times slower: the engine compiles it for no kind in particular)
 const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.length);
-function takeFloats(a, r, s, used) {
-  const n = used.length;
+function takeFloats(a, r, s, used, n) {
   if (s === 3) for (let w = 0, o = 0; w < n; w++) { const v = 3 * used[w]; a[o++] = r[v]; a[o++] = r[v + 1]; a[o++] = r[v + 2]; }
   else for (let w = 0, o = 0; w < n; w++) { const v = s * used[w]; for (let c = 0; c < s; c++) a[o++] = r[v + c]; }
 }
-function takeBytes(a, r, s, used) {
-  const n = used.length;
+function takeBytes(a, r, s, used, n) {
   if (s === 3) for (let w = 0, o = 0; w < n; w++) { const v = 3 * used[w]; a[o++] = r[v]; a[o++] = r[v + 1]; a[o++] = r[v + 2]; }
   else for (let w = 0, o = 0; w < n; w++) { const v = s * used[w]; for (let c = 0; c < s; c++) a[o++] = r[v + c]; }
 }
-function takeAny(a, r, s, used) { for (let w = 0; w < used.length; w++) for (let c = 0; c < s; c++) a[w * s + c] = r[used[w] * s + c]; }
+function takeAny(a, r, s, used, n) { for (let w = 0; w < n; w++) for (let c = 0; c < s; c++) a[w * s + c] = r[used[w] * s + c]; }
 
 async function splitGeometry(g, size, lift) {
-  const names = Object.keys(g.attributes), R = names.map(n => g.attributes[n].array), S = names.map(n => g.attributes[n].itemSize), NA = names.length;
-  const INT = R.map(r => !(r instanceof Float32Array || r instanceof Float64Array)), PQ = names.indexOf('position');
-  const idx = g.index.array, pos = R[PQ], nt = idx.length / 3;
-  /* each tile lists its triangles in their old order: a whole triangle by its number t, a clipped piece of one
-     as -(1 + its number in pieces) */
-  const tiles = new Map(), pieces = [];
-  let lastK = -1, lastL = null;
-  const list = (i, j) => { const k = (i + 1000) * 4096 + j + 1000; if (k === lastK) return lastL; let l = tiles.get(k); if (!l) tiles.set(k, l = []); lastK = k; return lastL = l; };
+  const names = Object.keys(g.attributes), R = names.map(n => g.attributes[n].array), S = names.map(n => g.attributes[n].itemSize), NA = names.length, PQ = names.indexOf('position'), idx = g.index.array;
+  const INT = R.map(r => !(r instanceof Float32Array || r instanceof Float64Array)), pos = R[PQ], nt = idx.length / 3, nvs = pos.length / 3;
+  /* the list of what lies in the tiles, in the old order of the triangles: LT the tile, LE a whole triangle by its number t,
+     a clipped piece of one as -(1 + its number in pieces) */
+  let LT = new Int32Array(nt + 1024), LE = new Int32Array(nt + 1024), nl = 0; const pieces = [];
+  const tileOf = new Map(), room = [];   // a tile by its place → its number; how many entries it has
+  let lastK = -1, lastT = 0;
+  const put = (k, e) => {
+    if (k !== lastK) { lastK = k; lastT = tileOf.get(k); if (lastT === undefined) { tileOf.set(k, lastT = room.length); room.push(0); } }
+    if (nl === LT.length) { LT = grown(LT, nl + 1); LE = grown(LE, nl + 1); }
+    LT[nl] = lastT; LE[nl++] = e; room[lastT]++;
+  };
+  const place = (i, j) => (i + 1000) * 4096 + j + 1000;
   // a vertex of a piece: its raw attribute values, one array per attribute (normalized integers stay in their own scale)
   // and, last, the terrain lift at the vertex: interpolated like the rest, it is the lift of the old surface at a new vertex
   const vert = v => { const o = new Array(NA + 1); for (let q = 0; q < NA; q++) { const s = S[q], r = R[q], a = new Array(s); for (let c = 0; c < s; c++) a[c] = r[v * s + c]; o[q] = a; } o[NA] = [lift ? lift(pos[3 * v], pos[3 * v + 2]) : 0]; return o; };
@@ -77,12 +81,11 @@ async function splitGeometry(g, size, lift) {
     }
     return out;
   };
-  const VI = new Int16Array(pos.length / 3), VJ = new Int16Array(pos.length / 3);   // the tile of each vertex
-  for (let v = 0; v < VI.length; v++) { VI[v] = Math.floor(pos[3 * v] / size); VJ[v] = Math.floor(pos[3 * v + 2] / size); }
+  const VK = new Int32Array(nvs); for (let v = 0; v < nvs; v++) VK[v] = place(Math.floor(pos[3 * v] / size), Math.floor(pos[3 * v + 2] / size));   // the place of each vertex
   for (let t = 0; t < nt; t++) {
     if ((t & 4095) === 0 && due()) await pause();
-    const v0 = idx[3 * t], v1 = idx[3 * t + 1], v2 = idx[3 * t + 2], ti = VI[v0], tj = VJ[v0];
-    if (ti === VI[v1] && ti === VI[v2] && tj === VJ[v1] && tj === VJ[v2]) { list(ti, tj).push(t); continue; }   // most of them: whole in one tile
+    const v0 = idx[3 * t], v1 = idx[3 * t + 1], v2 = idx[3 * t + 2], k = VK[v0];
+    if (k === VK[v1] && k === VK[v2]) { put(k, t); continue; }   // most of them: whole in one tile
     const x0 = pos[3 * v0], x1 = pos[3 * v1], x2 = pos[3 * v2], z0 = pos[3 * v0 + 2], z1 = pos[3 * v1 + 2], z2 = pos[3 * v2 + 2];
     const i0 = Math.floor(Math.min(x0, x1, x2) / size), i1 = Math.floor(Math.max(x0, x1, x2) / size), j0 = Math.floor(Math.min(z0, z1, z2) / size), j1 = Math.floor(Math.max(z0, z1, z2) / size);
     const tri = [vert(v0), vert(v1), vert(v2)];
@@ -91,39 +94,44 @@ async function splitGeometry(g, size, lift) {
       poly = clip(poly, 0, (i + 1) * size, -1); if (poly.length < 3) continue;
       poly = clip(poly, 2, j * size, 1); if (poly.length < 3) continue;
       poly = clip(poly, 2, (j + 1) * size, -1); if (poly.length < 3) continue;
-      pieces.push(poly); list(i, j).push(-pieces.length);
+      pieces.push(poly); put(place(i, j), -pieces.length);
     }
   }
-  const remap = new Int32Array(g.attributes[names[PQ]].count).fill(-1), out = [];
-  for (const l of tiles.values()) {
+  // the entries of each tile together, in their order
+  const from = new Int32Array(room.length + 1); for (let k = 0; k < room.length; k++) from[k + 1] = from[k] + room[k];
+  const E = new Int32Array(nl), at = from.slice(); for (let q = 0; q < nl; q++) E[at[LT[q]]++] = LE[q];
+  LT = LE = null;
+  const remap = new Int32Array(nvs).fill(-1), used = new Uint32Array(nvs), out = []; let ix = new Int32Array(12288);   // ix: a corner of a piece as −1 − its number among those of the pieces
+  for (let k = 0; k < room.length; k++) {
     if (due()) await pause();
-    const used = []; let np = 0, ni = 0;
-    for (const e of l) {
-      if (e >= 0) { for (let m = 0; m < 3; m++) { const v = idx[3 * e + m]; if (remap[v] < 0) { remap[v] = used.length; used.push(v); } } ni += 3; }
-      else { const n = pieces[-e - 1].length; np += n; ni += (n - 2) * 3; }
+    let nu = 0, np = 0, ni = 0;
+    for (let q = from[k]; q < from[k + 1]; q++) {
+      const e = E[q];
+      if (e >= 0) {
+        if (ni + 3 > ix.length) ix = grown(ix, ni + 3);
+        for (let c = 3 * e; c < 3 * e + 3; c++) { const v = idx[c]; let r = remap[v]; if (r < 0) { r = remap[v] = nu; used[nu++] = v; } ix[ni++] = r; }
+      } else {
+        const n = pieces[-e - 1].length; if (ni + 3 * n > ix.length) ix = grown(ix, ni + 3 * n);
+        for (let m = 1; m < n - 1; m++) { ix[ni++] = -1 - np; ix[ni++] = -1 - np - m; ix[ni++] = -1 - np - m - 1; } np += n;
+      }
     }
-    const nv = used.length + np, A = R.map((r, q) => new r.constructor(nv * S[q])), ix = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    for (let q = 0; q < NA; q++) { const r = R[q]; if (r instanceof Float32Array) takeFloats(A[q], r, S[q], used); else if (r.BYTES_PER_ELEMENT === 1) takeBytes(bytes(A[q]), bytes(r), S[q], used); else takeAny(A[q], r, S[q], used); }
-    let nn = used.length, p = 0;
-    for (const e of l) {
-      if (e >= 0) { ix[p++] = remap[idx[3 * e]]; ix[p++] = remap[idx[3 * e + 1]]; ix[p++] = remap[idx[3 * e + 2]]; continue; }
-      const poly = pieces[-e - 1], base = nn;
-      for (const V of poly) {
-        for (let q = 0; q < NA; q++) { const s = S[q], a = A[q], x = V[q]; for (let c = 0; c < s; c++) a[nn * s + c] = INT[q] ? Math.round(x[c]) : x[c]; }
+    const nv = nu + np, A = R.map((r, q) => new r.constructor(nv * S[q])), index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    for (let i = 0; i < ni; i++) { const v = ix[i]; index[i] = v < 0 ? nu - 1 - v : v; }
+    for (let q = 0; q < NA; q++) { const r = R[q]; if (r instanceof Float32Array) takeFloats(A[q], r, S[q], used, nu); else if (r.BYTES_PER_ELEMENT === 1) takeBytes(bytes(A[q]), bytes(r), S[q], used, nu); else takeAny(A[q], r, S[q], used, nu); }
+    if (np) { let nn = nu;
+      for (let q = from[k]; q < from[k + 1]; q++) if (E[q] < 0) for (const V of pieces[-E[q] - 1]) {
+        for (let a = 0; a < NA; a++) { const s = S[a], to = A[a], x = V[a]; for (let c = 0; c < s; c++) to[nn * s + c] = INT[a] ? Math.round(x[c]) : x[c]; }
         if (lift) { const x = V[PQ]; A[PQ][nn * 3 + 1] = x[1] + V[NA][0] - lift(x[0], x[2]); }
         nn++;
-      }
-      for (let m = 1; m < poly.length - 1; m++) { ix[p++] = base; ix[p++] = base + m; ix[p++] = base + m + 1; }
-    }
-    for (const v of used) remap[v] = -1;
+      } }
+    for (let i = 0; i < nu; i++) remap[used[i]] = -1;
     const ng = new THREE.BufferGeometry();
     names.forEach((n, q) => { const a = g.attributes[n]; ng.setAttribute(n, new THREE.BufferAttribute(A[q], S[q], a.normalized)); });
-    ng.setIndex(new THREE.BufferAttribute(ix, 1)); ng.userData = g.userData;
+    ng.setIndex(new THREE.BufferAttribute(index, 1)); ng.userData = g.userData;
     out.push(ng);
   }
   return out;
 }
-
 // cuts every big mesh of the scene that spans more than two tiles; returns how many meshes were cut
 async function splitBigMeshes(scene) {
   const todo = [], alone = new Map();

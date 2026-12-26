@@ -11,6 +11,7 @@ import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, terrainH, waterLevel } from './terrain.js';
 import { cutGrid, cutMeshes, giveGround, sagOf } from './ground-jobs.js';
 import { DEEP, TOP_CLEAR, surfaceIndex } from './ground-work.mjs';
+import { groundCover, shownOf } from './ground-cover.mjs';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
 import { VB, vbP } from './bridge-vienibas.js';
 import { UP } from './underpass.js';
@@ -299,10 +300,7 @@ async function buildGround() {
     for (let j = 0; j <= BZ; j++) for (let i = 0; i <= BX; i++) bf.push(-HX + i * 2 * HX / BX, -HY + j * 2 * HY / BZ);
     for (let j = 0; j < BZ; j++) for (let i = 0; i < BX; i++) { const k = j * (BX + 1) + i; bt.push(k, k + BX + 1, k + 1, k + 1, k + BX + 1, k + BX + 2); }
   }
-  const bs = baseCut ? await baseCut() : { flat: bf, tris: bt };
-  base.ensure(bs.flat.length / 2); for (let i = 0; i < bs.flat.length; i += 2) base.vert(bs.flat[i], 0, bs.flat[i + 1], 0, 1, 0, bc);
-  for (let t = 0; t < bs.tris.length; t += 3) base.triUp(bs.tris[t], bs.tris[t + 1], bs.tris[t + 2]);
-  const gm0 = base.mesh(matBase); gm0.renderOrder = -50; gm0.frustumCulled = false; gm0.receiveShadow = true; scene.add(gm0);
+  const bs = baseCut ? await baseCut() : { flat: bf, tris: bt }, cover = groundCover(HX, HY);   // drawn below, without what the areas hide of it
   if (TERR.on) { BASESUB = bs; DIP = new Float32Array(TERR.nx * TERR.nz); dig(bs.dip); }
   await prepShore();   // the distance from the banks that bankOf and the water read, in parts (src/world/water.js)
   const colors = {}; for (const k in AREA_HEX) colors[k] = hb(AREA_HEX[k]);
@@ -340,12 +338,17 @@ async function buildGround() {
     const lay = AREA_GRP[cls] === 8 ? mainAxis(a.rings) : [0, 0];   // a square: the direction of its paving, in the normal (its shader takes that of the terrain)
     for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], lay[0], 1, lay[1], col);
     for (let i = 0; i < tris.length; i += 3) land.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
+    cover.add(a.rings, flat, tris);
     if (!rim) continue;
     // its soft edge, painted right after it: under the areas that come later, over those before it
     const F = rim.flat, T = rim.tris, r0 = land.v;
     for (let i = 0; i < F.length; i += 2) land.soft(land.vert(F[i], 0, F[i + 1], lay[0], 1, lay[1], col), rim.t[i >> 1]);
     for (let i = 0; i < T.length; i += 3) land.triUp(r0 + T[i], r0 + T[i + 1], r0 + T[i + 2]);
   }
+  await rest(); const shown = shownOf(bs, cover.hides); base.ensure(shown.flat.length / 2);
+  for (let i = 0; i < shown.flat.length; i += 2) base.vert(shown.flat[i], 0, shown.flat[i + 1], 0, 1, 0, bc);
+  for (let t = 0; t < shown.tris.length; t += 3) base.triUp(shown.tris[t], shown.tris[t + 1], shown.tris[t + 2]);
+  const gm0 = base.mesh(matBase); gm0.renderOrder = -50; gm0.frustumCulled = false; gm0.receiveShadow = true; scene.add(gm0);
   const nv = land.v;
   await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
   baseCut = areaCut = null;

@@ -29,7 +29,7 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
 /* the med kit by itself (the Игра tab): spent as the health falls to the threshold, after a pause with no new damage,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
-const DEFAULTS = { sens: 1, touchSens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: true };
+const DEFAULTS = { sens: 1, touchSens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: 1 };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
@@ -53,7 +53,7 @@ try {
   SET.crossCol = HEX.test(s.crossCol) ? s.crossCol.toLowerCase() : '#ffffff';
   SET.redCol = HEX.test(s.redCol) ? s.redCol.toLowerCase() : DEFAULTS.redCol;
   SET.scopeRet = RETICLES.some(r => r[0] === s.scopeRet) ? s.scopeRet : 'black';
-  SET.perfHud = s.perfHud !== false;   // the performance line of the walk status (draw calls, CPU/GPU frame time); F3 toggles it
+  SET.perfHud = s.perfHud === false ? 0 : [0, 1, 2].includes(s.perfHud) ? s.perfHud : 1;   // the measurements under the minimap: 0 none, 1 the performance line, 2 the panel (src/ui/debug-panel.js); F3 goes round; it used to be on or off
   if (s.keys && typeof s.keys === 'object') for (const [a, , d] of ACTIONS) if (typeof s.keys[a] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.keys[a])) SET.keys[a] = s.keys[a];
   if ((s.v || 1) < 3 && /^Control/.test(SET.keys.crouch)) { SET.keys.crouch = 'KeyC'; save(); }   // v3: crouch returns from Ctrl to C — Ctrl combos belong to the browser; a saved Ctrl default follows once
 } catch (e) {}

@@ -122,7 +122,7 @@ function panels() {
   for (let k = 0; k < 900; k++) { g.fillStyle = rnd(k, 7) < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(40,36,30,0.12)'; g.fillRect(512 * rnd(k, 8), ROW * rnd(k, 9), 1 + 2 * rnd(k, 10), 1 + 2 * rnd(k, 11)); }
   g.restore();
   g.fillStyle = '#fff'; g.fillRect(0, ROWS.length * ROW, 512, ATLAS_H - ROWS.length * ROW);
-  const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; return t;
+  const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; t.userData.whole = true; return t;   // whole: not packed (src/render/pack-city.js)
 }
 
 // the tiles: { x0, z0, s, recs: the runs and gates in it, m: the mesh while built } — drawn near the eye only

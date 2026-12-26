@@ -1,12 +1,12 @@
 import { S } from './surface.js';
 import { LOOK } from './looks.js';
 import { TAU } from './pen.js';
-import { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, folds, guard } from './draw.js';
+import { GILT, HAND, LAMP, OPAL, PEARL, STEEL, cutsOf, folds, guard } from './draw.js';
 import { PIT, STAGE, TC, TH, ramps, slopeY, things } from './plan.mjs';
 
 /* ---------- the great rooms of Vienības nams: the theatre, the concert hall, the media hall ----------
    What the plan notes of them (things.mjs note) drawn after the photographs of the halls (docs/city-places.md) */
-const SAGE = S('#a9c3b2'), CREAM = S('#eeeadd', 'gloss', 0.6), TERRA = S('#b2532f'), VELVET = S('#6b1f24', 'cloth', 0.6), GREEN = S('#2f5a4c', 'cloth', 0.6), BLACK = S('#141416', 'cloth', 0.5), DECK = S('#a87642', 'boards', 0.1), DARK = S('#1c1c1f', 'metal', 0.5), WHITE = S('#ecebe5'), OCHRE = S('#a9772c', 'cloth', 0.7);
+const SAGE = S('#a9c3b2'), CREAM = S('#eeeadd', 'gloss', 0.6), TERRA = S('#b2532f'), VELVET = S('#6b1f24', 'cloth', 0.6), BLACK = S('#141416', 'cloth', 0.5), DECK = S('#a87642', 'boards', 0.1), DARK = S('#1c1c1f', 'metal', 0.5), WHITE = S('#ecebe5'), OCHRE = S('#a9772c', 'cloth', 0.7);
 const T4 = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 /* A profile [[out, up], …] drawn along the points [u, v] at the height y; it juts out to the side of the point o. k(i): the look
@@ -44,10 +44,9 @@ function theatre(P, light) {
   for (const [w, d, k] of [[0.55, 0.05, CREAM], [0.3, 0.1, GILT], [0.12, 0.14, CREAM]]) { P.box(37.2 - d, 37.2, 8 - w, 8, STAGE, 9.6 + w, k, 'u+y-'); P.box(37.2 - d, 37.2, 22, 22 + w, STAGE, 9.6 + w, k, 'u+y-'); P.box(37.2 - d, 37.2, 8, 22, 9.6, 9.6 + w, k, 'u+v-v+'); }
   // the great arch before the stage: an ellipse from wall to wall, its soffit in coffers
   const { u0, u1 } = ARCH, n = 40; for (let i = 0; i < n; i++) {
-    const a = i * Math.PI / n, b = (i + 1) * Math.PI / n, A = archAt(a), B = archAt(b), m = (a + b) / 2, N = t => { const [v, y] = archAt(t), x = [-(v - 15) / ARCH.a ** 2, -(y - ARCH.y) / ARCH.b ** 2], l = Math.hypot(...x); return [0, x[0] / l, x[1] / l]; }, top = 14.4;
+    const a = i * Math.PI / n, b = (i + 1) * Math.PI / n, A = archAt(a), B = archAt(b), N = t => { const [v, y] = archAt(t), x = [-(v - 15) / ARCH.a ** 2, -(y - ARCH.y) / ARCH.b ** 2], l = Math.hypot(...x); return [0, x[0] / l, x[1] / l]; }, top = 14.4;
     P.face([[u0, ...A], [u0, ...B], [u0, B[0], top], [u0, A[0], top]], [-1, 0, 0], T4, CREAM); const N0 = N(a), N1 = N(b), at = (u, t, d) => { const [v, y] = archAt(t), q = N(t); return [u, v + q[1] * d, y + q[2] * d]; };
     for (const [p, q, d, k] of [[u0, u0 + 0.5, 0, CREAM], [u0 + 0.5, u0 + 0.62, 0.03, GILT], [u0 + 0.62, 34.2, 0, SAGE], [34.2, 34.4, 0.05, CREAM], [34.4, u1 - 0.6, 0, SAGE], [u1 - 0.6, u1 - 0.48, 0.03, GILT], [u1 - 0.48, u1, 0, CREAM]]) P.face([at(p, a, d), at(q, a, d), at(q, b, d), at(p, b, d)], [N0, N0, N1, N1], [[p, a * 10], [q, a * 10], [q, b * 10], [p, b * 10]], k);
-    void m;
   }
   for (const [v, s] of [[4.05, 1], [25.95, -1]]) P.box(u0, u1, Math.min(v, v - 0.05 * s), Math.max(v, v - 0.05 * s), ARCH.y - 0.25, ARCH.y, CREAM);
   // velvet over the doors under the balconies
@@ -101,4 +100,3 @@ function posts(P, light, list) {
 const BANDS = { hall: [[0, TERRA], [TH[1] - 0.32, S('#b3c9ba')]], concert: [[12.95, S('#8a4334')], [13.42, S('#efece4')]], media: [[4, S('#efece6')]] };
 const few = things.filter(t => t.round || t.made && t.plate);
 export { BANDS, EXTRA, NOTE, few, flight, posts, sweep, theatre };
-void BRASS; void RAIL; void GREEN;

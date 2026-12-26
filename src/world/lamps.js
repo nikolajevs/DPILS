@@ -15,7 +15,7 @@ import { addLight, buildLampLight, lampDark, lampLight } from './lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
-import { FORT_LAMP, lampFar, lampFort, lampNear } from './lamp-models.js';
+import { FORT_LAMP, lampFar, lampFort, lampNear, lampThin } from './lamp-models.js';
 import { lampDepth, lampMaterial } from './lamp-material.js';
 import { wireMoved, wirePost } from './wires.js';
 
@@ -25,7 +25,8 @@ import { wireMoved, wirePost } from './wires.js';
    alike along a street (kindOf). They and the halos round their glass are instanced meshes, one per square kilometre: a
    single mesh for the whole city could not be culled and drew every lamp (and its shadow) in every frame. Both kinds are
    one geometry of some 130 triangles with one material, so a square kilometre of lamps is one draw call and its shader
-   folds away the kind an instance is not. The lamps within NEAR_R of the eye wear the full model of their kind
+   folds away the kind an instance is not. A tile farther than THIN_R draws them as lampThin, a dozen triangles each: a flight
+   over the city had 1.1 million triangles of lamps in view, a pixel wide at most. The lamps within NEAR_R of the eye wear the full model of their kind
    over it (lampsNear, two draw calls): the door by the ground, the straps and the bolts, the cooling ribs, the bowl.
    The light itself is not drawn here: each lamp is a light of src/world/lamp-light.js, which every lit material takes
    (the flat additive discs that stood for it lit grass as brightly as asphalt and never touched a wall or a car). At
@@ -39,7 +40,8 @@ import { wireMoved, wirePost } from './wires.js';
    service road) is slid along its own street to the first spot off it, or left out (src/world/poles.js poleSpot). A
    car bends a lamp or brings it down: it falls, its arm turned flat, its light and halo out, and stands up again
    minutes later (poles.js). */
-const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5, NEAR_R = LITE ? 55 : 100, NEAR_N = LITE ? 48 : 128;
+const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5, NEAR_R = LITE ? 55 : 100, NEAR_N = LITE ? 48 : 128, THIN_R = 350;
+const LEVELS = [];   // the tiles of lamps: { b: the box, m: [the far model, the thin one] }
 let lampHalos = null, matLamp = null;
 /* The kind of a lamp (0 steel, 1 concrete, 2 that of the fortress) by the street it stands on: steel by the main streets and wherever there is no
    carriageway of a side street near (squares, car parks, footways); of the side streets three in four have concrete posts,
@@ -101,7 +103,7 @@ async function buildLamps() {
     LAMPS[3 * i] = s[0]; LAMPS[3 * i + 1] = s[1]; put(s[0], s[1], i);
     ok.push(i);
   }
-  const far = lampFar(), old = lampFort(), depth = lampDepth(), kind = new Float32Array(n);   // kindOf, and the shade of its own in the fraction
+  const far = lampFar(), thin = lampThin(), old = lampFort(), depth = lampDepth(), kind = new Float32Array(n);   // kindOf, and the shade of its own in the fraction
   for (const i of ok) { const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], h = Math.sin(x * 3.71 + z * 9.13) * 43758.5453; kind[i] = kindOf(x, z) + 0.9 * (h - Math.floor(h)); }
   const halo = new THREE.PlaneGeometry(1, 1);
   matLamp = lampMaterial();
@@ -132,7 +134,12 @@ async function buildLamps() {
       if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
     lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = lamps.receiveShadow = true; scene.add(lamps);
-    nearOnly(lamps, LAMP_NEAR, bx.clone().translate(bp.set(cx, 0, cz)));
+    const at3 = bx.clone().translate(bp.set(cx, 0, cz)); nearOnly(lamps, LAMP_NEAR, at3);
+    if (!LITE && !fort) {   // the same lamps, their matrices and kinds shared: one that a car fells falls in both
+      const tg = new THREE.BufferGeometry(); for (const a in thin.attributes) tg.setAttribute(a, thin.attributes[a]); tg.setIndex(thin.index); tg.setAttribute('iKind', lg.attributes.iKind);
+      const m = new THREE.InstancedMesh(tg, matLamp, 0); m.instanceMatrix = lamps.instanceMatrix; m.count = list.length; m.customDepthMaterial = depth; m.boundingSphere = lamps.boundingSphere;
+      m.position.copy(lamps.position); m.castShadow = m.receiveShadow = true; m.visible = false; scene.add(m); LEVELS.push({ b: at3, m: [lamps, m] });
+    }
   }
   // the halos round the glass, lit at night, by tiles of two kilometres: as far as the haze on a touch screen too (two
   // triangles each and seen from everywhere, by tiles of one kilometre they were ~25 draw calls of every night frame)
@@ -179,7 +186,7 @@ function lampFall(kind, lamps, k, x, by, z, a, h, light, halo, id) {
    Their full models, two instanced meshes at the origin of the city: filled again from the matrices of the tiles when the
    eye has moved a few metres (lampsNear, from updateLod in src/render/post.js). They throw no shadow of their own: the far
    model inside each does. */
-const NG = 64, NCELLS = new Map(), NEAR = { m: [], x: NaN, z: NaN, at: new Map() }, NM = new THREE.Matrix4();
+const NG = 64, NCELLS = new Map(), NEAR = { m: [], x: NaN, z: NaN, at: new Map() }, NM = new THREE.Matrix4(), NP = new THREE.Vector3();
 function put3(i, x, z, lamps, k, kind) { const c = Math.floor(x / NG) * 4096 + Math.floor(z / NG); let l = NCELLS.get(c); if (!l) NCELLS.set(c, l = []); l.push({ i, x, z, lamps, k, kind, d: 0 }); }
 function nearMeshes() {
   for (const k of [0, 1]) {
@@ -191,6 +198,7 @@ function nearMeshes() {
 // the matrix of a lamp over the city, from its tile
 function nearMatrix(e) { e.lamps.getMatrixAt(e.k, NM); NM.elements[12] += e.lamps.position.x; NM.elements[14] += e.lamps.position.z; return NM; }
 function lampsNear(x, z, y = 0) {
+  if (LEVELS.length) { NP.set(x, terrainH(x, z) + y, z); for (const { b, m } of LEVELS) { const thin = b.distanceToPoint(NP) > THIN_R; m[0].visible = !thin; m[1].visible = thin; } }
   if (!NEAR.m.length || Math.hypot(x - NEAR.x, z - NEAR.z) < 5) return;
   NEAR.x = x; NEAR.z = z; NEAR.at.clear();
   const pick = [[], []], i0 = Math.floor((x - NEAR_R) / NG), i1 = Math.floor((x + NEAR_R) / NG), j0 = Math.floor((z - NEAR_R) / NG), j1 = Math.floor((z + NEAR_R) / NG);

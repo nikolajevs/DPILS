@@ -6,6 +6,7 @@ import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
+import { packing } from '../render/pack.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
@@ -96,8 +97,8 @@ const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
 export function carSample() {
   const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture(), tint = new THREE.PlaneGeometry();
   tint.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 3, true));   // shadeBody
-  const metal = { metalnessMap: map, roughnessMap: map };
-  for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
+  const metal = { metalnessMap: map, roughnessMap: map }, normalMap = new THREE.Texture(); if (packing()) normalMap.format = THREE.RED_GREEN_RGTC2_Format;   // a packed one is another program (src/render/pack.js)
+  for (const maps of [{ map }, { map, ...metal }, { map, normalMap }, { map, ...metal, normalMap }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide, vertexColors: !transparent });
       g.add(new THREE.Mesh(transparent ? geo : tint, carBody(onePass(worldSpace(m)))));
@@ -111,7 +112,7 @@ const tpl = new Map();
 let loaderP = null;
 function loader() {
   return loaderP || (loaderP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js)
+    const L = modelTextures(new GLTFLoader(), { once: true }); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js), packed ones on a computer (pack.js)
   }));
 }
 function model(kind) {
@@ -163,7 +164,11 @@ function shadeBody(m, S) {
       } else {
         k = 0.34 + 0.66 * low(0.12, 0.72, v.y);
         if (v.y < 0.55) k *= 1 - 0.7 * low(0.3, 0.9, -n.y);   // the floor
-        for (const x of [S.wb / 2, -S.wb / 2]) if (Math.hypot(v.x - x, v.y - S.wheelR) < S.wheelR * 1.5) k *= 0.18 + 0.82 * low(S.hw - 0.1, S.hw - 0.04, Math.abs(v.z));   // an arch
+        for (const x of [S.wb / 2, -S.wb / 2]) {   // an arch: what is under the wing, not the wing itself, which narrows to the nose
+          const r = Math.hypot(v.x - x, v.y - S.wheelR), z = Math.abs(v.z); if (r > S.wheelR * 1.5) continue;
+          const skin = z > S.hw - 0.35 ? Math.max((n.x * (v.x - x) + n.y * (v.y - S.wheelR)) / r, n.z * Math.sign(v.z)) : 0;
+          k *= 0.18 + 0.82 * Math.max(low(S.hw - 0.1, S.hw - 0.04, z), low(0.15, 0.5, skin));
+        }
       }
       c[3 * i] = c[3 * i + 1] = c[3 * i + 2] = Math.round(255 * k);
     }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE } from './device.js';
 import { drawArray } from './array-texture.js';
+import { picture } from './picture.js';
 
 /* ---------- the grain of the ground and the walls near the eye ----------
    What the city is made of at its true size: every stone of the asphalt, the washed sand of a paver, the pebbles of a
@@ -35,10 +36,10 @@ let asked = false;
 /* Asks for the pictures, once; a request that fails is tried again after 2, 6 and 18 s (as loadInto of textures.js) */
 function loadGrain() {
   if (asked) return; asked = true;
-  const load = (f, tries = 3, wait = 2000) => new Promise((ok, no) => new THREE.TextureLoader().load(f, t => {
-    t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; const img = t.image; (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(t));   // unpacked off the page's thread
-  }, undefined, () => { if (tries > 0) setTimeout(() => load(f, tries - 1, wait * 3).then(ok, no), wait); else no(f); }));
-  Promise.all([load('textures/grain.webp'), load('textures/grain_n.webp')]).then(pack, f => console.warn(`${f} did not load: the ground and the walls stay without their grain`));
+  const load = (f, tries = 3, wait = 2000) => picture(f).catch(() => { if (tries <= 0) throw f; return new Promise(r => setTimeout(r, wait)).then(() => load(f, tries - 1, wait * 3)); });
+  Promise.all([load('textures/grain.webp'), load('textures/grain_n.webp')]).then(ims => {
+    pack(ims.map(im => { const t = new THREE.Texture(im); t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })); for (const im of ims) if (im.close) im.close();
+  }, f => console.warn(`${f} did not load: the ground and the walls stay without their grain`));
 }
 
 // a number 0…1 for a point: the shaders of the city tell one window, one brick from the next by it

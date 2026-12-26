@@ -5,12 +5,14 @@
      models/car_gaz24.glb    GAZ-24 «Volga», with cabin     by maxdragon      (19074d0e6287462ea5e2be3e0a115665)
      models/car_e39.glb      BMW M5 E39, red, with cabin    by BlackSnow02    (531a5a93da5d493d9918eb36f011c20d)
      models/car_e60.glb      BMW M5 E60, blue, with cabin   by lostbobcat4952812 (f4e5d063bbd9473c89b5fc5f17283982)
+     models/car_m3.glb       BMW M3 E92, blue, with cabin   by ilvskf         (1b61f48d5ebc4d9d94ac5f76ef1aede4)
      models/car_quattro.glb  Audi Ur-Quattro, rally livery  by RDoman         (b9ccdd8ddc154ee99ab153794042fd07)
      models/car_impreza.glb  Subaru Impreza, rally, white   by jeandiz        (e0dfd3b6d19947df85002fd8de0a3a02), CC BY-NC 4.0
      models/car_outlander.glb   Outlander, a quad bike      by Mariks14       (068e9e38826b4a4aab4fa9a8f3e6c2f5)
+   (the M3 comes as one file: put the source/*.glb of its archive at .claude/car-src/m3/scene.glb)
    The download needs a Sketchfab account and its token (sketchfab.token, see tools/sf-dl.mjs):
      node tools/sf-dl.mjs <uid> .claude/car-src/zip/<name>.zip gltf   and unzip it into .claude/car-src/<name>/
-     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|quattro|impreza|outlander|all]
+     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|m3|quattro|impreza|outlander|all]
 
    Unlike the removed parked BMWs (one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
    they keep their detail, their textures and their cabin, and their wheels come apart. Every file leaves here in the
@@ -32,7 +34,7 @@
 import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, join, meshopt, palette, prune, simplifyPrimitive, textureCompress, weldPrimitive } from '@gltf-transform/functions';
+import { compactPrimitive, dedup, join, meshopt, palette, prune, simplifyPrimitive, textureCompress, weldPrimitive } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -49,6 +51,13 @@ const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 
 // fine: the few textures kept at 2048 px where a source brings dozens of 4096 px ones: its other colour and normal maps
 // go to 1024 px, the rest to 512 px;
 // clear: the opacity of the glass where the usual 0.35–0.55 leaves the driver a dark windscreen (glass on both sides);
+// a source of many small materials (the M3: a million triangles, 109 materials) also has
+// once: a piece that lies twice in the same place is kept once; dull: metals with no colour of their own, which
+// three.js would draw as black holes, made plain lacquer or plastic; flat: materials whose picture is one even colour,
+// given that colour instead; dark: [materials, how much darker]; tint: see-through ones kept so (the red of the tail lamps); atlas: materials that go
+// together into one picture of 2048 px: [the materials, width and height of the cell, the colour behind the see-through
+// parts (else the picture as it is), metalness, roughness]; slim: [nodes, share, error] simplified with an eye on the
+// normals, the first line that fits a node; error: how far the surface may move, in shares of the piece's size
 // glow: when given, only these materials keep their emissive (the E60 lit its badges, stitching and screws at night)
 const CFG = {
   uaz469: { out: 'models/car_uaz469.glb', yaw: Math.PI / 2, wheelbase: 2.38, tyre: /^u wheel(\.\d+)?$/, glass: /^glass$/ },
@@ -57,6 +66,20 @@ const CFG = {
   e39: { out: 'models/car_e39.glb', yaw: -Math.PI / 2, wheelbase: 2.83, tyre: /^Object_39\.00\d$/, steer: /^Object_35\.002$/, glass: /^window$/ },
   e60: { out: 'models/car_e60.glb', yaw: -Math.PI / 2, wheelbase: 2.888, tyre: /^WHEEL_LF_RT_Battistrada_0/, glass: /^RearWindow1Mtl/,
     metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/, drop: /^RightSetabelt1Mtl/ },
+  m3: { out: 'models/car_m3.glb', yaw: Math.PI / 2, wheelbase: 2.761, tyre: /^(tyre_(lf|lr|rr)\.001|tyre_rf\.002)$/, steer: /^int_sw_/,
+    glass: /^EXT_(GLASS|HEADLIGHTS_GLASS|TAILLIGHTS_GLASS)\.001$/, clear: 0.2, once: true,
+    drop: /^(EXT_LIGHTS_EMISSIVE|INT_DASHBOARD_GLASS|INT_HEADLINER_LIGHT|EXT_MASKS|EXT_HEADLIGHTS_BADGE|GLASS_BADGES|DEFROST_LINES|EXT_BLINKER_REFLECT|EXT_GLASS_ORANGE|INT_GLASS|silvershaft|greycamber|bluecamber|steerred)(\.001)?$/,
+    dropNode: /emissive|^ext_black_glass_pattern$|^int_(rear_)?glass_pattern/,
+    dull: /^(carpet|Interior plastic|leather|interior plastic 2|gloss black|black|Plastic|Rubber seals|carbon|Lugnuts|EXT_PLASTIC|EXT_BLACK_METAL|INT_(HEADLINER|SEATBELTS|VENTS|SOFT|FLOOR|LEATHER|STITCH|SW_STITCH|METAL_BLACK)|GLASS_PATTERN|ZERO_BLACK|EXT_GRILLE|EXT_RADIATOR)/,
+    dark: [/^INT_HEADLINER/, 0.3], flat: /^(INT_(HEADLINER|REAR|SEATBELTS|SW_STITCH|VENTS|SOFT|GLOSS|ZERO|FLOOR|METAL|LEATHER|STITCH)|EXT_(BLACK_METAL|PLASTIC|HEADLIGHTS|TAILLIGHTS_CHROME|TAILLIGHTS_SQUARE\.|TAILLIGHTS_RELIEF\.|PLATE|RADIATOR|CARPAINT|CHROME)|GLASS_PATTERN|CALIPERS_CIRCLES|ZERO_BLACK|red$)/,
+    tint: /^EXT_TAILLIGHTS_(SQUARE_RED|RELIEF_RED|GLASS_RED)/,
+    atlas: [[/^TYRE/, 1024, 1024, null, 0, 0.82], [/^INT_SYMBOLS(\.001)?$/, 640, 640, '#060606', 0, 0.6], [/^INT_SYMBOLS2$/, 640, 640, '#060606', 0, 0.6], [/^INT_GAUGE$/, 1000, 500, null, 0, 0.6],
+      [/^DISC_BRAKE/, 512, 512, null, 1, 0.35], [/^INT_PEDALS$/, 384, 384, null, 0, 0.8], [/^Badges-material$/, 512, 256, '#818181', 1, 0.36], [/^bmw badge exterior$/, 256, 256, null, 0, 0.55],
+      [/^bmw emblems$/, 256, 256, null, 0.3, 0.2], [/^shifter pattern$/, 192, 192, '#060606', 0, 0.4], [/^INT_AIRBAG_WARNING$/, 256, 128, null, 0, 0.6], [/^INT_GAUGE_MEANINGS$/, 384, 96, null, 0, 0.6],
+      [/^EXT_M3_BADGE/, 384, 96, '#d0d0d0', 1, 0.25], [/^INT_SW_M_BADGE$/, 256, 64, null, 0, 0.4], [/^INT_(SW|AIRBAG)_BADGES$/, 192, 192, null, 0, 0.6]],
+    slim: [[/^int_(plastic_smooth_dash|leather$)/, 0.22, 0.0015], [/^int_sw_/, 0.5, 0.002], [/^int_(hard|headliner|plastic|speakers|metal|carpet)/, 0.2, 0.0015], [/^int_/, 0.4, 0.003],
+      [/^caliper_(l|r)|^tyre_rf\.006/, 0.12, 0.01], [/^ext_exhaust\.001/, 0.25, 0.004], [/^(Circle_001|tyre_rf\.004)/, 0.4, 0.008], [/^(Circle_006|tyre_rf\.003)/, 0.35, 0.01], [/^(disk_|tyre_rf\.005)/, 0.4, 0.004], [/^tyre_/, 1, 0],
+      [/^ext_(carpaint_black|plastic|zero)/, 0.28, 0.0008], [/^ext_(carpaint|exhaust\.002)/, 0.42, 0.0005], [/^ext_glass/, 0.6, 0.0004], [/^ext_/, 0.45, 0.0008]] },
   quattro: { out: 'models/car_quattro.glb', yaw: Math.PI / 2, wheelbase: 2.524, corners: /^(Rubber|Rims)$/, split: /^(Plastic|Metal|Inside_Metal)$/, tyre: /^corner_\d:Rubber$/,
     steer: /^piece_Inside_Metal_(0|17)$/, glass: /^Glass$/, glow: /^$/ },
   impreza: { out: 'models/car_impreza.glb', yaw: Math.PI / 2, wheelbase: 2.52, tyre: /^Wheel\.00\d$/, steer: /^wheel$/, glass: /^glass$/, clear: 0.2,
@@ -188,13 +211,86 @@ function cut(doc, meshNodes, cfg) {
   }
 }
 
+const lin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);   // sRGB → linear
+const pixels = async (t, back) => {   // the picture of a texture without its transparency: over the colour back, or its colours as they are
+  const im = sharp(Buffer.from(t.getImage())).toColourspace('srgb');
+  const { data, info } = await (back ? im.flatten({ background: back }) : im.removeAlpha()).raw().toBuffer({ resolveWithObject: true });
+  return { data, w: info.width, h: info.height, im: () => sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }) };
+};
+const dropMaps = p => { for (const sem of p.listSemantics()) if (/^(TEXCOORD|TANGENT|COLOR)/.test(sem)) p.setAttribute(sem, null); };
+
+/* a source of many small materials: the pictures of one even colour become that colour, the metals without a colour
+   plain lacquer, the rest go into one atlas (cfg.dull, flat, tint, atlas) */
+async function fewMaterials(doc, prims, cfg) {
+  const of = new Map(); for (const p of prims) { const m = p.getMaterial(); if (!of.has(m)) of.set(m, []); of.get(m).push(p); }
+  const cells = [];
+  for (const [m, list] of of) {
+    const name = m.getName(), t = m.getBaseColorTexture(), cell = cfg.atlas.find(c => c[0].test(name)), flat = cfg.flat.test(name), tint = cfg.tint.test(name);
+    if (t && cell) { for (const p of list) cells.push({ cell, t, p }); continue; }
+    if (t && (flat || tint || cfg.glass.test(name))) {
+      const px = await pixels(t, tint || m.getAlphaMode() !== 'BLEND' ? null : '#000'), c = [0, 0, 0]; let n = 0;
+      for (const p of list) { const u = p.getAttribute('TEXCOORD_0').getArray(); for (let i = 0; i < u.length; i += 2, n++) { const at = (Math.min(px.h - 1, Math.floor((u[i + 1] - Math.floor(u[i + 1])) * px.h)) * px.w + Math.min(px.w - 1, Math.floor((u[i] - Math.floor(u[i])) * px.w))) * 3; for (let k = 0; k < 3; k++) c[k] += lin(px.data[at + k] / 255); } }
+      const a = tint ? (await sharp(Buffer.from(t.getImage())).ensureAlpha().stats()).channels[3].mean / 255 : 1;
+      m.setBaseColorTexture(null).setBaseColorFactor([...c.map(v => v / n), a]).setAlphaMode(tint || cfg.glass.test(name) ? 'BLEND' : 'OPAQUE');
+    }
+    if (!m.getBaseColorTexture()) for (const p of list) dropMaps(p);
+    if (cfg.dark[0].test(name)) m.setBaseColorFactor(m.getBaseColorFactor().map((v, k) => (k < 3 ? v * cfg.dark[1] : v)));
+    if (cfg.dull.test(name)) m.setMetallicFactor(0).setRoughnessFactor(Math.max(0.08, m.getRoughnessFactor()));
+  }
+  // the atlas: each cell, the largest first, into the highest free place, with a border of its own edge so that the
+  // smaller mips do not bleed
+  const SIZE = 2048, PAD = 6, base = [], mr = [], put = new Map(), kinds = [...new Set(cells.map(c => c.cell))].sort((a, b) => b[1] * b[2] - a[1] * a[2]);
+  let free = [[0, 0, SIZE, SIZE]];
+  for (const c of kinds) {
+    const [re, w, h, back, metal, rough] = c, W = w + 2 * PAD, H = h + 2 * PAD, f = free.filter(f => f[2] >= W && f[3] >= H).sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    if (!f) throw new Error(`no room in the atlas for ${re}`);
+    const [x, y] = f;
+    free = free.flatMap(r => x >= r[0] + r[2] || x + W <= r[0] || y >= r[1] + r[3] || y + H <= r[1] ? [r] : [
+      [r[0], r[1], x - r[0], r[3]], [x + W, r[1], r[0] + r[2] - x - W, r[3]], [r[0], r[1], r[2], y - r[1]], [r[0], y + H, r[2], r[1] + r[3] - y - H]].filter(q => q[2] > 0 && q[3] > 0));
+    // uv a little past the edge of the picture: its edge drawn on
+    let o = 0; for (const q of cells) if (q.cell === c) for (const v of q.p.getAttribute('TEXCOORD_0').getArray()) o = Math.max(o, -v, v - 1);
+    o = Math.min(0.2, o); put.set(c, [x + PAD, y + PAD, w, h, o]);
+    const px = await pixels(cells.find(q => q.cell === c).t, back), ex = Math.round(o * px.w), ey = Math.round(o * px.h);
+    const wide = sharp(await px.im().extend({ top: ey, bottom: ey, left: ex, right: ex, extendWith: 'copy' }).png().toBuffer());
+    base.push({ input: await wide.resize(w, h, { fit: 'fill' }).extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, extendWith: 'copy' }).png().toBuffer(), left: x, top: y });
+    mr.push({ input: { create: { width: W, height: H, channels: 3, background: { r: 255, g: Math.round(rough * 255), b: Math.round(metal * 255) } } }, left: x, top: y });
+  }
+  const blank = background => sharp({ create: { width: SIZE, height: SIZE, channels: 3, background } });
+  const whole = await blank({ r: 255, g: 160, b: 0 }).composite(mr).png().toBuffer();
+  const mat = doc.createMaterial('atlas').setDoubleSided(true).setMetallicFactor(1).setRoughnessFactor(1)
+    .setBaseColorTexture(doc.createTexture('atlas_base').setMimeType('image/png').setImage(await blank('#060606').composite(base).png().toBuffer()))
+    .setMetallicRoughnessTexture(doc.createTexture('atlas_mr').setMimeType('image/png').setImage(await sharp(whole).resize(512, 512, { kernel: 'nearest' }).png().toBuffer()));
+  for (const { cell, p } of cells) {
+    const [x, y, w, h, o] = put.get(cell), at = v => Math.min(1, Math.max(0, (v + o) / (1 + 2 * o))), A = p.getAttribute('TEXCOORD_0').clone(), a = Float32Array.from(A.getArray());
+    for (let i = 0; i < a.length; i += 2) { a[i] = (x + at(a[i]) * w) / SIZE; a[i + 1] = (y + at(a[i + 1]) * h) / SIZE; }
+    dropMaps(p); p.setAttribute('TEXCOORD_0', A.setArray(a)).setMaterial(mat);
+  }
+}
+// a piece simplified to a share of its triangles, the edges it breaks chosen by the shape and by the shading
+function slim(p, share, error) {
+  weldPrimitive(p); const n = p.getIndices().getCount(); if (share >= 1 || n < 600) return;
+  const P = Float32Array.from(p.getAttribute('POSITION').getArray()), N = Float32Array.from(p.getAttribute('NORMAL').getArray());
+  const [idx] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(p.getIndices().getArray()), P, 3, N, 3, [0.5, 0.5, 0.5], null, Math.floor(n * share / 3) * 3, error, []);
+  p.setIndices(p.getIndices().clone().setArray(idx)); compactPrimitive(p); return idx.length / 3;
+}
+
 async function build(name) {
   flippedNormals = 0;
-  const cfg = CFG[name], doc = await io.read(`${srcDir}/${name}/scene.gltf`), root = doc.getRoot();
+  const cfg = CFG[name], src = `${srcDir}/${name}/scene.`, doc = await io.read(src + (fs.existsSync(src + 'glb') ? 'glb' : 'gltf')), root = doc.getRoot();
   const scene = root.getDefaultScene() || root.listScenes()[0];
   if (cfg.corners || cfg.split) cut(doc, root.listNodes().filter(n => n.getMesh() && listScene(n) === scene), cfg);
   if (cfg.thin) for (const n of root.listNodes()) if (n.getMesh() && under(n, cfg.thin[0])) for (const p of n.getMesh().listPrimitives()) { weldPrimitive(p); simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: cfg.thin[1], error: 0.02 }); }
   const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && !(cfg.dropNode && under(n, cfg.dropNode)) && n.getMesh().listPrimitives().some(p => p.getMode() === 4 && !cfg.drop?.test(p.getMaterial()?.getName() || '')));
+
+  if (cfg.once) {   // the same piece twice in one place
+    const seen = new Set();
+    for (const n of [...meshNodes]) {
+      const b = meshBox(n, n.getWorldMatrix()), k = [...b.mn, ...b.mx].map(v => v.toFixed(4)).join() + n.getMesh().listPrimitives().map(p => p.getIndices().getCount() + p.getMaterial().getName()).join();
+      if (seen.has(k)) meshNodes.splice(meshNodes.indexOf(n), 1); seen.add(k);
+    }
+  }
+  if (cfg.atlas) await fewMaterials(doc, meshNodes.flatMap(n => n.getMesh().listPrimitives()), cfg);
+  if (cfg.slim) for (const n of meshNodes) { const s = cfg.slim.find(s => s[0].test(n.getName())); if (s) for (const p of n.getMesh().listPrimitives()) { const was = p.getIndices().getCount() / 3, now = slim(p, s[1], s[2]); if (process.env.DEBUG && now) console.log('slim', n.getName().padEnd(34), was, '→', now, (now / was).toFixed(2), 'of', s[1]); } }
 
   // 1. the turn to the city's axes, then the scale from the wheelbase measured between the tyres
   const R = rotY(cfg.yaw);

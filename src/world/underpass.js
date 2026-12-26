@@ -115,7 +115,11 @@ function upPatch() {
     UP.nw[k] = nw;
     if (k < kb) { gap[k] = bd - UPW; UP.w[k] = fss((gap[k] - 3.1) / 1.8); UP.gab[k] = gap[k] >= NW0 + TW ? 1 : 0; UP.nw[k] = Math.max(NW0, Math.min(UP.NW, gap[k] - TW)); } }
   // the carriageways round the west part: the gabion's slope does not reach under them
-  const near = []; for (const p of oth) { const tg = streetTags(p), hw = tg && tg.oneway ? 3 : UPW; for (let i = 0; i + 3 < p.length; i += 2) near.push([p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1], hw]); }
+  // (only their pieces by the patch: with those of the whole city its nodes took 4 to 5 s, a tenth of the loading)
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < M; k++) { x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); z0 = Math.min(z0, Z[k]); z1 = Math.max(z1, Z[k]); }
+  x0 = Math.floor(x0 - 25); z0 = Math.floor(z0 - 25); x1 = Math.ceil(x1 + 25); z1 = Math.ceil(z1 + 25);
+  const near = []; for (const p of oth) { const tg = streetTags(p), hw = tg && tg.oneway ? 3 : UPW;
+    for (let i = 0; i + 3 < p.length; i += 2) if (Math.min(p[i], p[i + 2]) < x1 + hw && Math.max(p[i], p[i + 2]) > x0 - hw && Math.min(p[i + 1], p[i + 3]) < z1 + hw && Math.max(p[i + 1], p[i + 3]) > z0 - hw) near.push([p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1], hw]); }
   const onOther = (x, z) => { for (const [ax, az, dx, dz, hw] of near) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < hw) return true; } return false; };
   /* the patch: a 0.5 m grid over the street and 25 m round it. Between its nodes the ground is bilinear, so a step drawn
      on it is a ramp as wide as a cell is across the step: on the 1 m grid up to 1.3 m. The street kept the edge of its
@@ -124,8 +128,6 @@ function upPatch() {
      of the street climbing them. Now the street keeps its level MG on under the faces, the gabion a flat top TW deep
      (the slope begins behind it), so the ramp of 0.7 m between them is hidden in the gabion under its top and in the
      walls of the box. */
-  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < M; k++) { x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); z0 = Math.min(z0, Z[k]); z1 = Math.max(z1, Z[k]); }
-  x0 = Math.floor(x0 - 25); z0 = Math.floor(z0 - 25); x1 = Math.ceil(x1 + 25); z1 = Math.ceil(z1 + 25);
   const nx = Math.round((x1 - x0) / PS) + 1, nz = Math.round((z1 - z0) / PS) + 1, d = new Float32Array(nx * nz); UP.bb = [x0, z0, x1, z1]; UP.ok = true;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * PS, z = z0 + j * PS, H = terrainH(x, z), [s, dd] = upLocal(x, z), [sb, db] = vbLocal(x, z), adb = Math.abs(db);

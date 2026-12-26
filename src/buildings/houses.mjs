@@ -821,23 +821,42 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
 }
 
 /* The open parts of a house for buildingAt (whAt in warehouses.mjs): fa — the absolute level of its floor, gb — the
-   level it stands at (its windows are over it), groundRef: the server's guess of fa when it differs */
-function houseOpen(plan, fa, gb) {
-  const fh = plan.fh, lv = plan.lv, doors = [];   // lv: storeys of different heights, the level of each floor
-  for (const d of plan.doors) { const W = d.w / 2, T = -(d.t ?? WALL_T) - 0.3, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, T], [-W, T]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
-  for (const w of plan.gaps || plan.wins) { const T = -(w.wt ?? WALL_T) - 0.3, r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, T], [w.s0, T]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
-  const props = [], pf = Array.from({ length: plan.floors }, () => []);   // pf: the things of each storey (whAt looks at one)
-  const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p);
-    if (!lv) { pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); return; }
-    for (let k = storeyOf(plan, y0 + 0.01), e = storeyOf(plan, y1 - 0.01); k <= e; k++) pf[k].push(p); };   // (a thing through several storeys: in each)
-  for (const p of plan.parts) add(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, p.y0, p.y1, 6);
-  for (const f of plan.furn) add(f.cx, f.cz, f.ux, f.uz, f.ha, f.hb, f.y0, f.y0 + f.ht, 5);
-  const slabs = [{ y0: fa - 3, y: fa, slab: true, holes: plan.pits && plan.pits.length ? plan.pits : null }];   // the ground floor: the plinth under it is solid (not the steps up from a porch)
-  if (plan.slabs) for (const s of plan.slabs) slabs.push({ y0: fa + s.y0, y: fa + s.y, ring: s.ring, bb: s.ring && bboxOf(s.ring), holes: s.holes && s.holes.length ? s.holes : null, slab: true });   // each over its own outline
-  else for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
-  const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry, th: s.th })) : null;
-  return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, near: plan.hand && nearLists(pf), top: gb + plan.h, floor: fa, house: true };
+   level it stands at (its windows are over it), groundRef: the server's guess of fa when it differs. The openings and the
+   things of the rooms are worked out when somebody asks for them (a bullet, a body, a lamp at the load): the city has
+   6300 such houses, and all at once they were 160 MB of the page (measured 2026-12-25). keepHouses(n): of n houses at most,
+   the first asked for are forgotten first; without it all are kept (the server, whose bots walk the whole city).
+   lv: storeys of different heights, the level of each floor */
+let most = Infinity, asked = [];
+function keepHouses(n) { most = n; forget(); }
+function forget() { if (asked.length <= most) return; const k = asked.length - (most >> 1); for (let i = 0; i < k; i++) asked[i].sets = null; asked = asked.slice(k); }
+class HouseOpen {
+  constructor(plan, fa, gb) {
+    const fh = plan.fh, lv = plan.lv, slabs = [{ y0: fa - 3, y: fa, slab: true, holes: plan.pits && plan.pits.length ? plan.pits : null }];   // the ground floor: the plinth under it is solid (not the steps up from a porch)
+    if (plan.slabs) for (const s of plan.slabs) slabs.push({ y0: fa + s.y0, y: fa + s.y, ring: s.ring, bb: s.ring && bboxOf(s.ring), holes: s.holes && s.holes.length ? s.holes : null, slab: true });   // each over its own outline
+    else for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
+    const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry, th: s.th })) : null;
+    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, floor: fa, house: true, sets: null });
+  }
+  get doors() { return this.all().doors; }
+  get props() { return this.all().props; }
+  get pf() { return this.all().pf; }       // the things of each storey (whAt looks at one)
+  get near() { return this.all().near; }
+  all() {
+    if (this.sets) return this.sets;
+    const { plan, floor: fa, level: gb, fh, lv } = this, doors = [];
+    for (const d of plan.doors) { const W = d.w / 2, T = -(d.t ?? WALL_T) - 0.3, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, T], [-W, T]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
+    for (const w of plan.gaps || plan.wins) { const T = -(w.wt ?? WALL_T) - 0.3, r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, T], [w.s0, T]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
+    const props = [], pf = Array.from({ length: plan.floors }, () => []);
+    const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p);
+      if (!lv) { pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); return; }
+      for (let k = storeyOf(plan, y0 + 0.01), e = storeyOf(plan, y1 - 0.01); k <= e; k++) pf[k].push(p); };   // (a thing through several storeys: in each)
+    for (const p of plan.parts) add(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, p.y0, p.y1, 6);
+    for (const f of plan.furn) add(f.cx, f.cz, f.ux, f.uz, f.ha, f.hb, f.y0, f.y0 + f.ht, 5);
+    asked.push(this); forget();
+    return (this.sets = { doors, props, pf, near: plan.hand && nearLists(pf) });
+  }
 }
+const houseOpen = (plan, fa, gb) => new HouseOpen(plan, fa, gb);
 
 // Walking barriers inside a house, in absolute metres. The facade itself is
 // registered separately by hallWalls so roofSet can cap it at the eaves.
@@ -882,4 +901,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SET_BACK, SLAB, WIN, buildingRecords, cellCol, frameBack, glassBack, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, kimOf, kimType, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SET_BACK, SLAB, WIN, buildingRecords, cellCol, frameBack, glassBack, h12, houseBarriers, houseOpen, housePlans, houseWalls, keepHouses, kimEnt, kimOf, kimType, yardObstacles };

@@ -6,6 +6,7 @@ import { metalSky } from '../render/metal.js';
 import { farWork } from './far-work.mjs';
 import { whenSeen } from './bones.js';
 import { read } from './join-parts.js';
+import { lookAt } from '../render/pack.js';
 
 /* ---------- the far models of the fighters ----------
    Along a street of a busy fight 34 fighters are in view, 33 of them farther than 110 m, 2–9 pixels tall (counted
@@ -31,7 +32,7 @@ function picture(t, seen) {
   let d = seen.get(t.image);
   if (!d) {
     if (!pen) { const c = document.createElement('canvas'); c.width = c.height = PIX; pen = c.getContext('2d', { willReadFrequently: true }); pen.imageSmoothingQuality = 'low'; }
-    pen.clearRect(0, 0, PIX, PIX); pen.drawImage(t.image, 0, 0, PIX, PIX); seen.set(t.image, d = pen.getImageData(0, 0, PIX, PIX).data);
+    pen.clearRect(0, 0, PIX, PIX); pen.drawImage(lookAt(t), 0, 0, PIX, PIX); seen.set(t.image, d = pen.getImageData(0, 0, PIX, PIX).data);
   }
   if (t.matrixAutoUpdate) t.updateMatrix();
   return { d, size: PIX, uv: t.channel ? 'uv' + t.channel : 'uv', m: t.matrix.elements.slice() };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { releaseData } from './release.js';
 
 /* ---- What the ground of the fortress is paved with ----
    The streets inside the fortress have no asphalt: they are laid with granite setts and concrete pavers, its yards and
@@ -97,7 +98,7 @@ function setPaving(colour, normal, size) {
     for (let i = 0; i < KINDS; i++) D.set(x.getImageData(i * size, 0, size, size).data, (k * KINDS + i) * size * size * 4);
   });
   const t = new THREE.DataArrayTexture(D, size, size, 2 * KINDS); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  PAVING.uPavTex.value = t;
+  PAVING.uPavTex.value = releaseData(t);
 }
 
 export { PAVED_GLSL, PAVE_GLSL, PAVING, REACH, pavingOf, setPaving };

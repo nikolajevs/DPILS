@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { TOUCH } from '../render/device.js';
+import { countMemory } from '../render/vram.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC } from '../../server/vehicles.mjs';
 
@@ -41,6 +42,7 @@ function load(key) {
 function build() {
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
   catch (e) { renderer = null; return false; }
+  countMemory(renderer.getContext());   // src/render/vram.js
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
