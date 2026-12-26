@@ -7,6 +7,7 @@ import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { packing } from '../render/pack.js';
+import { sendAhead } from '../render/send-ahead.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, flatSag, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
@@ -120,7 +121,7 @@ function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
     g.scene.traverse(o => { if (o.isMesh) { carBody(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
     shadowParts(g.scene); shadeBody(g.scene, CAR_SPEC[kind]); glassTemplate(kind, g.scene);
-    res(g.scene);
+    sendAhead(g.scene).then(() => res(g.scene));   // its pictures first, one a frame (src/render/send-ahead.js)
   }, undefined, () => res(null)))).catch(() => null));
   return tpl.get(kind);
 }

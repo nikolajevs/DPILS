@@ -481,7 +481,15 @@ async function warmLobby() {
    first open, and the portraits a fight cut short are taken after it. What is under way when the fight begins (a figure
    being prepared, a portrait) stops at its next check of fighting() and is waited for (3 s at most): a compile left on
    a lost context would wait till the context came back. */
-let lost = false, sleeping = null, waking = null;
+let lost = false, sleeping = null, waking = null, calm = false;
+/* To let the context go takes the page a tenth of a second and more, and it came right after the card had gone: the
+   first thing of a fight was a frozen picture. So the lobby is told of the fight twice (enterFight and showGame in
+   src/game/mp.js): 'soon', while the place of the spawn is made ready behind the card — what is under way stops, calm —
+   and 'now', in the very task that takes the card off, where the wait is not seen. */
+window.addEventListener('dpils-fight', e => {
+  if (e.detail === 'now') { if (calm && renderer && !lost && !waking && !sleeping) { renderer.forceContextLoss(); lost = true; } calm = false; return; }
+  calm = false; Promise.allSettled([shots, ...Object.values(figs)].filter(Boolean)).then(() => { calm = fighting(); });
+});
 function sleepLobby() {
   if (!renderer || lost || sleeping) return;
   sleeping = (async () => {

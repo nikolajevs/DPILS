@@ -359,6 +359,11 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-settings footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mp-flash { position: fixed; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .mp-flash[hidden] { display: none; }
+/* the first frames of a respawn, dark (src/game/mp.js coverSpawn): under the HUD, over the city */
+.mp-cover { position: fixed; inset: 0; z-index: 4; background: #07090c; pointer-events: none; }
+.mp-cover.out { opacity: 0; transition: opacity .28s ease-out; }
+.mp-cover[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .mp-cover.out { transition: none; } }
 /* the orange edge of the screen while burning in the napalm (mp.js, the fire's hurt) */
 .mp-burn { position: fixed; inset: 0; z-index: 8; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 96, 20, .38) 100%); animation: burn-pulse .55s ease-in-out infinite alternate; }
 .mp-burn[hidden] { display: none; }

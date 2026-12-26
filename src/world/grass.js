@@ -135,15 +135,17 @@ function fillGeo(m, P, A, n = 1) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(A, n));
   m.geometry.dispose(); m.geometry = g;
 }
+function footMeshes() {
+  if (solid) return;
+  const v = `varying float vF; varying vec2 vW; attribute float aFall; void main() { vF = aFall; vW = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+  solid = dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; void main() { oC = oP = vec4(0.0); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor }), 2);
+  band = dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: `layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying float vF; varying vec2 vW; uniform sampler2D uMacro;
+    void main() { vec4 n = texture2D(uMacro, vW * 0.043); float a = vF * vF * smoothstep(0.25, 0.7, n.b) * 1.0; oC = oP = vec4(vec3(0.0), a); }`, uniforms: { uMacro: { value: macroTex() } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.DstAlphaFactor, blendDstAlpha: THREE.OneFactor }), 1);
+}
 function onGround() {
-  if (!solid) {
-    const v = `varying float vF; varying vec2 vW; attribute float aFall; void main() { vF = aFall; vW = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
-    solid = dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; void main() { oC = oP = vec4(0.0); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor }), 2);
-    band = dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: `layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying float vF; varying vec2 vW; uniform sampler2D uMacro;
-      void main() { vec4 n = texture2D(uMacro, vW * 0.043); float a = vF * vF * smoothstep(0.25, 0.7, n.b) * 1.0; oC = oP = vec4(vec3(0.0), a); }`, uniforms: { uMacro: { value: macroTex() } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.DstAlphaFactor, blendDstAlpha: THREE.OneFactor }), 1);
-  }
+  footMeshes();
   const x0 = cx - HALF - 1, x1 = cx + HALF + 1, z0 = cz - HALF - 1, z1 = cz + HALF + 1, S = [], B = [], F = [];
   const seg = (ax, az, bx, bz, w) => {   // a strip w wide to each side of a wall, fading out
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) return;
@@ -182,6 +184,11 @@ const CUTS = new Map();   // key → [x, z, r, until]
 let cut = null, fresh = false;   // fresh: some of them are not in the map yet
 function grassCut(key, x, z, r, ttl = Infinity) { CUTS.set(key, [x, z, r, performance.now() + ttl]); fresh = true; }
 const grassBack = key => CUTS.delete(key);
+function cutMesh() {
+  return (cut ||= dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'attribute vec2 aFall; varying vec2 vF; void main() { vF = aFall; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying vec2 vF; void main() { float k = smoothstep(0.6, 1.0, length(vF)); oC = oP = vec4(vec3(0.0), k); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }), 3));
+}
 function drawCuts() {
   fresh = false; const now = performance.now(), P = [], F = [];
   for (const [k, [x, z, r, until]] of CUTS) {
@@ -190,9 +197,7 @@ function drawCuts() {
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { P.push(x + a * r, 0, z + b * r); F.push(a, b); }
   }
   if (!P.length) return;
-  if (!cut) cut = dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'attribute vec2 aFall; varying vec2 vF; void main() { vF = aFall; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying vec2 vF; void main() { float k = smoothstep(0.6, 1.0, length(vF)); oC = oP = vec4(vec3(0.0), k); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }), 3);
+  cutMesh();
   fillGeo(cut, P, F, 2); draw([cut], false);
 }
 const CC = new THREE.Color();
@@ -203,13 +208,27 @@ function draw(list, clear) {
   try { top.children = list; renderer.setRenderTarget(rt); if (clear) { renderer.setClearColor(0x000000, 0); renderer.clear(); } renderer.render(top, cam); }
   finally { top.children = []; renderer.autoClear = ac; renderer.setRenderTarget(was); renderer.setClearColor(CC, ca); renderer.shadowMap.needsUpdate = nu; }
 }
+function mapTarget() {
+  if (rt) return;
+  rt = new THREE.WebGLRenderTarget(RES, RES, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+  rt.textures[1].type = THREE.HalfFloatType; GRASS_U.tGrassC.value = rt.textures[0]; GRASS_U.tGrassP.value = rt.textures[1];
+}
+/* The programs of the map, asked for with those of the city (src/main.js, before warmUp waits for them all). The first map
+   compiled only what lies round the eye of the load: the grounds of the works and the fortress, the kerbs of another make
+   and the cut round an item came later, one by one, each in the frame of a spawn that needed it. */
+function askGrass() {
+  if (!POST) return;
+  mapTarget(); if (!layers) findLayers(); footMeshes();
+  const seen = new Set(), list = [band, solid, cutMesh()], was = renderer.getRenderTarget();
+  for (const [o, m] of [...layers.map(l => [l.o, l.m]), ...stones.map(o => [o, NONE])]) {
+    const k = m.uuid + (o.isBatchedMesh ? 'b' : '') + Object.keys(o.geometry.attributes).sort(); if (seen.has(k)) continue; seen.add(k);
+    const s = Object.create(o); s.children = []; s.material = m; list.push(s);
+  }
+  try { top.children = list; renderer.setRenderTarget(rt); renderer.compile(top, cam); } finally { top.children = []; renderer.setRenderTarget(was); }
+}
 function drawMap(x, z) {
   const t0 = performance.now();
-  if (!rt) {
-    rt = new THREE.WebGLRenderTarget(RES, RES, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
-    rt.textures[1].type = THREE.HalfFloatType; GRASS_U.tGrassC.value = rt.textures[0]; GRASS_U.tGrassP.value = rt.textures[1];
-  }
-  if (!layers) findLayers();
+  mapTarget(); if (!layers) findLayers();
   cx = Math.round(x / TILE) * TILE; cz = Math.round(z / TILE) * TILE; cy = terrainH(cx, cz); uY0.value = cy; paved = PAVING.uPavBox.value.z;
   cam.position.set(cx, UP, cz); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld();
   onGround();
@@ -432,4 +451,4 @@ function grassFrame(R = 34) {
 function buildGrass() { if (POST && !LV) build(); }
 function firstMap() { if (POST) drawMap(camera.position.x, camera.position.z); }
 
-export { STAT as GRASS, buildGrass, firstMap, grassBack, grassCut, grassFrame };
+export { STAT as GRASS, askGrass, buildGrass, firstMap, grassBack, grassCut, grassFrame };
