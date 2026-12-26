@@ -10,6 +10,8 @@ import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, terrainH, waterLevel } from './terrain.js';
 import { cutGrid, cutMeshes, giveGround, sagOf } from './ground-jobs.js';
+import { settled } from './ground-ready.js';
+import { TOUCH } from '../render/device.js';
 import { DEEP, TOP_CLEAR, surfaceIndex } from './ground-work.mjs';
 import { groundCover, shownOf } from './ground-cover.mjs';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
@@ -280,19 +282,22 @@ async function terrainDepth(dip) {
 }
 /* The land use of the city read, and the ground cut to the relief, started as soon as the heights are final
    (terrainInit): the helpers beside the page cut it (src/world/ground-jobs.js) while the page builds what does not
-   stand on it (src/main.js), buildGround takes it over */
+   stand on it (src/main.js), buildGround takes it over. made: a phone has it cut already (src/world/ground-ready.js); kept: what
+   is to go into that file */
 const BX = Math.ceil(2 * HX / 400), BZ = Math.ceil(2 * HY / 400);
 let baseCut = null, areaCut = null;
 /* The ground of the city lies on the heights to within 0.35 m, which grass forgives. Inside the fortress it is paved and
    meets the works, whose triangles lie on the heights to the centimetre (src/fortress/ground.js): there, TOWN metres round
    its middle, it lies to within FINE, and so do the areas of the map within the walls */
 const TOWN = 330, FINE = 0.1, inTown = b => FORT.ok && Math.hypot((b[0] + b[2]) / 2 - FORT.cx, (b[1] + b[3]) / 2 - FORT.cz) + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 < FORT.R;
-async function startGround() {
-  if (TERR.on) { giveGround(); baseCut = cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null); }
+async function startGround(made = null, kept = null) {
+  const own = (get, keep) => async i => { const c = TOUCH ? settled(await get(i)) : await get(i); if (kept) keep(c, i); return c; };
+  if (TERR.on) { giveGround(); baseCut = made ? () => made.base : own(cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null), c => { kept.base = c; }); }
   for (const a of C.a) { const rings = a.slice(1).map(dec); if (a[0] === 0 && FORT.ok && fortPond(rings[0])) continue; const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
   AREAS.sort((p, q) => AREA_ORDER.indexOf(p.cls) - AREA_ORDER.indexOf(q.cls));
+  if (made) { areaCut = i => made.areas[i]; return; }
   const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0, soft: AREA_SOFT[a.cls] || 0 }); }
-  areaCut = TERR.on ? cutMeshes(parts) : i => parts[i];
+  areaCut = TERR.on ? own(cutMeshes(parts), (c, i) => { kept.areas[i] = c; }) : i => parts[i];
 }
 const FORT_GRASS = hb('#626e47');
 function inFortTown(r) { let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i] * 2 / r.length; z += r[i + 1] * 2 / r.length; } return pip(x, z, FORT_TOWN); }

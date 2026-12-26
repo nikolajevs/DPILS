@@ -14,6 +14,7 @@ import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
 // stays hidden until a fight is running (src/ui/startfx.js). The grid runs only in the lobby.
 import './ui/startfx.js';
+import { readyAt } from './core/ready-at.js';
 import { cacheReady, countKept, forget } from './core/phone-cache.js';   // a phone keeps the files below for the next visit (sw.js)
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
@@ -46,6 +47,8 @@ const loadFonts = () => document.fonts && document.fonts.load
    compressing on the fly), the files share the bar equally, each by its own bytes when its size is known, and the label
    shows the megabytes without a total: never a total that is not true. */
 async function download() {
+  // a phone that gets the heights finished has no use for their file, a tenth of the download and 15 MB of text (src/world/ground-ready.js)
+  if (readyAt('ground')) FILES.splice(FILES.indexOf('terrain.js'), 1);
   const n = FILES.length, got = FILES.map(() => 0), size = FILES.map(() => 0), done = FILES.map(() => false);
   let answered = 0, exact = false, shownAt = 0;
   const update = force => {

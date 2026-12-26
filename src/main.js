@@ -91,6 +91,7 @@ import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
 import { streetNames, streetsDone, streetsIn, streetsOut, streetsSettle } from './world/streets-ready.js';
 import { askReady, takeReady } from './core/ready.js';
+import { groundIn, groundOut, keepGround } from './world/ground-ready.js';
 import { pack } from './core/ready-pack.mjs';
 import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
@@ -99,6 +100,7 @@ import { keepHouses } from './buildings/houses.mjs';
 import { kitMaterials, matKit } from './buildings/kit-material.js';
 import './world/palette.js';
 import './render/materials.js';
+import { askAtlases, askFacades, atlasesHere } from './render/atlases.js';
 import './render/textures.js';
 import { TERR, terrainH, terrainInit, walkLift } from './world/terrain.js';
 import { GPU, U, camera, renderer, scene } from './render/renderer.js';
@@ -150,9 +152,15 @@ const step = (key, text, share = 1, reported = false) => {
     const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
     if (!TOUCH && !TOOL.lean) models.then(lobby);
     // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
-    // paints the textures and plans the houses, which do not stand on it
-    openHelpers(); askReady('streets', streetNames);   // the streets come finished, if the site has them (src/core/ready.js)
-    await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
+    // paints the textures and plans the houses, which do not stand on it. A phone gets the ground and the streets finished,
+    // if the site has them (src/core/ready.js): there a helper unpacks them meanwhile, and the heights come last
+    openHelpers(); const groundLast = askReady('ground') || !!TOOL.ready; askReady('streets', streetNames); askFacades();
+    const cutGround = async () => {
+      const laid = await takeReady('ground', async v => { const made = groundIn(v); await terrainInit(made.heights); await startGround(made); });
+      if (!laid) { const kept = TOOL.ready ? keepGround() : null; await terrainInit(null, kept); await startGround(null, kept); }
+      return laid;
+    };
+    await step('materials', 'Рисую фасады и крыши…'); let groundLaid = groundLast ? null : await cutGround();
     await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
     await treeShapes(); sendGeometry(new THREE.PlaneGeometry());   // what draws while the city is built draws for the first time now, before a line of shaders stands there
@@ -164,9 +172,10 @@ const step = (key, text, share = 1, reported = false) => {
     shaders(); models.then(() => ask(samples()));
     if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
     await planHalls();
-    await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround(); shaders();
+    await step('ground', 'Заливаю Даугаву и озёра…'); if (groundLast) groundLaid = await cutGround(); await buildGround();
+    await TOOL.ready?.('ground', groundLaid, () => pack(groundOut())); askAtlases(); shaders();   // ready: tools/ready.mjs
     await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); const laid = await takeReady('streets', streetsIn); if (!laid) { await buildLines(); streetsSettle(); }
-    await TOOL.ready?.('streets', laid, () => pack(streetsOut())); streetsDone(); shaders();   // ready: tools/ready.mjs
+    await TOOL.ready?.('streets', laid, () => pack(streetsOut())); streetsDone(); shaders();
     startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
@@ -206,6 +215,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
     if (!TOOL.lean) await makePics();
+    await atlasesHere();   // painted by a helper on a phone (src/render/atlases.js)
     if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);

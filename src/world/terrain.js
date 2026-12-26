@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { maker } from '../core/made.mjs';
 import { rest } from '../core/pause.js';
+import { readyAt } from '../core/ready-at.js';
 import { fortGround, fortReady } from '../fortress/ground-height.js';
 import { gfCarve } from '../landmarks/griva-fortress.js';
 import { spwGround } from '../landmarks/speedway.js';
@@ -212,15 +213,26 @@ function railEndH(x, z) {
   let b = 2, h = null; for (let i = 0; i < RAIL_ENDS.length; i += 3) { const d = Math.hypot(RAIL_ENDS[i] - x, RAIL_ENDS[i + 1] - z); if (d < b) { b = d; h = RAIL_ENDS[i + 2] - TERR.ref; } }
   return h;
 }
-async function terrainInit() {
-  const T = window.TERRAIN; if (!T || !T.h) return;
-  const q = terrainHeights(T), n = q.length; T.h = null;   // the text (2 MB) is not needed once read
+/* What terrain.js says of the ground, read and levelled where the page levels it (src/world/terrain-level.mjs, the server does
+   the same) → T: the numbers of the grid; q: its heights; det: the tiles of the fine detail. A phone gets all of it finished
+   and does not even load the file (src/world/ground-ready.js, src/boot.js); if that did not work out, the file comes now. */
+async function readHeights() {
+  if (!window.TERRAIN && readyAt('ground')) {
+    const r = await fetch('terrain.js'); if (!r.ok) throw new Error(`terrain.js: HTTP ${r.status}`);
+    const s = document.createElement('script'); s.text = await r.text(); document.head.appendChild(s); s.remove();
+  }
+  const T = window.TERRAIN; if (!T || !T.h) return null;
+  const q = terrainHeights(T); T.h = null;   // the text (2 MB) is not needed once read
   const det = terrainDetail(T); T.dm = T.dh = null;   // the fine detail (11 MB of text)
-  Object.assign(TERR, { x0: T.x0, z0: T.z0, s: T.step, nx: T.nx, nz: T.nz, q, mt: Math.max(2.5, 0.6 * T.step) });
-  // where the page levels the ground itself (src/world/terrain-level.mjs, the server does the same); keep: how much of the
-  // fine detail stays at each node of the grid
-  const keep = new Float32Array(n).fill(1);
+  const keep = new Float32Array(q.length).fill(1);   // how much of the fine detail stays at each node of the grid
   for (const _ of levelGround(T, q, keep, C, dec, window.FORT_LAND)) await rest();
+  return { T, q, det: det && detailTiles(T, det, detailKeep(T, keep)) };
+}
+// made: the finished heights; kept: what is to go into their file (src/world/ground-ready.js)
+async function terrainInit(made = null, kept = null) {
+  const m = made || await readHeights(); if (!m) return; if (kept) kept.heights = m;
+  const { T, q } = m, n = q.length;
+  Object.assign(TERR, { x0: T.x0, z0: T.z0, s: T.step, nx: T.nx, nz: T.nz, q, mt: Math.max(2.5, 0.6 * T.step) });
   // the Grīva bridgehead fort: rampart band raised, moats dug (src/landmarks/griva-fortress.js) — on a coarse grid only:
   // the lidar 5 m grid has its ramparts (half of the band 1.7 m and more over the ground round it) and moats (3.5 m
   // deep) already, and the carve doubled them
@@ -230,7 +242,7 @@ async function terrainInit() {
   const data = new Uint8Array(n * 2); for (let k = 0; k < n; k++) { const v = Math.max(0, q[k]); data[2 * k] = v >> 8; data[2 * k + 1] = v & 255; }
   const tex = new THREE.DataTexture(data, T.nx, T.nz, THREE.RGFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.unpackAlignment = 2; tex.needsUpdate = true;
   U.tTerr.value = tex; U.uTerrA.value.set(T.x0, T.z0, 1 / T.step, 1); U.uTerrB.value.set(T.nx, T.nz, TERR.ref, 0);
-  if (det) { await rest(); detailInit(T, det, keep); }
+  if (m.det) { await rest(); detailInit(m.det); }
   await rest(); const p = upPatch(); if (p) setPatch(p);   // Daugavas iela under the end of Vienības tilts (src/world/underpass.js)
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
   setPatch(ocPondPatch(T.base));   // the pond of Olimpiskais centrs in its steep banks, the ends of its footbridge at the deck (src/world/olympic-pond.js)
@@ -243,10 +255,9 @@ async function terrainInit() {
   await rest(); fortReady();   // the works of the fortress stand on heights of their own (src/fortress/works.mjs)
 }
 /* The fine detail (terrain.js d: the 1 m lattice of the lidar, smoothed, with the streets levelled, over the bilinear
-   grid; tools/terrain.js) into TERR.det for terrainH, and into one texture for the shaders (tDet, above). keep scales it
-   at the nodes of the grid where the page levelled the ground. */
-function detailInit(T, det, keep) {
-  const D = detailTiles(T, det, detailKeep(T, keep)), A = D.a * D.a;
+   grid; tools/terrain.js) in its tiles D into TERR.det for terrainH, and into one texture for the shaders (tDet, above). */
+function detailInit(D) {
+  const A = D.a * D.a;
   // the largest value of each tile (subTris lets a block of it pass whole when the grid and it stay within the tolerance)
   // and superblocks of 8 × 8 blocks with the largest value of their tiles (detAmp)
   D.amp = new Float32Array(D.n); for (let t = 0; t < D.n; t++) { let m = 0; for (let k = t * A; k < (t + 1) * A; k++) m = Math.max(m, Math.abs(D.t[k])); D.amp[t] = m * D.q; }
