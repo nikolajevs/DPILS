@@ -101,4 +101,7 @@ const packing = () => want;   // whether the models come packed: known once a mo
 const mayPack = () => may;   // whether pictures are packed at all: the city asks the card itself (pack-city.js)
 const normalFormat = () => FORMATS[kind][1];   // of their packed normal maps
 
-export { ONLY, STAT as PACK, glassDone, lookAt, mayPack, normalFormat, packModel, packing };
+// for a packer in another context of this page: the format to take and whether the card has been tested for it already
+const tested = () => (able ? [kind, true] : [ONLY]);
+
+export { STAT as PACK, glassDone, lookAt, mayPack, normalFormat, packModel, packing, tested };

@@ -15,19 +15,37 @@ import { isStandIn, toBatch } from './batch.js';
    frame. A program that is done is also read at once, a few milliseconds of them a frame (touch): its info log, its
    uniforms and attributes, which three reads at its first draw — questions that each wait for the GPU process, and
    in the middle of the cube shots, with the GPU busy drawing the city, they waited ~10 ms apiece (1–1.3 s in all).
-   Without the extension three counts a program as ready at once, and nothing waits (as before).
    report(f): the share of the programs that are ready; limit: the most it waits (ms), whatever is left is then
    finished by its first draw. */
 const touched = new WeakSet();
+const STAT = { early: 0, all: 0, left: 0, wait: 0 };   // how many programs were done by the end of the build, how many there were at the first frame, how many requests had not had their turn by then; how long the page stood still over its questions, ms (the panel of F3)
+/* Chrome on Android has no such extension (a third of a percent of its visitors do: web3dsurvey.com, December 2026), and
+   three counts every program there as ready at once. So nothing was asked for while the city was built, the process of
+   the video card had nothing to do for two minutes, and then the page stood still for 75 s while it compiled all 230
+   programs one after another (a Mali-G76, 2026-12-26). But asking alone never stops the page: the request goes to that
+   process and is compiled there, in turn. Only a question about the program waits — and a fence set behind the request
+   can be looked at without waiting: once it has passed, so has all that was asked for before it.
+   settle(target): a fence behind the programs asked for since the last call; what stands before a passed one is done. */
+const beside = target => target.extensions.has('KHR_parallel_shader_compile');
+const asked = new WeakSet(), linked = new WeakSet(), fences = new WeakMap();   // fences: renderer → [{ sync, list }], the oldest first
+function settle(target) {
+  const gl = target.getContext(), lost = gl.isContextLost(); let q = fences.get(target); if (!q) fences.set(target, q = []);
+  const list = (target.info.programs || []).filter(p => !asked.has(p));
+  if (list.length) { for (const p of list) asked.add(p); q.push({ sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), list }); gl.flush(); }
+  while (q.length && (lost || !q[0].sync || gl.getSyncParameter(q[0].sync, gl.SYNC_STATUS) === gl.SIGNALED)) { const f = q.shift(); if (f.sync) gl.deleteSync(f.sync); for (const p of f.list) linked.add(p); }
+}
+const isDone = (p, target) => (beside(target) ? p.isReady() : linked.has(p));
 function touch(list, n, ms) {
   const t0 = performance.now();
   for (let i = 0; i < n && performance.now() - t0 < ms; i++) { const p = list[i]; if (!touched.has(p)) { touched.add(p); p.getUniforms(); p.getAttributes(); } }
+  STAT.wait += performance.now() - t0;
 }
 async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
   const t0 = performance.now();
   for (;;) {
+    if (!beside(target)) settle(target);
     const list = target.info.programs || [];
-    let ready = 0; while (ready < list.length && list[ready].isReady()) ready++;
+    let ready = 0; while (ready < list.length && isDone(list[ready], target)) ready++;
     touch(list, ready, 8);
     if (report) report(list.length ? ready / list.length : 1);
     if ((ready >= list.length && list.every(p => touched.has(p))) || performance.now() - t0 > limit) return;
@@ -106,20 +124,33 @@ function compileSome(objs, i, cam, ms = Infinity, stopAt = Infinity) {
    the driver compiles them beside the build, and warmUp (src/render/post.js) finds most of them done.
    A few milliseconds a frame between the slices of the build, no more than QUEUE of them waiting at a time (see warmUp).
    What the batches will take (src/render/batch.js, made only when all of the city stands) is asked for as a batch draws
-   it: a stand-in with the flag of a batch. Only where the browser compiles beside the page (KHR_parallel_shader_compile).
+   it: a stand-in with the flag of a batch.
+   Where the programs are compiled one after another (settle), only LINE of them wait at a time: whatever else the page
+   has to ask the video card for in the middle of the build waits for all of them. They are read in warmUp.
    roots: the scene, and what joins it later (the samples of the players and the guns); target(): sets the target the
    scene is drawn into; first: what else to ask for, once ([a function, …]). */
-const QUEUE = 12;
+const QUEUE = 12, LINE = 3;
 const early = { seen: new Set(), shadows: new Set(), queue: [], on: false, over: false };
+/* What a program depends on in a geometry: which attributes it has, not what lies in them. By the time a request gets
+   its turn a batch may have taken the geometry of its piece (o.geometry = EMPTY), and a program without the normals was
+   compiled for nothing: 35 of them on a phone. So the request keeps the names alone, and none of the arrays. */
+const NONE = new Float32Array(0), shells = new WeakMap();
+function shell(g) {
+  let s = shells.get(g); if (s) return s;
+  const bare = a => new THREE.BufferAttribute(NONE, a.itemSize);
+  s = new THREE.BufferGeometry(); for (const n in g.attributes) s.setAttribute(n, bare(g.attributes[n]));
+  for (const n in g.morphAttributes) s.morphAttributes[n] = g.morphAttributes[n].map(bare);
+  shells.set(g, s); return s;
+}
 function askEarly(roots, before, cam, target, nextFrame, first) {
-  if (early.over || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  if (early.over) return;
   if (!early.seen.size) early.queue.push(...first);
   const batched = toBatch(before);
   for (const root of roots) root.traverse(o => {
     if (!o.layers.mask || isStandIn(o) || !o.material) return;
-    let s = o;
     const b = batched.get(o); if (b === -1) return;
-    if (b === 1) { s = Object.create(o); s.children = []; s.isBatchedMesh = true; s._colorsTexture = null; }
+    const s = Object.create(o); s.children = []; s.geometry = shell(o.geometry);
+    if (b === 1) { s.isBatchedMesh = true; s._colorsTexture = null; }
     let fresh = false; for (const m of materialsOf(o)) { const k = comboKey(s, m); if (!early.seen.has(k)) { early.seen.add(k); fresh = true; } }
     if (fresh) early.queue.push(() => { const all = scene.children; scene.children = all.filter(o => o.isLight).concat([s]); try { renderer.compile(scene, cam); } finally { scene.children = all; } });
     if (o.isMesh && renderer.shadowMap.enabled) for (const d of shadowSamples(s, early.shadows)) early.queue.push(() => compileSamples(renderer, scene, cam, [d]));
@@ -127,22 +158,29 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
   if (!early.on) { early.on = true; pumpEarly(cam, target, nextFrame).catch(e => console.warn('shaders: ' + e.message)); }
 }
 async function pumpEarly(cam, target, nextFrame) {
+  const side = beside(renderer), most = side ? QUEUE : LINE;
   while (!early.over) {
     await nextFrame(); if (early.over) break;
-    const list = renderer.info.programs; let ready = 0; while (ready < list.length && list[ready].isReady()) ready++;
-    touch(list, ready, 4);
-    if (!early.queue.length) { if (ready >= list.length && list.every(p => touched.has(p))) break; continue; }
+    if (!side) settle(renderer);
+    const list = renderer.info.programs; let ready = 0; while (ready < list.length && isDone(list[ready], renderer)) ready++;
+    if (side) touch(list, ready, 4);
+    if (!early.queue.length) { if (ready >= list.length && (!side || list.every(p => touched.has(p)))) break; continue; }
     const t0 = performance.now();
-    try { while (early.queue.length && list.length < ready + QUEUE && performance.now() - t0 < 8) { target(); early.queue.shift()(); } }
+    try { while (early.queue.length && list.length < ready + most && performance.now() - t0 < 8) { target(); early.queue.shift()(); if (!side) settle(renderer); } }
     finally { renderer.setRenderTarget(null); }
   }
   early.on = false;
 }
-function endEarly() { early.over = true; early.queue.length = 0; }
+function endEarly() {
+  if (!beside(renderer)) settle(renderer);
+  STAT.early = renderer.info.programs.filter(p => isDone(p, renderer)).length; STAT.left = early.queue.length;
+  early.over = true; early.queue.length = 0;
+}
 
 // Give the driver time to finish the first draw. A texture upload on the very next frame can otherwise
 // wait synchronously for all of that work. A zero-timeout poll keeps the loading screen responsive.
 async function finishFirstDraw(nextFrame) {
+  STAT.all = renderer.info.programs.length;
   const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!sync) return;
   try {
@@ -153,4 +191,4 @@ async function finishFirstDraw(nextFrame) {
   } finally { gl.deleteSync(sync); }
 }
 
-export { askEarly, combos, compileShadows, compileSome, endEarly, finishFirstDraw, whenReady };
+export { STAT as SHADERS, askEarly, combos, compileShadows, compileSome, endEarly, finishFirstDraw, whenReady };
