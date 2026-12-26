@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { camera, renderer, scene } from './renderer.js';
+import { POST, camera, renderer, scene } from './renderer.js';
 import { OCC } from './occlusion.js';
 import { LITE } from './device.js';
 import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
@@ -32,9 +32,10 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-li
    of the cheapest kind.
 
    The order itself: arrange, src/render/order-list.mjs (tools/order-test.mjs holds it against the old one).
-   Only for the light page (LITE, src/render/device.js), only while the city is drawn for the eye (OCC.main).
+   Only for the light page (LITE, src/render/device.js) that draws into a target of its own (POST: the canvas has no
+   stencil), only while the city is drawn for the eye (OCC.main).
    localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare). */
-const ORDER = { able: LITE, off: false, on: false, without: '' };   // without: the part left out while the frame is measured (src/game/gpu-test.js)
+const ORDER = { able: LITE && POST, off: false, on: false, without: '' };   // without: the part left out while the frame is measured (src/game/gpu-test.js)
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
 const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc };
