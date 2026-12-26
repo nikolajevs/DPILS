@@ -55,7 +55,7 @@ try {
   const net = await page.evaluate(() => {
     const by = {}; let n = 0;
     for (const r of performance.getEntriesByType('resource')) {
-      const f = new URL(r.name).pathname, kind = /\.glb$/.test(f) ? 'модели' : /\.(webp|png|jpg|svg)$/.test(f) ? 'картинки' : /\.(mp3|ogg|wav|m4a)$/.test(f) ? 'звуки' : /^\/assets\/|\.css$/.test(f) ? 'код' : /\.js$/.test(f) ? 'данные города' : 'прочее';
+      const f = new URL(r.name).pathname, kind = /\.glb$/.test(f) ? 'модели' : /\.(webp|avif|png|jpg|svg)$/.test(f) ? 'картинки' : /\.(mp3|ogg|wav|m4a)$/.test(f) ? 'звуки' : /^\/assets\/|\.css$/.test(f) ? 'код' : /\.js$/.test(f) ? 'данные города' : 'прочее';
       by[kind] = (by[kind] || 0) + r.encodedBodySize; n++;
     }
     return { by, n };

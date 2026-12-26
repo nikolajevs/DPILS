@@ -2,6 +2,8 @@
 
 Текстуры готовых GLB дополнительно перекодированы в WebP q80 без потери разрешения ([tools/shrink-models.mjs](../tools/shrink-models.mjs), геометрия уже была упакована meshopt): `fp_ak47.glb` 5,8 → 3,7 МБ, `fp_mg.glb` 0,63 → 0,57 МБ; остальные файлы оказались достаточно плотными и не тронуты. Анимации, скины и материалы сохранены; вид оружия в бою проверен без экрана (`tools/shot-items.mjs`).
 
+В `small/` лежат копии для телефона: та же геометрия, картинки не больше 512 точек. Руками их не правят: после замены модели запусти [tools/small-files.mjs](../tools/small-files.mjs).
+
 ## АК-47 (`fp_ak47.glb`)
 
 **CC BY 4.0.** This work is based on "[FPS Character Animation Pack Ak-47](https://sketchfab.com/3d-models/fps-character-animation-pack-ak-47-b95778a564094fc3a49d1d6a3b6a30ab)" by Cristian David Duque Camacho ([DuqueCD7](https://sketchfab.com/DuqueCD7)) licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
