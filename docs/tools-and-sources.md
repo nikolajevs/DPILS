@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/lobby-ui-01a29a5b | Новый интерфейс лобби, выбор бойца и подготовка к матчу | src/ui/lobby.js, src/ui/team.js, src/game/stash.js, index.html, src/style.css, textures/lobby-*, vite.config.mjs, docs/game.md |
+| Codex | codex/lobby-ui-01a29a5b | Новый интерфейс лобби, выбор бойца и подготовка к матчу | src/ui/lobby.js, src/ui/map.js, src/ui/team.js, src/game/stash.js, index.html, src/style.css, textures/lobby-*, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

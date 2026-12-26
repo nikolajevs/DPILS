@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawSpawnMap } from './map.js';
 import { CHARS, CHAR_KEYS, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, ready as gunsReady } from '../game/avatar.js';
 import { akReady, loadAK } from '../game/viewmodel.js';
 import { prop } from '../game/props.js';
@@ -120,13 +121,20 @@ function resize() {
   camera.zoom = Math.min(1, camera.aspect / .7);
   camera.updateProjectionMatrix();
 }
+function setDistance(d) {
+  dist = clamp(d, 2.25, 6.4);
+  $('lobbyZoom').setAttribute('aria-pressed', String(dist < 4));
+  idleAt = performance.now();
+}
 function bindStageInput() {
+  $('lobbyZoom').onclick = () => setDistance(dist < 4 ? 4.35 : 2.25);
+  $('lobbyReset').onclick = () => { yaw = Math.PI + .96; setDistance(4.35); };
   const cv = $('lobbyView');
   cv.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); $('lobbyDragHint').classList.add('dragged'); });
   cv.addEventListener('pointermove', e => { if (!dragging) return; yaw += (e.clientX - lastX) * 0.008; lastX = e.clientX; idleAt = performance.now(); });
   const end = e => { dragging = false; idleAt = performance.now(); cv.classList.remove('grabbing'); try { cv.releasePointerCapture(e.pointerId); } catch (err) {} };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  $('lobbyStageView').addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist + e.deltaY * 0.0025, 3.4, 6.4); idleAt = performance.now(); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); setDistance(dist + e.deltaY * .0025); }, { passive: false });
 }
 function fallback(note) { $('lobbyFallback').hidden = false; $('lobbyFallbackNote').textContent = note; }
 
@@ -363,7 +371,8 @@ function tick(t) {
   if (!dragging && !reduceMotion && t - idleAt > 2600) yaw += dt * 0.28;
   spin.rotation.y = yaw;
   if (av) av.update(dt, IDLE);
-  camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
+  camera.position.set(0, 1.32, dist);
+  camera.lookAt(0, .97 + Math.max(0, 4 - dist) * .19, 0);
   renderer.render(scene, camera);
 }
 
@@ -401,66 +410,91 @@ function autoPick() {
   setServerPick((back || openFirst(list) || nextFirst(list)).id);
 }
 function pickServer(id) { userPick = true; setServerPick(id); $('mpMsg').textContent = ''; if (matchLast) paintMatch(); }
-// the rows of the list: made when the set of servers changes, their words refreshed every second
-let rows = new Map();
+// Polls keep the active match and an open picker in sync. A tick never replaces the focused row.
+const picker = $('serverPicker');
+const rows = new Map();
+$('switchServer').onclick = () => {
+  picker.showModal();
+  rows.get(serverPick())?.focus();
+};
+$('serverClose').onclick = () => picker.close();
+picker.addEventListener('click', e => { if (e.target === picker && !picker.matches(':hover')) picker.close(); });
+picker.addEventListener('keydown', e => {
+  e.stopPropagation();
+  const buttons = [...rows.values()], i = buttons.indexOf(e.target);
+  if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const n = buttons.length, next = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: n - 1 }[e.key];
+  if (next != null) { e.preventDefault(); buttons[(next + n) % n].focus(); }
+});
+
 function paintList(list) {
   const box = $('srvList');
-  box.hidden = list.length < 2;
-  if (list.length < 2) return;
   if (list.map(v => v.id).join() !== [...rows.keys()].join()) {
-    box.textContent = ''; rows = new Map();
+    box.replaceChildren(); rows.clear();
     for (const v of list) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'srv-row'; b.setAttribute('role', 'radio');
-      const dot = document.createElement('i'), name = document.createElement('b'), st = document.createElement('span'), n = document.createElement('small');
-      dot.className = 'srv-dot'; dot.setAttribute('aria-hidden', 'true'); st.className = 'srv-st'; n.className = 'srv-n';
-      b.append(dot, name, st, n); b.onclick = () => pickServer(v.id);
-      box.append(b); rows.set(v.id, { b, name, st, n });
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'srv-row';
+      b.innerHTML = '<i aria-hidden="true"></i><b></b><small></small><span></span>';
+      b.onclick = () => { pickServer(v.id); picker.close(); };
+      box.append(b); rows.set(v.id, b);
     }
   }
-  const pick = serverPick();
   for (const v of list) {
-    const r = rows.get(v.id), m = v.match, open = isOpen(v), next = clock(left(m.left));
-    r.name.textContent = v.name;
-    r.st.textContent = m.phase === 'storm' ? 'Шторм · ' + next
-      : m.phase === 'over' ? 'Итоги · ' + next
-      : open ? 'Вход открыт · ' + clock(left(m.joinLeft))
-      : 'Вход закрыт · ' + next;
-    r.n.textContent = 'Игроки ' + v.players + (v.bots ? ' · Боты ' + v.bots : '');
-    r.b.dataset.phase = open ? 'open' : m.phase;
-    checkRadio(r.b, v.id === pick);
+    const b = rows.get(v.id), m = v.match, open = isOpen(v);
+    const state = open ? 'Вход открыт' : m.phase === 'storm' ? 'Шторм' : m.phase === 'over' ? 'Итоги' : 'Вход закрыт';
+    b.querySelector('b').textContent = v.name;
+    b.querySelector('small').textContent = 'Игроки ' + v.players + ' · Боты ' + (v.bots || 0);
+    b.querySelector('span').textContent = state + ' · ' + clock(left(open ? m.joinLeft : m.left));
+    b.dataset.phase = open ? 'open' : m.phase;
+    b.setAttribute('aria-current', String(v.id === serverPick()));
   }
 }
+
 function paintMatch() {
-  const badge = $('chOnlineBadge'), box = $('matchStatus'), txt = $('matchStatusText'), go = $('goPlay');
-  const list = matchLast, alt = $('pickOpen');
+  const badge = $('chOnlineBadge'), box = $('matchStatus'), txt = $('matchStatusText');
+  const list = matchLast, alt = $('pickOpen'), change = $('switchServer');
+  change.hidden = !list || list.length < 2;
+  if (change.hidden && picker.open) picker.close();
+  $('matchPop').hidden = !list;
   if (!list) {
-    badge.hidden = alt.hidden = $('srvList').hidden = true;
+    badge.hidden = alt.hidden = $('matchTimers').hidden = true;
     box.dataset.phase = '';
-    txt.textContent = 'Нет ответа от сервера. Проверим снова через несколько секунд.';
-    go.textContent = 'Играть';
+    $('matchName').textContent = 'Даугавпилс';
+    txt.textContent = 'Нет ответа от сервера';
+    $('matchNote').hidden = false;
+    $('matchRule').textContent = 'Проверим снова через несколько секунд.';
+    $('goLabel').textContent = 'В бой'; $('goServer').textContent = '';
     return;
   }
-  paintList(list);
+  if (!change.hidden) paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
-  const m = j.match, next = clock(left(m.left));
-  const open = isOpen(j);
-  const label = m.phase === 'over' ? 'Раунд завершён. Вход закрыт.'
-    : open ? (list.length === 1 ? 'Вход открыт ещё ' + clock(left(m.joinLeft)) + ' · ' : '') + 'Шторм через ' + clock(left(m.stormIn)) + ' · До конца раунда ' + next
-    : (m.phase === 'storm' ? 'Шторм' + (j.storm ? ' · в живых ' + j.storm.alive : '') : 'Шторм через ' + clock(left(m.stormIn))) + ' · Новый раунд через ' + next + '. Вернуться могут только участники.';
-  txt.textContent = (list.length === 1 ? 'Игроки ' + j.players + ' · Боты ' + (j.bots || 0) + ' · ' : '') + label;
+  const m = j.match, next = clock(left(m.left)), open = isOpen(j);
+  const over = m.phase === 'over', inStorm = m.phase === 'storm';
   box.dataset.phase = open ? 'open' : m.phase;
-  // the home door: the best of the list — an open door first, then a storm to watch, then the next match
+  txt.textContent = open ? 'Вход открыт ещё ' + clock(left(m.joinLeft))
+    : over ? 'Раунд завершён' : inStorm ? 'Шторм · вход закрыт' : 'Вход закрыт';
+  $('matchName').textContent = j.name || 'Даугавпилс';
+  $('matchPlayers').textContent = j.players;
+  $('matchBots').textContent = j.bots || 0;
+  $('matchTimers').hidden = over;
+  $('stormLabel').textContent = inStorm ? 'В живых' : 'До шторма';
+  $('stormTime').textContent = inStorm ? (j.storm?.alive ?? '—') : clock(left(m.stormIn));
+  $('roundLabel').textContent = open ? 'До конца раунда' : 'Новый раунд';
+  $('roundTime').textContent = next;
   const best = openFirst(list), storm = list.find(v => v.match.phase === 'storm'), soon = nextFirst(list);
   alt.hidden = open || !best;
+  $('matchNote').hidden = open || (over && !best);
+  $('matchRule').textContent = over ? 'Можно войти в другой раунд' : 'Вернуться могут только участники раунда';
   if (!alt.hidden) {
     alt.textContent = 'Выбрать «' + best.name + '»';
-    alt.onclick = () => { pickServer(best.id); rows.get(best.id).b.focus(); };
+    alt.onclick = () => { pickServer(best.id); change.focus({ preventScroll: true }); };
   }
   badge.hidden = false;
   badge.textContent = best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'раунд через ' + clock(left(soon.match.left));
   badge.dataset.phase = best ? 'open' : storm ? 'play' : 'wait';
-  go.textContent = open ? 'Играть' + (list.length > 1 ? ' на «' + j.name + '»' : '') : 'Вернуться в раунд';
-  if (m.phase === 'over') $('roundWait').textContent = 'Новый раунд через ' + next;
+  $('goLabel').textContent = open ? 'В бой' : 'Вернуться в раунд';
+  $('goServer').textContent = open ? (j.name || 'Даугавпилс') : '';
+  if (over) $('roundWait').textContent = 'Новый раунд через ' + next;
 }
 window.addEventListener('dpils-ready', () => { if (matchLast) paintMatch(); });
 window.addEventListener('dpils-server', e => { if (!STATE.mp) pickServer(+e.detail); });   // «К нему»: the teammate's server
@@ -555,7 +589,10 @@ new MutationObserver(() => { if (document.body.classList.contains('mp') && fight
   .observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 /* ---------- open / close (src/ui/start.js) ---------- */
+function previewSpawn() { drawSpawnMap($('spawnMap'), $('mpSpawn').value); }
+$('mpSpawn').addEventListener('change', previewSpawn);
 function openLobby() {
+  previewSpawn();
   open = true;
   idleAt = performance.now();
   buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
@@ -567,6 +604,7 @@ function openLobby() {
 // the card is up for a moment, on the way back into a fight: the stage stays asleep and says so
 function lobbyAside(note) { if (!lost && !sleeping) return; fallback(note); $('lobbyStageView').classList.add('waking'); }   // wakeLobby takes it off
 function closeLobby() {
+  if (picker.open) picker.close();
   open = false;
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
 }

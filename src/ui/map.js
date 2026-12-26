@@ -363,4 +363,15 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
 
-export { big, closeMap, drawMini, mapFrame, mapTick, openMap };
+// The lobby needs one small, unlabelled tile per choice. Keep the centre under the pin at every screen size.
+function drawSpawnMap(tile, index) {
+  const place = PLACES[index];
+  tile.hidden = !place;
+  if (!place) return;
+  const job = drawMap(tile.getContext('2d'), tile.width, tile.height, place[2], place[3], .48, 1, {
+    ...PAL.night, bg: '#162f3c', bld: '#325162', major: '#9c9675', minor: '#658497', casing: '#173544',
+  });
+  while (!job.next().done) { /* one fixed-size crop, only on selection */ }
+}
+
+export { big, closeMap, drawMini, drawSpawnMap, mapFrame, mapTick, openMap };

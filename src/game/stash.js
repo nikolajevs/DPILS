@@ -10,7 +10,7 @@ import { SET, keyName } from './settings.js';
 import { setLobbyKit } from '../ui/lobby.js';
 
 /* ---------- the stash of the account, its shop and its garage (server/stash.mjs, ECON and CARS of combat.mjs) ----------
-   A modal over the start card — «Склад и гараж» on its first step, «Склад, магазин и гараж» in the online lobby — in
+   A modal over the start card, opened from home or directly from the lobby's loadout and vehicle buttons, in
    three tabs:
    - Снаряжение: the kit taken to the fight (two gun slots with their sights, the backpack, the car) beside what the
      stash holds. A click on a thing of the stash puts it into the kit (a gun into an empty slot, else the backpack; a
@@ -414,17 +414,27 @@ function effGuns() {
   });
 }
 function paintLobby() {
-  const row = $('lobbyKitRow'), coins = $('lobbyCoins');
+  const row = $('lobbyKitRow'), coins = $('lobbyCoins'), note = row.querySelector('.kit-note');
+  // Keep the four buttons mounted so closing the stash always returns focus to its opener.
+  coins.hidden = !V; note.hidden = !!V;
+  for (const b of row.querySelectorAll('button')) b.hidden = !V;
   if (!V) {
-    coins.hidden = true;
-    row.innerHTML = '<span class="kit-note">' + (account() ? (busy ? 'Загружаю склад…' : 'Склад недоступен — в бою будет казённый комплект.') : 'Склад — у аккаунта: войдите, чтобы снаряжаться.') + '</span>';
+    note.textContent = account() ? (busy ? 'Загружаю склад…' : 'Склад недоступен. В бою будет казённый комплект.') : 'Войдите в аккаунт, чтобы выбрать снаряжение.';
     setLobbyKit(null); return;
   }
-  coins.hidden = false; coins.innerHTML = COIN + '<b>' + fmt(V.coins) + '</b> Ls';
+  coins.innerHTML = COIN + '<b>' + fmt(V.coins) + '</b> Ls';
   const g = effGuns(), kit = V.kit, missing = missingSlots(kit);
   const packN = missing.pack.filter(x => !x).length, car = kit.car && !missing.car ? carOf(kit.car) : null;
-  row.innerHTML = g.map(x => '<span class="kit-gun' + (x.lent ? ' lent' : '') + '">' + picHtml('g' + x.w) + '<b>' + esc(nameOf('g' + x.w)) + '</b><small>' + (x.lent ? 'казённый' : x.a ? esc(SHORT[x.a].toLowerCase()) : 'без прицела') + '</small></span>').join('')
-    + '<span class="kit-misc"><b>' + (packN ? 'рюкзак: ' + packN : 'рюкзак пуст') + '</b><small>' + (car ? esc(car.name) : 'без машины') + '</small></span>';
+  row.querySelectorAll('.kit-gun').forEach((b, i) => {
+    const x = g[i], key = 'g' + x.w;
+    const hint = x.lent ? 'Казённый' : x.a ? SHORT[x.a] : 'Без прицела';
+    b.title = 'Открыть склад · ' + nameOf(key) + ' · ' + hint;
+    b.innerHTML = picHtml(key) + '<b>' + esc(nameOf(key)) + '</b><small>' + esc(hint) + '</small>';
+  });
+  row.querySelector('.kit-pack b').textContent = packN + ' / ' + INV.packSlots;
+  const garage = row.querySelector('.kit-car');
+  garage.title = car ? 'Открыть гараж · ' + car.name : 'Выбрать машину в гараже';
+  garage.innerHTML = (car ? garThumb(CARS.indexOf(car)) : CAR_SVG) + '<span><small>Гараж</small><b>' + (car ? esc(car.name) : 'Без машины') + '</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
   fillPics(row);
   setLobbyKit({ gun: g[0].w, attach: g[0].a });
 }
@@ -560,6 +570,10 @@ window.addEventListener('keydown', e => {
 }, true);
 $('bStashStart').onclick = () => openStash('kit');
 $('bStashLobby').onclick = () => openStash('kit');
+$('lobbyKitRow').onclick = e => {
+  const b = e.target.closest('button[data-open]');
+  if (b) openStash(b.dataset.open);
+};
 // the online lobby opened (src/ui/start.js): the kit line and the coins, fresh from the server
 function lobbyStash() { paintLobby(); if (account()) call('get'); }
 const stashState = () => ({ open: !box.hidden, tab, view: V });   // for the tools (window.__city.stash)
