@@ -6,7 +6,7 @@ import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
-import { packing } from '../render/pack.js';
+import { normalFormat, packing } from '../render/pack.js';
 import { sendAhead } from '../render/send-ahead.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
@@ -100,7 +100,7 @@ const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
 export function carSample() {
   const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture(), tint = new THREE.PlaneGeometry();
   tint.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 3, true));   // shadeBody
-  const metal = { metalnessMap: map, roughnessMap: map }, normalMap = new THREE.Texture(); if (packing()) normalMap.format = THREE.RED_GREEN_RGTC2_Format;   // a packed one is another program (src/render/pack.js)
+  const metal = { metalnessMap: map, roughnessMap: map }, normalMap = new THREE.Texture(); if (packing()) normalMap.format = normalFormat();   // a packed one is another program (src/render/pack.js)
   for (const maps of [{ map }, { map, ...metal }, { map, normalMap }, { map, ...metal, normalMap }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide, vertexColors: !transparent });
@@ -1327,9 +1327,8 @@ function crash(k) {
 const hud = document.createElement('div'); hud.className = 'car-hud'; hud.hidden = true; hud.innerHTML = '<span class="car-dsc">DSC</span><b>0</b><small>км/ч</small><span class="car-gear">1</span><i class="car-rpm"><u></u></i>';
 const tip = document.createElement('div'); tip.className = 'car-tip'; tip.hidden = true; tip.setAttribute('role', 'status');
 function speedFxRing(rx, ry) {
-  const c = 0.55228475, x0 = (0.5 - rx).toFixed(4), x1 = (0.5 + rx).toFixed(4), y0 = (0.5 - ry).toFixed(4), y1 = (0.5 + ry).toFixed(4);
-  const dx = (rx * c).toFixed(4), dy = (ry * c).toFixed(4);
-  return `M0 0H1V1H0Z M.5 ${y0} C${(0.5 + rx * c).toFixed(4)} ${y0} ${x1} ${(0.5 - dy).toFixed(4)} ${x1} .5 C${x1} ${(0.5 + dy).toFixed(4)} ${(0.5 + dx).toFixed(4)} ${y1} .5 ${y1} C${(0.5 - dx).toFixed(4)} ${y1} ${x0} ${(0.5 + dy).toFixed(4)} ${x0} .5 C${x0} ${(0.5 - dy).toFixed(4)} ${(0.5 - dx).toFixed(4)} ${y0} .5 ${y0}Z`;
+  const c = 0.55228475, dx = rx * c, dy = ry * c, n = v => (0.5 + v).toFixed(4);   // rounded only when written: a rounded number is a string
+  return `M0 0H1V1H0Z M.5 ${n(-ry)} C${n(dx)} ${n(-ry)} ${n(rx)} ${n(-dy)} ${n(rx)} .5 C${n(rx)} ${n(dy)} ${n(dx)} ${n(ry)} .5 ${n(ry)} C${n(-dx)} ${n(ry)} ${n(-rx)} ${n(dy)} ${n(-rx)} .5 C${n(-rx)} ${n(-dy)} ${n(-dx)} ${n(-ry)} .5 ${n(-ry)}Z`;
 }
 if (!POST) {
   const speedFxDefs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

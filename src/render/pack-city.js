@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { renderer, scene } from './renderer.js';
-import { packing } from './pack.js';
+import { ONLY, mayPack } from './pack.js';
 import { fits, levelsOf, packer } from './packer.mjs';
 
 /* ---------- the pictures of the city, packed where they lie ----------
@@ -10,13 +10,16 @@ import { fits, levelsOf, packer } from './packer.mjs';
    has sent them all, the card packs each into BC7 blocks (packer.mjs) and the packed texture takes the place of the big
    one under the same THREE.Texture: no material and no program changes, and no pixel comes back to the page.
 
+   On a touch screen (early) most of them go before the first frame, one at a time: sent, packed, the big one let go. The
+   first frame sent them all at once, and the memory of a phone had to hold for a moment what it was being spared.
+
    Not here: what a shader reads as numbers and not as a picture (heights, masks, tables, the grain: they are DataTextures or
    lie in KEEP), what loses by it (KEEP; a texture that says so itself, userData.whole: the fences, holes of a few texels
    each), the normal maps (one line of colours is not enough for them, and BC5 would be another program), what is small, what
    may be painted again. A picture that does come again is sent whole into a texture of its own (needsUpdate). */
 const LEAST = 512 * 1024;   // texels
 const NORMAL = /normal|bump|N$/, KEEP = /^t(Terr|Patch|Det|Lamp|Sh)|^u(Grain|Kit)$/;
-const STAT = { packed: 0, before: 0, after: 0 };
+const STAT = { packed: 0, before: 0, after: 0 }, DONE = new WeakSet();
 const gl = renderer.getContext();
 
 function pictures() {
@@ -39,18 +42,22 @@ function shape(t, names) {
   return { p, b, layers: array ? im.depth : 0, srgb: t.colorSpace === THREE.SRGBColorSpace && !drawn };
 }
 const PARAMS = ['TEXTURE_MIN_FILTER', 'TEXTURE_MAG_FILTER', 'TEXTURE_WRAP_S', 'TEXTURE_WRAP_T', 'TEXTURE_WRAP_R'].map(n => gl[n]), ANI = gl.getExtension('EXT_texture_filter_anisotropic');
-async function packCity() {
-  if (!packing()) return;
-  const P = packer(gl); renderer.resetState(); if (!P.ok) return;
+let P = null;
+async function packCity(early = false) {
+  if (!mayPack()) return;
+  P ||= packer(gl, ONLY); renderer.resetState(); if (!P.ok) return;
   const all = pictures(), users = new Map();   // the texture of the card → how many of three draw it: two of one image share it, and three keeps count of that by itself
-  for (const t of all.keys()) { const g = renderer.properties.get(t).__webglTexture; users.set(g, (users.get(g) || 0) + 1); }
+  const later = t => early && !DONE.has(t) && t.version > 0 && t.image && !t.isRenderTargetTexture && !t.isDataTexture && t.image.width * t.image.height >= LEAST && fits(...SIZE(t)) && renderer.properties.get(t).__version !== t.version;   // big, and not on the card yet
+  for (const t of all.keys()) { const g = renderer.properties.get(t).__webglTexture; if (g) users.set(g, (users.get(g) || 0) + 1); }
   for (const [t, names] of all) {
+    if (DONE.has(t)) continue;
+    if (later(t)) { renderer.initTexture(t); const g = renderer.properties.get(t).__webglTexture; users.set(g, [...all.keys()].filter(x => x.source === t.source).length); }
     const s = shape(t, names), old = s && s.p.__webglTexture; if (!s || users.get(old) > 1) continue;
     const [w, h] = SIZE(t); if (!fits(w, h) || w * h < LEAST) continue;
     const o = { w, h, n: levelsOf(w, h), layers: s.layers, srgb: s.srgb }, keep = [...PARAMS, ...(ANI ? [ANI.TEXTURE_MAX_ANISOTROPY_EXT] : [])].map(n => [n, gl.getTexParameter(s.b, n)]);
     const e = P.encode(old, o), tex = P.store(e, o); gl.deleteBuffer(e.buf);
     gl.bindTexture(s.b, tex); for (const [n, v] of keep) if (n === (ANI && ANI.TEXTURE_MAX_ANISOTROPY_EXT)) gl.texParameterf(s.b, n, v); else gl.texParameteri(s.b, n, v); gl.bindTexture(s.b, null);
-    s.p.__webglTexture = tex; free(t); again(t); gl.deleteTexture(old); renderer.resetState();   // three deletes the packed one with the texture
+    DONE.add(t); s.p.__webglTexture = tex; free(t); again(t); gl.deleteTexture(old); renderer.resetState();   // three deletes the packed one with the texture
     STAT.packed++; STAT.before += w * h * 16 / 3 * Math.max(1, s.layers); STAT.after += e.bytes;
     await rest();
   }
@@ -59,7 +66,7 @@ const SIZE = t => [t.image.width, t.image.height];
 // painted again: whole, into a new texture (the packed one takes no pixels)
 function again(t) {
   if (Object.hasOwn(t, 'needsUpdate')) return;
-  Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) { if (!v) return; delete t.needsUpdate; t.dispose(); t.needsUpdate = true; } });
+  Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) { if (!v) return; delete t.needsUpdate; DONE.delete(t); t.dispose(); t.needsUpdate = true; } });
 }
 // the frame buffers a picture was drawn through hold it alive
 function free(t) {
