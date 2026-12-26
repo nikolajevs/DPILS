@@ -8,6 +8,7 @@ import { VR_TREES } from '../landmarks/vienibas-paving.js';
 import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
 import { fuelNoTree } from '../landmarks/fuel.js';
+import { serviceNoTree } from '../landmarks/service.js';
 import { spwNoTree } from '../landmarks/speedway.js';
 import { LM_TREES, lmClear } from '../landmarks/core.js';
 import { ssNoTree } from '../landmarks/substation.js';
@@ -59,7 +60,7 @@ async function buildTrees() {
   const farGeo = farQuad();
   // a tree: its kind, the scale of the model across (sc) and up (sy), and a variation v for its tint and turn
   const add = (x, z, type, sc, v, sy = sc * (0.88 + (v * 7 % 1) * 0.3)) => {
-    if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;
+    if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || serviceNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;
     plant(x, z, type, sc, v, sy);
   };
   const plant = (x, z, type, sc, v, sy) => {

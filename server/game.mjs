@@ -24,9 +24,11 @@ import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { PETROL, pumpAt } from './petrol.mjs';
+import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
+import { blastWear, crashWear, fireWear, kept, packWear, readWear, shotWear, worsen, WEAR } from './breakdown.mjs';
 import { brokenFences } from './fences.mjs';
 import { CRASH, FIRE_IN, blastThrough, crashHurt, crashLaw, forgetMotion, jolt, platesOn, rammer, throughMetal } from './crew.mjs';
-import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carsMeet, carVel, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelSpots, wheelStroke } from './vehicles.mjs';
+import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet, carVel, flatSag, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelShot, wheelSpots, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -92,7 +94,7 @@ export function createGame(opts) {
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   const broken = brokenFences(world, players, now);   // the fences the cars went through (fences.mjs)
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
-  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2)];
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2), packWear(c)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
      notice the meeting. Both are told the knock of the two bodies ('bump': the change of the speed and of the turn), and
      a page that has already taken it by itself lets it pass (src/game/vehicles.js carBump). Nobody is moved from here:
@@ -132,6 +134,77 @@ export function createGame(opts) {
     send(p, { t: 'gas', id: c.id, l: +c.fuel.toFixed(2), cost: stash && p.acct ? -add : cost, done: 1 });
     if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'petrol' });
   }
+  /* the breakdowns (server/breakdown.mjs): c.wear, the wear of the engine, the radiator, the steering, the brakes, the tank and
+     the tyres. The knocks come with the dents ('dent'), the boiling engine and the hard landings from the driver's page
+     ('worn', only for the worse); the bullets, the blasts and the fire are judged here (woundCar, blastCars, burnCars)
+     and told to all a few times a second ('wear'). A car that goes from the field leaves its wear on the shelf: brought
+     anew it is patched up, not whole (kept) — the car services make it whole */
+  const shelf = new Map(), shelve = c => { if (c.tank) shelf.set(c.tank, { wear: c.wear || null, dmg: c.dmg || 0, dents: c.dents || [] }); };
+  function patched(key) {
+    const o = shelf.get(key); if (!o) return { wear: null, dmg: 0, dents: [] };
+    return { wear: kept(o.wear), dmg: Math.min(o.dmg, WEAR.keepBody), dents: o.dmg > 0 ? o.dents : [] };
+  }
+  const hurtCar = c => { c.wearNew = true; };
+  // the tyres of a standing car let go or were changed: it settles on them anew (the step of the parked cars below)
+  const resettle = (c, was) => { if (!c.driver && !c.by && !c.wy && (flatSag(c) || []).join() !== was) c.wy = standing(c); };
+  const sagOf = c => (flatSag(c) || []).join();
+  function wearStep(c, t) {
+    if (!c.wearNew || t - (c.wearSaid || 0) < 150) return;
+    c.wearNew = false; c.wearSaid = t; sendAll({ t: 'wear', id: c.id, w: packWear(c), dmg: +(c.dmg || 0).toFixed(3) });
+  }
+  // a bullet of p from o along d, stopped by the city at len: the car whose metal or wheel it strikes first
+  function woundCar(p, o, d, len, W) {
+    let best = null;
+    for (const c of cars.values()) {
+      if (c === inCar(p) || Math.hypot(c.x - o[0], c.z - o[2]) > len + 4) continue;
+      const q = players.get(c.driver); if (q && (spares(p, q) || now() <= q.protectUntil)) continue;   // the own side's car, a car just come up
+      const ray = carRay(c, o, d), t = bodyRay(c, o, d, len), wheel = wheelShot(c, ray, Math.min(len, t + 0.35)), at = Math.min(t, wheel.at);
+      if (at < len && (!best || at < best.at)) best = { c, ray, t, wheel, at };
+    }
+    if (!best) return;
+    const { c, ray: { p: o1, v }, t, wheel } = best, was = sagOf(c);
+    if (shotWear(c, CAR_SPEC[c.kind], t < len ? o1.map((x, i) => x + v[i] * t) : null, wheel.hit, W.dmg)) { hurtCar(c); resettle(c, was); }
+  }
+  // a blast at o that reaches R metres: the cars it finds (power: how hard; a wall between shields the car)
+  function blastCars(o, R, power = 1) {
+    for (const c of cars.values()) {
+      if (Math.hypot(c.x - o[0], c.z - o[2]) > R + 4) continue;
+      const S = CAR_SPEC[c.kind], [lx, up, lz] = carRay(c, o, [0, 0, 0]).p;
+      const far = Math.hypot(Math.max(S.x0 - lx, 0, lx - S.x1), Math.max(0, Math.abs(lz) - S.hw), Math.max(0, up - S.h)), q = (1 - far / (0.7 * R)) * power; if (!(q > 0)) continue;
+      const a = [o[0], o[1] + 0.3, o[2]], b = [c.x - a[0], c.y + 0.7 - a[1], c.z - a[2]], l = Math.hypot(...b);
+      if (l > 0.6 && world.freePath(a, b.map(v => v / l), l) < l - 0.7) continue;
+      const was = sagOf(c), d = blastWear(c, S, [lx, up, lz], q); hurtCar(c); resettle(c, was);
+      if (d && (c.dents ??= []).length < 12) { c.dents.push(d); sendAll({ t: 'dent', id: c.id, d, dmg: +c.dmg.toFixed(3) }); }
+    }
+  }
+  // a tick of the napalm z, age ms old: the tyres that stand in it, the nose, the tail
+  function burnCars(z, age) {
+    for (const c of cars.values()) {
+      if (Math.hypot(c.x - z.x, c.z - z.z) > z.r + 3.5) continue;
+      const was = sagOf(c);
+      if (fireWear(c, CAR_SPEC[c.kind], (lx, lz) => { const [x, zz] = toWorld(c, lx, lz), k = fireUnder(z.cells, age, x, c.y + 0.1, zz); return k < NAPALM.hot ? 0 : k; })) { hurtCar(c); resettle(c, was); }
+    }
+  }
+  /* the car services (server/repair.mjs): the car stands in a bay with its driver at the wheel, the parts are mended one after
+     another, and he pays when it is over — all of it done, or he drove off — for what was done, with what he has */
+  function repairStep(c, t, dt) {
+    const p = players.get(c.driver), job = nextJob(c), say = (o = {}) => sendAll({ t: 'wear', id: c.id, w: packWear(c), dmg: +(c.dmg || 0).toFixed(3), set: 1, fix: c.fix.job, k: +c.fix.k.toFixed(2), cost: Math.round(c.fix.cost), ...o });
+    if (p && !p.bot && job >= 0 && Math.hypot(c.v || 0, c.vl || 0) < REPAIR.still && serviceAt(c)) {
+      if (!c.fix) { c.fix = { t: t + REPAIR.wait, job: -1, k: 0, cost: 0, said: t }; say(); return; }
+      const f = c.fix; if (t < f.t) return;
+      if (f.job !== job) { f.job = job; f.from = wearOf(c, job); f.said = 0; }
+      const w = wearOf(c, job), d = Math.min(w, dt / jobTime(job)), left = w - d; f.cost += d * jobPrice(job); f.k = f.from ? 1 - left / f.from : 1; let whole;
+      if (job === BODY) { c.dmg = left > 0.001 ? left : 0; if (!c.dmg) { c.dents = []; whole = 1; } }
+      else c.wear[job] = left > 0.004 ? Math.sign(c.wear[job]) * left : 0;
+      if (whole || t - f.said > 200) { f.said = t; say({ whole }); }
+      if (nextJob(c) >= 0) return;
+    }
+    const f = c.fix; if (!f) return;
+    if (nextJob(c) < 0) c.wear = null;
+    const cost = Math.round(f.cost), had = stash && p?.acct ? stash.coinsOf(p.acct) : 0, add = -Math.min(had, cost);
+    say({ done: 1, whole: c.wear || c.dmg ? undefined : 1, cost: stash && p?.acct ? -add : cost }); c.fix = null; c.fixedAt = t;
+    if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'repair' });
+  }
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
@@ -149,14 +222,15 @@ export function createGame(opts) {
   // the wheels of a car nobody holds: the ground under them, on a deck the server's ground does not know — where the car stands
   const standing = c => wheelSpots(c).map(([x, z], i) => {
     const g = world.ground(x, z, c.y), S = CAR_SPEC[c.kind];
-    return g < c.y - 1.5 && Math.abs(c.roll || 0) < 1 ? c.y + (i < 2 ? 0.5 : -0.5) * S.wb * Math.tan(c.pitch || 0) + (i % 2 ? 0.5 : -0.5) * S.track * Math.tan(c.roll || 0) : g;
+    const down = c.wear ? WEAR.sag * S.wheelR * c.wear[5 + i] : 0;   // on a flat tyre it sits lower
+    return (g < c.y - 1.5 && Math.abs(c.roll || 0) < 1 ? c.y + (i < 2 ? 0.5 : -0.5) * S.wb * Math.tan(c.pitch || 0) + (i % 2 ? 0.5 : -0.5) * S.track * Math.tan(c.roll || 0) : g) - down;
   });
   // the seats changed: a new driver (or none) comes with the car's pose, the passengers alone leave a moving car's motion as it is
   const seatsMsg = (c, wheel) => (wheel ? carMsg(c) : sendAll({ t: 'riders', id: c.id, r: c.riders }));
   function leaveCar(p) {
     const c = inCar(p), wheel = !!p.drive; if (!c) return;
     vacate(p); if (p.dac && !wheel) p.dac.move = p.dac.drop = null;   // carried until now: his own steps are counted anew
-    if (c.orphan && !occupied(c)) { cars.delete(c.id); sendAll({ t: 'carGone', id: c.id }); } else seatsMsg(c, wheel);
+    if (c.orphan && !occupied(c)) { shelve(c); cars.delete(c.id); sendAll({ t: 'carGone', id: c.id }); } else seatsMsg(c, wheel);
   }
   function sitDown(p, c, i) {   // i: 0 the wheel, 1… a passenger's place
     const wheel = !!p.drive || !i;
@@ -173,7 +247,7 @@ export function createGame(opts) {
   function dropCar(p) {
     leaveCar(p); const c = cars.get(p.id); if (!c) return;
     if (occupied(c)) { c.orphan = true; return; }   // others sit in it: they are not put out on the road
-    cars.delete(p.id); sendAll({ t: 'carGone', id: p.id });
+    shelve(c); cars.delete(p.id); sendAll({ t: 'carGone', id: p.id });
   }
   // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
   function runOver(p, c, t0, way = p.dac ? p.dac.speed * 1.3 + 2 : Infinity) {
@@ -490,6 +564,7 @@ export function createGame(opts) {
       z.lastTick = t;
       const thrower = players.get(z.by);   // a thrower who left: the fire burns on, the burnt is his own killer (as in a fall)
       const age = t - z.t0;
+      burnCars(z, age);
       for (const v of players.values()) {
         if (!v.alive) continue;
         if (thrower && spares(thrower, v)) continue;   // teammates walk through their own napalm unburnt
@@ -532,6 +607,7 @@ export function createGame(opts) {
     all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
     const blocked = (o, pt) => { const bx = pt[0] - o[0], by = pt[1] - o[1], bz = pt[2] - o[2], l = Math.hypot(bx, by, bz); return l > 0.6 && world.freePath(o, [bx / l, by / l, bz / l], l) < l - 0.7; };
+    blastCars(n.p, K.radius, K.dmg / 100);
     for (const v of players.values()) {
       if (!v.alive || !thrower) continue; if (spares(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
       const c = [v.x, v.y - 0.41 * v.eye, v.z], o = [n.p[0], n.p[1] + 0.3, n.p[2]], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], d = Math.hypot(dx, dy, dz);
@@ -957,6 +1033,7 @@ export function createGame(opts) {
       const sp = world.shotFlight ? world.shotFlight(eye, d, W.range, vel, drag, W.pen || 0) : world.shotPath(eye, d, W.range, vel, drag, W.pen || 0);   // the wall along the falling arc, thin walls punched, one ricochet off a hard glance
       let wallEye = world.trunkPath?.(eye, d, sp.dist, vel, drag) ?? sp.dist;
       const stop = Array.isArray(stops) ? stops[ri] : 0; if (typeof stop === 'number' && stop > 0 && stop < wallEye) wallEye = stop;   // a parked car or a tree trunk the shooter's page met first (src/game/mp.js fire): the server knows neither; a page can only shorten its own shot
+      woundCar(p, eye, d, wallEye, W);   // what it breaks in the car it meets (server/breakdown.mjs)
       // the metal of the cars below the beltline: a door slows the bullet as a thin wall does, the engine stops it (the glass lets it through)
       const plates = []; for (const c of cars.values()) if (c !== inCar(p)) plates.push(...platesOn(c, eye, d, wallEye) || []);
       const met = plates.length ? throughMetal(sp.walls, plates, W.pen || 0, wallEye) : { end: wallEye, walls: sp.walls, k: 1 }; wallEye = met.end;
@@ -1370,8 +1447,9 @@ export function createGame(opts) {
           const x = num(m.x, HX), z = num(m.z, HY), c0 = cars.get(p.id);
           if (Math.hypot(x - p.x, z - p.z) > 30 || (p.dac && Math.abs(m.y - p.y) > 8)) return;
           if (c0 && (occupied(c0) || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
+          if (c0) shelve(c0);
           const c = c0 || { id: p.id, driver: 0, riders: newRiders(p.car) };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, dmg: 0, dents: [], tank: tankKey(p) });   // brought anew: whole again
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, tank: tankKey(p), ...patched(tankKey(p)), wearNew: false });   // brought anew: patched up (kept)
           { const T = CAR_SPEC[c.kind].tank; setFuel(c, Math.max(T * PETROL.spare, tanks.get(c.tank) ?? T * PETROL.start)); }
           cars.set(p.id, c); carMsg(c);
         }
@@ -1384,6 +1462,7 @@ export function createGame(opts) {
           sitDown(p, c, m.s);
         }
         else if (m.t === 'gas' && p.drive) { if (Number.isFinite(m.l) && !p.drive.fill) setFuel(p.drive, Math.min(p.drive.fuel, m.l)); }   // the petrol his engine has burnt
+        else if (m.t === 'worn' && p.drive) { const c = p.drive; if (!c.fix && t0 - (c.fixedAt || 0) > 1500 && worsen(c, readWear(m.w))) hurtCar(c); }   // the engine boiled, a hard landing (src/game/breakdown.js): only for the worse
         else if (m.t === 'knock' && p.drive) {   // his car struck a pole of the street (src/world/poles.js; e: the energy it took, v: how fast it was broken off, −1: only bent): the others' pages bend or fell the same one; nothing of the fight depends on it
           if (t0 - (p.knockT || 0) > 1000) { p.knockT = t0; p.knockN = 0; }
           const k = String(m.k || '');
@@ -1429,8 +1508,9 @@ export function createGame(opts) {
           } else {
             const d = Array.isArray(m.d) && m.d.length === 5 ? m.d.map((v, i) => +num(v, i === 4 ? 40 : 3).toFixed(2)) : null; if (!d) return;
             c.dmg = Math.max(c.dmg || 0, Math.min(1, num(m.dmg, 1)));
+            crashWear(c, CAR_SPEC[c.kind], d);
             c.dents ??= []; if (c.dents.length < 12) c.dents.push(d);
-            const s = JSON.stringify({ t: 'dent', id: c.id, d, dmg: c.dmg });
+            const s = JSON.stringify({ t: 'dent', id: c.id, d, dmg: c.dmg, w: packWear(c) });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
@@ -1955,7 +2035,7 @@ export function createGame(opts) {
     through: (v, o, pt) => blastThrough(inCar(v), o, pt),
     knock: (v, vx, vy, vz) => { if (inCar(v)) return; if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else push(v, vx, vy, vz); },
     earn: (p, n, why) => earn(p, n, why), tell: send,
-    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast),
+    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast), cars: blastCars,
     evOn: () => evOn('drones'),
     busy: () => (storm ? 'storm' : siege ? 'siege' : holy ? 'holy' : roundOver ? 'round' : ''),
   });
@@ -2027,7 +2107,7 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
-    for (const c of cars.values()) if (c.driver || c.fill) fillStep(c, t, dt);
+    for (const c of cars.values()) { if (c.driver || c.fill) fillStep(c, t, dt); if (c.driver || c.fix) repairStep(c, t, dt); wearStep(c, t); }
     for (const c of cars.values()) if (!c.driver) {   // a car left without a driver: held by a page till it stops, then it settles; in the water it goes down onto the bed
       if (c.by) { if (t - c.byT < 1500 && players.has(c.by)) continue; letStand(c); }   // the page that held it is gone
       else if (!c.wy) continue;

@@ -9,7 +9,7 @@ import { modelTextures } from '../render/shrink.js';
 import { packing } from '../render/pack.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, flatSag, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
@@ -33,7 +33,8 @@ import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
-import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
+import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
+import { breakdownInit, engineDead, flats, repairing, tellWear, tornTyres, wearFx, wearMsg, wearSync, wearTick } from './breakdown.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
@@ -76,7 +77,7 @@ import { onBridge } from '../fortress/works.mjs';
    off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
-function carInit(hooks) { Object.assign(H, hooks); }
+function carInit(hooks) { Object.assign(H, hooks); breakdownInit(H); }
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
@@ -254,7 +255,7 @@ function carRiders(m) {
   const was = c.riders.filter(Boolean).length, mine = CAR.ride === c; setRiders(c, m.r);
   if (mine === (CAR.ride === c) && was !== c.riders.filter(Boolean).length && c.g.visible) doors(c, false);
 }
-// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders, v, vl, r, by, petrol]
+// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders, v, vl, r, by, petrol, wear]
 function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
@@ -264,7 +265,7 @@ function carMsg(a) {
     doors(c, false);
     if (d) c.startAt = performance.now(); else { engineStop(c.eng, true); c.eng = null; }
   }
-  c.driver = d || 0; setRiders(c, a[11]);
+  c.driver = d || 0; setRiders(c, a[11]); wearSync(c, a[17], CAR.me === c && d === me);
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(true); }   // the server let go of me (a death, a respawn): out of the seat
   c.fuel = Number.isFinite(a[16]) ? a[16] : undefined;
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
@@ -281,7 +282,7 @@ function carMsg(a) {
 }
 function carGone(id) { removeCar(id); }
 // another's page dented a car (its own, or one its car met)
-function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) || m.d.length !== 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); }
+function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) || m.d.length !== 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); if (m.w !== undefined) wearMsg(c, { w: m.w }, c === CAR.me, performance.now()); }
 // Moving cars optionally carry four brake slip ratios in one integer, from the front left to the rear right, and the
 // slip of the two driven rear tyres in another (the left one in the low four bits). The yaw rate between two snapshots
 // turns the inner wheels slower than the outer ones.
@@ -483,7 +484,7 @@ function seatFor(c) {
 }
 // out of the car onto (x, z), told to the server; the car goes on without him
 function stepOut(c, x, z, y) {
-  if (CAR.me) { tellFuel(c, H.send, performance.now(), true); leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
+  if (CAR.me) { tellFuel(c, H.send, performance.now(), true); tellWear(c, H.send, performance.now(), true); leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
   CAR.outAt = performance.now(); rebuildCrew();
   P.x = x; P.z = z; P.eye = 1.7; P.y = y + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
   H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
@@ -757,7 +758,8 @@ function markHit(c, px, pz, nx, nz, k) {
 // the damage of a knock on a car this page moves, told to the others
 function carHurt(c, now) {
   const h = c.hit; if (!h) return; c.hit = null;
-  const d = hurtCar(c, h, now); if (d) H.send({ t: 'dent', id: c.id, d, dmg: +c.dmg.toFixed(3) });
+  const was = flats(c), d = hurtCar(c, h, now); if (!d) return;
+  H.send({ t: 'dent', id: c.id, d, dmg: +c.dmg.toFixed(3) }); tornTyres(c, was);
 }
 /* an empty car this page takes to its stop: one it shoved, or its own let go on the move. Its handbrake on (c.free: rolling,
    its driver killed), it slides on its tyres till it stops; the server is told where it is and how it goes ten times a
@@ -863,7 +865,7 @@ function carDrive(dt) {
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
   if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
-  tellFuel(c, H.send, now);
+  tellFuel(c, H.send, now); tellWear(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
@@ -1378,7 +1380,7 @@ function carTick(dt) {
       else if (c.glide && !c.driver) glideStep(c, dt);
       else if (!near) c.wy = null;
       else if (!c.wy || c.x !== c.g.position.x || (c.driver && c.y !== c.g.position.y) || c.z !== c.g.position.z || c.yaw !== c.pyaw) {
-        c.wy = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
+        const sag = flatSag(c); c.wy = wheelSpots(c).map(([x, z], i) => carGround(x, z, c.y) - (sag ? sag[i] : 0));
       }
       if (c.wy && !c.shove && !c.glide) {
         const spec = CAR_SPEC[c.kind];
@@ -1393,7 +1395,7 @@ function carTick(dt) {
       /* the engine of another's car, heard within 70 m: its gas guessed from how it gathers speed (a spinning tyre:
          full), its pitch shifted by how fast it comes or goes (Doppler) */
       if (c.driver && near) { const was = c.sub || 0; if (carSub(c) && !was) waterEntry(c); }   // another's car driven into the water
-      const s = c.driver && !(c.sub > AQUA.stall) ? c === CAR.ride ? { d: 0.5, pan: 0 } : H.spot(c.x, c.y + 0.6, c.z) : null;   // drowned, its engine is dead
+      const s = c.driver && !(c.sub > AQUA.stall) && !engineDead(c) && now - (c.fixAt || -1e9) > 700 ? c === CAR.ride ? { d: 0.5, pan: 0 } : H.spot(c.x, c.y + 0.6, c.z) : null;   // drowned, broken or in the bay of a car service, its engine is dead
       if (s && s.d < 70) {
         if (!c.eng) {
           c.eng = engineMake(false, c);
@@ -1408,7 +1410,7 @@ function carTick(dt) {
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
-    tickCarGlass(c, dt); if (near) damageSmoke(c, dt, tyrePuff);
+    tickCarGlass(c, dt); if (near) wearFx(c, dt, tyrePuff, now);
     place(c);
     placeCarContact(c.contact, c, near);
   }
@@ -1419,7 +1421,8 @@ function carTick(dt) {
     speedFxSet(k);
   }
   if (c) {
-    if (c.sub > AQUA.stall || dry(c) || filling(now)) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies; so it does with the tank dry, and by the pump it is shut off
+    c.shut = c.sub > AQUA.stall || dry(c) || filling(now) || repairing(now);
+    if (c.shut || engineDead(c)) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies; so it does with the tank dry or broken, and by the pump and in the bay it is shut off
     else if (!CAR.eng) {
       CAR.eng = engineMake(true, c);
       if (CAR.stalled && CAR.eng) CAR.eng.start = CAR.eng.ctx.currentTime + 0.2;   // out of the water: the starter turns it over again
@@ -1428,7 +1431,7 @@ function carTick(dt) {
     }
     const pedal = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
     const throttle = c.brakePedal ? 0 : THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
-    engineSet(CAR.eng, c, throttle, 1, 0);
+    engineSet(CAR.eng, c, c.miss ? 0 : throttle, 1, 0);
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;
     const S = CAR_SPEC[c.kind], gt = c.gear < 0 ? 'R' : String((c.gear || 0) + 1), rx = Math.max(0, Math.min(1, ((c.rpm || S.idle) - S.idle) / (S.red - S.idle)));
     if (gearEl.textContent !== gt) gearEl.textContent = gt; rpmFill.style.transform = 'scaleX(' + rx.toFixed(3) + ')'; rpmEl.classList.toggle('red', rx > 0.9);
@@ -1436,11 +1439,11 @@ function carTick(dt) {
     dscEl.classList.toggle('work', CAR.dsc && c.esc > 0.5 && now % 260 < 150);
     const held = !c.up && (c.tumble ? c.over > 1.5 && Math.hypot(c.v, c.vl || 0) < 3 : CAR.stuck >= STUCK && !(c.sub > 0));
     document.body.classList.toggle('carstuck', held);
-    const petrol = gaugeTick(hud, c, now);
+    const petrol = gaugeTick(hud, c, now), wear = wearTick(hud, c, now), word = repairing(now) || !petrol ? wear || petrol : petrol;
     if (now > CAR.sayT) {
-      const show = held || petrol || now - CAR.tipT < 6000;
+      const show = held || word || now - CAR.tipT < 6000;
       if (show) {
-        const txt = !held && petrol ? petrol : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+        const txt = !held && word ? word : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.grenade) + ' — сигнал · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
@@ -1467,5 +1470,6 @@ const overPole = (x, z, y) => carGround(x, z, y) + poleBump(x, z, y, 0.32);   //
 const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
+function carWear(m) { const c = cars.get(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside };
+export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside };

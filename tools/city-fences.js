@@ -52,6 +52,7 @@ const SKIP = new Set([
   1213650027,   // the railing of the Olympic centre (src/landmarks/olympic-center.js)
   964033964,    // the depot's front: a wall of the building
   1102894321, 1102894322, 1102894323, 1102894324,   // the railings of the bridge of Daugavas iela and its footbridge (src/world/small-bridges.js)
+  191626324, 191626325,   // the gates of the yard of Nometņu 29 (src/landmarks/service-plan.mjs)
   1001210101, 1001210103,   // the railing before the Commandant's house in the fortress (src/fortress/arsenals.js fortPolice)
 ]);
 const STEP = 0.25, MIN_RUN = 3;
