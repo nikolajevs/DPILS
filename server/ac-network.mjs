@@ -36,8 +36,9 @@ export const honestPing = (said, net) => Math.min(said, net == null ? PING.blind
 
 // How far back the targets of a shot are looked at. The page says which moment of the fight it was drawing (at, the
 // server's time: src/game/net-clock.mjs); that is the way there, the delay it draws with and the way back here. Believed
-// as far as the server's own measures go: the delay of an even network, the round trip (at most PING.rewind), and as much
-// more as the round trips differ, for there the page draws later. line: the connection, null with the anticheat off.
+// as far as the server's own measures go: the delay of an even network (PING.view: 90 ms now, 120 on a page of before),
+// the round trip (at most PING.rewind), and as much more as the round trips differ, for there the page draws later.
+// line: the connection, null with the anticheat off.
 // A page of before 26.12.2026 says nothing: the delay and half of the round trip, as it was then.
 export function lookBack(at, t, rtt, line) {
   const rewind = line ? PING.rewind : 300;

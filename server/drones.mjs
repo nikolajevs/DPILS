@@ -32,7 +32,7 @@
 
    The blast is a grenade's (walls shield, two rays — chest and head), dmg at the heart falling to 0 at `radius`; it
    kills for nobody (W_DRONE: the kill feed names the drone) and sets off the drones close by. A bullet brings a drone
-   down: the game's bullets meet it (posAt: its place rewound by the shooter's lag, as the page draws it) and it blows
+   down: the game's bullets meet it (shownAt: its place rewound by the shooter's lag, as the page draws it) and it blows
    up where it is hit; the shooter earns ECON.drone. */
 import { DRONES, DRONE_KINDS, ECON, RAID_FORMS, RAID_PLANS } from './combat.mjs';
 
@@ -353,6 +353,10 @@ export function createRaid(g) {
     return [d.x, d.y, d.z];
   }
 
+  // where the snapshots of the moment T have it: a step before, between two steps of its flight and not at the last one
+  // (the even step, even.mjs). The bullets judge it there
+  const shownAt = (d, T) => posAt(d, T - STEP);
+
   // ---- the clock ----
   let last = now();
   function step(t = now()) {
@@ -376,7 +380,7 @@ export function createRaid(g) {
   }
 
   return {
-    step, start, drones, posAt, pub,
+    step, start, drones, posAt, shownAt, pub,
     get raid() { return raid; },
     get nextAt() { return nextAt; },
     stop() { if (!raid) return false; const t = now(); if (raid.phase === 'warn') { finish(t, 'admin'); close(t); } else finish(t, 'admin'); return true; },
@@ -389,7 +393,7 @@ export function createRaid(g) {
       if (raid) raid.downs++; if (by && g.earn) g.earn(by, Math.round(ECON.drone * d.K.coins), 'drone'); boom(d, at, by); return true;
     },
     // the drones in the air for the snapshot: [id, x, y, z, heading, mode (0 search, 1 dive, 2 leave), kind (DRONE_KINDS)]
-    snap() { if (!drones.size) return undefined; const o = []; for (const d of drones.values()) o.push([d.id, r1(d.x), r1(d.y), r1(d.z), +Math.atan2(d.vx, d.vz).toFixed(2), d.mode === 'dive' ? 1 : d.mode === 'leave' ? 2 : 0, DRONE_KINDS.indexOf(d.K)]); return o; },
+    snap(t = now()) { if (!drones.size) return undefined; const o = []; for (const d of drones.values()) o.push([d.id, ...shownAt(d, t).map(r1), +Math.atan2(d.vx, d.vz).toFixed(2), d.mode === 'dive' ? 1 : d.mode === 'leave' ? 2 : 0, DRONE_KINDS.indexOf(d.K)]); return o; },
     // the rows of that list a page at (x, z) can draw or hear: with a hundred in the air the rest is only traffic
     near(rows, x, z) { return rows && rows.filter(r => Math.abs(r[1] - x) < SEND_R && Math.abs(r[3] - z) < SEND_R); },
     STEP,

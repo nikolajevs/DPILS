@@ -17,6 +17,7 @@ import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
 import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mjs';
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
+import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
@@ -242,6 +243,12 @@ export function createGame(opts) {
     p.free = true; p.eye = 1.1; carry(p, c, i); p.fallTop = p.y; seatsMsg(c, wheel);
   }
   function carry(p, c, i) { [p.x, p.y, p.z] = seatOf(c, i); }
+  // the way of a car on the move, and where a snapshot made at t has it (even.mjs)
+  const carPath = (c, t, made) => (c.path ||= evenPath([3, 5])).add(t, [c.x, c.y, c.z, c.yaw, c.pitch || 0, c.roll || 0, c.v || 0, c.steer || 0, c.slip || 0, c.vl || 0, c.r || 0], made);
+  function carTold(c, t) {
+    const a = c.path?.at(t); if (!a) return c;
+    const [x, y, z, yaw, pitch, roll, v, steer, slip, vl, r] = a; return { kind: c.kind, x, y, z, yaw, pitch, roll, v, steer, slip, vl, r };
+  }
   const carryRiders = c => c.riders.forEach((id, k) => { const q = id && players.get(id); if (q) carry(q, c, k + 1); });
   // a car lost to the water: its middle where the bed lies deeper than most of its height (src/world/water-depth.mjs,
   // the page's own judge in src/game/vehicles.js) — its owner may call a new one from the garage beside him
@@ -371,7 +378,7 @@ export function createGame(opts) {
     }
     if (changed) sendBoard();
   }
-  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], shown: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
+  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], shown: [], path: evenPath([3]), made: sentClock(), diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
@@ -379,11 +386,11 @@ export function createGame(opts) {
   // where the player stood at time t (the shooter saw the target in the past: lookBack in ac-network.mjs);
   // the eye height, the heading and the aim's pitch (the arms swing with the gun) are rewound with the position, so a
   // crouch or a turn back then counts as it looked
-  // from his own states, or (h = p.shown) from the snapshots, exactly as the pages draw him: a snapshot carries his last
-  // state, up to 50 ms old, and at a run that is half a metre
+  // from his own states, or (h = p.shown) from the snapshots, exactly as the pages draw him: a snapshot tells where he was
+  // a little before it (even.mjs), and at a run that is half a metre and more
   function poseAt(p, t, h = p.hist) {
     const cur = { x: p.x, y: p.y, z: p.z, eye: p.eye, yaw: p.yaw, pitch: p.pitch || 0 };
-    if (!h.length || t >= h[h.length - 1][0]) return cur;
+    if (!h.length || (t >= h[h.length - 1][0] && h === p.hist)) return cur;
     const at = e => ({ x: e[1], y: e[2], z: e[3], eye: e[4] ?? 1.7, yaw: e[5] ?? 0, pitch: e[6] ?? 0 });
     if (t <= h[0][0]) return at(h[0]);
     for (let i = h.length - 1; i > 0; i--) if (h[i - 1][0] <= t) {
@@ -391,7 +398,7 @@ export function createGame(opts) {
       let dy = (b[5] ?? 0) - (a[5] ?? 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       return { x: l(a[1], b[1]), y: l(a[2], b[2]), z: l(a[3], b[3]), eye: l(a[4] ?? 1.7, b[4] ?? 1.7), yaw: (a[5] ?? 0) + dy * k, pitch: l(a[6] ?? 0, b[6] ?? 0) };
     }
-    return cur;
+    return at(h[h.length - 1]);
   }
   // ---- where somebody appears: away from the others. It was a random spot of the field for a bot (a step from the
   // player as likely as anywhere) and, in an arena, the one base point farthest from the enemies within twelve metres
@@ -465,7 +472,7 @@ export function createGame(opts) {
       if (k.target || t - k.threatAt < 4000 || t - k.hurtAt < 4000) continue;
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
-      b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = b.shown.length = 0;
+      b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = b.shown.length = 0; b.path.clear();
       k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
@@ -474,7 +481,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
@@ -949,7 +956,7 @@ export function createGame(opts) {
             if (h.dist <= NADE.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), nade: n };
           }
           for (const dr of raid.drones.values()) {   // an FPV drone of the raid (drones.mjs): met where the shooter saw it, swept over the substep
-            const h = rayToSegment(o, dir, reach + grace, raid.posAt(dr, t - (b.lag || 0)), raid.posAt(dr, nt - (b.lag || 0)));
+            const h = rayToSegment(o, dir, reach + grace, raid.shownAt(dr, t - (b.lag || 0)), raid.shownAt(dr, nt - (b.lag || 0)));
             if (h.dist <= DRONES.hitR * dr.K.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), drone: dr };
           }
         }
@@ -1438,7 +1445,7 @@ export function createGame(opts) {
           send(p, { t: 'reportAck', result: history.report(p.dac) }); return;
         }
         if (m.t === 'state' && p.alive) {
-          const dt = Math.max(0.02, Math.min(0.5, (t0 - p.t) / 1000)); p.t = t0;
+          const dt = Math.max(0.02, Math.min(0.5, (t0 - p.t) / 1000)), made = p.made(t0, m.n); p.t = t0;
           let x = num(m.x, HX), z = num(m.z, HY), y = Math.max(-50, Math.min(400, num(m.y, 400)));
           // what the state tells besides the place: the look, the crouch, the gun in the hands
           const look = () => {
@@ -1446,6 +1453,7 @@ export function createGame(opts) {
             if (p.reloadDone) dropReload(p, p.wep, t0);
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
+            p.path.add(t0, [p.x, p.y, p.z, p.yaw, p.pitch, p.eye], made);
           };
           if (p.ride) { carry(p, p.ride, seatNo(p)); p.free = false; p.fallTop = p.y; if (p.dac) p.dac.ads = m.ads === true; look(); return; }   // a passenger is where his seat is
           const car = p.drive; let nc = null;
@@ -1482,7 +1490,7 @@ export function createGame(opts) {
           }
           p.free = false;
           if (!p.dac && !first && far > cap * dt + 3) back({});   // too fast: put back
-          else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carryRiders(car); runOver(p, car, t0); meetCars(car, t0); crash(car, t0); } }
+          else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carPath(car, t0, made); carryRiders(car); runOver(p, car, t0); meetCars(car, t0); crash(car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           look();
         } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), m.stop, { nadeLag: Math.min(p.dac ? 2 * PING.rewind : 600, p.rtt), drawn: Number.isFinite(m.at) });
@@ -1501,7 +1509,7 @@ export function createGame(opts) {
           if (c0 && (occupied(c0) || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
           if (c0) shelve(c0);
           const c = c0 || { id: p.id, driver: 0, riders: newRiders(p.car) };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, tank: tankKey(p), ...patched(tankKey(p)), wearNew: false });   // brought anew: patched up (kept)
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, tank: tankKey(p), ...patched(tankKey(p)), wearNew: false }); c.path?.clear();   // brought anew: patched up (kept)
           { const T = CAR_SPEC[c.kind].tank; setFuel(c, Math.max(T * PETROL.spare, tanks.get(c.tank) ?? T * PETROL.start)); }
           cars.set(p.id, c); carMsg(c);
         }
@@ -1551,7 +1559,7 @@ export function createGame(opts) {
             const x = num(m.c[0], HX), z = num(m.c[2], HY), way = Math.hypot(x - c.x, z - c.z), lim = CAR_SPEC[c.kind].maxV * 1.3; if (way > 6.5) return;
             const took = c.by !== p.id, v = num(m.c[6], lim), vl = num(m.c[7], lim), moving = Math.hypot(v, vl) > 0.15, hs = m.c[9], sp = took ? 0 : way / Math.max(0.08, (t0 - c.byT) / 1000);
             Object.assign(c, { x, z, y: Math.max(-50, Math.min(400, num(m.c[1], 400))), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 3.15), v, vl, r: num(m.c[8], 8), by: moving ? p.id : 0, byT: t0, rise: num(m.c[10], 40) });   // roll: a car over on its side or roof (tumbleStep)
-            c.wy = Array.isArray(hs) && hs.length === 4 && hs.every(h => Number.isFinite(h) && Math.abs(h - c.y) < 3) ? hs : null; carryRiders(c);
+            c.wy = Array.isArray(hs) && hs.length === 4 && hs.every(h => Number.isFinite(h) && Math.abs(h - c.y) < 3) ? hs : null; carPath(c, t0, p.made(t0, m.n)); carryRiders(c);
             if (moving) runOver(p, c, t0, sp * 1.3);
             crash(c, t0);   // a car without a driver may still carry passengers
             if (moving && !took) return;   // on the move it is in the snapshots
@@ -2097,17 +2105,23 @@ export function createGame(opts) {
   const clock = (fn, ms) => { if (!PHASE) { timers.push(setInterval(fn, ms)); return; } timers.push(setTimeout(() => timers.push(setInterval(fn, ms)), PHASE * ms)); };
   let last = now();
   clock(() => {
-    const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
-    const cl = [], crews = [];   // the cars on the move and who sits in each
+    const t = now(), cl = [], crews = [], told = new Map();   // the cars on the move, who sits in each, and where each is told
     for (const c of cars.values()) if (c.driver || Math.hypot(c.v || 0, c.vl || 0) > 0.15 || Math.abs(c.r || 0) > 0.05) {
-      const pose = [c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)];
+      const q = carTold(c, t); told.set(c, q);
+      const pose = [c.id, +q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), +q.yaw.toFixed(3), +q.pitch.toFixed(3), +q.roll.toFixed(3), +q.v.toFixed(2), +q.steer.toFixed(3), +(q.slip || 0).toFixed(2)];
       if (c.brakeCode != null || c.spinCode != null || c.vl || c.r) pose.push(c.brakeCode ?? null);
       if (c.spinCode != null || c.vl || c.r) pose.push(c.spinCode ?? null);
-      if (c.vl || c.r) { pose.push(+(c.vl || 0).toFixed(2)); pose.push(+(c.r || 0).toFixed(3)); }
+      if (c.vl || c.r) { pose.push(+(q.vl || 0).toFixed(2)); pose.push(+(q.r || 0).toFixed(3)); }
       cl.push(pose); crews.push([c.driver, ...c.riders]);
     }
-    const t = now(), smoke = smokeCoresAt(t), d = raid.snap();
-    for (const p of players.values()) if (p.alive) { p.shown.push([t, p.x, p.y, p.z, p.eye, p.yaw, p.pitch || 0]); if (p.shown.length > 16) p.shown.shift(); }   // a second of them (poseAt)
+    const list = [];   // everybody alive, each where he was a moment before (even.mjs); who sits in a car, in his seat of the car as it is told
+    for (const p of players.values()) if (p.alive) {
+      let [x, y, z, yaw, pitch, eye] = p.path.at(t) || [p.x, p.y, p.z, p.yaw, p.pitch || 0, p.eye];
+      const car = inCar(p); if (car) [x, y, z] = seatOf(told.get(car) || car, seatNo(p));
+      list.push([p.id, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +yaw.toFixed(3), +pitch.toFixed(3), +eye.toFixed(2), p.wep]);
+      p.shown.push([t, x, y, z, eye, yaw, pitch]); if (p.shown.length > 16) p.shown.shift();   // a second of them (poseAt)
+    }
+    const smoke = smokeCoresAt(t), d = raid.snap(t);
     let everybody = '';   // the snapshot without the anticheat: the same for each
     for (const p of players.values()) if (p.conn && p.flow.ready(t, p.conn.lag)) {   // his line is behind: he waits for a newer one (wire.mjs)
       p.flow.sent(t);
@@ -2155,7 +2169,7 @@ export function createGame(opts) {
   clock(tickNades, 1000 / 30);
   clock(() => { const up = broken.tick(); if (up.length) all({ t: 'fence', up }); }, 5000);
   clock(() => advanceBullets(now()), 1000 / 30);   // the bullets in the air fly on the same clock
-  function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
+  function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) { brain.think(p, dt); if (p.alive) p.path.add(now(), [p.x, p.y, p.z, p.yaw, p.pitch || 0, p.eye]); } }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
     for (const c of cars.values()) { if (c.driver || c.fill) fillStep(c, t, dt); if (c.driver || c.fix) repairStep(c, t, dt); wearStep(c, t); }

@@ -1931,7 +1931,7 @@ function mpTick(dt) {
     const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
     if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
   }
-  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.toldAt = now; MP.ws.send(gamePacket({ t: 'state', s: NET.count, ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
+  else if ((MP.sendT -= dt) <= dt / 2 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.toldAt = now; MP.ws.send(gamePacket({ t: 'state', n: Math.round(now), s: NET.count, ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // the frame nearest to 50 ms; n: when it was made, by this page's clock (server/even.mjs); c: the car at the wheel (vehicles.js)
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
   for (const r of remotes.values()) {

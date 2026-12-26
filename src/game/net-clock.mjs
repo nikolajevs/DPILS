@@ -4,11 +4,12 @@
    pause, a long frame lets several wait, and by the time of coming they all stood at one moment and the bodies jerked.
      off    the page's clock − the server's, by the snapshot that came fastest in the last WINDOW seconds: the others
             were held up on the way, and their delay says nothing about the clocks
-     delay  how far in the past the picture is: BASE on an even network; on an uneven one as much as the snapshots are
-            late there (all but the latest few of the last KEEP), up to MAX
+     delay  how far in the past the picture is: BASE on an even network (a snapshot comes every 67 ms, and it was 120 till
+            the server began to tell the places of one moment, server/even.mjs: together they are as late as before); on an
+            uneven one as much as the snapshots are late there (all but the latest few of the last KEEP), up to MAX
      view   the moment drawn, in the server's time. It never jumps while the network lives: a new delay is reached by
             running a little slower or faster than the clock (SLOW, FAST) */
-export const BASE = 120, MAX = 300;
+export const BASE = 90, MAX = 300;
 const WINDOW = 15, KEEP = 150, SHARE = 0.97, SPARE = 8, SLOW = 0.2, FAST = 0.08, LOST = 700;   // seconds; snapshots (10 s); the share of them that must be in time; ms over it; the change of the speed; ms: farther off than this it jumps
 
 export function createNetClock() {
