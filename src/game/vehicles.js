@@ -1327,9 +1327,8 @@ function crash(k) {
 const hud = document.createElement('div'); hud.className = 'car-hud'; hud.hidden = true; hud.innerHTML = '<span class="car-dsc">DSC</span><b>0</b><small>км/ч</small><span class="car-gear">1</span><i class="car-rpm"><u></u></i>';
 const tip = document.createElement('div'); tip.className = 'car-tip'; tip.hidden = true; tip.setAttribute('role', 'status');
 function speedFxRing(rx, ry) {
-  const c = 0.55228475, x0 = (0.5 - rx).toFixed(4), x1 = (0.5 + rx).toFixed(4), y0 = (0.5 - ry).toFixed(4), y1 = (0.5 + ry).toFixed(4);
-  const dx = (rx * c).toFixed(4), dy = (ry * c).toFixed(4);
-  return `M0 0H1V1H0Z M.5 ${y0} C${(0.5 + rx * c).toFixed(4)} ${y0} ${x1} ${(0.5 - dy).toFixed(4)} ${x1} .5 C${x1} ${(0.5 + dy).toFixed(4)} ${(0.5 + dx).toFixed(4)} ${y1} .5 ${y1} C${(0.5 - dx).toFixed(4)} ${y1} ${x0} ${(0.5 + dy).toFixed(4)} ${x0} .5 C${x0} ${(0.5 - dy).toFixed(4)} ${(0.5 - dx).toFixed(4)} ${y0} .5 ${y0}Z`;
+  const c = 0.55228475, dx = rx * c, dy = ry * c, n = v => (0.5 + v).toFixed(4);   // rounded only when written: a rounded number is a string
+  return `M0 0H1V1H0Z M.5 ${n(-ry)} C${n(dx)} ${n(-ry)} ${n(rx)} ${n(-dy)} ${n(rx)} .5 C${n(rx)} ${n(dy)} ${n(dx)} ${n(ry)} .5 ${n(ry)} C${n(-dx)} ${n(ry)} ${n(-rx)} ${n(dy)} ${n(-rx)} .5 C${n(-rx)} ${n(-dy)} ${n(-dx)} ${n(-ry)} .5 ${n(-ry)}Z`;
 }
 if (!POST) {
   const speedFxDefs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
