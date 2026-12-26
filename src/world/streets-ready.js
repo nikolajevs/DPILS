@@ -21,7 +21,7 @@ import { slabsReady } from './walkgrid.js';
    rails under the trams. streetsOut gathers all of it, streetsIn lays it where buildLines would have left it, the meshes
    and their materials in the same order (three draws opaque things in the order their materials were made).
 
-   Whoever lets the streets leave something new in a module adds it here: tools/ready.mjs --check compares every variable
+   Whoever lets the streets leave something new in a module adds it here: tools/ready.mjs compares every variable
    of every module after a build and after a finished part, and fails the CI where they differ. */
 const GRIDS = { ROAD, COL, CARROAD, STREAM, TRAMGRID, BRSEG };
 const POINT = fineOf('position');

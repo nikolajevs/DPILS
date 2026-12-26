@@ -23,7 +23,7 @@ function askReady(part, names) {
 // the part laid by lay(what its file holds); false: there is none, build it
 async function takeReady(part, lay) {
   const got = GOT[part]; delete GOT[part]; let t; if (!got) return false;
-  const v = await Promise.race([got, new Promise(r => { t = setTimeout(r, WAIT, null); })]); clearTimeout(t); if (!v) return false;
+  const v = await Promise.race([got, new Promise(r => { t = setTimeout(r, window.__tool?.wait || WAIT, null); })]); clearTimeout(t); if (!v) return false;
   try { await lay(v); return true; }
   catch (e) { console.error(e); try { sessionStorage.setItem(NOT, part); location.reload(); } catch (_) {} throw e; }   // half of it lies already: again from the start, and built
 }

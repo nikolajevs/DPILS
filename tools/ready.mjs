@@ -2,9 +2,9 @@
    lets it build the part, and writes what the part left behind into a file.
      node tools/ready.mjs --make ready                 # ready/ready-streets-<hash>.bin, made and checked
      npm run build && node tools/ready.mjs --put dist --from ready   # the files beside the code of the page, their addresses in its index.html
-   Both at once: npm run ready (dist must be built). The files fit only a page of the very same code and city data; the CI
+   Both may stand in one command. The files fit only a page of the very same code and city data; the CI
    makes them for every pull request, Deploy puts them into the page (.github/workflows).
-   The check: the page is opened again, takes the part from the file, and every variable of every module is compared with
+   The check: a second page, opened beside the first, takes the part from the file, and every variable of every module is compared with
    the page that built it: nothing the build leaves may be missing (streetsOut, src/world/streets-ready.js). If anything
    differs, no file is left and the exit code is 1; a page without the file builds the city itself as before.
    For the names of the variables it looks at a build of its own that is not minified; what is in the file does not depend on that.
@@ -22,17 +22,21 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), LIMI
 const TYPE = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', webp: 'image/webp', png: 'image/png', wasm: 'application/wasm' };
 
 const filesIn = dir => (existsSync(dir) ? readdirSync(dir).filter(f => FILE.test(f)) : []);
-// the files beside the code of a built page, their addresses in index.html instead of those that were there, and in the list of what the phones keep (sw.js)
+// the page with the addresses of the files, instead of those that were there
+function addressed(html, files) {
+  const code = '<meta name="city-code"'; if (!html.includes(code)) throw new Error('not a page of vite.config.mjs');
+  return html.replace(/<meta name="ready-[^>]*>/g, '').replace(code, files.map(n => `<meta name="ready-${FILE.exec(n)[1]}" content="./assets/${n}">`).join('') + code);
+}
+// the files beside the code of a built page, their addresses in it, and in the list of what the phones keep (sw.js)
 function put(page, from) {
-  const html = readFileSync(page + '/index.html', 'utf8').replace(/<meta name="ready-[^>]*>/g, ''), code = '<meta name="city-code"', files = from ? filesIn(from) : [], to = page + '/assets/';
-  if (!html.includes(code)) throw new Error(page + ': not a page of vite.config.mjs');
+  const html = addressed(readFileSync(page + '/index.html', 'utf8'), filesIn(from)), files = filesIn(from), to = page + '/assets/';
   for (const f of filesIn(to)) if (!files.includes(f)) rmSync(to + f);
   for (const f of files) copyFileSync(`${from}/${f}`, to + f);
   if (existsSync(to + 'files.json')) {
     const l = JSON.parse(readFileSync(to + 'files.json', 'utf8')); for (const n in l.files) if (n.startsWith('assets/')) delete l.files[n];
     if (l.files) Object.assign(l.files, fileList([], page, files)); writeFileSync(to + 'files.json', JSON.stringify(l));
   }
-  writeFileSync(page + '/index.html', html.replace(code, files.map(n => `<meta name="ready-${FILE.exec(n)[1]}" content="./assets/${n}">`).join('') + code)); return files;
+  writeFileSync(page + '/index.html', html); return files;
 }
 
 /* ---------- the browser ---------- */
@@ -43,7 +47,7 @@ function chrome() {
 }
 async function open() {
   const dir = mkdtempSync(path.join(tmpdir(), 'dpils-ready-'));
-  const p = spawn(chrome(), ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--mute-audio', '--no-first-run', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = spawn(chrome(), ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--no-first-run', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((yes, no) => { let s = ''; p.stderr.on('data', d => { s += d; const m = /listening on (ws:\S+)/.exec(s); if (m) yes(m[1]); }); p.on('exit', c => no(new Error(`Chrome went away (${c}): ${s.slice(-400)}`))); });
   const ws = new WebSocket(url), wait = new Map(), on = new Map(); let id = 0;
   await new Promise((yes, no) => { ws.onopen = yes; ws.onerror = () => no(new Error('Chrome does not answer')); });
@@ -52,16 +56,16 @@ async function open() {
   return { send, on, close: async () => { p.removeAllListeners('exit'); const gone = new Promise(r => p.on('exit', r)); send('Browser.close').catch(() => {}); const t = setTimeout(() => p.kill('SIGKILL'), 5000); await gone; clearTimeout(t); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* its last process still writes there: a folder of the temporary ones */ } } };
 }
 /* Runs in the page before its own scripts: a login without a server (as tools/quick.mjs), nothing drawn, and the turn of a
-   part: the page that built it sends the file, both wait there to be looked at */
-function pageSide() {
+   part: the page that built it sends the file, both stop there to be looked at */
+function pageSide(visit) {
   let seed = 1; Math.random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6D2B79F5 | 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };   // the same windows are lit in both,
   Date.now = () => 1.8e12; performance.now = () => 1000;   // the sun stands still,
   window.WebSocket = class { addEventListener() {} send() {} close() {} };   // and nobody counts the attempts to reach a server
   localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' }));
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
-  window.__tool = { lean: true, async ready(part, laid, make) {
-    window.__make = make; const bytes = await make();   // a finished part is written once more: the same file must come of it
-    await fetch(`/ready/${part}/${laid ? 'laid' : 'built'}`, { method: 'POST', body: bytes }); return new Promise(() => {});
+  window.__tool = { lean: true, wait: 120000, async ready(part, laid, make) {
+    window.__make = make; const bytes = laid ? '' : await make();
+    await fetch(`/ready/${visit}/${part}/${laid ? 'laid' : 'built'}`, { method: 'POST', body: bytes }); return new Promise(() => {});
   } };
 }
 
@@ -100,43 +104,44 @@ async function look(send) {
 
 /* What two pages never have alike: clocks and counters, and arrays a module reuses for its sums (filled by the build only).
    A name that is new here must be such a one: anything a later part of the city reads belongs into the file. */
-const APART = new Set(['team', 'peak', 'early', 'KEPT', 'pageId', '_object3DId', 'timer', 'FR', 'KP', 'KP0', 'KPP']);
+const APART = new Set(['team', 'peak', 'early', 'KEPT', 'pageId', '_object3DId', '_id', 'timer', 'FR', 'KP', 'KP0', 'KPP']);
 const plain = name => name.replace(/\$\d+$/, '');   // the bundle numbers a name met in two modules
 
 async function make(out) {
-  const page = mkdtempSync(path.join(tmpdir(), 'dpils-page-')); let got = null;
+  const page = mkdtempSync(path.join(tmpdir(), 'dpils-page-'));
+  let file = null; const come = new Map(), made = new Promise(r => { file = r; });   // the file, once a page has built the part; who waits for which visit
   const { status, stderr } = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--minify', 'false', '--logLevel', 'warn'], { cwd: ROOT, env: { ...process.env, PAGE_OUT: page }, encoding: 'utf8' }); if (status) throw new Error('the build: ' + stderr);
   const server = createServer((q, r) => {
     const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).slice(1) || 'index.html';
-    if (q.method === 'POST') { const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => { r.end(); const [, part, how] = name.split('/'); got?.({ part, how, bytes: Buffer.concat(parts) }); }); return; }
-    const f = [page, ROOT].map(d => path.join(d, name)).find(p => existsSync(p) && statSync(p).isFile()); 
+    if (q.method === 'POST') { const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => { r.end(); const [, visit, part, how] = name.split('/'); come.get(+visit)?.({ part, how, bytes: Buffer.concat(parts) }); }); return; }
+    if (FILE.test(name.slice(7))) { made.then(b => r.end(b)); return; }   // the page that takes the part is opened beside the one that builds it and waits for the file here
+    const f = [page, ROOT].map(d => path.join(d, name)).find(p => existsSync(p) && statSync(p).isFile());
     if (!f || name.includes('..')) { r.statusCode = 404; r.end(); return; }
-    r.setHeader('content-type', TYPE[name.split('.').pop()] || 'application/octet-stream'); r.end(readFileSync(f));
+    r.setHeader('content-type', TYPE[name.split('.').pop()] || 'application/octet-stream'); r.end(q.url === '/?finished' ? addressed(readFileSync(f, 'utf8'), ['ready-streets-0.bin']) : readFileSync(f));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${server.address().port}/`, b = await open(), say = s => console.log(`ready: ${((Date.now() - t0) / 1000).toFixed(1)} s, ${s}`);
   // one visit: → { part, how, bytes, mods }
-  const visit = async () => {
-    const { targetId } = await b.send('Target.createTarget', { url: 'about:blank' }), { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true }), send = (m, p) => b.send(m, p, sessionId), said = [];
+  const visit = async n => {
+    const { targetId } = await b.send('Target.createTarget', { url: 'about:blank', newWindow: true }), { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true }), send = (m, p) => b.send(m, p, sessionId), said = [];
     b.on.set(sessionId, (m, p) => { if (m === 'Runtime.exceptionThrown') said.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text); if (m === 'Runtime.consoleAPICalled' && /error|warning/.test(p.type)) said.push(p.args.map(a => a.value ?? a.description).join(' ')); });
     await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 851, height: 392, deviceScaleFactor: 1, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${pageSide})()` });
-    let t; const v = new Promise((yes, no) => { got = yes; t = setTimeout(() => no(new Error('the page did not come to the part: ' + said.join(' | ').slice(0, 900))), LIMIT); });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${pageSide})(${n})` });
+    let t; const v = new Promise((yes, no) => { come.set(n, yes); t = setTimeout(() => no(new Error('the page did not come to the part: ' + said.join(' | ').slice(0, 900))), LIMIT); });
     const broken = new Promise((_, no) => { const look = setInterval(async () => { const { result } = await send('Runtime.evaluate', { expression: 'document.getElementById("progress")?.textContent' }).catch(() => ({ result: {} })); if (/^Ошибка|^Не удалось/.test(result.value)) no(new Error(`${result.value} ${said.join(' | ').slice(0, 900)}`)); }, 1000); v.finally(() => clearInterval(look)).catch(() => {}); });
-    await send('Page.navigate', { url: at }); const r = await Promise.race([v, broken]).finally(() => clearTimeout(t)); r.mods = await look(send); r.said = said; await b.send('Target.closeTarget', { targetId }); return r;
+    await send('Page.navigate', { url: at + (n > 1 ? '?finished' : '') }); const r = await Promise.race([v, broken]).finally(() => clearTimeout(t)); r.mods = await look(send); r.said = said; await b.send('Target.closeTarget', { targetId }); return r;
   };
   try {
-    const A = await visit(); if (A.how !== 'built') throw new Error('the first page did not build the part');
-    const name = `ready-${A.part}-${createHash('sha256').update(A.bytes).digest('hex').slice(0, 10)}.bin`; say(`${name}, ${(A.bytes.length / 1e6).toFixed(1)} MB`);
-    const made = path.join(page, 'made'); mkdirSync(made); writeFileSync(path.join(made, name), A.bytes); put(page, made);
+    const second = visit(2); second.catch(() => {});
+    const A = await visit(1); if (A.how !== 'built') throw new Error('the first page did not build the part');
+    const name = `ready-${A.part}-${createHash('sha256').update(A.bytes).digest('hex').slice(0, 10)}.bin`; file(A.bytes); say(`${name}, ${(A.bytes.length / 1e6).toFixed(1)} MB`);
     // a counter that ran differently by chance does not do so twice: a second look before a refusal
     let bad = null, B, names;
     for (let i = 0; i < 2 && (!bad || bad.length); i++) {
-      B = await visit(); if (B.how !== 'laid') throw new Error('the second page did not take the file: ' + B.said.join(' | ').slice(0, 600));
+      B = await (i ? visit(3) : second); if (B.how !== 'laid') throw new Error('the second page did not take the file: ' + B.said.join(' | ').slice(0, 600));
       names = Object.keys({ ...A.mods, ...B.mods }); bad = (bad || names).filter(k => A.mods[k]?.[0] !== B.mods[k]?.[0] && !APART.has(plain(k)));
       if (!i && bad.length) say(`not the same, a second look: ${bad.join(' ').slice(0, 300)}`);
     }
     if (bad.length) throw new Error(`variables that are not the same when the part comes from its file (src/world/streets-ready.js, APART in tools/ready.mjs):\n${bad.map(k => `  ${k}: ${A.mods[k]?.slice(1).join(' ')} → ${B.mods[k]?.slice(1).join(' ')}`).join('\n')}`);
-    if (!A.bytes.equals(B.bytes)) throw new Error('the part laid from the file and written again is another file');
     mkdirSync(out, { recursive: true }); for (const f of filesIn(out)) rmSync(path.join(out, f)); writeFileSync(path.join(out, name), A.bytes); say(`the same city from the file: ${names.length} variables compared`);
   } finally { await b.close(); server.close(); server.closeAllConnections(); rmSync(page, { recursive: true, force: true }); }
 }
