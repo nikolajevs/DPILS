@@ -1,19 +1,45 @@
 name: CI
-# Ветку проверяет её PR (уже вместе с main), main — каждый пуш: после него идёт Deploy.
+# Ветку проверяет её PR, уже вместе с main. После мержа main проверяет Deploy (deploy.yml), и только если код
+# не тот, что проверен здесь: зелёный прогон оставляет отметку checked-<дерево git>, по ней Deploy узнаёт его.
 on:
-  push:
-    branches: [main]
   pull_request:
 jobs:
-  build:
+  build:   # имя обязательной проверки main: job идёт и для PR с одной документацией, но без тестов и сборки
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Что изменилось
+        id: what
+        run: |
+          changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          if [ -z "$changed" ] || grep -qvE '\.md$' <<< "$changed"; then
+            echo "code=1" >> "$GITHUB_OUTPUT"
+            echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          else
+            echo "Только документация: тесты и сборка не нужны"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.what.outputs.code
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.what.outputs.code
       - run: npm run check
+        if: steps.what.outputs.code
       - run: npm test
+        if: steps.what.outputs.code
       - run: npm run build
+        if: steps.what.outputs.code
+      - run: echo '${{ github.event.pull_request.number }}' > "$RUNNER_TEMP/checked.txt"
+        if: steps.what.outputs.code
+      - name: Отметка «этот код проверен»
+        if: steps.what.outputs.code
+        uses: actions/upload-artifact@v4
+        with:
+          name: checked-${{ steps.what.outputs.tree }}
+          path: ${{ runner.temp }}/checked.txt
+          retention-days: 7
+          overwrite: true
