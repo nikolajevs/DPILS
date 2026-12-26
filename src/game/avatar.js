@@ -507,6 +507,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   function update(dt, s) {
     const seat = !s.dead && s.seat || null;
     late += dt; if (thin && far === FARTHEST && !s.dead && deadT < 0 && late < POSE) { thin.pause(true); return; }
+    if (s.unseen && !s.dead && deadT < 0 && late < 0.2) return;   // nobody looks (src/render/out-of-view.js): it moves on with its group as it stands
     dt = late; late = 0; if (thin) thin.pause(false);
     bones.touch();
     if (s.dead && deadT < 0) {

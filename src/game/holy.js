@@ -23,7 +23,7 @@ import { edgePoint } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
-import { $, reduceMotion } from '../core/env.js';
+import { $, hide, reduceMotion, write } from '../core/env.js';
 import { HOLY } from '../../server/combat.mjs';
 
 const S = { on: false, id: 0, points: [], hold: null, left: 0, recvAt: 0, capR: HOLY.capR, capMs: HOLY.capMs, holdMs: HOLY.holdMs, buffs: { ...HOLY.buffs }, buffName: { ...HOLY.buffName }, flashes: [], hill: { ...HOLY.hill }, enlisted: 0, crown: null };   // buffs and their labels come with the 'holy' message: the admin panel can tune them live (server/events.mjs)
@@ -554,7 +554,7 @@ export function holyTick(dt) {
   if (!S.on) return;
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));
-  $('holyTimer').textContent = fmt(left);
+  write($('holyTimer'), fmt(left));
   const H = S.hill, dHill = Math.hypot(H.cx - P.x, H.cz - P.z), away = dHill > H.r;
   // the altars' panel only for those in the race (holyEnlisted) and for anyone passing over the hill now
   const hud = $('holyHud'), show = holyEnlisted() || !away; if (hud.hidden === show) hud.hidden = !show;
@@ -566,11 +566,11 @@ export function holyTick(dt) {
   if (S.hold) {
     holdEl.hidden = false;
     const hl = Math.max(0, S.hold.left - (now - S.recvAt));
-    $('holyHoldT').textContent = fmt(hl);
+    write($('holyHoldT'), fmt(hl));
     holdEl.classList.toggle('mine', S.hold.side === ME.unit);
     const hn = $('holyHoldName'); const nm = S.hold.side === ME.unit ? 'Вы держите все храмы' : (S.hold.name || 'Соперник') + ' держит все храмы';
     if (hn.textContent !== nm) hn.textContent = nm;
-  } else holdEl.hidden = true;
+  } else hide(holdEl);
   // the buffs you hold
   const b = myBuffs(), buffBox = $('holyBuffs');
   const want = Object.keys(b).sort().join(',');
@@ -590,13 +590,13 @@ export function holyTick(dt) {
     const d = tickPoint(pt, vis, dt, t);
     V.set(pt.x, vis.gy + vis.top + 1.5, pt.z).project(camera);
     if (V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && d < 260 && !STATE.mpDead) {
-      vis.label.hidden = false;
+      hide(vis.label, false);
       const tp = HOLY.temples[pt.i], capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
       const txt = tp.short.toUpperCase() + ' · ' + (S.buffName[tp.buff] || HOLY.buffName[tp.buff]) + (capturing ? ' · захват ' + Math.round(pt.prog * 100) + '%' : pt.owner ? ' · ' + (pt.owner === ME.unit ? 'ваш' : pt.name || 'соперник') : '');
       if (vis.label.textContent !== txt) vis.label.textContent = txt;
       vis.label.style.borderColor = hex(vis.col);
       vis.label.style.transform = 'translate(-50%,-100%) translate(' + ((V.x + 1) / 2 * w).toFixed(0) + 'px,' + ((1 - V.y) / 2 * h).toFixed(0) + 'px)';
-    } else vis.label.hidden = true;
+    } else hide(vis.label);
   }
   tickCrown(dt, t);
   pointTick(away, dHill, w, h);
@@ -607,7 +607,7 @@ export function holyTick(dt) {
    pointer on its rim turns towards the hill. When one side holds all four it takes that side's colour. */
 function pointTick(away, dHill, w, h) {
   const el = $('holyPoint'), H = S.hill;
-  if (!away || STATE.mpDead) { el.hidden = true; return; }
+  if (!away || STATE.mpDead) { hide(el); return; }
   V.set(H.cx, terrainH(H.cx, H.cz) + POINT_TOP, H.cz).project(camera);
   const behind = V.z > 1;
   let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
@@ -618,9 +618,9 @@ function pointTick(away, dHill, w, h) {
   let px = sx, py = sy;
   if (!on) {
     let rot; [px, py, rot] = edgePoint(sx, sy, w, h, MX, MY);
-    $('holyPointArr').setAttribute('transform', 'rotate(' + (rot * 180 / Math.PI + 90).toFixed(1) + ')');
+    const e = $('holyPointArr'), turn = 'rotate(' + (rot * 180 / Math.PI + 90).toFixed(1) + ')'; if (e.getAttribute('transform') !== turn) e.setAttribute('transform', turn);
   }
-  el.hidden = false; el.classList.toggle('edge', !on);
+  hide(el, false); if (el.classList.contains('edge') === on) el.classList.toggle('edge', !on);
   el.style.transform = (on ? 'translate(-50%,-100%)' : 'translate(-50%,-50%)') + ' translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
   const txt = fmtD(dHill); const de = $('holyPointD'); if (de.textContent !== txt) de.textContent = txt;
   const hold = S.hold ? (S.hold.side === ME.unit ? 'mine' : 'rival') : '';

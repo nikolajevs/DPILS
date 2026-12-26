@@ -24,7 +24,7 @@ import { railTop } from '../world/tracks.js';
 import { camera, scene } from '../render/renderer.js';
 import { GB, SegGrid, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
-import { $ } from '../core/env.js';
+import { $, hide } from '../core/env.js';
 import { buildStops, updateStopBoard } from './stops.js';
 
 /* ---------- public transport on the real timetable (GTFS of Daugavpils satiksme) ----------
@@ -313,7 +313,7 @@ function transitHit(x, y, z, h, pad = 0.3) {
 // small labels over vehicles near the camera
 const tagEls = [], TAGV = new THREE.Vector3();
 function updateTags() {
-  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) e.hidden = true; updateStopBoard(false); return; }
+  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) hide(e); updateStopBoard(false); return; }
   updateStopBoard(true);
   const cx = camera.position.x, cz = camera.position.z, near = [];
   for (const v of TX.placed) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 160) near.push([d, v]); }
@@ -333,11 +333,11 @@ function updateTags() {
     if (!e) { e = document.createElement('div'); e.className = 'vtag'; e.innerHTML = '<span class="rt"></span><span></span>'; host.append(e); tagEls[k] = e; }
     const key = v.kind + v.route + v.dest;
     if (e.dataset.key !== key) { e.dataset.key = key; e.firstChild.textContent = v.route; e.firstChild.className = 'rt' + (v.kind === 0 ? ' tram' : v.kind === 2 ? ' train' : v.kind === 3 ? ' coach' : ''); e.lastChild.textContent = '→ ' + v.dest; }
-    e.hidden = false; e.style.opacity = String(Math.max(0.35, 1 - d / 170));
+    hide(e, false); e.style.opacity = String(Math.max(0.35, 1 - d / 170));
     e.style.transform = `translate(${((TAGV.x + 1) / 2 * w).toFixed(1)}px, ${((1 - TAGV.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
     k++;
   }
-  for (; k < tagEls.length; k++) tagEls[k].hidden = true;
+  for (; k < tagEls.length; k++) hide(tagEls[k]);
 }
 function setClock(sec, live) { TX.sec = sec; TX.live = live; while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; } TX.scan = 0; }
 function drawVehicles(ctx, ox, oz, ppm, w, h, r) {

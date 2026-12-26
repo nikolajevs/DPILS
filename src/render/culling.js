@@ -47,14 +47,15 @@ function sides(B, o) {
 const depthOf = () => depth;
 
 /* The boxes of a geometry that stands in world coordinates, one for each run of so many of its indices (or vertices,
-   without an index) → Float32Array of x0, y0, z0, x1, y1, z1. lifted: by the terrain. PAD: what rounding may add. */
+   without an index), or for each of the runs of runStarts → Float32Array of x0, y0, z0, x1, y1, z1. lifted: by the
+   terrain. PAD: what rounding may add. */
 const PAD = 0.02;
 function runBoxes(g, run, lifted = true, m = null) {
   const p = g.attributes.position, A = p.array, s = p.isInterleavedBufferAttribute ? 0 : p.itemSize, plain = s === 3 && !p.normalized && !m && A instanceof Float32Array;
-  const ix = g.index ? g.index.array : null, n = ix ? ix.length : p.count, B = new Float32Array(6 * Math.ceil(n / run)), v = new THREE.Vector3();
-  for (let a = 0, o = 0; a < n; a += run, o += 6) {
+  const ix = g.index ? g.index.array : null, n = ix ? ix.length : p.count, at = typeof run === 'number' ? null : run, B = new Float32Array(6 * (at ? at.length - 1 : Math.ceil(n / run))), v = new THREE.Vector3();
+  for (let o = 0; o < B.length; o += 6) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    for (let j = a, e = Math.min(n, a + run); j < e; j++) {
+    for (let j = at ? at[o / 6] : o / 6 * run, e = at ? at[o / 6 + 1] : Math.min(n, j + run); j < e; j++) {
       let x, y, z; const k = ix ? ix[j] : j;
       if (plain) { x = A[3 * k]; y = A[3 * k + 1]; z = A[3 * k + 2]; } else { v.fromBufferAttribute(p, k); if (m) v.applyMatrix4(m); x = v.x; y = v.y; z = v.z; }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;

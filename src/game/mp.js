@@ -10,6 +10,7 @@ import { NET } from './net-clock.mjs';
 import { tableAfter } from '../../server/wire.mjs';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
+import { unseen } from '../render/out-of-view.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel } from './far-models.js';
@@ -43,7 +44,7 @@ import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
-import { $, reduceMotion } from '../core/env.js';
+import { $, hide, reduceMotion } from '../core/env.js';
 import { glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
@@ -229,7 +230,7 @@ function makeFigure(hue) {
 }
 function addRemote(id, name, char) {   // no sides: every player wears a hue of his own (the golden-ratio walk over the ids)
   if (remotes.has(id) || id === MP.id) return remotes.get(id);
-  const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'), nm = document.createElement('span'), mk = document.createElement('i'); tag.className = 'mp-tag'; nm.className = 'nm'; nm.textContent = name || '…'; mk.className = 'mk'; tag.append(nm, mk); tag.hidden = true; group.visible = false; group.userData.noProbe = true; scene.add(group); addMover(group); $('mpTags').append(tag);
+  const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'), nm = document.createElement('span'), mk = document.createElement('i'); tag.className = 'mp-tag'; nm.className = 'nm'; nm.textContent = name || '…'; mk.className = 'mk'; tag.append(nm, mk); tag.hidden = true; group.visible = false; group.userData.noProbe = true; group.userData.round = 6; scene.add(group); addMover(group); $('mpTags').append(tag);
   const r = { id, name, hue, group, buf: [], tag, nm, tagCls: '', aimT: 0, char: parseChar(char), figHead: group.userData.head, figArm: group.userData.arm }; remotes.set(id, r); attachAvatar(r); return r;
 }
 /* ---------- the models of the game, loaded with the city ----------
@@ -1788,7 +1789,7 @@ function crossTick(dt, now) {
   const g = Math.round(crossGap * 2) / 2, key = MP.weapon + '|' + g + '|' + col;
   if (key !== crossKey) { crossKey = key; crossLook(crossEl, cfg, g, col); }   // the shape, the lines and the outline of Настройки → Прицел
   if (MP.reloadAt && SET.crossReload) { const p = Math.min(1, (now - MP.reloadAt) / MP.reloadMs); crossRe.style.strokeDashoffset = (106.81 * (1 - p)).toFixed(1); crossEl.classList.add('reloading'); }
-  else crossEl.classList.remove('reloading');
+  else if (crossEl.classList.contains('reloading')) crossEl.classList.remove('reloading');
 }
 
 // the clink of a grenade touching down, heard from where you stand (the page flies its own copy, so every touch is known
@@ -1858,8 +1859,8 @@ function nadeWarnTick() {
     const d = Math.hypot(n.p[0] - P.x, n.p[1] - P.y, n.p[2] - P.z);
     if (d < 12 && d < bd) { bd = d; best = n; }
   }
-  if (!best || MP.dead) { w.hidden = true; return; }
-  w.hidden = false; w.dataset.kind = best.kind || 'nade';
+  if (!best || MP.dead) { hide(w); return; }
+  hide(w, false); w.dataset.kind = best.kind || 'nade';
   const fuse = best.kind === 'nade' ? 2.5 : 2, left = Math.max(0, fuse - best.age), pulse = 0.55 + 0.45 * Math.sin(performance.now() / 1000 * (6 + (fuse - left) * 7));
   w.style.opacity = ((0.4 + 0.6 * (1 - bd / 12)) * pulse).toFixed(2);
   NW.set(best.p[0], best.p[1], best.p[2]).project(camera);
@@ -1963,7 +1964,7 @@ function mpTick(dt) {
     // the group into its place first, the pose after it: the bones are worked out there once, and the render takes them as they are (bones.js)
     g.visible = true; g.position.set(p.x, p.y - p.h - 0.05 * fk * (r.flinchZone === 2 ? 1 : 0.3), p.z); g.scale.y = r.av ? 1 : p.h / 1.7;   // the model crouches by its pose (avatar.js), only the simple figure is squashed
     g.rotation.y = cl ? Math.atan2(cl.nx, cl.nz) : p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
-    if (r.av) { far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
+    if (r.av) { far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { unseen: unseen(g), speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
     g.userData.head.rotation.x = p.pitch; g.userData.arm.rotation.x = p.pitch * 0.6;
     if (!r.av && r.figHead) r.figHead.rotation.x = p.pitch - 0.35 * fk;   // the simple figure's head snaps back too
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye
@@ -2105,13 +2106,16 @@ function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
   for (const r of remotes.values()) {
-    const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { r.tag.hidden = true; continue; }   // those who ride with you need no marker
+    const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
-    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { r.tag.hidden = true; continue; }   // the cargo mark is for everyone
+    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { hide(r.tag); continue; }   // the cargo mark is for everyone
     if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
-      const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l];
-      if (freePath([P.x, P.y, P.z], dir, l) < l - 2 || fenceSight([P.x, P.y, P.z], dir, l - 2) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores))) { r.tag.hidden = true; continue; }
+      if (now > (r.sightAt || 0)) {   // ten times a second: a look along the way there takes longer than all the rest of a marker
+        const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l]; r.sightAt = now + 80 + Math.random() * 40;
+        r.sight = !(freePath([P.x, P.y, P.z], dir, l) < l - 2 || fenceSight([P.x, P.y, P.z], dir, l - 2) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores)));
+      }
+      if (!r.sight) { hide(r.tag); continue; }
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
     FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;
@@ -2120,7 +2124,7 @@ function mpLabels() {
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
     const k = Math.max(0.6, 1 - Math.max(0, d - 15) / 200);   // the marker shrinks with the distance
-    r.tag.hidden = false; r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
+    hide(r.tag, false); r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
   }
 }
 // the radio of this fight (voice.js): it lives in its socket

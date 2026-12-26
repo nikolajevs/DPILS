@@ -10,7 +10,7 @@ import { terrainH } from '../world/terrain.js';
 import { walkH } from '../world/walkgrid.js';
 import { GB, box, lathe } from '../core/geometry.js';
 import { hb } from '../core/util.js';
-import { $ } from '../core/env.js';
+import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
 
 /* ---------- the stops of the city's public transport ----------
@@ -243,14 +243,14 @@ function buildStops(ctx) {
 const BAND = ['', ' tram', ' coach'];
 function updateStopBoard(show) {
   let e = SB.board;
-  if (!show || !SB.list.length) { if (e) e.hidden = true; return; }
+  if (!show || !SB.list.length) { if (e) hide(e); return; }
   const cx = camera.position.x, cz = camera.position.z; let best = null, bd = 28;
   for (const s of SB.list) { const d = Math.hypot(s.x - cx, s.z - cz); if (d < bd && !(P.fly && P.y > 30)) { bd = d; best = s; } }
   if (best) { const n = Math.floor((bd - 3) / 2.5); for (let i = 1; i <= n; i++) { const f = i * 2.5 / bd; if (inBuilding(cx + (best.x - cx) * f, cz + (best.z - cz) * f)) { best = null; break; } } }
-  if (!best) { if (e) e.hidden = true; return; }
+  if (!best) { if (e) hide(e); return; }
   const V = updateStopBoard.v || (updateStopBoard.v = new THREE.Vector3());
   V.set(best.x, terrainH(best.x, best.z) + best.y + best.h + 0.5, best.z).project(camera);
-  if (V.z > 1 || V.z < -1 || Math.abs(V.x) > 1.05 || Math.abs(V.y) > 1.05) { if (e) e.hidden = true; return; }
+  if (V.z > 1 || V.z < -1 || Math.abs(V.x) > 1.05 || Math.abs(V.y) > 1.05) { if (e) hide(e); return; }
   if (!e) { e = SB.board = document.createElement('div'); e.className = 'stag'; $('tags').append(e); }
   const now = performance.now();
   if (SB.near !== best.si || now - SB.at > 1000) {
@@ -260,7 +260,7 @@ function updateStopBoard(show) {
     const html = `<div class="nm"><span class="ic${best.tram ? ' tram' : ''}"></span>${esc(best.name)}</div>` + (rows || '<div class="dep none">рейсов в ближайший час нет</div>');
     if (html !== SB.key) { SB.key = html; e.innerHTML = html; }
   }
-  e.hidden = false; e.style.opacity = String(Math.max(0.45, 1 - bd / 32));
+  hide(e, false); e.style.opacity = String(Math.max(0.45, 1 - bd / 32));
   e.style.transform = `translate(${((V.x + 1) / 2 * window.innerWidth).toFixed(1)}px, ${((1 - V.y) / 2 * window.innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
 }
 
