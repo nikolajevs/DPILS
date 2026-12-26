@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ERRORS } from '../core/errors.js';
 import { $ } from '../core/env.js';
+import { loading } from './loading.js';
 import { MEM } from '../render/device.js';
 import { GPU, camera, renderer } from '../render/renderer.js';
 import { GFX, QUALITY, dayInfo, gfxState } from '../render/lighting.js';
@@ -20,9 +21,9 @@ import { CARS } from '../../server/combat.mjs';
 /* ---------- the panel of F3 ----------
    What a screenshot has to tell so that a bug can be found from it without asking: what holds the frame rate, the
    memory, the settings of the graphics and the machine, where the camera stands and what is in the crosshair (the two
-   make the same view again: tools/shots.js takes them), the state of the player and of the round, the connection, the
-   version of the page and its errors. Drawn four times a second with the rest of the HUD (hud.js), only while it is on
-   (SET.perfHud 2: F3 or the «Графика» tab). Points are decimal, as the coordinates of the city are written in the code. */
+   make the same view again: tools/shots.js takes them), the state of the player and of the round, the connection, how
+   long the page loaded and on what, the version of the page and its errors. Drawn four times a second with the rest of
+   the HUD (hud.js), only while it is on (SET.perfHud 2: F3 or the «Графика» tab). Points are decimal, as the coordinates of the city are written in the code. */
 const box = $('stFull'), rows = new Map();
 function put(name, text, bad = false) {   // an empty text hides the row
   let r = rows.get(name);
@@ -102,6 +103,8 @@ function debugPanel() {
   put('Игра', line(day.clock || day.name, stormState.on ? 'шторм' : '', doing(), `людей ${f.people}, ботов ${f.bots}, видно ${f.seen}`));
   const spread = MP.rtts.length ? Math.round(Math.max(...MP.rtts) - Math.min(...MP.rtts)) : 0;
   put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, p.kbs.toFixed(0) + ' КБ/с'));
+  const load = loading.times(4), sec = ms => (ms / 1000).toFixed(1);
+  put('Загрузка', load.whole ? line(sec(load.whole) + ' с', ...load.longest.map(([name, ms]) => `${name} ${sec(ms)}`)) : '');
   put('Версия', line(build, `открыта ${Math.round(performance.now() / 60000)} мин`));
   put('Ошибки', ERRORS.n ? ERRORS.n + ', последняя: ' + ERRORS.last : '', true);
 }
