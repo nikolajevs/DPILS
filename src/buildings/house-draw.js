@@ -78,13 +78,14 @@ function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const walk = houseBody(plan, G, gb, b, fa, SINK, seed); while (!walk.next().done);   // in one go: it is short
 }
 /* heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's.
-   The four corners of a wall stand on two points of the ground: the last two are remembered. */
-const gbcOf = gb => {
+   The four corners of a wall stand on two points of the ground: the last two are remembered. What reaches down to foot
+   goes into the ground with the plinth. */
+const gbcOf = (gb, foot = 0.05) => {
   if (!TERR.on) return null;
   let x0 = NaN, z0 = 0, t0 = 0, x1 = NaN, z1 = 0, t1 = 0;
   return (x, y, z) => {
     let t; if (x === x0 && z === z0) t = t0; else if (x === x1 && z === z1) t = t1; else { x1 = x0; z1 = z0; t1 = t0; x0 = x; z0 = z; t = t0 = terrainH(x, z); }
-    return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t;
+    return y <= foot ? Math.min(gb, t) - 0.25 - t - y : gb - t;
   };
 };
 /* the house drawn into B, the cell's builder (its inside only), or walked (B = SINK: all but the inside). A generator:
@@ -288,8 +289,8 @@ function stoop(d, floor, landing) {
 }
 
 // what else is drawn only near, into the cell of (x, z): draw(B), a generator, draws it into B a little at a time (the insides
-// of the halls, warehouse-draw.js), its heights over gb (the level of the house) as the load draws them
-function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcOf(gb); cellOf(x, z).fns.push(draw); }
+// of the halls, warehouse-draw.js), its heights over gb (the level of the house) as the load draws them; foot: as in gbcOf
+function lateInside(x, z, draw, gb = null, foot) { draw.gbc = gb == null ? null : gbcOf(gb, foot); cellOf(x, z).fns.push(draw); }
 /* The cells are drawn later, near the eye (interiorLod): the scene, and the material of the insides (materials.js
    interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
    the city's, not at the first cell (lazy-tiles.js speck). */

@@ -835,7 +835,7 @@ class HouseOpen {
     if (plan.slabs) for (const s of plan.slabs) slabs.push({ y0: fa + s.y0, y: fa + s.y, ring: s.ring, bb: s.ring && bboxOf(s.ring), holes: s.holes && s.holes.length ? s.holes : null, slab: true });   // each over its own outline
     else for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
     const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry, th: s.th })) : null;
-    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, roof: plan.landmark ? plan.roof : null, floor: fa, house: true, sets: null });   // roof: of a landmark of parts of different heights (server roofOver)
+    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, roof: plan.landmark ? plan.roof : null, floor: fa, lows: plan.lows?.map(q => ({ ring: q.ring, y: fa + q.y })), house: true, sets: null });   // roof: of a landmark of parts of different heights (server roofOver)
   }
   get doors() { return this.all().doors; }
   get props() { return this.all().props; }

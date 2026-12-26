@@ -175,13 +175,11 @@ function lmTiles() {
   T('mallDoor', 4.0, 3.6, () => { R(0, 0, 4.0, 3.6, '#a5a9ac', 1); glass(0.08, 0.08, 3.84, 0.7, 0, '#fff4e0'); glass(0.08, 0.86, 1.88, 2.74, 0, '#fff4e0'); glass(2.04, 0.86, 1.88, 2.74, 0, '#fff4e0'); });
   T('mallSigns', 2.0, 7.0, () => { R(0, 0, 2.0, 7.0, '#3b3f42', 1); const cs = ['#d8262f', '#f4f2ec', '#1d6fb8', '#f2b705', '#2e8b57', '#f4f2ec', '#7a2e8e']; for (let k = 0; k < 7; k++) { R(0.12, 0.15 + k * 0.97, 1.76, 0.82, cs[k], 0, '#ffffff'); R(0.35, 0.45 + k * 0.97, 1.3, 0.2, k % 2 ? '#2b2b2b' : '#ffffff', 0, '#ffffff'); } });
   T('mallService', 3.0, 3.2, () => { R(0, 0, 3.0, 3.2, '#8d9194', 1); for (let y = 0.1; y < 3.2; y += 0.12) line(0, y, 3.0, y, 0.02, '#6e7275'); });
-  // ---- Daugavpils University, old building (Vienības iela 13): wooden double windows with a transom, oak doors
-  const DUF = '#e6e2d8', DUW = '#4a3424';
-  for (const [k, blind] of [['duWin', 0], ['duWinB', 1], ['duWinC', 2]]) T(k, 1.1, 2.2, () => {
-    R(0, 0, 1.1, 2.2, DUF, 1);
-    for (const lx of [0.08, 0.59]) { glass(lx, 0.08, 0.43, 0.5, 0, '#ffd9a6'); glass(lx, 0.66, 0.43, 1.46, 0, '#ffd9a6'); R(lx + 0.02, 0.62, 0.39, 0.02, '#d6d1c5', 1); }
-    if (blind === 1) { R(0.08, 0.66, 0.94, 0.62, 'rgba(236,233,224,0.92)', 0, '#f2dcb4'); for (let j = 0; j < 12; j++) line(0.08, 0.69 + j * 0.05, 1.02, 0.69 + j * 0.05, 0.008, 'rgba(180,176,166,0.8)', 0); }
-    if (blind === 2) { R(0.08, 0.66, 0.16, 1.46, 'rgba(226,214,186,0.9)', 0, '#f0d0a0'); R(0.86, 0.66, 0.16, 1.46, 'rgba(226,214,186,0.9)', 0, '#f0d0a0'); }
+  // ---- Daugavpils University, old building (Vienības iela 13): dark brown windows with a transom, oak doors
+  const DUF = '#4a3a2c', DUW = '#4a3424';
+  for (const [k, blind] of [['duWin', 0], ['duWinB', 1], ['duWinC', 2]]) T(k, 1.1, 2.05, () => {
+    R(0, 0, 1.1, 2.05, DUF, 1); glass(0.07, 0.07, 0.96, 0.74, 0, '#ffd9a6'); glass(0.07, 0.88, 0.96, 1.1, 0, '#ffd9a6');
+    if (blind) { const c = blind === 1 ? 'rgba(222,224,220,0.88)' : 'rgba(205,214,216,0.6)'; R(0.07, 0.07, 0.96, 0.74, c, 0, '#f2dcb4'); if (blind === 1) R(0.07, 0.88, 0.96, 0.5, c, 0, '#f2dcb4'); }
   });
   T('duDoor', 1.8, 3.6, () => {
     R(0, 0, 1.8, 3.6, DUW, 4); glass(0.1, 0.1, 1.6, 0.72, 0, '#ffe2b0'); line(0.9, 0.1, 0.9, 0.82, 0.04, DUW, 4); for (let k = 1; k < 4; k++) line(0.1 + k * 0.4, 0.1, 0.1 + k * 0.4, 0.82, 0.02, DUW, 4); R(0, 0.82, 1.8, 0.12, '#3b2a1d', 4);
@@ -189,20 +187,12 @@ function lmTiles() {
     R(0.8, 2.15, 0.05, 0.32, '#c9a24a', 1); R(0.95, 2.15, 0.05, 0.32, '#c9a24a', 1);
   });
   T('duPlaque', 0.6, 0.45, () => { R(0, 0, 0.6, 0.45, '#2c2f33', 1); R(0.04, 0.04, 0.52, 0.37, '#c9b98a', 1); txt('DU', 0.3, 0.22, 0.16, '#2c2f33', '700'); });
-  // ---- the new building, Parādes iela 1 (1980s): white PVC windows in ribbons, stair windows, the brick lattice
+  // ---- the new building, Parādes iela 1 (1980s): white PVC windows
   for (const [k, blind] of [['p1Win', 0], ['p1WinB', 1]]) T(k, 1.5, 1.45, () => {
     R(0, 0, 1.5, 1.45, '#f2f2ee', 1); glass(0.07, 0.07, 0.62, 1.31, 0); glass(0.78, 0.07, 0.65, 1.31, 0); R(0.71, 0.05, 0.05, 1.35, '#e0e0da', 1);
     if (blind) R(0.07, 0.07, 1.36, 0.5, 'rgba(238,238,232,0.92)', 0, '#f6e6c8');
   });
-  T('p1Slab', 1.8, 1.45, () => { R(0, 0, 1.8, 1.45, '#f0f0ec', 1); glass(0.07, 0.07, 0.5, 1.31, 0); glass(0.64, 0.07, 0.52, 1.31, 0); glass(1.23, 0.07, 0.5, 1.31, 0); });
-  T('p1SlabB', 1.8, 1.45, () => { R(0, 0, 1.8, 1.45, '#f0f0ec', 1); glass(0.07, 0.07, 0.5, 1.31, 0); glass(0.64, 0.07, 0.52, 1.31, 0); glass(1.23, 0.07, 0.5, 1.31, 0); R(0.07, 0.07, 1.66, 0.42, 'rgba(232,228,214,0.9)', 0, '#f2e2c2'); });
-  T('p1Tall', 1.3, 2.7, () => sash(0, 0, 1.3, 2.7, '#efefea', 0.07, 2, 3, 0, '#ffe8c4'));
   T('p1Small', 0.9, 0.9, () => sash(0, 0, 0.9, 0.9, '#efefea', 0.06, 1, 1, 0));
-  T('p1Door', 3.0, 3.0, () => { R(0, 0, 3.0, 3.0, '#4a4036', 1); glass(0.06, 0.06, 2.88, 0.62, 0, '#fff0d4'); for (let k = 0; k < 4; k++) glass(0.06 + k * 0.725, 0.74, 0.665, 2.2, 0, '#fff0d4'); R(1.48, 1.6, 0.04, 0.5, '#c0c0bc', 1); R(1.56, 1.6, 0.04, 0.5, '#c0c0bc', 1); });
-  T('p1Lat', 3.6, 4.2, () => {
-    R(0, 0, 3.6, 4.2, '#24170f', 0, '#000');
-    for (let j = 0; j < 4.2 / 0.26; j++) for (let i = 0; i < 3.6 / 0.26; i++) { const x = i * 0.26 + (j % 2 ? 0.13 : 0); R(x, j * 0.26, 0.13, 0.13, '#b5532f'); R(x + 0.13, j * 0.26 + 0.13, 0.13, 0.13, '#a84a2a'); R(x, j * 0.26 + 0.13, 0.26, 0.04, '#9c4426'); }
-  });
   // ---- the laboratory building, Parādes iela 1A (SIA "Nams", 2014): Schüco curtain wall, ribbon windows, glazed doors
   const LMF_ = '#3b4044';
   for (const [k, op] of [['labCW', 0], ['labCWo', 1]]) T(k, 1.4, 3.7, () => {
@@ -414,11 +404,11 @@ function lmSigns() {
     e.font = g.font; e.textBaseline = 'middle'; e.textAlign = 'center';
     for (let k = 0; k < s.length; k++) { const cx = x0 + step * (k + 0.5); g.fillStyle = '#6b5c46'; g.fillText(s[k], cx + 4, y0 + h / 2 + 5); g.fillStyle = '#f4ecd6'; g.fillText(s[k], cx, y0 + h / 2); e.fillStyle = '#d8b878'; e.fillText(s[k], cx, y0 + h / 2); }
   });
-  // over the entrance of the Parādes iela building: brushed steel letters in two lines of equal width
+  // on the end wall of the library of the Parādes iela building: dark letters in two lines of equal width
   add('p1Name', 1200, 330, (x0, y0, w, h) => {
     g.font = font(132, '600'); g.textBaseline = 'middle'; g.textAlign = 'center'; e.font = g.font; e.textBaseline = 'middle'; e.textAlign = 'center';
     [['DAUGAVPILS', 0.27], ['UNIVERSITĀTE', 0.76]].forEach(([s, fy]) => { const step = w / s.length; for (let k = 0; k < s.length; k++) { const cx = x0 + step * (k + 0.5), cy = y0 + h * fy;
-      g.fillStyle = '#5a2a1a'; g.fillText(s[k], cx + 5, cy + 6); g.fillStyle = '#dfe2e2'; g.fillText(s[k], cx, cy); e.fillStyle = '#e8eef2'; e.fillText(s[k], cx, cy); } });
+      g.fillStyle = '#c6c8c6'; g.fillText(s[k], cx + 4, cy + 5); g.fillStyle = '#3d4348'; g.fillText(s[k], cx, cy); e.fillStyle = '#e8eef2'; e.fillText(s[k], cx, cy); } });
   });
   add('hospital', 400, 60, (x0, y0, w, h) => {
     g.fillStyle = '#e8ece9'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#6b7f86'; g.lineWidth = 2; g.strokeRect(x0 + 1, y0 + 1, w - 2, h - 2);
