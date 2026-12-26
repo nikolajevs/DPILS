@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { STATE } from './core/state.js';
 import { PHASE, loading } from './ui/loading.js';
 import { SB } from './landmarks/schools.js';
@@ -28,13 +29,13 @@ import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
-import { finishFirstDraw } from './render/programs.js';
+import { finishFirstDraw, inBatches } from './render/programs.js';
 import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { STILL, coverStill } from './render/culling.js';
 import { SUN_MAPS } from './render/sun-cascades.js';
 import { OCC, openOcclusion } from './render/occlusion.js';
 import { ORDER } from './render/order.js';
-import { RELEASE, releaseCanvases } from './render/release.js';
+import { RELEASE, releaseCanvases, sendGeometry } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { PACK } from './render/pack.js';
 import { vram } from './render/vram.js';
@@ -44,7 +45,7 @@ import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, se
 import { P } from './game/player.js';
 import './ui/places.mjs';
 import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
-import { LIDAR_STATS, buildTrees } from './world/trees.js';
+import { LIDAR_STATS, buildTrees, treeShapes } from './world/trees.js';
 import { GRASS, askGrass, buildGrass, firstMap } from './world/grass.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
@@ -90,9 +91,9 @@ import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
 import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
-import { COL, makeMaterials } from './world/data.js';
+import { COL, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, makeMaterials, matFac, matPlain, matRoof } from './world/data.js';
 import { keepHouses } from './buildings/houses.mjs';
-import { kitMaterials } from './buildings/kit-material.js';
+import { kitMaterials, matKit } from './buildings/kit-material.js';
 import './world/palette.js';
 import './render/materials.js';
 import './render/textures.js';
@@ -101,7 +102,7 @@ import { GPU, U, camera, renderer, scene } from './render/renderer.js';
 import { boundSphere } from './core/bounds.js';
 import { GB } from './core/geometry.js';
 import { closeHelpers, openHelpers } from './core/helpers.js';
-import { due, pause, rest } from './core/pause.js';
+import { SPENT, due, pause, rest } from './core/pause.js';
 import './core/util.js';
 import { TOUCH } from './render/device.js';
 import { $, C } from './core/env.js';
@@ -126,6 +127,7 @@ let wDone = 0;
    what no view of a place shows (the players and the guns, the pictures of the inventory, the lobby); look: the camera
    put at its first view before the shaders are asked for; sees(object): whether that view can need its shaders. */
 const TOOL = window.__tool || {};
+loading.aside = () => SPENT.ms;
 const step = (key, text, share = 1, reported = false) => {
   if (!(key in W)) console.error(`loading bar: the step «${key}» has no weight in W (src/main.js)`);
   const w = (W[key] || 0) * share, [a, b] = PHASE.build, f0 = a + (b - a) * Math.min(1, wDone / WSUM); wDone += w; wLeft.delete(key);
@@ -149,10 +151,16 @@ const step = (key, text, share = 1, reported = false) => {
     await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
     await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
+    await treeShapes(); sendGeometry(new THREE.PlaneGeometry());   // what draws while the city is built draws for the first time now, before a line of shaders stands there
     applyGfx(true); await rest();   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
-    const shaders = () => askShaders(before, loading.frame, modelSamples());   // of what is drawn so far, compiled while the rest is built
-    shaders(); await planHalls();
-    await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
+    /* The shaders of what is drawn so far, compiled while the rest is built. The video card has little to do till the
+       streets lie, and is behind from then on: so the players and the guns are asked for as soon as they are here, and on a
+       phone the longest programs of all, of the houses and the streets, before the first of them stands. */
+    const samples = () => (TOOL.lean ? [] : modelSamples()), ask = roots => askShaders(before, loading.frame, roots), shaders = () => ask([scene, ...samples()]);
+    shaders(); models.then(() => ask(samples()));
+    if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
+    await planHalls();
+    await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround(); shaders();
     await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines(); shaders();
     startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;

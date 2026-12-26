@@ -563,7 +563,7 @@ const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTa
 const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => PP.smooth]] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
-const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
+const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame, only) {
   endEarly();
   const objs = combos(only), batch = 12, until = performance.now() + 60000;

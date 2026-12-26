@@ -7,6 +7,10 @@ import { hash, hb } from '../core/util.js';
 
 /* ---------- procedural textures ---------- */
 let seedR = 12345; const R = () => (seedR = (seedR * 16807) % 2147483647) / 2147483647;
+/* The context of a canvas whose pixels the build reads back (getImageData): drawn by the processor. One drawn by the video
+   card answers only when that is through with all it was asked for before, and on a phone the shaders of the city stand
+   there in a line (src/render/programs.js): the fortress waited so for each of its textures. */
+const READ = { willReadFrequently: true };
 const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 function valueNoise(size, period, seed) { // tileable smooth noise in [0,1]
   const g = new Float32Array(period * period); for (let i = 0; i < g.length; i++) g[i] = hash(i * 131 + seed * 7919);
@@ -451,4 +455,4 @@ function macroTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { ATLAS_ROWS, BRICK_GREY, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };
+export { ATLAS_ROWS, BRICK_GREY, R, READ, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };

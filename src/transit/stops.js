@@ -4,7 +4,7 @@ import { CARROAD, COL, inBuilding, matPlain } from '../world/data.js';
 import { addPole, poleSpot, rangeFall } from '../world/poles.js';
 import { routeAt } from './route-match.js';
 import { std } from '../render/materials.js';
-import { mkCanvas } from '../render/textures.js';
+import { READ, mkCanvas } from '../render/textures.js';
 import { ANISO, camera, scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { walkH } from '../world/walkgrid.js';
@@ -37,7 +37,7 @@ import { P } from '../game/player.js';
 const ATW = 2048, ATH = 1024, CW = 256, CH = 32;   // the atlas; a name cell 256 × 32 (8 : 1)
 const NAME_ROW0 = 4;   // rows 0–3 (128 px): the bus, the tram, the timetable sheet
 function inkAtlas(names) {
-  const cv = mkCanvas(ATW, ATH), g = cv.getContext('2d');
+  const cv = mkCanvas(ATW, ATH), g = cv.getContext('2d', READ);
   g.fillStyle = '#000'; g.fillRect(0, 0, ATW, ATH); g.fillStyle = '#fff'; g.strokeStyle = '#fff';
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
   const hole = (x, y, w, h, r = 3) => { g.save(); g.globalCompositeOperation = 'destination-out'; rr(x, y, w, h, r); g.restore(); };

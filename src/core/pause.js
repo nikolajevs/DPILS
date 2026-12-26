@@ -14,11 +14,12 @@ const queue = [], ch = new MessageChannel();
 ch.port1.onmessage = () => queue.shift()();
 const due = () => performance.now() - t0 > SLICE;
 async function pause() {
-  const gbc = STATE.GBC; STATE.GBC = null;
+  const gbc = STATE.GBC, t = performance.now(); STATE.GBC = null;
   await new Promise(r => { queue.push(r); ch.port2.postMessage(0); });
-  STATE.GBC = gbc; t0 = performance.now();
+  STATE.GBC = gbc; t0 = performance.now(); SPENT.ms += t0 - t;
 }
+const SPENT = { ms: 0 };   // in the pauses so far: the frames, the files that came in, the shaders asked for (the panel of F3)
 // for the places between the parts of a step: a pause if the slice is used up
 const rest = () => (due() ? pause() : undefined);
 
-export { due, pause, rest };
+export { SLICE, SPENT, due, pause, rest };
