@@ -246,7 +246,7 @@ function farMaterial({ col, nrm }, hi) {
       { vec3 iN = in4.xyz / max(in4.a, 0.02) * 2.0 - 1.0; normal = normalize(vNormal * iN.x + vImpUp * iN.y + cross(vNormal, vImpUp) * (iN.z + 0.02)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (0.3 * pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0));   // as the leaves of the models`)
-        .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_LINE, `directLight.color *= ${(1 - SELF).toFixed(2)} * smoothstep(-0.25, 0.35, dot(normalize(vCrown), uSunW));`))
+        .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, `directLight.color *= ${(1 - SELF).toFixed(2)} * smoothstep(-0.25, 0.35, dot(normalize(vCrown), uSunW));`))
         .replace('#include <lights_fragment_maps>', `
       ${SKYLIT}
       #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');

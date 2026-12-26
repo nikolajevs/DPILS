@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { U, camera } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
-import { LITE } from '../render/device.js';
+import { LITE, TOUCH } from '../render/device.js';
+import { oneLight } from '../render/one-light.js';
+import '../render/lamp-shadows.js';   // its line of the sun first
 import { COL } from '../world/data.js';
 import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { WATER_CAR } from '../../server/vehicles.mjs';
@@ -163,15 +165,9 @@ float carWall( int j, float d ) {
 }
 #endif
 `;
-THREE.ShaderChunk.lights_fragment_begin += `
-#if defined( RE_Direct ) && ! defined( NO_LAMPS )
-#ifndef RECEIVE_STREET_LAMPS
-  #define RECEIVE_STREET_LAMPS true
-#endif
-if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
-  vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );
-  for ( int i = 0; i < ${MAX_CARS}; i++ ) {
-    if ( i >= uLampCarCount ) break;
+// The light of car i at this point: the tint and the way to the lamps in directLight, the diffuse bounce at grazing angles added here.
+// Passed over with continue (every caller is a loop) where the beam does not reach.
+const BEAM = `
     mat4 car = uLampCars[ i ];
     vec3 ray = world - car[3].xyz, local = ray * mat3( car );
     float d = local.x, gap = car[0].w;
@@ -201,13 +197,29 @@ if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
     // A single material response, directed towards the brighter lens, plus diffuse bounce at grazing angles.
     vec3 tint = mix( vec3( 1.0, 0.78, 0.48 ), vec3( 0.82, 0.92, 1.0 ), car[1].w );
     vec3 toLamp = car[2].xyz * ( gap * ( lobes.y - lobes.x ) / sum ) - ray;
-    IncidentLight headlights;
-    headlights.visible = true;
-    headlights.direction = mat3( viewMatrix ) * normalize( toLamp );
-    headlights.color = tint * ( 7.0 * power );
-    RE_Direct( headlights, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     float up = max( dot( geometryNormal, mat3( viewMatrix ) * car[1].xyz ), 0.0 );
     reflectedLight.indirectDiffuse += tint * ( ( 0.45 + 4.0 * up ) * power ) * BRDF_Lambert( material.diffuseColor );
+    directLight.visible = true;
+    directLight.direction = mat3( viewMatrix ) * normalize( toLamp );
+    directLight.color = tint * ( 7.0 * power );`;
+const LIT = `
+#ifndef RECEIVE_STREET_LAMPS
+  #define RECEIVE_STREET_LAMPS true
+#endif`;
+// a phone: the one car it draws the beams of is a turn of the loop over all lights (src/render/one-light.js)
+if (TOUCH) THREE.ShaderChunk.lights_fragment_begin = oneLight(THREE.ShaderChunk.lights_fragment_begin, `#ifdef NO_LAMPS
+    continue;
+    #else${LIT}
+    if ( uLampCarCount < 1 || ! ( RECEIVE_STREET_LAMPS ) ) continue;
+    const int i = 0; vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );${BEAM}
+    #endif`);
+THREE.ShaderChunk.lights_fragment_begin += `
+#if defined( RE_Direct ) && ! defined( NO_LAMPS ) && ! defined( ONE_LIGHT )${LIT}
+if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
+  vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );
+  for ( int i = 0; i < ${MAX_CARS}; i++ ) {
+    if ( i >= uLampCarCount ) break;${BEAM}
+    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }
 #endif
