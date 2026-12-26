@@ -1,6 +1,7 @@
-/* The list «file → version» of the files a phone keeps (sw.js): the build writes it into dist/assets/files.json
-   (vite.config.mjs), beside the bundle and not in the root of dist: the folder is emptied at the start of every build, so a
-   list can never outlive the build that wrote it, not even after a return to a version of the project without sw.js.
+/* The list «file → version» of the files a phone keeps (sw.js): the build and the deploy write it into
+   dist/assets/files.json (placeStatic in tools/page-install.mjs), beside the bundle and not in the root of dist: `npm run build`
+   empties the folder, so a list does not outlive the build that wrote it, not even after a return to a version of the
+   project without sw.js.
    The version is the one the server puts into the ETag of the file (versionOf: its size and time), so the list is made of
    the files of dist as they lie there, after the copy. */
 import { readdirSync, statSync } from 'node:fs';

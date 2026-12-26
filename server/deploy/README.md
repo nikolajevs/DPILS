@@ -44,15 +44,25 @@ git clone https://github.com/nikolajevs/DPILS.git ~/dpils && cd ~/dpils && npm c
 PORT=3000 STATIC=dist SERVER_NAME=Даугавпилс pm2 start server/index.mjs --name dpils && pm2 save
 ```
 
-Обновление:
+Обновление — тем же сценарием, что у автодеплоя, на самом VPS:
 
 ```bash
-cd ~/dpils && git pull && npm ci && npm run build && pm2 restart dpils
+bash ~/dpils/server/deploy/update.sh
 ```
 
 ### Автодеплой
 
-После каждого мержа в `main` VPS обновляется сам: workflow Deploy ([.github/workflows/deploy.yml](../../.github/workflows/deploy.yml)) ждёт зелёного CI на этом коммите и по SSH запускает на VPS [update.sh](update.sh). Скрипт подтягивает `~/dpils` до проверенного коммита (только fast-forward), ставит зависимости (`npm ci`), если менялись `package.json` или `package-lock.json`, собирает `dist/`, делает `pm2 restart dpils` и ждёт ответа `http://127.0.0.1:3000/health`; если сервер молчит минуту, прогон красный, а в его логе — хвост `pm2 logs`. Если изменились только `.md`-файлы, сборка и перезапуск пропускаются: перезапуск выкидывает игроков из боя. Последний развёрнутый коммит записан в `.git/dpils-deployed`, поэтому повторный прогон ничего не делает, а после упавшей сборки следующий собирает заново. Прогоны идут по одному; запустить вручную — Actions → Deploy → Run workflow (только с `main`). GitHub Pages в этом не участвует.
+После каждого мержа в `main` VPS обновляется сам: workflow Deploy ([.github/workflows/deploy.yml](../../.github/workflows/deploy.yml)).
+
+1. **Что изменилось.** Deploy спрашивает у VPS последний развёрнутый коммит (`~/dpils/.git/dpils-deployed`) и сравнивает с ним новый. Изменились только `.md`-файлы — тестов, сборки и перезапуска нет.
+2. **Тесты.** CI проверяет PR уже вместе с `main` и, если всё зелёное, оставляет у прогона отметку (артефакт) `checked-<дерево git>`. Если после мержа дерево то же, тесты второй раз не идут. Если `main` за это время ушёл вперёд, `npm run check` и `npm test` идут в самом Deploy, и красные до VPS не доходят. Отметки из форков не считаются.
+3. **Страница** собирается на GitHub (`PAGE_OUT=папка npm run build` — только `index.html` и бандл) и вместе с [update.sh](update.sh) уходит на VPS одним архивом.
+4. **На VPS** `update.sh` подтягивает `~/dpils` до этого коммита (только fast-forward), ставит зависимости (`npm ci`), если менялись `package.json` или `package-lock.json`, и кладёт страницу в `dist/` ([install-page.mjs](install-page.mjs), [tools/page-install.mjs](../../tools/page-install.mjs)): новый код рядом со старым, изменившиеся данные и модели из клона, последним — `index.html`, переименованием. Старый код остаётся ещё сутки: лобби, открытое до обновления, просит свой код города только после входа.
+5. **Перезапуск** `pm2 restart dpils` — только если изменилось то, что сервер держит в памяти: [tools/server-files.mjs](../../tools/server-files.mjs) обходит импорты от `server/index.mjs`, а данные города, `package.json` и любой незнакомый файл считает серверными. После перезапуска `update.sh` ждёт ответа `http://127.0.0.1:3000/health`; если сервер молчит минуту, прогон красный, а в его логе — хвост `pm2 logs`. Перезапуск выкидывает игроков из боя, и сервер 15–30 с не отвечает. `npm test` ([tools/server-files-test.mjs](../../tools/server-files-test.mjs)) запускает сервер и проверяет, что ни один прочитанный им файл не числится за страницей.
+
+Прогоны идут по одному, из ждущих остаётся последний: отменённый прогон — не ошибка, его коммит развернёт следующий. Повторный прогон ничего не делает, а после неудачи следующий делает всё заново. Запустить вручную — Actions → Deploy → Run workflow (только с `main`). GitHub Pages в этом не участвует.
+
+До 26.12.2026 страница собиралась на самом VPS прямо в `dist/`: полминуты сборки код страницы отдавался с 404, сервер перезапускался после каждого мержа с кодом, а тесты шли второй раз на `main`. От мержа до сайта проходило 3–5 минут.
 
 Автодеплой включён 07.12.2026: в репозитории заданы секреты `VPS_HOST` и `VPS_SSH_KEY`, первый прогон (Run workflow, коммит `ee77799`) поставил зависимости, собрал страницу и перезапустил `dpils`. Секреты — [Settings → Secrets and variables → Actions](https://github.com/nikolajevs/DPILS/settings/secrets/actions) → New repository secret (в поле Name — имя, в поле Secret — значение). Без `VPS_HOST` или `VPS_SSH_KEY` прогон Deploy зелёный, но с предупреждением «Автодеплой выключен» и ничего не делает.
 
@@ -76,17 +86,17 @@ awk -v h="$(curl -s ifconfig.me)" '{print h, $1, $2}' /etc/ssh/ssh_host_ed25519_
 
 Третья команда печатает приватный ключ для `VPS_SSH_KEY`, четвёртая — адрес для `VPS_HOST`, пятая — строку для `VPS_KNOWN_HOSTS` (при порте не 22 адрес в ней пишется как `[IP]:порт`). Отозвать доступ — удалить строку `gh-actions-dpils` из `~/.ssh/authorized_keys`. Порт SSH должен быть доступен из интернета: GitHub Actions подключается снаружи.
 
-Если Deploy красный, в логе прогона (`gh run view <id> --log-failed`) — вывод `update.sh`: `git merge`, `npm`, сборка, `pm2`. Причина временная — перезапустить: Actions → Deploy → Run workflow или `gh workflow run deploy.yml --ref main`. Строки `npm warn install-scripts … esbuild` в логе — норма: npm на VPS новее и без разрешения не запускает postinstall, а бинарник esbuild приходит отдельным пакетом, сборка от этого не зависит. Успешные выходы `update.sh` сделаны через `return`, а не `exit 0`: в login-shell (`bash -l`) builtin `exit` запускает `~/.bash_logout`, где под унаследованным `set -e` падает `clear_console` без терминала, и Deploy краснел на каждом мерже только с документацией (07.12.2026).
+Если Deploy красный, в логе прогона (`gh run view <id> --log-failed`) — упавшие тесты или вывод `update.sh`: `git merge`, `npm`, подмена страницы, `pm2`. Сайт при этом остаётся на прежней версии, если упало до перезапуска. Причина временная — перезапустить: Actions → Deploy → Run workflow или `gh workflow run deploy.yml --ref main`. Строки `npm warn install-scripts … esbuild` в логе — норма: npm на VPS новее и без разрешения не запускает postinstall, а бинарник esbuild приходит отдельным пакетом, сборка от этого не зависит. Успешные выходы `update.sh` сделаны через `return`, а не `exit 0`: в login-shell (`bash -l`) builtin `exit` запускает `~/.bash_logout`, где под унаследованным `set -e` падает `clear_console` без терминала, и Deploy краснел на каждом мерже только с документацией (07.12.2026).
 
-Телефоны хранят у себя модели, картинки и данные города. Если с этим что-то пошло не так, хранение выключается сразу и без перезапуска: `echo '{"off":true}' > ~/dpils/dist/assets/files.json` (действует до следующей сборки; подробности — [docs/development.md](../../docs/development.md#второй-вход-из-памяти-телефона)).
+Телефоны хранят у себя модели, картинки и данные города. Если с этим что-то пошло не так, хранение выключается сразу и без перезапуска: `echo '{"off":true}' > ~/dpils/dist/assets/files.json` (действует до следующего обновления; подробности — [docs/development.md](../../docs/development.md#второй-вход-из-памяти-телефона)).
 
-Обновлять VPS вручную по SSH — только если Deploy не может достучаться до VPS или пишет «Автодеплой выключен» (`npm ci` — если менялись зависимости):
+Обновлять VPS вручную по SSH — только если Deploy не может достучаться до VPS или пишет «Автодеплой выключен», из Git Bash тем же сценарием:
 
 ```bash
-ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; cd ~/dpils && git pull && npm run build && pm2 restart dpils'"
+ssh kicad-vps 'bash -l -s' < server/deploy/update.sh
 ```
 
-Из Git Bash можно запустить тот же сценарий, что и у автодеплоя: `ssh kicad-vps 'bash -l -s' < server/deploy/update.sh` — он заодно сдвигает маркер `.git/dpils-deployed`, и следующий Deploy не пересобирает то же самое.
+Страницу он тогда собирает на самом VPS, в стороне от `dist/`, и сайт всё это время работает. `npm run build` прямо в `~/dpils` на работающем сайте не запускать: он начинает с того, что удаляет код страницы. Маркер `.git/dpils-deployed` сценарий сдвигает сам, и следующий Deploy не повторяет то же самое.
 
 Аккаунты включены по умолчанию и хранятся в `server/data/accounts.json` рядом с таблицей лидеров. После обновления сервера страницы входа и регистрации (`#login`, `#register`) работают против `wss://dvinsk.lat` (страницу отдаёт тот же процесс); до обновления сервера страница предлагает играть без аккаунта.
 

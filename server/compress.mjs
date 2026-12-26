@@ -48,8 +48,11 @@ async function warm(dir) {
   const files = [];
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (PACK.test(e.name)) files.push(p); } };
   try { walk(dir); } catch (e) { return; }
+  // the code of the pages before this one, kept for the lobbies still open (tools/page-install.mjs): compressed only if asked for
+  let old = {}; try { old = JSON.parse(fs.readFileSync(path.join(dir, 'assets/bundle.json'), 'utf8')).old || {}; } catch (e) { /* a plain build keeps none */ }
   const t = Date.now(); let raw = 0, out = 0;
   for (const f of files) {
+    if (path.basename(f) in old) continue;
     try { const st = await fs.promises.stat(f), z = await packed(f, st, 'br'); raw += st.size; out += z ? z.length : st.size; } catch (e) { /* gone meanwhile */ }
   }
   console.log(`static: ${files.length} files compressed, ${(raw / 1e6).toFixed(1)} → ${(out / 1e6).toFixed(1)} MB in ${((Date.now() - t) / 1000).toFixed(1)} s`);
