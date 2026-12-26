@@ -150,10 +150,10 @@ function paintGoods() {
   for (let i = 0; i < 8; i++) { const a = i * 256, w = 252, H = py - 4, hue = [355, 215, 45, 130, 285, 20, 190, 330][i], screen = i > 4, G = h.createLinearGradient(a, y1, a + w, y1 + H); G.addColorStop(0, hsl(hue, 75, 52)); G.addColorStop(1, hsl(hue + 50, 80, 34)); h.fillStyle = G; h.fillRect(a, y1, w, H); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#fff'; if (screen) { h.fillStyle = 'rgba(255,255,255,0.35)'; h.beginPath(); h.arc(a + w * 0.7, y1 + H * 0.4, H * 0.3, 0, 7); h.fill(); h.fillStyle = 'rgba(0,0,0,0.25)'; h.fillRect(a, y1 + H * 0.72, w, H * 0.28); } else { h.font = `900 ${H * 0.42}px ${FONT}`; h.fillText(['−30%', '−50%', '1+1', '−25%', 'JAUNS'][i], a + w / 2, y1 + H * 0.42, w * 0.9); h.font = `700 ${H * 0.13}px ${FONT}`; h.fillText(['AKCIJA', 'IZPĀRDOŠANA', 'DĀVANĀ', 'ŠONEDĒĻ', 'KOLEKCIJA'][i], a + w / 2, y1 + H * 0.8); } (REG[screen ? 'screen' : 'poster'] ||= []).push({ i: RECTS.length, w: 1, h: H / w }); RECTS.push([a / SW, 1 - (y1 + H) / SH, w / SW, H / SH]); }
   // the posters: boards of 512 × 446 along the walls and over the street, upright ones of 341 × 446 in the frames with a light
   for (const [i, a] of ADS.entries()) { const up = i >= 4, w = up ? 341 : 512, H = 446, x = (up ? i - 4 : i) * w, y = y1 + py + (up ? H + 2 : 0), W = up ? 1.0 : 1.5; h.save(); h.beginPath(); h.rect(x, y, w - 2, H); h.clip(); ad(new Shelf(h, x, y, w - 2, H, W, W * H / w), a); h.restore(); (REG[up ? 'light' : 'ad'] ||= []).push({ i: RECTS.length, w: 1, h: H / (w - 2) }); RECTS.push([x / SW, 1 - (y + H) / SH, (w - 2) / SW, H / SH]); }
-  const small = c => { if (!TOUCH) return c; const d = mkCanvas(c.width / 2, c.height / 2); d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); return d; };
+  const small = c => { if (!TOUCH) return c; const d = mkCanvas(c.width / 2, c.height / 2); d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); c.width = c.height = 1; return d; };
   const goods = toTex(small(cv), true, false), signs = toTex(small(sv), true, false); goods.anisotropy = 8;
   const sizes = []; for (const l of Object.values(REG)) for (const r of [l].flat()) sizes[r.i] = [r.w, r.h, 0, 0];
-  return made = { goods, signs, rects: RECTS, sizes, canvas: [cv, sv], rows: Math.max(...y) };
+  return made = { goods, signs, rects: RECTS, sizes, rows: Math.max(...y) };
 }
 
 export { REG, paintGoods };

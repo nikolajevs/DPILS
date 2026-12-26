@@ -90,7 +90,7 @@ async function download() {
     catch (e) { console.error(e); loading.fail('Не удалось загрузить данные города — проверьте подключение к интернету и обновите страницу.'); return; }
     await Promise.race([fonts, new Promise(r => setTimeout(r, 3000))]);
     await loading.step('Читаю данные и загружаю код…', PHASE.code[0], PHASE.code[1], 400);
-    FILES.forEach((name, k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); });
+    FILES.forEach((name, k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); s.remove(); texts[k] = null; });   // (it has run; left in the page it kept its text)
     texts = null;
     window.__tool?.crop?.();   // only in the tools (tools/quick.mjs): the data cut to the places looked at
     await import('./main.js');

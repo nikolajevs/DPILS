@@ -43,9 +43,9 @@ function lmClear(x, z) { const [u, v] = lmL(LMF.vn, x, z); for (const b of LM_BE
 
 /* textured geometry with sRGB vertex colour and a per-vertex "lights on at night" flag */
 // the builders whose meshes are made, till the city stands: a landmark that keeps its builder in a callback kept the
-// numbers of all its walls with it (40 MB, 2026-12-25). buildersDone (src/main.js) empties them
+// numbers of all its walls with it (40 MB, 2026-12-25). buildersDone (src/main.js) empties them; more: others are still to come
 let MADE = [];
-function buildersDone() { for (const b of MADE) b.clear(); MADE = null; }
+function buildersDone(more = false) { for (const b of MADE) b.clear(); MADE = more ? [] : null; }
 class LMB {
   constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.l = []; this.i = []; }
   q(A, B, Cc, D, n, uv, c, lit = 0) {

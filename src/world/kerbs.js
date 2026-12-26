@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { letGo } from '../core/let-go.mjs';
 import { STATE } from '../core/state.js';
 import { SAMPLE_GLSL, std } from '../render/materials.js';
 
@@ -23,7 +24,7 @@ class KerbB {
   ensure(n) {
     if (this.v + n <= this.cap) return;
     const cap = Math.max(this.v + n, this.cap * 2), v = this.v;
-    const g = (old, Ctor, k) => { const a = new Ctor(cap * k); if (old) a.set(old.subarray(0, v * k)); return a; };
+    const g = (old, Ctor, k) => { const a = new Ctor(cap * k); if (old) { a.set(old.subarray(0, v * k)); letGo(old); } return a; };
     this.pos = g(this.pos, Float32Array, 3); this.nrm = g(this.nrm, Int8Array, 3); this.k = g(this.k, Float32Array, 2);
     this.cap = cap;
   }
@@ -37,7 +38,7 @@ class KerbB {
     this.k[2 * i] = s; this.k[2 * i + 1] = p;
     return this.v++;
   }
-  tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
+  tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); letGo(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
   mesh(mat) {
     if (!this.v || !this.ni) return null;
     const v = this.v, g = new THREE.BufferGeometry();
@@ -45,7 +46,7 @@ class KerbB {
     g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, v * 3), 3, true));
     g.setAttribute('aK', new THREE.BufferAttribute(this.k.slice(0, v * 2), 2));
     g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
-    this.pos = this.nrm = this.k = this.idx = null;
+    letGo(this.pos, this.nrm, this.k, this.idx); this.pos = this.nrm = this.k = this.idx = null;
     return new THREE.Mesh(g, mat);
   }
 }

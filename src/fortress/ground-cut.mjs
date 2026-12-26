@@ -1,3 +1,5 @@
+import { Tris } from '../core/let-go.mjs';
+
 /* ---- the ground of the city ends at the edge of the works ----
    The page draws the ground of the city as sheets laid on the height grid, without depth; under the works that grid is
    only their height at every fifth metre and stands over the foot of each wall. So the sheets are cut along the edge of
@@ -28,14 +30,16 @@ function cutter(L) {
       if (a * b < 0) { const t = a / (a - b), x = P[2 * i] + (P[2 * j] - P[2 * i]) * t, z = P[2 * i + 1] + (P[2 * j + 1] - P[2 * i + 1]) * t; A.push(x, z); C.push(x, z); } }
     return Math.abs(area(A)) > 1e-3 && Math.abs(area(C)) > 1e-3 ? [A, C] : [P]; };
   const cut = (P0, s, tris, ox = 0, oz = 0) => {
-    const out = [], add = [], mix = [], on = [], n0 = P0.length / s; let gone = 0;
+    const out = new Tris(tris.length + 3000), add = [], mix = [], on = [], n0 = P0.length / s; let gone = 0;
     for (let t = 0; t < tris.length; t += 3) {
       const a = tris[t], b = tris[t + 1], c = tris[t + 2], ax = P0[s * a] + ox, az = P0[s * a + s - 1] + oz, bx = P0[s * b] + ox, bz = P0[s * b + s - 1] + oz, cx = P0[s * c] + ox, cz = P0[s * c + s - 1] + oz;
       const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
       if (x1 <= L.x0 || x0 >= L.x1 || z1 <= L.z0 || z0 >= L.z1) { out.push(a, b, c); continue; }
-      let P = [[ax, az, bx, bz, cx, cz]]; const D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      const D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
       if (Math.abs(D) < 1e-6) { out.push(a, b, c); continue; }
-      const rims = near(x0, z0, x1, z1), edge = (x, z) => rims.some(k => { const p = rim[2 * k], q = rim[2 * k + 1], dx = X[q] - X[p], dz = Z[q] - Z[p], l2 = dx * dx + dz * dz || 1, t = ((x - X[p]) * dx + (z - Z[p]) * dz) / l2; return t > -0.02 && t < 1.02 && Math.abs((x - X[p]) * dz - (z - Z[p]) * dx) < 0.004 * Math.sqrt(l2); });
+      const rims = near(x0, z0, x1, z1);
+      if (!rims.length) { if (L.find(ax / 3 + bx / 3 + cx / 3, az / 3 + bz / 3 + cz / 3) < 0) out.push(a, b, c); else gone++; continue; }   // no edge near it: all in the works, or none of it
+      let P = [[ax, az, bx, bz, cx, cz]]; const edge = (x, z) => rims.some(k => { const p = rim[2 * k], q = rim[2 * k + 1], dx = X[q] - X[p], dz = Z[q] - Z[p], l2 = dx * dx + dz * dz || 1, t = ((x - X[p]) * dx + (z - Z[p]) * dz) / l2; return t > -0.02 && t < 1.02 && Math.abs((x - X[p]) * dz - (z - Z[p]) * dx) < 0.004 * Math.sqrt(l2); });
       for (const k of rims) { const p = rim[2 * k], q = rim[2 * k + 1]; P = P.flatMap(R => within(R, X[p], Z[p], X[q], Z[q]) ? halve(R, X[p], Z[p], X[q], Z[q]) : [R]); }
       const keep = P.filter(R => { let x = 0, z = 0; const m = R.length / 2; for (let i = 0; i < m; i++) { x += R[2 * i] / m; z += R[2 * i + 1] / m; } return L.find(x, z) < 0; });
       if (keep.length === P.length) { out.push(a, b, c); continue; }   // cut or not, all of it stays
@@ -47,7 +51,7 @@ function cutter(L) {
         ids.set(key, v = n0 + add.length / 2); add.push(x - ox, z - oz); on.push(edge(x, z)); mix.push(a, b, c, 1 - wb - wc, wb, wc); return v; };
       for (const R of keep) { const V = []; for (let i = 0; i < R.length; i += 2) V.push(id(R[i], R[i + 1])); for (let i = 2; i < V.length; i++) if (V[0] !== V[i - 1] && V[i - 1] !== V[i] && V[0] !== V[i]) out.push(V[0], V[i - 1], V[i]); }
     }
-    return gone ? { tris: out, n: n0, add, mix, on } : null;
+    return gone ? { tris: out.list, n: n0, add, mix, on } : null;
   };
   cut.box = [L.x0, L.z0, L.x1, L.z1]; return cut;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { letGo } from './let-go.mjs';
 import { layOut } from './paving.js';
 import { SegGrid } from './seg-grid.mjs';
 import { STATE } from './state.js';
@@ -21,7 +22,7 @@ class GB {
   ensure(n) {
     if (this.v + n <= this.cap) return;
     const cap = Math.max(this.v + n, this.cap * 2), v = this.v;
-    const g = (old, Ctor, k) => { const a = new Ctor(cap * k); if (old) a.set(old.subarray(0, v * k)); return a; };
+    const g = (old, Ctor, k) => { const a = new Ctor(cap * k); if (old) { a.set(old.subarray(0, v * k)); letGo(old); } return a; };
     this.pos = g(this.pos, Float32Array, 3); this.nrm = g(this.nrm, Int8Array, 3); this.col = g(this.col, Uint8Array, 3);
     if (this.tex) { this.uv = g(this.uv, Float32Array, 2); this.inf = g(this.inf, Uint8Array, 3); }
     if (this.ext) { this.lp = g(this.lp, Float32Array, 3); this.rm = g(this.rm, Uint8Array, 8); }
@@ -56,14 +57,15 @@ class GB {
     if (!this.edge || this.edge.length < this.cap) { const a = new Uint8Array(this.cap); if (this.edge) a.set(this.edge); this.edge = a; }
     this.edge[k] = Math.round(t * EDGE_MAX);
   }
-  tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
+  tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); letGo(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
   triUp(a, b, c) { const p = this.pos; const ax = p[3 * a], az = p[3 * a + 2]; const s = (p[3 * b + 2] - az) * (p[3 * c] - ax) - (p[3 * b] - ax) * (p[3 * c + 2] - az); if (s >= 0) this.tri(a, b, c); else this.tri(a, c, b); }
   triDown(a, b, c) { const p = this.pos; const ax = p[3 * a], az = p[3 * a + 2]; const s = (p[3 * b + 2] - az) * (p[3 * c] - ax) - (p[3 * b] - ax) * (p[3 * c + 2] - az); if (s >= 0) this.tri(a, c, b); else this.tri(a, b, c); }
   // a coloured quad with the LMB.q signature (A, B, C, D, normal, uv, colour, lit). On a plain builder the uv and
   // lit are unused — it is just polyA — so landmark code can draw simple quads into a GB without switching buffers.
   q(A, B, Cc, D, n, uv, c) { polyA(this, [A, B, Cc, D], c, n[0], n[1], n[2]); }
   mesh(mat) {
-    const m = this.take(mat); if (m) this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = this.lay = this.edge = null;
+    const m = this.take(mat); if (m) letGo(this.pos, this.nrm, this.col, this.uv, this.inf, this.idx, this.lp, this.rm);
+    if (m) this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = this.lay = this.edge = null;
     return m;
   }
   // the mesh of what is drawn so far (null: nothing); the builder goes on empty, in the same buffers: what is built near

@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { letGo } from '../core/let-go.mjs';
 import { renderer, scene } from './renderer.js';
 
 /* ---------- what the video card already holds is let go on the page ----------
@@ -28,20 +30,36 @@ const gl = renderer.getContext();
 const GLBUF = new WeakMap();   // a dropped attribute → its WebGL buffer
 let OFF = false; try { OFF = localStorage.getItem('dpils-norelease') === '1'; } catch (e) {}
 
-// drop the arrays of a geometry once they are on the video card
-function releaseOnUpload(geometry) {
+// drop the arrays of a geometry once they are on the video card; own: nothing else holds them, so they go at once (let-go.mjs)
+function releaseOnUpload(geometry, own = false) {
   if (OFF) return;
-  for (const n in geometry.attributes) watch(geometry.attributes[n], gl.ARRAY_BUFFER_BINDING);
-  if (geometry.index) watch(geometry.index, gl.ELEMENT_ARRAY_BUFFER_BINDING);
+  for (const n in geometry.attributes) watch(geometry.attributes[n], gl.ARRAY_BUFFER_BINDING, own);
+  if (geometry.index) watch(geometry.index, gl.ELEMENT_ARRAY_BUFFER_BINDING, own);
 }
-function watch(attr, binding) {
+function watch(attr, binding, own) {
   if (attr.isInterleavedBufferAttribute) return;
   attr.onUpload(function () {   // three calls it right after bufferData, with the new buffer still bound
     GLBUF.set(this, gl.getParameter(binding));
     RELEASE.bytes += this.array.byteLength; RELEASE.attrs++;
-    this.array = new this.array.constructor(0);   // the type stays: three reads BYTES_PER_ELEMENT of the index every frame
+    const a = this.array; this.array = new a.constructor(0); if (own) letGo(a);   // the type stays: three reads BYTES_PER_ELEMENT of the index every frame
   });
 }
+/* A geometry sent to the video card before anything draws it: three sends the arrays of what it draws, so it is drawn with
+   none of its triangles, by a program that does nothing, into a target of one pixel. */
+let SEND = null;   // { scene, mesh, cam, rt }
+function sendGeometry(geometry) {
+  if (OFF) return;
+  if (!SEND) {
+    const mat = new THREE.RawShaderMaterial({ vertexShader: 'attribute vec3 position; void main() { gl_Position = vec4(position, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
+    SEND = { scene: new THREE.Scene(), mesh: new THREE.Mesh(NONE, mat), cam: new THREE.Camera(), rt: new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }) };
+    SEND.mesh.frustumCulled = false; SEND.mesh.boundingSphere = new THREE.Sphere(); SEND.scene.add(SEND.mesh);   // (a sphere of its own: three would work it out from the array that has just gone)
+  }
+  const { start, count } = geometry.drawRange, was = renderer.getRenderTarget();
+  geometry.setDrawRange(0, 0); SEND.mesh.geometry = geometry;
+  try { renderer.setRenderTarget(SEND.rt); renderer.render(SEND.scene, SEND.cam); }
+  finally { renderer.setRenderTarget(was); geometry.setDrawRange(start, count); SEND.mesh.geometry = NONE; }
+}
+const NONE = new THREE.BufferGeometry();
 // items [from, from + n) of an attribute: from its array, or read back from the video card once the array is dropped
 function itemsOf(attr, from, n) {
   const s = attr.itemSize;
@@ -104,4 +122,4 @@ function free(cv, ts) {
   }
 }
 
-export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseData, releaseOnUpload };
+export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseData, releaseOnUpload, sendGeometry };

@@ -17,8 +17,9 @@ import { modelFile } from './small.js';
      picture yet; the decoded original is closed. createImageBitmap resizes the bitmap itself (its pixels stay as the
      loader decoded them: not premultiplied, no colour conversion); where it cannot (Safari before 17 loads the
      pictures as <img>), a canvas halves the picture step by step;
-   - a canvas of the city larger than 1024² (CANVAS_AREA) to half of each side: shrinkCanvases runs once the city is
-     built and before its shaders and textures go to the video card (src/main.js). The UVs are relative and nothing reads
+   - a canvas of the city larger than 1024² (CANVAS_AREA) to half of each side: shrinkCanvases runs after each
+     step of the build that draws them (src/main.js: all together they were 330 MB of the page, and Safari has a limit for
+     its canvases) and before its shaders and textures go to the video card. The UVs are relative and nothing reads
      the size of a texture's picture, so only the sharpness changes. A canvas redrawn later would not reach its texture;
      the big canvases of the city are drawn once (the clock of the landmarks is far smaller), and release.js frees them
      after the upload anyway.
@@ -77,18 +78,19 @@ function modelTextures(loader, how = {}) {
   return loader;
 }
 
-// the big canvases of the built city at half of each side, before anything uploads them
+// the big canvases drawn so far at half of each side, once each, before anything uploads them
+const HALF = new WeakSet();   // cut already
 function shrinkCanvases(root) {
   if (!TOUCH) return;
   const users = new Map();
   for (const t of texturesOf(root, new Set())) {
     const cv = t.image;
-    if (!(cv instanceof HTMLCanvasElement) || cv.isConnected || cv.width * cv.height <= CANVAS_AREA) continue;
+    if (!(cv instanceof HTMLCanvasElement) || HALF.has(cv) || cv.isConnected || cv.width * cv.height <= CANVAS_AREA) continue;
     if (!users.has(cv)) users.set(cv, []);
     users.get(cv).push(t);
   }
   for (const [cv, ts] of users) {
-    const w = Math.max(1, cv.width >> 1), h = Math.max(1, cv.height >> 1), small = canvasScaled(cv, w, h);
+    const w = Math.max(1, cv.width >> 1), h = Math.max(1, cv.height >> 1), small = canvasScaled(cv, w, h); HALF.add(small);
     for (const t of ts) { t.image = small; t.needsUpdate = true; }
     STAT.canvases++; STAT.canvasBytes += (cv.width * cv.height - w * h) * 4;
     cv.width = cv.height = 1;   // its pixels go now: nothing draws from it any more
