@@ -74,13 +74,13 @@ function ensureRenderer() {
   key.position.set(-2.6, 4.5, 2.8); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -2.2; sc.right = 2.2; sc.top = 2.6; sc.bottom = -1; sc.near = 1; sc.far = 12;
-  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 3;
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xffbf79, 4.2); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
   const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-2, 1.2, 2.6); scene.add(fill);
   // Only the shadow is visible on the illustrated rooftop. Match the ground to the model's feet.
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), worldSpace(new THREE.ShadowMaterial({
-    color: 0x020912, opacity: .68, depthWrite: false,
+    color: 0x000000, opacity: .58, depthWrite: false,
   })));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   spin = new THREE.Group(); scene.add(spin);
@@ -97,6 +97,12 @@ function resize() {
   // Keep the platform inside a narrow column on portrait tablets.
   camera.zoom = Math.min(1, camera.aspect / .7);
   camera.updateProjectionMatrix();
+}
+function frameCharacter() {
+  const close = clamp((4 - dist) / 1.75, 0, 1);
+  const height = CHARS[avKey]?.height ?? 1.8;
+  camera.position.set(0, 1.32, dist);
+  camera.lookAt(0, .9 + close * (height - 1.43), 0);
 }
 function setDistance(d) {
   dist = clamp(d, 2.25, 6.4);
@@ -337,8 +343,7 @@ function tick(t) {
   if (!dragging && !reduceMotion && t - idleAt > 2600) yaw += dt * 0.28;
   spin.rotation.y = yaw;
   if (av) av.update(dt, IDLE);
-  camera.position.set(0, 1.32, dist);
-  camera.lookAt(0, .90 + Math.max(0, 4 - dist) * .19, 0);
+  frameCharacter();
   renderer.render(scene, camera);
 }
 
@@ -346,8 +351,8 @@ function tick(t) {
    The lobby polls /health (server/index.mjs) from the first frame: the list of servers of one process — the same
    city, matches of two hours (server/storm.mjs) started 30 minutes apart — each with its phase (the fight, the storm
    of its last twenty minutes, the victory table), the door of its first half hour and the time to its next match.
-   The online card lists them, a row per server picked with a click (src/game/server.js setServerPick); the status
-   line under the list is the full picture of the picked one. Until the player picks, the lobby picks for him: the
+   The lobby shows the chosen server. The picker lists every match, a row per server (src/game/server.js setServerPick).
+   Until the player picks, the lobby picks for him: the
    server of the match he joined last while that match runs (a reload comes back to it), else the one whose door
    stays open the longest, else the one whose next match comes first. The home door «Играть онлайн» carries a live
    badge: the best door of the list. The countdowns tick every second between the polls. Past the first half hour a
@@ -380,6 +385,8 @@ function pickServer(id) { userPick = true; setServerPick(id); $('mpMsg').textCon
 const picker = $('serverPicker');
 const rows = new Map();
 $('switchServer').onclick = () => {
+  if (!matchLast) return;
+  paintList(matchLast);
   picker.showModal();
   rows.get(serverPick())?.focus();
 };
@@ -436,7 +443,7 @@ function paintMatch() {
     $('goLabel').textContent = 'В бой'; $('goServer').textContent = '';
     return;
   }
-  if (!change.hidden) paintList(list);
+  if (picker.open) paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
   const m = j.match, next = clock(left(m.left)), open = isOpen(j);
   const over = m.phase === 'over', inStorm = m.phase === 'storm';
@@ -496,7 +503,7 @@ async function warmLobby() {
   await whenReady(null, later, 15000, renderer);
   if (fighting()) return;
   if (av) av.update(0.016, IDLE);
-  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .90, 0);
+  spin.rotation.y = yaw; frameCharacter();
   renderer.render(scene, camera);
   await shots;
 }
@@ -547,7 +554,7 @@ function wakeLobby() {
     let t0 = performance.now();
     for (const t of tex) { if (performance.now() - t0 > 50) { await later(); t0 = performance.now(); } renderer.initTexture(t); }
     if (av) av.update(0.016, IDLE);
-    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .90, 0);
+    spin.rotation.y = yaw; frameCharacter();
     renderer.render(scene, camera);
   })().catch(e => console.error(e)).finally(() => {
     waking = null; $('lobbyStageView').classList.remove('waking');
