@@ -65,7 +65,7 @@ function lmTiles() {
   const ORM = ['rgb(0,225,0)', 'rgb(0,110,110)', 'rgb(0,26,0)', 'rgb(0,34,140)', 'rgb(0,150,0)'];   // matte, metal frame, glass, mirror glass, wood
   const pr = (x, y, w, h) => [X + x * PX, Y + y * PX, w * PX, h * PX];
   function R(x, y, w, h, col, k = 0, glow = '#000') { if (k !== 2 && k !== 3) paneBar(x, y, w, h); const [a, b, c, d] = pr(x, y, w, h); g.fillStyle = col; g.fillRect(a, b, c, d); o.fillStyle = ORM[k]; o.fillRect(a, b, c, d); e.fillStyle = glow; e.fillRect(a, b, c, d); }
-  const GL = [['#38434c', '#5d6c77', '#29323a'], ['#3f6476', '#86a9ba', '#33566a'], ['#d6d2c7', '#ebe7de', '#c9c4b8'], ['#2d3a44', '#47596a', '#24303a']];
+  const GL = [['#38434c', '#5d6c77', '#29323a'], ['#3f6476', '#86a9ba', '#33566a'], ['#d6d2c7', '#ebe7de', '#c9c4b8'], ['#2d3a44', '#47596a', '#24303a'], ['#1d4446', '#34706d', '#153336'], ['#26354a', '#43597a', '#1a2434']];
   function glass(x, y, w, h, tone = 0, glow = '#ffc98a') {
     if (tone !== 2) paneMark(x, y, w, h);
     const [a, b, c, d] = pr(x, y, w, h), gr = g.createLinearGradient(0, b, 0, b + d), cc = GL[tone];
@@ -158,23 +158,17 @@ function lmTiles() {
   });
   T('vnInfo', 1.7, 0.42, () => { R(0, 0, 1.7, 0.42, '#f4f2ec', 0, '#fff8ec'); R(0, 0, 0.42, 0.42, '#c0262d', 0, '#ff6050'); txt('i', 0.21, 0.21, 0.3, '#ffffff', '800'); txt('Info centrs', 1.06, 0.21, 0.2, '#1c2a3a', '700'); });
   // ---- Park Hotel Latgola and the shopping centre
-  for (const [v, sp] of [['A', '#e6dc9f'], ['B', '#dfe1db']]) for (const side of ['L', 'M', 'R']) T('lat' + v + side, 2.4557, 2.9, () => {
-    R(0, 0, 2.4557, 2.9, sp); R(0, 0, 2.4557, 0.42, shadeHex(sp, 0.97)); line(0, 0.42, 2.4557, 0.42, 0.03, 'rgba(0,0,0,0.25)', 0);
-    const l = side === 'L' ? 0.34 : 0.1, r = side === 'R' ? 0.34 : 0.1;
-    if (side === 'L') R(0, 0, 0.26, 2.9, '#cdc7b3'); if (side === 'R') R(2.1957, 0, 0.26, 2.9, '#cdc7b3');
-    const w = 2.4557 - l - r; R(l, 0.5, w, 1.48, '#f2f2ee', 1); glass(l + 0.06, 0.56, w * 0.38 - 0.06, 1.36, 1); glass(l + w * 0.38 + 0.03, 0.56, w * 0.62 - 0.09, 1.36, 1);
-    line(l, 2.0, l + w, 2.0, 0.04, 'rgba(0,0,0,0.22)', 0);
-  });
-  T('latFrameGl', 14.74, 5.8, () => { R(0, 0, 14.74, 5.8, '#6c767c', 1); glass(0.06, 0.06, 14.62, 5.68, 1, '#ffdcae'); for (let k = 1; k < 12; k++) line(0, k * 0.483, 14.74, k * 0.483, 0.035, '#6c767c'); for (let k = 1; k < 6; k++) line(k * 2.457, 0, k * 2.457, 5.8, 0.06, '#6c767c'); });
-  T('latCurt', 1.2, 2.9, () => { R(0, 0, 1.2, 2.9, '#4a5157', 1); glass(0.04, 0.04, 1.12, 2.5, 1, '#fff1d8'); R(0.04, 2.58, 1.12, 0.28, '#2f414d', 3); });
-  T('latSq', 1.25, 1.25, () => sash(0, 0, 1.25, 1.25, '#ecece8', 0.07, 2, 1, 0));
-  T('latStripO', 1.4, 2.9, () => { R(0, 0, 1.4, 2.9, '#e9e9e5', 1); glass(0.07, 0.07, 1.26, 1.86, 1); R(0, 2.0, 1.4, 0.9, '#e88f2a'); });
-  T('latTop', 2.4557, 3.2, () => { R(0, 0, 2.4557, 3.2, '#cdd0d0', 1); glass(0.05, 0.05, 1.18, 3.1, 1, '#ffe1b4'); glass(1.27, 0.05, 1.14, 3.1, 1, '#ffe1b4'); R(0, 2.05, 2.4557, 0.06, '#cdd0d0', 1); });
-  T('latStore', 3.6625, 4.1, () => { R(0, 0, 3.6625, 4.1, '#34383b', 1); glass(0.08, 0.08, 3.5, 0.72, 0, '#fff0d4'); glass(0.08, 0.88, 1.7, 3.14, 0, '#fff0d4'); glass(1.86, 0.88, 1.72, 3.14, 0, '#fff0d4'); });
-  T('latSlat', 3.6625, 4.1, () => { R(0, 0, 3.6625, 4.1, '#34383b', 1); glass(0.08, 0.08, 3.5, 3.94, 0, '#ffe8c4'); for (let x = 1.6; x < 3.58; x += 0.13) R(x, 0.08, 0.075, 3.94, '#7b5234', 4); });
-  T('latDoor', 3.6625, 4.1, () => { R(0, 0, 3.6625, 4.1, '#2a2f36', 1); R(0.08, 0.08, 3.5, 0.62, '#1d2d5a', 0, '#5a78c8'); txt('PARK HOTEL LATGOLA', 1.83, 0.4, 0.22, '#f3f3f3', '700'); glass(0.08, 0.78, 1.7, 3.24, 0, '#fff3dc'); glass(1.86, 0.78, 1.72, 3.24, 0, '#fff3dc'); R(1.78, 0.78, 0.08, 3.24, '#2a2f36', 1); });
-  T('latBackW', 1.9, 1.5, () => sash(0, 0, 1.9, 1.5, '#efefeb', 0.07, 2, 1, 0));
-  T('latRail', 2.4557, 1.1, () => { R(0, 0, 2.4557, 1.1, '#9aa0a3', 1); glass(0.05, 0.1, 2.3557, 0.95, 3, '#000'); });
+  // the hotel: what is seen of its openings from farther than its rooms stand open (src/landmarks/latgola.js), and the glass before a wall
+  T('latWin', 1.38, 1.44, () => { R(0, 0, 1.38, 1.44, '#e4e8e4', 1); glass(0.055, 0.055, 1.27, 1.33, 5); });
+  T('latWinC', 1.38, 1.44, () => { R(0, 0, 1.38, 1.44, '#e4e8e4', 1); glass(0.055, 0.055, 1.27, 1.33, 5); R(0.055, 0.055, 0.34, 1.33, 'rgba(196,178,150,0.55)', 2, '#e8c08a'); R(0.98, 0.055, 0.345, 1.33, 'rgba(196,178,150,0.55)', 2, '#e8c08a'); });
+  T('latWin2', 1.6, 1.44, () => { R(0, 0, 1.6, 1.44, '#e4e8e4', 1); glass(0.055, 0.055, 0.72, 1.33, 5); glass(0.825, 0.055, 0.72, 1.33, 5); });
+  T('latSq', 1.35, 1.35, () => { R(0, 0, 1.35, 1.35, '#e4e8e4', 1); glass(0.055, 0.055, 1.24, 1.24, 5); });
+  T('latTeal', 1.18, 2.38, () => { R(0, 0, 1.18, 2.38, '#23403f', 1); glass(0.04, 0.04, 1.1, 2.3, 4, '#fff1d8'); });
+  T('latTealB', 1.18, 0.5, () => { R(0, 0, 1.18, 0.5, '#1c3536', 1); R(0.03, 0.03, 1.12, 0.44, '#1f4a48', 2); });
+  T('latVeil', 1.2, 1.2, () => { R(0, 0, 1.2, 1.2, '#2b5f5c', 1); R(0.03, 0.03, 1.14, 1.14, '#2f706b', 2); line(0.03, 0.6, 1.17, 0.6, 0.02, '#24504e'); });
+  T('latShop', 1.7, 2.88, () => { R(0, 0, 1.7, 2.88, '#2b3134', 1); glass(0.05, 0.05, 1.6, 0.72, 5, '#fff0d4'); glass(0.05, 0.83, 1.6, 2.0, 5, '#fff0d4'); });
+  T('latDoor', 2.2, 2.5, () => { R(0, 0, 2.2, 2.5, '#2b3134', 1); glass(0.08, 0.08, 0.98, 2.3, 5, '#fff3dc'); glass(1.14, 0.08, 0.98, 2.3, 5, '#fff3dc'); R(1.0, 1.05, 0.04, 0.5, '#c4c8c8', 1); R(1.16, 1.05, 0.04, 0.5, '#c4c8c8', 1); });
+  T('latCorner', 1.5, 1.9, () => { R(0, 0, 1.5, 1.9, '#30363c', 1); glass(0.04, 0.04, 1.42, 1.82, 5, '#fff1d8'); });
   T('latLight', 0.35, 0.35, () => R(0, 0, 0.35, 0.35, '#fffaf0', 0, '#ffffff'));
   T('mallGlass', 1.4, 2.45, () => { R(0, 0, 1.4, 2.45, '#8a9094', 1); glass(0.05, 0.05, 1.3, 2.35, 1, '#fff1d8'); });
   T('mallStore', 3.6, 3.6, () => { R(0, 0, 3.6, 3.6, '#a5a9ac', 1); R(0, 0, 3.6, 0.5, '#5a5f63', 0); R(0.4, 0.15, 2.8, 0.2, ['#e23a3a', '#2d7fd1', '#2fa356', '#f0a020'][Math.floor(lr() * 4)], 0, '#ffffff'); glass(0.08, 0.58, 3.44, 2.94, 0, '#fff4e0'); R(1.76, 0.58, 0.08, 2.94, '#a5a9ac', 1); });
@@ -371,22 +365,34 @@ function lmSigns() {
     const step = w / s.length;
     for (let k = 0; k < s.length; k++) { const cx = x0 + step * (k + 0.5); g.fillStyle = '#3e3d3a'; g.fillText(s[k], cx + 7, y0 + h / 2 + 7); g.fillStyle = '#f7f6f2'; g.fillText(s[k], cx, y0 + h / 2); }
   });
-  add('hotel', 760, 220, (x0, y0, w, h) => {
-    g.font = font(200, '800', '"Golos Text", "Trebuchet MS", sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.lineWidth = 14; g.strokeStyle = '#f2f4f8'; g.strokeText('HOTEL', x0 + w / 2, y0 + h / 2 + 6); g.fillStyle = '#1e3a8f'; g.fillText('HOTEL', x0 + w / 2, y0 + h / 2 + 6);
-    e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#c8d8ff'; e.fillText('HOTEL', x0 + w / 2, y0 + h / 2 + 6);
+  // a sign drawn in its own measures and kept k times as large: the whole atlas has to hold them all
+  const small = (name, w, h, k, draw) => add(name, w * k, h * k, (x0, y0) => { for (const c of [g, e]) { c.save(); c.translate(x0, y0); c.scale(k, k); } draw(0, 0, w, h); g.restore(); e.restore(); });
+  small('hotel', 760, 220, 0.7, (x0, y0, w, h) => {
+    g.font = font(210, '800', '"Golos Text", "Trebuchet MS", sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#232c5e'; g.fillText('HOTEL', x0 + w / 2, y0 + h / 2 + 8);
+    e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#9fb4ff'; e.fillText('HOTEL', x0 + w / 2, y0 + h / 2 + 8);
   });
-  add('latgola', 1000, 420, (x0, y0, w, h) => {
-    const stroke = (c, lw, pts) => { g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0 + pts[0], y0 + pts[1]); g.bezierCurveTo(x0 + pts[2], y0 + pts[3], x0 + pts[4], y0 + pts[5], x0 + pts[6], y0 + pts[7]); g.stroke(); };
-    stroke('#3ea24a', 46, [380, 230, 400, 120, 440, 70, 520, 30]); stroke('#ffffff', 26, [430, 230, 450, 150, 490, 90, 560, 50]); stroke('#4b2a87', 30, [470, 235, 500, 160, 540, 110, 610, 70]);
-    g.font = font(170, '800', '"Golos Text", "Trebuchet MS", sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.lineWidth = 16; g.strokeStyle = '#ffffff'; g.strokeText('Latgola', x0 + w / 2, y0 + 330); g.fillStyle = '#3b2a8a'; g.fillText('Latgola', x0 + w / 2, y0 + 330);
-    e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#ffffff'; e.fillText('Latgola', x0 + w / 2, y0 + 330);
+  // the leaves over the name of the shopping centre, as on its wall towards the square
+  small('latgola', 1000, 640, 0.6, (x0, y0, w, h) => {
+    const leaf = (c, a, b, m, k) => { for (const [q, o] of [[g, c], [e, k]]) { q.fillStyle = o; q.beginPath(); q.moveTo(x0 + a[0], y0 + a[1]); q.quadraticCurveTo(x0 + m[0], y0 + m[1], x0 + b[0], y0 + b[1]); q.quadraticCurveTo(x0 + m[2], y0 + m[3], x0 + a[0], y0 + a[1]); q.fill(); } };
+    leaf('#2f9e57', [205, 380], [330, 60], [150, 150, 330, 230], '#1f7a40'); leaf('#262e63', [245, 400], [520, 20], [290, 200, 440, 190], '#4a5ab0');
+    leaf('#ffffff', [225, 395], [420, 40], [215, 190, 345, 215], '#8a8f8a');
+    g.font = font(215, '800', '"Golos Text", "Trebuchet MS", sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 22; g.strokeStyle = '#20264f'; g.strokeText('Latgola', x0 + w / 2 + 6, y0 + 506); g.fillStyle = '#4d5aa6'; g.fillText('Latgola', x0 + w / 2, y0 + 500);
+    e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#b8c4ff'; e.fillText('Latgola', x0 + w / 2, y0 + 500);
   });
-  add('plaza', 640, 200, (x0, y0, w, h) => {
-    g.font = font(150, '800', '"Golos Text", "Trebuchet MS", sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.lineWidth = 12; g.strokeStyle = '#ffffff'; g.strokeText('PLAZA', x0 + w / 2, y0 + h / 2); g.fillStyle = '#2a2f86'; g.fillText('PLAZA', x0 + w / 2, y0 + h / 2);
-    e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#b8c4ff'; e.fillText('PLAZA', x0 + w / 2, y0 + h / 2);
+  small('plaza', 760, 330, 0.45, (x0, y0, w, h) => {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; e.textAlign = 'center'; e.textBaseline = 'middle';
+    for (const [t, c, k, px, wt, x, y] of [['PLAZA', '#2b3170', '#aab6ff', 190, '800', 0, 108], ['Restorāns', '#2f9e57', '#7fe0a0', 104, 'italic 700', 70, 262]]) { g.font = e.font = font(px, wt, '"Golos Text", "Trebuchet MS", sans-serif'); g.fillStyle = c; g.fillText(t, x0 + w / 2 + x, y0 + y); e.fillStyle = k; e.fillText(t, x0 + w / 2 + x, y0 + y); }
+  });
+  // the red blackletter of the beer hall on the edge of the podium: drawn stroke by stroke, no such face can be counted on
+  small('devona', 900, 250, 0.6, (x0, y0, w, h) => {
+    const F = '"UnifrakturCook", "Old English Text MT", "UnifrakturMaguntia", "Goudy Text", Georgia, "DejaVu Serif", serif';
+    for (const [q, c] of [[g, '#b3202a'], [e, '#ff5a50']]) { q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = font(205, '900', F); q.lineJoin = 'miter'; if (q === g) { q.lineWidth = 12; q.strokeStyle = '#efe6dc'; q.strokeText('Devona', x0 + w / 2, y0 + h / 2 + 6); } q.fillStyle = c; q.fillText('Devona', x0 + w / 2, y0 + h / 2 + 6); }
+  });
+  small('latEntry', 900, 96, 0.6, (x0, y0, w, h) => {
+    g.fillStyle = '#1f2a52'; g.fillRect(x0, y0, w, h); e.fillStyle = '#1a2550'; e.fillRect(x0, y0, w, h);
+    for (const [q, c] of [[g, '#f3f3f0'], [e, '#ffffff']]) { q.font = font(58, '700', '"Golos Text", "Trebuchet MS", sans-serif'); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = c; q.fillText('PARK HOTEL LATGOLA  ★★★★', x0 + w / 2, y0 + h / 2 + 4); }
   });
   add('konc', 1400, 110, (x0, y0, w, h) => {
     g.font = font(92, '700'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f3e7c8'; g.fillText('KONCERTZĀLE', x0 + w / 2, y0 + h / 2);

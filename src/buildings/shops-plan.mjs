@@ -43,7 +43,7 @@ const STORES = [
   { a: 'Aveņu iela 26', brand: 'mego', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], h: 7.6, glaze: 0.5, gT: 3.6, osm: [-789.6, -2118, -792.7, -2113.4, -793.8, -2111.7, -815.2, -2080.1, -823.6, -2067.8, -821.8, -2066.5, -820.1, -2065.1, -818.5, -2063.9, -816.1, -2051, -812, -2048.4, -802.1, -2063.5, -786.7, -2053.8, -757.9, -2096.5, -781.2, -2112.2, -784.9, -2114.8, -787.3, -2116.4] },
   { a: 'Kandavas iela 19', brand: 'fixprice', p: [-1330, 775], h: 6.2, ceil: 3.6, w: 4.2, lanes: [[[-1314.8, 781.3], [-1347.7, 766.7]]] },
   { a: 'Vaļņu iela 27A', brand: 'mego', p: [-2071.9, -482.2], pk: [-2051.2, -488.9], h: 7.6, glaze: 0.5, gT: 3.6 },
-  { a: 'Rīgas iela 9', brand: 'mego', kind: 'mall', p: [-1382.5, 1183.3], h: 9.8, lanes: [[[-1367, 1205.5], [-1400, 1140.3]], [[-1343, 1184.6], [-1379, 1177.5]]], lw: [0, 4.2] },
+  { a: 'Rīgas iela 9', brand: 'mego', kind: 'mall', p: [-1382.5, 1183.3], h: 13, lanes: [[[-1367, 1205.5], [-1400, 1140.3]], [[-1343, 1184.6], [-1379, 1177.5]]], lw: [0, 4.2], more: [[-1398.9, 1217.7, 2.4]], joint: [[-1398.9, 1217.7]] },   // joint: the way into the café of the hotel (src/landmarks/latgola-plan.mjs)
   { a: 'Raipoles iela 11A', brand: 'mego', kind: 'mall', porch: true, p: [-864.6, -1984.2], h: 6.6, low: true, core: [-851, -2006.5, -834.7, -1996, -849.5, -1977, -850.5, -1953, -861, -1945, -876, -1923, -897.5, -1937.5, -902.5, -1944, -869, -1995, -861, -2006.5],
     lanes: [[[-846, -2001], [-886.6, -1929.6]]], anchors: [{ p: [-866, -1985], trade: 'market', brand: 'mego' }] },
   { a: 'Cietokšņa iela 72A', brand: 'rimi', p: [-1687.9, 483.9], pk: [-1630, 460], h: 6.2, glaze: 0.5, gT: 3.4, drop: [[-1671.0, 520.9]], more: [[-1673.7, 516.9, 3]] },
@@ -162,7 +162,8 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
     const blocked = (x, z) => { let hit = fp.other(id, x, z) && !drop.some(k => pip(x, z, fp.all[k].r)); if (!hit && obstacles) obstacles.fences.near(x, z, 0.5, () => { hit = true; }); return hit; };
     const h = Math.max(rec ? rec[1] / 10 : 0, S.h), ceil = S.ceil || Math.min(CEIL, h - 0.5), E = edgesOf(outer), X = { outer, inner, E, doors: [], blocked }, gh = Math.min(GATE.h, ceil - 0.5), fh = Math.min(S.gT ? S.gT - 0.3 : FRONT.h, FRONT.h, ceil - 0.45);
     let lanes = [], gw = 0, sc = 0;
-    const end = (q, i, w) => { const e = nearestEdge(E, q), d = offEdge(e, q) < 3 && place(X, e, along(e, q), w || S.w || (i ? GATE.w : 5), Math.min(3.4, ceil - 0.5), { gate: true, joint: (S.joint || []).some(j => Math.hypot(j[0] - q[0], j[1] - q[1]) < 1) }); if (d) X.doors.push(d); return d ? [d.x, d.z] : q; };
+    const joints = (x, z) => (S.joint || []).some(j => Math.hypot(j[0] - x, j[1] - z) < 1);
+    const end = (q, i, w) => { const e = nearestEdge(E, q), d = offEdge(e, q) < 3 && place(X, e, along(e, q), w || S.w || (i ? GATE.w : 5), Math.min(3.4, ceil - 0.5), { gate: true, joint: joints(q[0], q[1]) }); if (d) X.doors.push(d); return d ? [d.x, d.z] : q; };
     if (S.lanes) lanes = S.lanes.map((l, k) => l.map((q, i) => i === 0 || i === l.length - 1 ? end(q, i, S.lw?.[k]) : q));
     else {
       const e = E[S.at ? nearestEdge(E, S.at).i : frontEdge(outer, S)];
@@ -171,7 +172,7 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
       X.doors.push(D); const g = S.gate ? (() => { const f = nearestEdge(E, S.gate), d = place(X, f, along(f, S.gate), GATE.w, gh, { gate: true }); return d && { d, lane: [[D.x, D.z], ...(S.via || []), [d.x, d.z]] }; })() : gateFor(X, D, gh);
       if (g) { X.doors.push(g.d); lanes = [g.lane]; } else lanes = [[[D.x, D.z], [D.x - D.nx * 6, D.z - D.nz * 6]]];
     }
-    for (const [x, z, w] of S.more || []) { const e = nearestEdge(E, [x, z]), d = place(X, e, along(e, [x, z]), w || SIDE.w, Math.min(SIDE.h, ceil - 0.5), {}); if (d) X.doors.push(d); }
+    for (const [x, z, w] of S.more || []) { const e = nearestEdge(E, [x, z]), d = place(X, e, along(e, [x, z]), w || SIDE.w, Math.min(SIDE.h, ceil - 0.5), { joint: joints(x, z) }); if (d) X.doors.push(d); }
     if (!X.doors.length) return; if (S.lanes) X.doors.forEach((d, k) => { d.front = S.kind === 'mall' ? !d.joint : k === 0; });   // front: a gate the visitors go in by, a glass door
     const F = (S.kind === 'mall' ? layoutMall : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors });
     const wins = windows(S, E, X.doors[0], gw, sc, X.doors);

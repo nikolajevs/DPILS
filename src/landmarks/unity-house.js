@@ -1,5 +1,6 @@
 import { STATE } from '../core/state.js';
 import { lmBar, lmBlock, lmBoxL, lmBoxW, lmLathe, lmLit, lmOp, lmOpsFor, lmRow, lmWF, lmWall } from './helpers.js';
+import { unglaze } from './glazing.js';
 import { LMS, LMT } from './tiles.js';
 import { LMF, LMWHITE, lmW } from './core.js';
 import { polyA } from '../core/geometry.js';
@@ -48,7 +49,11 @@ function hang(B, f, pl, pr, y0, y1, t, lit) {
 }
 const lmSign = (K, f, pl, pr, y0, y1, name, lit, B = K.txt, t = LMS[name]) => hang(B, f, pl, pr, y0, y1, t, lit);
 
-function lmUnityHouse(K) { const was = STATE.GBC; STATE.GBC = levelled(0); try { house(K); } finally { STATE.GBC = was; } }
+function lmUnityHouse(K) {
+  const was = STATE.GBC; STATE.GBC = levelled(0); try { house(K); } finally { STATE.GBC = was; }
+  // the tiles in the openings of the plan are no glass to break: real panes stand there (src/unity/draw.js)
+  unglaze([...wins.filter(w => w.room), ...doors.filter(d => d.out).map(d => { const at = d.out > 0 ? d.hi : d.lo, u = d.ax === 'u'; return { u: u ? at : d.c, v: u ? d.c : at, nu: u ? d.out : 0, nv: u ? 0 : d.out, w: d.w, y0: d.y0, y1: d.y1, grid: [1, 1] }; })].map(w => { const p = pane(w); return { ...p, x: p.x1, z: p.z1 }; }));
+}
 function house(K) {
   const f = LMF.vn, G = K.plain, GS = K.stone, ops = [], back = [], at = (u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; };
   const ash = { tex: 0, col: WALL }, dim = { tex: DIM, col: WALL };

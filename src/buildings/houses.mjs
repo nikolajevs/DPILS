@@ -835,7 +835,7 @@ class HouseOpen {
     if (plan.slabs) for (const s of plan.slabs) slabs.push({ y0: fa + s.y0, y: fa + s.y, ring: s.ring, bb: s.ring && bboxOf(s.ring), holes: s.holes && s.holes.length ? s.holes : null, slab: true });   // each over its own outline
     else for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
     const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry, th: s.th })) : null;
-    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, floor: fa, house: true, sets: null });
+    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, roof: plan.landmark ? plan.roof : null, floor: fa, house: true, sets: null });   // roof: of a landmark of parts of different heights (server roofOver)
   }
   get doors() { return this.all().doors; }
   get props() { return this.all().props; }
@@ -843,7 +843,7 @@ class HouseOpen {
   get near() { return this.all().near; }
   all() {
     if (this.sets) return this.sets;
-    const { plan, floor: fa, level: gb, fh, lv } = this, doors = [];
+    const { plan, floor: fa, level: gb, fh, lv } = this, doors = [];   // lv: storeys of different heights, the level of each floor
     for (const d of plan.doors) { const W = d.w / 2, T = -(d.t ?? WALL_T) - 0.3, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, T], [-W, T]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
     for (const w of plan.gaps || plan.wins) { const T = -(w.wt ?? WALL_T) - 0.3, r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, T], [w.s0, T]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
     const props = [], pf = Array.from({ length: plan.floors }, () => []);
