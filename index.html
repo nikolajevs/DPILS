@@ -56,7 +56,6 @@
     <div class="load-row"><span class="progress" id="progress">Загружаю город…</span><b class="load-pct" id="loadPct">0&#8239;%</b></div>
     <div class="load-bar" aria-hidden="true"><i id="loadFill"></i></div>
   </div>
-  <div class="lobby-art" aria-hidden="true"><img src="./textures/lobby-daugavpils.webp" alt="" loading="lazy" vite-ignore></div>
   <div class="home-art" aria-hidden="true">
     <img src="./textures/start-daugavpils.webp" alt="" fetchpriority="low" vite-ignore>
     <span class="coords"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>55.87° N &nbsp; 26.54° E</span>
@@ -115,6 +114,7 @@
       <div class="lobby-grid">
         <section class="lobby-stage" aria-label="Выбор персонажа">
           <div class="stage-view" id="lobbyStageView">
+            <div class="lobby-art" aria-hidden="true"><img src="./textures/lobby-daugavpils.webp" alt="" loading="lazy" vite-ignore></div>
             <canvas id="lobbyView" aria-label="Предпросмотр выбранного персонажа"></canvas>
             <div class="stage-fallback" id="lobbyFallback">
               <svg viewBox="0 0 64 96" aria-hidden="true"><circle cx="32" cy="15" r="11"/><path d="M21 29h22l7 31h-8l-3 33h-7l-2-25h-4l-2 25h-7l-3-33h-8z"/></svg>

@@ -14,20 +14,20 @@ import { countMemory } from '../render/vram.js';
 
 /* ---------- the online lobby ----------
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
-   draws (makeAvatar of src/game/avatar.js), idle on a lit pedestal in its own small WebGL scene — a second renderer
+   draws (makeAvatar of src/game/avatar.js), idle on the rooftop in its own small WebGL scene — a second renderer
    over the city's, created only when the lobby first opens and paused whenever the card is away. The figure turns
    by itself, the pointer turns it by hand, the wheel brings it closer. The characters are chosen on cards under
    the stage; each card carries a portrait of its model (a 2× supersampled shot of the same scene), so the choice is a
    face, not a name in a list. The portraits are ready pictures (models/portraits), taken beforehand by the code below
    (tools/portraits.mjs): the models of most characters come only when they are chosen. The cards update #mpChar, which mp.js reads on join.
    There are no sides to choose: everybody
-   fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip in the
-   header are amber, the colour of the free-for-all.
+   fights for himself (the only allies are the own team of the players), so the chip in the
+   header is amber, the colour of the free-for-all.
    Every material here is worldSpace: the page lifts all shaders by the terrain height (world/terrain.js), and the
    lobby scene stands at its own origin, not in the city. If the models or WebGL cannot come, the cards and the
    settings still work; a silhouette stands in for the figure.
    The lobby opens once the city is built (src/ui/start.js), and its stage is made ready before that, as the last step
-   of the loading (warmLobby): the renderer, the pedestal and the chosen figure compiled and drawn once into the hidden
+   of the loading (warmLobby): the renderer, the shadow and the chosen figure compiled and drawn once into the hidden
    canvas, so the first open shows them at once. The figure waits for as little as it can: it comes with its own file
    and the AK (not with every model of the game), its shaders compile beside the page, and the portraits are taken
    after it, one at a time (see showChar and portraits). */
@@ -48,14 +48,14 @@ const SIL = '<svg viewBox="0 0 64 96" aria-hidden="true"><circle cx="32" cy="15"
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let open = false;
-let renderer = null, scene = null, camera = null, spin = null, ring = null, glow = null;
+let renderer = null, scene = null, camera = null, spin = null;
 let av = null, avKey = '', want = 0, yaw = Math.PI, dist = 4.35, raf = 0, lastT = 0;
 let dragging = false, lastX = 0, idleAt = 0, cardsBuilt = false, shots = null;   // shots: the promise of the portraits, once begun
 const cards = {}, figs = {};   // figs: key → the promise of its figure (null if it cannot be made), each built once
 
 const curKey = () => parseChar($('mpChar').value) || 'soldier';
 
-/* ---------- the stage: its own renderer, lights and pedestal ---------- */
+/* ---------- the stage: its own renderer, lights and shadow ---------- */
 function ensureRenderer() {
   if (renderer) return;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('lobbyView'), antialias: true, alpha: true }); }
@@ -71,42 +71,19 @@ function ensureRenderer() {
   camera = new THREE.PerspectiveCamera(32, 1, 0.1, 40);
   scene.add(new THREE.HemisphereLight(0xc3deff, 0x615141, 1.05));
   const key = new THREE.DirectionalLight(0xffe2b8, 2.4);
-  key.position.set(2.6, 4.5, 3.4); key.castShadow = true;
+  key.position.set(-2.6, 4.5, 2.8); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -2.2; sc.right = 2.2; sc.top = 2.6; sc.bottom = -1; sc.near = 1; sc.far = 12;
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xffbf79, 4.2); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
   const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-2, 1.2, 2.6); scene.add(fill);
-  // the pedestal: a dark metal disc with a team-coloured ring and a soft glow on the floor
-  const ped = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.8, 0.055, 80), worldSpace(new THREE.MeshLambertMaterial({ color: 0x0c1820, toneMapped: false })));
-  base.position.y = 0.0725; base.receiveShadow = true; ped.add(base);
-  // Paint the graduations once, on the top itself. No separate meshes or textures to download.
-  const dial = document.createElement('canvas'); dial.width = dial.height = 512;
-  const face = dial.getContext('2d');
-  face.translate(256, 256);
-  face.fillStyle = '#192c38'; face.fillRect(-256, -256, 512, 512);
-  face.strokeStyle = '#486171'; face.lineWidth = 2;
-  face.beginPath(); face.arc(0, 0, 211, 0, Math.PI * 2); face.stroke();
-  for (let i = 0; i < 72; i++) {
-    face.fillStyle = i % 6 ? '#527080' : '#f0b429';
-    face.fillRect(-2, 222, 4, i % 6 ? 10 : 24);
-    face.rotate(Math.PI / 36);
-  }
-  const map = new THREE.CanvasTexture(dial); map.colorSpace = THREE.SRGBColorSpace;
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.03, 80), worldSpace(new THREE.MeshLambertMaterial({ map, toneMapped: false })));
-  top.position.y = 0.115; top.receiveShadow = true; ped.add(top);
-  ring = new THREE.Mesh(new THREE.TorusGeometry(0.763, 0.009, 8, 80), worldSpace(new THREE.MeshBasicMaterial({ color: 0xf0b429, toneMapped: false })));
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.105; ped.add(ring);
-  const gc = document.createElement('canvas'); gc.width = gc.height = 256;
-  const g = gc.getContext('2d'), grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
-  grad.addColorStop(0, 'rgba(255,255,255,.85)'); grad.addColorStop(0.4, 'rgba(255,255,255,.28)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
-  glow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), worldSpace(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xf0b429 })));
-  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.002; ped.add(glow);
-  scene.add(ped);
-  spin = new THREE.Group(); spin.position.y = 0.13; scene.add(spin);   // the figure stands on the pedestal's top
+  // Only the shadow is visible on the illustrated rooftop. Match the ground to the model's feet.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), worldSpace(new THREE.ShadowMaterial({
+    color: 0x020912, opacity: .68, depthWrite: false,
+  })));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  spin = new THREE.Group(); scene.add(spin);
   resize();
   new ResizeObserver(resize).observe($('lobbyStageView'));
   bindStageInput();
@@ -128,7 +105,7 @@ function setDistance(d) {
 }
 function bindStageInput() {
   $('lobbyZoom').onclick = () => setDistance(dist < 4 ? 4.35 : 2.25);
-  $('lobbyReset').onclick = () => { yaw = Math.PI + .96; setDistance(4.35); };
+  $('lobbyReset').onclick = () => { yaw = Math.PI + .68; setDistance(4.35); };
   const cv = $('lobbyView');
   cv.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); $('lobbyDragHint').classList.add('dragged'); });
   cv.addEventListener('pointermove', e => { if (!dragging) return; yaw += (e.clientX - lastX) * 0.008; lastX = e.clientX; idleAt = performance.now(); });
@@ -144,7 +121,7 @@ function fallback(note) { $('lobbyFallback').hidden = false; $('lobbyFallbackNot
    the page where the browser can (compileAsync: KHR_parallel_shader_compile) and its textures are sent to the GPU a
    few milliseconds at a time: drawn at once, the first frame of a new figure stopped the page for over a second. Each
    figure is made once and kept, so a character chosen again is back on the next frame. While the next figure is being
-   prepared the one before stays on the pedestal; while its file is still on its way, the silhouette. */
+   prepared the one before stays on the stage; while its file is still on its way, the silhouette. */
 function disposeAvatar(a) {
   a.root.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose(); });
 }
@@ -205,7 +182,7 @@ function showChar(key) {
   figure(key).then(a => {
     if (my !== want) return;   // another character was chosen meanwhile
     if (!a) { put(null); avKey = ''; fallback('Модель не загрузилась — в бою будет запасная фигура.'); return; }
-    if (av !== a) { yaw = Math.PI + .96; idleAt = performance.now(); }
+    if (av !== a) { yaw = Math.PI + .68; idleAt = performance.now(); }
     put(a); $('lobbyFallback').hidden = true;
     portraits();
   });
@@ -214,8 +191,8 @@ function showChar(key) {
 /* ---------- the portraits: one supersampled shot of each model in the same scene ----------
    Only for tools/portraits.mjs, which keeps them as the files of the cards. Until 2026-12-26 every visit took the four of
    the characters that came with the city.
-   Taken after the first figure stands on the pedestal, one at a time as the files come: each model prepared for the
-   portrait's target beforehand, the shot itself in one task (the figure of the stage steps off the pedestal for it and
+   Taken after the first figure stands on the stage, one at a time as the files come: each model prepared for the
+   portrait's target beforehand, the shot itself in one task (the figure of the stage steps off the stage for it and
    is back before the next frame), its pixels read back without waiting for the GPU. Taken all at once before the first
    figure, they stopped the page for about three seconds. A fight that begins stops the run (none is taken under it);
    the lobby the player comes back to takes the rest (openLobby): the page is not reloaded for it any more. */
@@ -247,7 +224,7 @@ function portraits() {
     const eye = CHARS[key].height - .12;
     cam.position.set(0, eye + .08, 1.95); cam.lookAt(0, eye, 0);
     a.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    // The pedestal is drawn into the portrait target too. Its programs differ from the stage's.
+    // The shadow is drawn into the portrait target too. Its programs differ from the stage's.
     if (made.length === 1) {
       renderer.setRenderTarget(rt);
       try { renderer.compile(scene, cam); } finally { renderer.setRenderTarget(null); }
@@ -329,17 +306,6 @@ function cycle(d) {
   select(CHAR_KEYS[(i + d + CHAR_KEYS.length) % CHAR_KEYS.length]);
 }
 
-/* ---------- the ring, the glow and the chip: the amber of the free-for-all ---------- */
-function teamInfo() { return { c: 0xf0b429, css: '#f0b429', label: 'Каждый сам за себя' }; }
-function updateTeam() {
-  const i = teamInfo();
-  if (ring) ring.material.color.setHex(i.c);
-  if (glow) glow.material.color.setHex(i.c);
-  const chip = $('lobbyTeamChip');
-  chip.querySelector('i').style.background = i.css;
-  chip.querySelector('i').style.boxShadow = `0 0 8px ${i.css}`;
-  chip.querySelector('b').textContent = i.label;
-}
 
 // One Tab stop per choice. Arrow keys move the focus and select together.
 function checkRadio(b, on) {
@@ -372,7 +338,7 @@ function tick(t) {
   spin.rotation.y = yaw;
   if (av) av.update(dt, IDLE);
   camera.position.set(0, 1.32, dist);
-  camera.lookAt(0, .97 + Math.max(0, 4 - dist) * .19, 0);
+  camera.lookAt(0, .90 + Math.max(0, 4 - dist) * .19, 0);
   renderer.render(scene, camera);
 }
 
@@ -418,7 +384,11 @@ $('switchServer').onclick = () => {
   rows.get(serverPick())?.focus();
 };
 $('serverClose').onclick = () => picker.close();
-picker.addEventListener('click', e => { if (e.target === picker && !picker.matches(':hover')) picker.close(); });
+picker.addEventListener('click', e => {
+  if (e.target !== picker) return;
+  const r = picker.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) picker.close();
+});
 picker.addEventListener('keydown', e => {
   e.stopPropagation();
   const buttons = [...rows.values()], i = buttons.indexOf(e.target);
@@ -503,13 +473,13 @@ setInterval(() => { if (matchLast && !$('start').hidden) paintMatch(); }, 1000);
 
 /* ---------- made ready while the city loads (src/main.js) ----------
    The stage and the chosen figure, before the doors open: the figure prepared as showChar does (its shaders beside the
-   page, its textures a few at a time), the pedestal's programs compiled beside the page, then one frame drawn into the
+   page, its textures a few at a time), the shadow material's programs compiled beside the page, then one frame drawn into the
    hidden canvas — the shadow map's programs and the last uploads, which the first frame of an open lobby did at once
    (0.4–1 s). The portraits, begun by showChar once the figure stands, are waited for too: taken after the doors had
    opened, their first draws stopped the start card for up to 0.8 s at a time, right when it is clicked. */
 async function warmLobby() {
   buildCards(); ensureRenderer(); if (!renderer) return;
-  refresh(); updateTeam();
+  refresh();
   const key = curKey();
   await figure(key);
   if (!renderer || fighting()) return;
@@ -526,14 +496,14 @@ async function warmLobby() {
   await whenReady(null, later, 15000, renderer);
   if (fighting()) return;
   if (av) av.update(0.016, IDLE);
-  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
+  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .90, 0);
   renderer.render(scene, camera);
   await shots;
 }
 
 /* ---------- asleep while the fight runs ----------
    The lobby's context keeps its own copy of everything it has drawn: the figures and the AK with their textures (the
-   same pictures the fight draws, uploaded a second time), their programs, the shadow map of the pedestal. A fight never
+   same pictures the fight draws, uploaded a second time), their programs, the shadow map of the figure. A fight never
    shows the lobby, so once the fight is on screen (the body gets the class mp, src/game/mp.js showGame) the context is
    let go (WEBGL_lose_context: the browser frees what it held — on a computer the second copy of the characters' maps,
    ~0.4 GB of video memory). The scene stays as it was, its geometry and pictures in the page. Back in the lobby
@@ -571,13 +541,13 @@ function wakeLobby() {
     renderer.forceContextRestore();
     await Promise.race([back, new Promise(r => setTimeout(r, 5000))]);
     lost = false;
-    await renderer.compileAsync(scene, camera);   // the pedestal, the lights and the figure, beside the page
+    await renderer.compileAsync(scene, camera);   // the shadow receiver, the lights and the figure, beside the page
     const tex = new Set();
     scene.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
     let t0 = performance.now();
     for (const t of tex) { if (performance.now() - t0 > 50) { await later(); t0 = performance.now(); } renderer.initTexture(t); }
     if (av) av.update(0.016, IDLE);
-    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
+    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .90, 0);
     renderer.render(scene, camera);
   })().catch(e => console.error(e)).finally(() => {
     waking = null; $('lobbyStageView').classList.remove('waking');
@@ -595,7 +565,7 @@ function openLobby() {
   previewSpawn();
   open = true;
   idleAt = performance.now();
-  buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
+  buildCards(); ensureRenderer(); refresh();
   if (lost || sleeping) wakeLobby().then(() => { if (av) portraits(); });   // back from a fight: the context first, then the rest of the portraits
   else if (av) portraits();   // back from a fight that cut them short: the rest of the portraits (the same figure asks for nothing)
   if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
