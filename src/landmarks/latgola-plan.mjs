@@ -111,25 +111,25 @@ function build() {
   const NAVY = [225, 229, 226], TEAL = [38, 66, 68];
   const ends = (k, y1) => {
     const y = LV[k], half = (y + (LV[k + 1] ?? y1)) / 2, ops = [];
-    if (k < 11) ops.push(pane(11.8, 13, half + 0.75, Math.min(half + 2.15, y1), { panes: 1, tint: NAVY }));
+    const strip = (a, b, lo, hi) => { const up = k && (LV[k - 1] + y) / 2 + hi, l = []; if (up > y + 0.2) l.push(pane(a, b, y, up, { panes: 1, tint: NAVY })); if (k < 11) l.push(pane(a, b, half + lo, Math.min(half + hi, y1), { panes: 1, tint: NAVY })); return l; };   // a window of a half landing goes on over the level of the storey
+    ops.push(...strip(11.8, 13, 0.75, 2.15));
     wall(k, 'u', T.v0 + 0.15, 0.15, T.u0, T.u1, y, y1, k ? ops : [...ops, { ...door(6.4, 1.2), out: true }], -1);
     if (k > 10) return;
-    const low = k < 4 ? null : pane(11.9, 13.1, half + 0.6, Math.min(half + 2.1, y1), { panes: 1, tint: NAVY });   // (the front of the shopping centre stands before the lower ones)
-    wall(k, 'u', T.v1 - 0.15, 0.15, T.u0, T.u1, y, y1, low ? [low] : [], 1);
+    wall(k, 'u', T.v1 - 0.15, 0.15, T.u0, T.u1, y, y1, k < 5 ? [] : strip(11.9, 13.1, 0.6, 2.1).filter(o => o.y0 < LV[TOP]), 1);   // (the front of the shopping centre stands before the lower ones)
   };
   const facade = (k, y1) => {
-    const y = LV[k], [lo, hi] = k === 1 ? LOW : [SILL, HEAD], ops = [pane(-0.2, 1.15, y + 0.85, y + 2.2, { panes: 1, tint: NAVY })];
+    const y = LV[k], [lo, hi] = k === 1 ? LOW : [SILL, HEAD], ops = [pane(-0.2, 1.15, y + 0.85, y + 2.2, { panes: 1, tint: NAVY, sq: true, col: 7 })];
     for (let g = 0; g < 6; g++) {
       if ((k === FRAME[2] || k === FRAME[3]) && (g === 3 || g === 4)) continue;
       for (let i = 0; i < 3; i++) { const a = V0 + g * MOD + 0.75 + i * 1.5; ops.push(k === 1 && g === 2 && i === 2 ? { ...door(a + 0.15, 1.15, k), out: true } : pane(a + 0.06, a + 1.44, y + lo, y + hi, { panes: 1, tint: NAVY, col: g, row: i })); }
     }
     if (k === FRAME[2]) for (let i = 0; i < 6; i++) ops.push(pane(FRAME[0] + 1.2 + i * 1.6, FRAME[0] + 2.8 + i * 1.6, y + 0.5, y1, { panes: 1, tint: TEAL }));
     if (k === FRAME[3]) for (let i = 0; i < 6; i++) ops.push(pane(FRAME[0] + 1.2 + i * 1.6, FRAME[0] + 2.8 + i * 1.6, y, y + 2.1, { panes: 1, tint: TEAL }));
-    for (let i = 0; i < 7; i++) ops.push(pane(T.mid + 0.2 + i * 1.18, T.mid + 1.38 + i * 1.18 - 0.05, y + 0.12, y + 2.5, { panes: 1, tint: TEAL }));
+    for (let i = 0; i < 7; i++) ops.push(pane(T.mid + 0.2 + i * 1.18, T.mid + 1.38 + i * 1.18 - 0.05, y + 0.12, y + 2.5, { panes: 1, tint: TEAL, col: 8 }));
     wall(k, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, T.v1 - 0.3, y, y1, ops, -1);
   };
   const back = (k, y1) => {   // the four lower storeys stand against the shopping centre
-    const y = LV[k], ops = []; if (k > 4) for (let g = 0; g < 6; g++) for (let i = 0; i < 3; i++) { const a = V0 + g * MOD + 0.45 + i * 1.75; ops.push(pane(a, a + 1.6, y + SILL, y + HEAD, { panes: 2, tint: NAVY })); }
+    const y = LV[k], ops = []; if (k > 4) for (let g = 0; g < 6; g++) for (let i = 0; i < 3; i++) { const a = V0 + g * MOD + 0.45 + i * 1.75; ops.push(pane(a, a + 1.6, y + SILL, y + HEAD, { panes: 2, tint: NAVY, col: 10 + g })); }
     wall(k, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, T.v1 - 0.3, y, y1, ops, 1);
   };
 
@@ -165,7 +165,7 @@ function build() {
       if (!g) wall(k, 'u', v, 0.07, T.u0 + 0.3, A.u0 - 0.2, y0, y1);
       if (g < 6) { if (k > 1 && !(plus && (g === 3 || g === 4))) bedroom(k, -1, g); bedroom(k, 1, g, k < 5); }
     }
-    room(k, T.u0 + 0.3, T.v0 + 0.3, A.u0 - 0.2, V0 - 0.07, 'suite'); thing(k, 'bed', 6.6, 8.3, -3.15, -1.1, 0.52, { side: -1 }); thing(k, 'sofa', 7.2, 9.2, 3.7, 4.5, 0.8, { face: 'v-' }); thing(k, 'wardrobe', 10.05, 10.65, -2.9, -1.5, 2.1);
+    room(k, T.u0 + 0.3, T.v0 + 0.3, A.u0 - 0.2, V0 - 0.07, 'suite'); thing(k, 'bed', 6.6, 8.3, -3.15, -1.1, 0.52, { side: -1, flip: true }); thing(k, 'sofa', 7.2, 9.2, 3.7, 4.5, 0.8, { face: 'v-' }); thing(k, 'wardrobe', 10.05, 10.65, -2.9, -1.5, 2.1);
     room(k, A.u1 + 0.2, T.v0 + 0.3, T.u1 - 0.3, V0 - 0.07, 'store'); thing(k, 'shelf', 18.65, 19.08, -2.8, 3.8, 2.0); thing(k, 'shelf', 14.5, 18, -3.15, -2.75, 2.0);
     // the lounge behind the glass by the lifts
     room(k, T.u0 + 0.3, T.mid + 0.07, Bs.u0 - 0.12, T.v1 - 0.3, 'lounge', { n: k }); thing(k, 'sofa', 9.9, 10.75, 43.4, 45.6, 0.8, { face: 'u-' }); thing(k, 'sofa', 7.4, 9.4, 47.8, 48.6, 0.8, { face: 'v-' }); thing(k, 'table', 7.9, 8.9, 44.6, 45.4, 0.45); thing(k, 'plant', 5.75, 6.25, 47.9, 48.4, 1.5);
@@ -185,7 +185,7 @@ function build() {
   {
     const k = TOP, y = LV[k], under = v => wave(v) - WAVE_T;
     ends(k, LV[11]); cages(k); lifts(k, 33.2);
-    wall(k, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, 5.05, y, LV[11], [pane(-0.2, 1.15, y + 0.85, y + 2.2, { tint: NAVY })], -1); wall(k, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, 5.05, y, LV[11], [], 1);
+    wall(k, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, 5.05, y, LV[11], [pane(-0.2, 1.15, y + 0.85, y + 2.2, { tint: NAVY, sq: true })], -1); wall(k, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, 5.05, y, LV[11], [], 1);
     wall(k, 'u', 4.95, 0.1, T.u0, T.u1 - 0.3, y, LV[11], [gap(11.6, 13.2, k, 2.2)]);   // to the stairs
     const bay = (at, a, b, y1, ops, out, t = 0.08) => wall(k, 'v', at, t, a, b, y, y1, ops, out);
     for (let v = 5.05, i = 0; v < T.mid - 0.05; i++) {   // the glass front behind the balcony: bays of some 2 m
@@ -210,7 +210,7 @@ function build() {
     for (let i = 0; i < 3; i++) thing(k, 'sofa', 17.9, 18.75, 24.5 + i * 5, 26.7 + i * 5, 0.8, { face: 'u-' }); thing(k, 'plant', 7, 7.6, 41.6, 42.2, 1.7); thing(k, 'plant', 18.2, 18.8, 8, 8.6, 1.7);
     // the plant room: from the stairs out onto the wave
     const p = 11, top = NW_ROOF - 0.4;
-    ends(p, top); wall(p, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, 4.8, LV[p], top, [pane(-0.2, 1.15, LV[p] + 0.85, LV[p] + 2.2, { tint: NAVY })], -1); wall(p, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, 4.8, LV[p], top, [], 1);
+    ends(p, top); wall(p, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, 4.8, LV[p], top, [pane(-0.2, 1.15, LV[p] + 0.85, LV[p] + 2.2, { tint: NAVY, sq: true })], -1); wall(p, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, 4.8, LV[p], top, [], 1);
     wall(p, 'u', 4.95, 0.15, T.u0, T.u1, LV[p], top, [{ ...door(11.7, 1.3, p), out: true }], 1);
     wall(p, 'v', A.u0 - 0.1, 0.1, T.v0 + 0.3, A.land, LV[p], top, [door(1.42, 1.15, p)]); wall(p, 'v', A.u1 + 0.1, 0.1, T.v0 + 0.3, 4.8, LV[p], top, [door(3.05, 1.15, p)]); wall(p, 'u', A.land + 0.05, 0.05, A.u0, A.u1, LV[p], top, [gap(11.5, 13.3, p, 2.3)]);
     room(p, A.u0, A.end, A.u1, A.land, 'cage', { from: A.foot }); room(p, A.u0, A.land + 0.1, A.u1, 4.8, 'cor'); room(p, T.u0 + 0.3, T.v0 + 0.3, A.u0 - 0.2, 4.8, 'plant'); room(p, A.u1 + 0.2, T.v0 + 0.3, T.u1 - 0.3, 4.8, 'plant');
@@ -292,10 +292,12 @@ function build() {
     roof(x, z) { const [u, v] = lmL(F, x, z); for (const [u0, u1, v0, v1, y] of roofs) if (u >= u0 && u <= u1 && v >= v0 && v <= v1) return FLOOR + y(v); return null; }
   };
 }
+// the plan for the drawing: what stands in the town is the business of latgolaPlan
+const latgola = () => PLAN ||= build();
 // the plan of the hotel; null when the data no longer has it under its number
 function latgolaPlan(records, dec) {
   const r = records[ID]?.[7] && dec(records[ID][7]), [x, z] = lmW(F, 10, 30); if (!r || !pip(x, z, r)) return null;
-  return PLAN ||= build();
+  return latgola();
 }
 
-export { A as STAIR_A, ANNEX, Bs as STAIR_B, COR, F as LAT_FRAME, FLOOR, FRAME, HEAD, LOW, LV, MALL, MOD, NW_ROOF, PIERS, PLANT, PLAZA, PODIUM, SHOP_DOORS, SHOP_HEAD, SHOP_SILL, SILL, SLAB, T as TOWER, TOP, V0, WAVE_T, latgolaPlan, wave };
+export { A as STAIR_A, ANNEX, Bs as STAIR_B, COR, F as LAT_FRAME, FLOOR, FRAME, HEAD, LOW, LV, MALL, MOD, NW_ROOF, PIERS, PLANT, PLAZA, PODIUM, SHOP_DOORS, SHOP_HEAD, SHOP_SILL, SILL, SLAB, T as TOWER, TOP, V0, WAVE_T, latgola, latgolaPlan, wave };
