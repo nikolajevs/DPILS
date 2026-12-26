@@ -499,6 +499,53 @@ console.log('the suspension:');
     'an unoccupied car released above the road lands and settles at its ride height');
 }
 
+/* ---------- the engine, the jumps, the kerbs and the rollover ---------- */
+console.log('the engine, the jumps, the kerbs and the rollover:');
+{
+  const at = (kind, more) => ({ kind, x: 0, y: 0, z: 0, yaw: 0, v: 0, crew: 1, gear: 2, ...more }), D = 1 / 60;
+  // the revs have a flywheel: they run up and down, they do not jump
+  const c = at('car_vaz2107', { gear: 0 }); let was = 0, up = 0, shifts = 0, gear = 0;
+  for (let t = 0; t < 14; t += D) { driveStep(c, { thr: 1 }, D, flat); if (was) up = Math.max(up, (c.rpm - was) / D); if (c.gear !== gear) shifts++; gear = c.gear; was = c.rpm; }
+  ok(shifts >= 2 && up < 1.3 * CAR_SPEC.car_vaz2107.fly, 'the revs never jump up, at the start or at a change', f2(up) + ' rpm/s');
+  // from ahead to reverse there is a stand on the brake
+  const r = at('car_vaz2107', { v: 8, gear: 1 }); let stood = 0, back = false;
+  for (let t = 0; t < 6 && !back; t += D) { driveStep(r, { thr: -1 }, D, flat); if (Math.abs(r.v) < 0.1) stood += D; if (r.v < -0.5) back = true; }
+  ok(back && stood > 0.3 && stood < 0.9, 'the brake held to the stop, a moment, then the reverse', f2(stood) + ' s');
+  // a turbo fills a moment after the pedal
+  const q = at('car_quattro', { v: 14, gear: 1 }); run(q, { thr: 0 }, 0.5, flat); const pull = []; for (let i = 0; i < 60; i++) { driveStep(q, { thr: 1 }, D, flat); pull.push(q.boost); }
+  ok(pull[6] < 0.3 && pull[59] > 0.7, 'the turbo of the Quattro wakes up late', f2(pull[6]) + ' → ' + f2(pull[59]));
+
+  // a rampart: 30° up, a crown of 4 m, 30° down. The climb is paid with the speed: no flight higher than the speed allows
+  const mound = (x, z) => { const d = -z - 12, H = 5, L = H / 0.58; return d < 0 ? 0 : d < L ? d * 0.58 : d < L + 4 ? H : Math.max(0, H - (d - L - 4) * 0.58); };
+  for (const [kind, kmh, most] of [['car_vaz2107', 50, 0.6], ['car_vaz2107', 70, 2], ['car_uaz469', 70, 2.5], ['car_e60', 90, 4.5]]) {
+    const j = at(kind, { v: kmh / 3.6, gear: 1 }), E = v => v * v / 2, g = 9.81; let high = 0, worst = 0;
+    const e0 = E(j.v);
+    for (let t = 0; t < 4; t += D) { driveStep(j, {}, D, { ground: mound, road: () => 0 }); high = Math.max(high, j.y - 5); worst = Math.max(worst, E(Math.hypot(j.v, j.vl, j.vy)) + g * j.y - e0); }
+    ok(high < most, `${kind} over a rampart at ${kmh} km/h: no higher than ${most} m over its crown`, f2(high));
+    ok(worst < 0.06 * e0 + 4, `${kind} at ${kmh}: the climb gives no energy from nothing`, f2(worst) + ' of ' + f2(e0));
+  }
+
+  // a kerb of 15 cm: met square it takes some of the speed, grazed almost none; the car drives on either way
+  const kerb = (a, kind = 'car_vaz2107') => { const k = at(kind, { v: 17, yaw: a, gear: 2 }), edge = { ground: (x, z) => (z < -6 ? 0.15 : 0), road: () => 1 }; let least = 99; const free = at(kind, { v: 17, gear: 2 }); for (let t = 0; t < 1.2; t += D) { driveStep(k, {}, D, edge); driveStep(free, {}, D, flat); least = Math.min(least, Math.hypot(k.v, k.vl)); } return [Math.hypot(free.v, free.vl) - Math.hypot(k.v, k.vl), k, least]; };
+  const [square, k0] = kerb(0), [graze, k1] = kerb(1.3);
+  ok(square > 0.3 && square < 5 && k0.v > 10, 'a kerb met square costs speed, not the drive', f2(square) + ' m/s');
+  ok(graze < square, 'grazed it costs less', f2(graze) + ' m/s'); ok(!k0.tumble && !k1.tumble, 'and nobody rolls over it');
+
+  // the rollover: the faster it is thrown sideways onto a kerb, the more it turns and the farther it goes; then it stands up
+  const trip = (kind, v) => { const o = at(kind, { v: 6, vl: -v }), edge = { ground: x => (x > 3 ? 0.15 : 0), road: () => 1 }; let turned = 0, last = 0, slam = 0, scrape = 0, bad = false, t = 0;
+    for (; t < 14; t += D) { driveStep(o, {}, D, edge); const d = Math.atan2(Math.sin(o.roll - last), Math.cos(o.roll - last)); if (o.tumble && !o.up) turned += Math.abs(d); last = o.roll; if (o.slam) { slam = Math.max(slam, o.slam[3]); o.slam = null; } scrape = Math.max(scrape, o.scrape || 0); if (![o.x, o.y, o.z, o.roll, o.v].every(Number.isFinite)) bad = true; if (!o.tumble && turned > 0.5) break; }
+    return { turned: turned / 6.283, x: o.x, slam, scrape, bad, t, o }; };
+  for (const kind of ['car_vaz2107', 'car_uaz469', 'car_e60']) {
+    const slow = trip(kind, 14), fast = trip(kind, 24);
+    ok(fast.turned > 0.8 && fast.turned < 5 && fast.turned > slow.turned, `${kind}: thrown on a kerb at 85 km/h it rolls right over, at 50 less`, f2(slow.turned) + ' / ' + f2(fast.turned));
+    ok(fast.x > 8 && fast.x < 60 && fast.slam > 2 && fast.scrape > 3, `${kind}: its metal strikes and scrapes along the road`, [fast.x, fast.slam, fast.scrape].map(f2).join());
+    ok(!fast.bad && !fast.o.tumble && Math.abs(fast.o.roll) < 0.1 && fast.t < 13, `${kind}: and is put back on its wheels`, f2(fast.t) + ' s');
+  }
+  // on its side on a bank it slides and rolls down it, not hung there
+  const s0 = { ground: x => Math.max(-8, Math.min(0, -0.7 * x)), road: () => 0 }, b = at('car_vaz2107', { x: 1, y: -0.2, roll: 1.5, vl: -2, tumble: true }); run(b, {}, 2, s0);
+  ok(b.x > 3, 'on its side on a steep bank it goes down it', f2(b.x));
+}
+
 /* ---------- 3. the server ---------- */
 console.log('the server:');
 function flatWorld() { const buildingAt = () => null, ground = () => 0; return { ...makePhysics(buildingAt, ground, null), ground, buildingAt, walkable: () => true }; }
