@@ -67,6 +67,7 @@ function shadowSamples(o, seen) {
       if (o.customDepthMaterial) {
         depth.depthPacking = o.customDepthMaterial.depthPacking;
         depth.onBeforeCompile = o.customDepthMaterial.onBeforeCompile;
+        if (o.customDepthMaterial.defines) depth.defines = o.customDepthMaterial.defines;   // the heights in the vertices (src/render/world-space.js)
       }
       // Borrow geometry and mesh flags without moving the real object or touching its materials.
       const sample = Object.create(o);

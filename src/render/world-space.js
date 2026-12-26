@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { LITE } from './device.js';
 
 /* A material of an object placed in true world coordinates (a player, a shot, a grenade, the gun in hand): the page
@@ -37,4 +38,25 @@ let BAKED = LITE; try { if (localStorage.getItem('dpils-nobake') === '1') BAKED 
 const BAKED_GLSL = BAKED ? '#if defined( USE_BATCHING ) && !defined( TERR_BAKED )\n#define TERR_BAKED\n#endif\n' : '';
 const OWN_Y = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute float aLift;\n#define OWN_Y(y) ((y) - aLift)\n#else\n#define OWN_Y(y) (y)\n#endif\n';
 const SLOPE_ATTR = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute vec2 aSlope;\n#endif\n';
-export { BAKED, BAKED_GLSL, NO_LIFT, OWN_Y, SLOPE_ATTR, onePass, worldSpace };
+
+/* A material under another number. Some materials of the city draw both batches and meshes of their own. three keeps one
+   program per material: at every change from the one to the other and back it worked the program out anew, a score of
+   times a frame. The twin reads everything from its material (its prototype), so a change of colour or light reaches
+   both, and three keeps the program of each. The version is counted on the material itself, whichever of the two is
+   asked for a new program. */
+const twin = (m, more = {}) => Object.create(m, { id: { value: new THREE.Material().id }, version: { get: () => m.version, set: v => { m.version = v; } }, ...more });
+/* The twin that draws meshes with the heights in them, for what no batch draws (src/world/bake.js bakeMesh); baked tells
+   the boxes (src/render/culling.js) that nothing lifts it. Its uuid is its own: the programs are asked for by it (./programs.js). */
+const TWINS = new WeakMap();
+function bakedTwin(m) {
+  let t = TWINS.get(m); if (!t) TWINS.set(m, t = twin(m, { uuid: { value: THREE.MathUtils.generateUUID() }, defines: { value: { ...m.defines, TERR_BAKED: '' } }, baked: { value: true } }));
+  return t;
+}
+/* What draws such a mesh into the shadow maps. three's own depth material is one for everything, and lifts; where a
+   material has holes three makes one for it, so here too. */
+const plainDepth = new THREE.MeshDepthMaterial(), holed = new WeakMap();
+function bakedDepth(m, own) {
+  if (own) return bakedTwin(own); if (!(m.alphaTest > 0 || m.alphaMap || m.alphaToCoverage)) return bakedTwin(plainDepth);
+  let d = holed.get(m); if (!d) holed.set(m, d = new THREE.MeshDepthMaterial()); return bakedTwin(d);
+}
+export { BAKED, BAKED_GLSL, NO_LIFT, OWN_Y, SLOPE_ATTR, bakedDepth, bakedTwin, onePass, twin, worldSpace };

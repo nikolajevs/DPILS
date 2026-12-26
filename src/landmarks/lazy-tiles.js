@@ -4,6 +4,8 @@ import { cover } from '../render/culling.js';
 import { releaseOnUpload } from '../render/release.js';
 import { scene } from '../render/renderer.js';
 import { shadowsChanged } from '../render/sun-cascades.js';
+import { BAKED } from '../render/world-space.js';
+import { bakeTile, bakes, drawBaked } from '../world/bake.js';
 import { LMB } from './core.js';
 
 /* ---------- tiles of small things built only near the eye ----------
@@ -63,7 +65,7 @@ function free(t) {
 function work({ t, d, r, reach, build }, until) {
   const gbc = STATE.GBC; STATE.GBC = null;
   try {
-    t.it ||= build(t);
+    t.it ||= BAKED ? bakeTile(build(t)) : build(t);   // the heights of the ground into its vertices (src/world/bake.js)
     do {
       const { done, value } = t.it.next();
       if (value) add(t, value, d, r, reach);
@@ -95,13 +97,14 @@ const aheadLeft = () => !!next && (asked || QUEUE.some(q => q.e < q.r));
    drawn for the first frames too (its pictures go to the video card then, and Direct3D builds a variant of the program at
    its first draw), then hidden. mesh: a mesh of the material with the same buffers as the tiles have. */
 function speck(mesh) {
-  let n = 0; mesh.name = 'speck'; mesh.frustumCulled = false;
+  let n = 0; mesh.name = 'speck'; mesh.frustumCulled = false; if (bakes(mesh)) drawBaked(mesh);   // the programs of the tiles, that do not lift
   mesh.userData.moves = mesh.userData.noProbe = true;   // not for a batch, a box or a city cube (src/render/batch.js, culling.js, cityprobe.js)
   mesh.onAfterRender = () => { if (++n > 20) mesh.visible = false; };
   scene.add(mesh); return mesh;
 }
 const SPECK = [[0, -400, 0], [0.001, -400, 0], [0.001, -400, 0.001], [0, -400, 0.001]];   // its corners
-// one drawn as the landmarks are (core.js LMB)
-function lmSpeck(mat) { const b = new LMB(); b.q(...SPECK, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255]); return speck(b.mesh(mat)); }
+/* one drawn as the landmarks are (core.js LMB). lifted: the meshes of this material are changed after they are drawn, by
+   heights over the ground, so its shader goes on lifting them (src/world/bake.js) */
+function lmSpeck(mat, lifted = false) { mat.userData.lifted = lifted; const b = new LMB(); b.q(...SPECK, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255]); return speck(b.mesh(mat)); }
 
 export { PIECE, SPECK, aheadLeft, lazyLeft, lazyLod, lazyTick, lmSpeck, lookAhead, speck };

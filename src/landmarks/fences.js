@@ -290,7 +290,7 @@ async function lmFences() {
   }
   walk = false;
   const mat = lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  lmSpeck(mat);
+  lmSpeck(mat, true);   // a car breaks them
   buildTile = function* (t) {   // (lazy-tiles.js)
     const b = new LMB(), g = plain(b), marks = [], take = () => { const m = b.take(mat); if (m) { m.name = 'fences'; bayMarks(m, marks); } marks.length = 0; return m; };
     for (const [r, id] of t.recs) {
