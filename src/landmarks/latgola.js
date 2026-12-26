@@ -15,7 +15,7 @@ import { ANNEX, FLOOR, FRAME, HEAD, LOW, LV, MALL, MOD, NW_ROOF, PIERS, PLANT, P
    behind it (latgola-in.js); from farther than OPEN_R painted panes fill the openings (K.far). The facades follow the
    photographs of Mapillary: the cream panels between white frames, the blue-grey fields between the rooms, the framed
    window of two storeys, the glass volume with its fine horizontal lines, the wave, the ground floor behind slatted piers. */
-const SAGE = hb('#93ab98'), CREAM = hb('#cbcaa4'), WHITE = hb('#e6e9e4'), FIELD = hb('#8e98a5'), ROOF = hb('#c3c8c8'), EDGE = hb('#d5d9d8'), CONC = hb('#bdb7a4'), CONC_D = hb('#a39d8b'), YELLOW = hb('#e0c579'), STEEL = hb('#a9afb1'), DARK = hb('#2b3134'), SLAT = hb('#6d4430'), SLAT_D = hb('#3c2a22'), OCHRE = hb('#d9b24c'), PAVE = hb('#aaa69c'), GREEN = hb('#90a39b'), LINE = hb('#2b4b4a');
+const SAGE = hb('#8aa092'), CREAM = hb('#b7ba9b'), WHITE = hb('#e6e9e4'), FIELD = hb('#727e90'), ROOF = hb('#c3c8c8'), EDGE = hb('#d5d9d8'), CONC = hb('#bdb7a4'), CONC_D = hb('#a39d8b'), YELLOW = hb('#e0c579'), STEEL = hb('#a9afb1'), DARK = hb('#2b3134'), SLAT = hb('#6d4430'), SLAT_D = hb('#3c2a22'), OCHRE = hb('#d9b24c'), PAVE = hb('#aaa69c'), GREEN = hb('#90a39b'), LINE = hb('#2b4b4a');
 const Y = y => y + FLOOR;
 // as a share of the storeys, whether a window is lit from afar: the lamp of the room behind it (latgola-in.js) by the same number
 const litOf = w => { let h = Math.imul(w.k * 73856093 ^ ((w.col ?? 9) + 1) * 19349663 ^ Math.round(w.nx * 7) * 83492791, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
@@ -55,13 +55,13 @@ function hotel(K) {
   const tiles = (S, a, b, y0, y1, d, name, cw, ch, lit = 0) => {   // (the green glass darker than its picture: it hangs before a dark wall)
     const c = name === 'latVeil' || name === 'latTealB' ? GREEN : LMWHITE;
     const t = LMT[name], F = S.F, [s0, s1] = span(S, a, b), nx = Math.max(1, Math.round((s1 - s0) / cw)), ny = Math.max(1, Math.round((y1 - y0) / ch));
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const p = s0 + (s1 - s0) * i / nx, q = s0 + (s1 - s0) * (i + 1) / nx, lo = Y(y0 + (y1 - y0) * j / ny), hi = Y(y0 + (y1 - y0) * (j + 1) / ny); K.det.q(F.at(p, lo, -d), F.at(q, lo, -d), F.at(q, hi, -d), F.at(p, hi, -d), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], c, lit && (i * 7 + j * 5) % 3 ? 1 : 0); }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const p = s0 + (s1 - s0) * i / nx, q = s0 + (s1 - s0) * (i + 1) / nx, lo = Y(y0 + (y1 - y0) * j / ny), hi = Y(y0 + (y1 - y0) * (j + 1) / ny); K.det.q(F.at(p, lo, -d), F.at(q, lo, -d), F.at(q, hi, -d), F.at(p, hi, -d), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], c, lit && (i * 7 + j * 5) % 3 === lit - 1 ? 1 : 0); }
   };
   const box = (S, a, b, y0, y1, d0, d1, c, bottom = true) => { const [s0, s1] = span(S, a, b); lmBoxW(G, S.F, s0, s1, Y(y0), Y(y1), -d1, -d0, c, bottom); };   // from d0 to d1 before the face
 
   // ---- the tower towards the square: the block of the stairs, the panels, the glass volume
   const nw = face('v', T.u0, -1, T.v0, V0), front = face('v', T.u0, -1, V0, T.mid), glass = face('v', T.u0, -1, T.mid, T.v1);
-  outer(nw, PODIUM - 0.6, NW_ROOF - 0.3, plaster(SAGE)); outer(front, PODIUM - 0.2, LV[TOP] - 0.25, plaster(CREAM)); outer(glass, 3.8, wave(T.mid) + 0.1, plaster(LINE));
+  outer(face('v', T.u0, -1, T.v0, -0.1), -2.2, PODIUM - 0.6, plaster(SAGE)); outer(nw, PODIUM - 0.6, NW_ROOF - 0.3, plaster(SAGE)); outer(front, PODIUM - 0.2, LV[TOP] - 0.25, plaster(CREAM)); outer(glass, 3.8, wave(T.mid) + 0.1, plaster(LINE));
   { const A = front.F.at(0, 0, 0), B = front.F.at(front.F.L, 0, 0); addMirrorWall(A[0], A[2], B[0], B[2], Y(PODIUM), Y(LV[TOP]), front.F.nx, front.F.nz); }
   for (let k = 1; k <= 11; k++) {   // panes held off the wall round the square windows of the stairs block
     const y = LV[k]; if (k < TOP) { const t = LMT.latVeil, F = nw.F, [s0, s1] = span(nw, -0.6, 1.55); for (const [p, q, lo, hi] of [[s0, s0 + 0.42, y + 0.5, y + 2.55], [s1 - 0.42, s1, y + 0.5, y + 2.55], [s0 + 0.42, s1 - 0.42, y + 0.5, y + 0.86], [s0 + 0.42, s1 - 0.42, y + 2.2, y + 2.55]]) K.det.q(F.at(p, Y(lo), -0.22), F.at(q, Y(lo), -0.22), F.at(q, Y(hi), -0.22), F.at(p, Y(hi), -0.22), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], GREEN, 0);
@@ -74,11 +74,11 @@ function hotel(K) {
       const a = Math.max(V0, V0 + g * MOD - 0.75), b = Math.min(T.mid, V0 + g * MOD + 0.75); if (framed(k, g) && framed(k, g - 1)) continue;
       patch(front, a, b, y + lo, y + hi, 0.015, k === TOP - 1 ? hb('#5b6166') : FIELD); if (k === TOP - 1) for (let h = lo + 0.08; h < hi - 0.05; h += 0.12) box(front, a + 0.06, b - 0.06, y + h, y + h + 0.05, 0.015, 0.05, hb('#747b80'), false);
     }
-    const runs = framed(k, 3) ? [[V0, FRAME[0]], [FRAME[1], T.mid]] : [[V0, T.mid]];
+    const runs = framed(k, 3) ? [[V0, FRAME[0]], [FRAME[1], T.mid]] : k === 1 ? [[V0, 20.41], [21.79, T.mid]] : [[V0, T.mid]];   // (the door onto the roof of the podium)
     for (const [a, b] of runs) {
       box(front, a, b, y + lo - 0.07, y + lo + 0.02, 0, 0.05, WHITE); box(front, a, b, y + hi - 0.02, y + hi + 0.07, 0, 0.05, WHITE);
-      for (let m = 0; m <= Math.round((b - a) / 1.5); m++) { const v = a + m * 1.5; if (k === 1 && v > 20 && v < 22) continue; box(front, v - 0.06, v + 0.06, y + lo, y + hi, 0, 0.04, WHITE, false); }
-      for (let m = 1; m < Math.round((b - a) / 1.5); m++) { const v = a + m * 1.5; patch(front, v - 0.018, v + 0.018, y + hi + 0.07, y1 + (k + 1 === TOP ? -0.25 : SILL - 0.07), 0.008, WHITE); }
+      for (let v = V0 + 0.75; v < b; v += 1.5) { if (v < a - 0.1) continue; box(front, v - 0.06, v + 0.06, y + lo, y + hi, 0, 0.04, WHITE, false); }
+      for (let v = V0 + 0.75; v < b; v += 1.5) { if (v < a - 0.1) continue; patch(front, v - 0.018, v + 0.018, y + hi + 0.07, y1 + (k + 1 === TOP ? -0.25 : SILL - 0.07), 0.008, WHITE); }
     }
   }
   box(front, V0 - 0.09, V0 + 0.03, PODIUM, LV[TOP] - 0.25, 0, 0.07, WHITE, false); box(front, T.mid - 0.05, T.mid + 0.07, PODIUM, LV[TOP] - 0.25, 0, 0.09, WHITE, false);
@@ -147,7 +147,7 @@ function podium(K, { f, G, at, bx, bar, face, outer, box, patch, tiles, plaster,
     box(S, a, b, 0, 3.7, 0, 0.05, SLAT_D, false); for (let y = 0.1; y < 3.62; y += 0.165) box(S, a + 0.02, b - 0.02, y, y + 0.11, 0.05, 0.1, SLAT, false);
   }
   for (let i = 0; i + 1 < PIERS.length; i++) {   // the frames of the shop windows, the glass over the transom
-    const a = PIERS[i][1], b = PIERS[i + 1][0]; tiles(S, a, b, SHOP_HEAD + 0.06, 3.7, 0.01, 'latCorner', 1.7, 0.5, 1); for (const y of [SHOP_SILL, SHOP_HEAD, 2.46]) box(S, a, b, y - 0.03, y + 0.03, 0, 0.05, DARK);
+    const a = PIERS[i][1], b = PIERS[i + 1][0]; tiles(S, a, b, SHOP_HEAD + 0.06, 3.7, 0.01, 'latCorner', 1.7, 0.5); for (const y of [SHOP_SILL, SHOP_HEAD, 2.46]) box(S, a, b, y - 0.03, y + 0.03, 0, 0.05, DARK);
   }
   for (const [a, b] of SHOP_DOORS) for (const v of [a - 0.04, b + 0.04]) box(S, v - 0.04, v + 0.04, 0, SHOP_HEAD, 0, 0.06, STEEL, false);
   // the edge of the roof over the shop windows, its gutter, the ladder at the corner

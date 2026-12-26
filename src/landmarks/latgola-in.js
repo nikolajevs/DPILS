@@ -231,7 +231,8 @@ function* draw(plan, B, panes, rg) {
     }
     if (r.kind === 'bed' && r.win) {
       const w = r.win.w.at - r.win.w.out * (r.win.w.t + 0.1), c = [hb('#3d4d73'), hb('#475a84'), hb('#8d9ab0')][Math.floor(hash(r.n, 21) * 3)]; room(r);
-      for (const [a, b] of [[q[1] + 0.08, q[1] + 0.78], [q[3] - 0.78, q[3] - 0.08]]) for (let i = 0; i < 7; i++) { const v0 = a + (b - a) * i / 7, v1 = a + (b - a) * (i + 1) / 7, d = i % 2 ? 0.035 : -0.035; for (const e of [-1, 1]) polyA(B, [at(w + d, v0, r.ly + 0.04), at(w - d, v1, r.ly + 0.04), at(w - d, v1, y - 0.06), at(w + d, v0, y - 0.06)], i % 2 ? c : sh(c, 0.92), U[0] * e, 0, U[1] * e); }
+      const w0 = 0.7 + hash(r.n, 22) * 1.1, w1 = 0.7 + hash(r.n, 23) * 1.1;   // never quite shut: one sees who is inside
+      for (const [a, b] of [[q[1] + 0.08, q[1] + 0.08 + w0], [q[3] - 0.08 - w1, q[3] - 0.08]]) for (let i = 0, n = Math.round((b - a) / 0.11); i < n; i++) { const v0 = a + (b - a) * i / n, v1 = a + (b - a) * (i + 1) / n, d = i % 2 ? 0.035 : -0.035; for (const e of [-1, 1]) polyA(B, [at(w + d, v0, r.ly + 0.04), at(w - d, v1, r.ly + 0.04), at(w - d, v1, y - 0.06), at(w + d, v0, y - 0.06)], i % 2 ? c : sh(c, 0.92), U[0] * e, 0, U[1] * e); }
       turned(w - 0.05, w + 0.05, q[1] + 0.05, q[3] - 0.05, y - 0.06, y - 0.03, PAL.wood);
     }
     yield;

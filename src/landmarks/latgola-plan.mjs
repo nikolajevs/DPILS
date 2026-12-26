@@ -228,7 +228,7 @@ function build() {
     wall(k, 'v', 0.15, 0.15, -0.1, 51.4, 0, H, ops, -1); wall(k, 'u', 0.05, 0.15, 0.3, T.u0, 0, H, [], -1);
     wall(k, 'v', 0.1, 0.15, 51.4, 59.6, 0, H, [{ a: 54.6, b: 57.2, y0: 0, y1: 2.6, pass: true, out: true, glass: true }], -1);
     ends(k, LV[1]); wall(k, 'v', T.u1 - 0.15, 0.15, T.v0 + 0.3, T.v1, 0, H, [], 1);
-    wall(k, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, 2.75, 0, H, [], 0);
+    wall(k, 'v', T.u0 + 0.15, 0.15, T.v0 + 0.3, -0.1, 0, H, [], -1); wall(k, 'v', T.u0 + 0.15, 0.15, -0.1, 2.75, 0, H);
     // the front of the shopping centre: the corner of glass, the way into it
     const corner = []; for (let i = 0; i < 3; i++) corner.push(i === 1 ? { a: 65.7, b: 67.1, y0: 0, y1: DOOR, pass: true, out: true, glass: true } : pane(i ? 67.2 : 64.1, i ? 68.6 : 65.6, SHOP_SILL, SHOP_HEAD, glass));
     wall(k, 'v', 5.4, 0.15, T.v1, 68.7, 0, H, [{ a: 52.2, b: 58.6, y0: 0, y1: 3, pass: true }, ...corner], -1);
