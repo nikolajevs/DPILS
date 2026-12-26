@@ -19,7 +19,7 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
@@ -382,7 +382,7 @@ export function createGame(opts) {
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
-    issued: {}, kitted: false, hurtAt: 0, woundAt: 0, healAcc: 0, car: null });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another; woundAt: the last damage of any kind, healAcc: the part of a hp grown since (stepRegen)
+    issued: {}, kitted: false, hurtAt: 0, woundAt: 0, healAcc: 0, car: null, quiet: null, quietAt: 0 });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another; woundAt: the last damage of any kind, healAcc: the part of a hp grown since (stepRegen)
   // where the player stood at time t (the shooter saw the target in the past: lookBack in ac-network.mjs);
   // the eye height, the heading and the aim's pitch (the arms swing with the gun) are rewound with the position, so a
   // crouch or a turn back then counts as it looked
@@ -477,11 +477,27 @@ export function createGame(opts) {
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
   }
+  /* A page that measures its video card (src/game/gpu-test.js) stands still for a minute with parts of the picture left
+     out, and the bots shot its player meanwhile. He asks for the protection of a spawn for that time, and has it while he
+     does nothing with it: a step, a shot, a grenade or a car ends it at once. Not from the middle of a fight, not in the
+     storm or the siege, and not again and again (QUIET, combat.mjs). */
+  function quiet(p, on, t) {
+    if (!on) { endQuiet(p, t, QUIET.afterMs); return; }
+    const calm = QUIET.calmMs - (t - Math.max(p.woundAt, p.lastShot, p.lastNade)), again = p.quietAt ? QUIET.againMs - (t - p.quietAt) : 0;
+    const why = inCar(p) ? 'car' : stormFight() || siegeFight() || p.siege ? 'event' : calm > 0 ? 'hurt' : again > 0 ? 'again' : '';
+    if (!why) { p.quietAt = t; p.quiet = { x: p.x, z: p.z }; p.protectUntil = t + QUIET.ms; }
+    send(p, { t: 'measure', on: !why, why: why || undefined, left: why === 'hurt' ? calm : why === 'again' ? again : undefined });
+  }
+  function endQuiet(p, t, after = 0) { if (p.quiet) { p.quiet = null; p.protectUntil = Math.min(p.protectUntil, t + after); } }
+  function stepQuiet(t) {
+    for (const p of players.values()) if (p.quiet && (!p.alive || inCar(p) || t > p.protectUntil || Math.hypot(p.x - p.quiet.x, p.z - p.quiet.z) > QUIET.step)) endQuiet(p, t);
+  }
+  timers.push(setInterval(() => stepQuiet(now()), 200));
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
@@ -1040,6 +1056,7 @@ export function createGame(opts) {
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
     if (p.drive) return;   // the driver's hands are on the wheel; the passengers shoot (fire in src/game/mp.js)
+    endQuiet(p, t0);
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
     dropReload(p, wi, t0);
     let broke = false;
@@ -1121,7 +1138,7 @@ export function createGame(opts) {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
     const [field] = beltOf[kind], t0 = now();
     if (!p.alive || p.drive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
-    p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
+    endQuiet(p, t0); p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
     const h = [p.x, p.y - 0.2, p.z], s0 = [h[0] + u[0] * 0.6, h[1] + u[1] * 0.6, h[2] + u[2] * 0.6];   // 0.6 m out of the hand, or off the fence it is thrown from against
@@ -1497,6 +1514,7 @@ export function createGame(opts) {
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);
         else if (m.t === 'use' && m.kind === 'med') useMed(p, t0);
+        else if (m.t === 'measure' && p.alive) quiet(p, m.on === true, t0);
         else if (m.t === 'ready' && p.alive && Object.hasOwn(beltOf, m.kind)) {   // a stored item takes a free place on the ready belt
           const [field, cap] = beltOf[m.kind], pi = p.pack.indexOf(m.kind);
           if (pi >= 0 && p[field] < cap) { p.pack[pi] = null; p[field]++; invMsg(p); }

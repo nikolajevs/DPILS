@@ -2892,8 +2892,9 @@ console.log('drone raid event (createGame, controlled clock):');
   { // the kinds: the heavy one stands the first bullets, the scout calls the others and does not dive
     const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0], keep = { mixFast: DRONES.mixFast, mixHeavy: DRONES.mixHeavy, mixScout: DRONES.mixScout };
     const kind = k => DRONE_KINDS.find(K => K.k === k); s.place(p, 0, 0); p.siege = 'x';
-    Object.assign(DRONES, { mixFast: 0, mixHeavy: 1, mixScout: 0 }); g.dronesStart('waves'); s.run(DRONES.warnMs + 1500, () => !g.raid.drones.size); Object.assign(DRONES, keep);
-    const d = [...g.raid.drones.values()].find(q => q.K.k === 'heavy'), hang = () => Object.assign(d, { x: 0, y: 21.7, z: -30, vx: 0, vy: 0, vz: 0, hist: [[s.clock - 2000, 0, 21.7, -30], [s.clock, 0, 21.7, -30]] }); s.place(p, 0, 0);
+    const heavy = () => [...g.raid.drones.values()].find(q => q.K.k === 'heavy');   // the shares of the kinds are a little off each time: the first of the wave can be a plain one
+    Object.assign(DRONES, { mixFast: 0, mixHeavy: 1, mixScout: 0 }); g.dronesStart('waves'); s.run(DRONES.warnMs + DRONES.durMs, () => !heavy()); Object.assign(DRONES, keep);
+    const d = heavy(), hang = () => Object.assign(d, { x: 0, y: 21.7, z: -30, vx: 0, vy: 0, vz: 0, hist: [[s.clock - 2000, 0, 21.7, -30], [s.clock, 0, 21.7, -30]] }); s.place(p, 0, 0);
     const l = Math.hypot(20, 30); let shots = 0;
     while (g.raid.drones.has(d.id) && shots < 20) { hang(); msg(A, { t: 'shoot', w: 0, rays: [[0, 20 / l, -30 / l]] }); s.clock += 150; g.stepBullets(); shots++; }
     ok(shots >= 6 && shots <= 9 && A.all('hit').filter(m => m.drone && !m.kill).length === shots - 1 && A.last('dboom').k === DRONE_KINDS.indexOf(kind('heavy')), 'the heavy drone falls to the seventh or so bullet of a rifle', 'shots ' + shots);
