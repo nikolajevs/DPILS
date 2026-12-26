@@ -187,12 +187,12 @@ function noise(c, i, kind, k) { const P = KINDS.get(c.kind)[i], q = place(c, i, 
 
 /* a knock of the body [the point along, to its left, the normal, the speed] (car-damage.js): the panes near it crack at the
    edge nearest to it. done: a knock of before, told to who has just come: how it ended */
-export function glassDent(c, [pu, pq, , , k], done = false) {
+export function glassDent(c, [pu, pq, , , k, up], done = false) {
   const g = c.glass; if (!g || !(k > 6)) return;
   const S = CAR_SPEC[c.kind], hard = Math.min(1.4, (k - 6) / 12); let loud = 0, li = 0;
   KINDS.get(c.kind).forEach((P, i) => {
     const t = P.tris; let bd = 1e9, b = 0;
-    for (let j = 0; j < t.length; j += 3) { const d = (t[j] - pu) ** 2 + (t[j + 1] - S.belt) ** 2 + (t[j + 2] + pq) ** 2; if (d < bd) { bd = d; b = j; } }
+    for (let j = 0; j < t.length; j += 3) { const d = (t[j] - pu) ** 2 + (t[j + 1] - Math.max(S.belt, up || 0)) ** 2 + (t[j + 2] + pq) ** 2; if (d < bd) { bd = d; b = j; } }
     const e = hard * Math.exp(-Math.max(0, Math.sqrt(bd) - 0.3) / 1.1); if (e < 0.05) return;
     // where it starts: near that corner, a hand's breadth into the pane
     const h = hash(pu * 10 + i, pq * 10 + k), u0 = t[b] * P.T.x + t[b + 1] * P.T.y + t[b + 2] * P.T.z, v0 = t[b] * P.B.x + t[b + 1] * P.B.y + t[b + 2] * P.B.z;

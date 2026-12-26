@@ -1521,7 +1521,7 @@ export function createGame(opts) {
             const s = JSON.stringify({ t: 'car', c: carPub(c) });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           } else {
-            const d = Array.isArray(m.d) && m.d.length === 5 ? m.d.map((v, i) => +num(v, i === 4 ? 40 : 3).toFixed(2)) : null; if (!d) return;
+            const d = Array.isArray(m.d) && (m.d.length === 5 || m.d.length === 6) ? m.d.map((v, i) => +num(v, i === 4 ? 40 : 3).toFixed(2)) : null; if (!d) return;
             c.dmg = Math.max(c.dmg || 0, Math.min(1, num(m.dmg, 1)));
             crashWear(c, CAR_SPEC[c.kind], d);
             c.dents ??= []; if (c.dents.length < 12) c.dents.push(d);

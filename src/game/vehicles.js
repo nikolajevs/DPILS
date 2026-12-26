@@ -39,6 +39,7 @@ import { breakdownInit, engineDead, flats, repairing, tellWear, tornTyres, wearF
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
+import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
@@ -78,7 +79,7 @@ import { onBridge } from '../fortress/works.mjs';
    off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
-function carInit(hooks) { Object.assign(H, hooks); breakdownInit(H); }
+function carInit(hooks) { Object.assign(H, hooks); breakdownInit(H); rollInit({ audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), ground: carGround, own: c => c === CAR.me || c === CAR.ride }); }
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
@@ -205,10 +206,11 @@ function removeCar(id) {
   if (CAR.ride === c) leaveRide();
   disposeCarLights(c); dropDents(c); hornOff(c); if (CAR.horn === c) CAR.horn = null;
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
-  engineStop(c.eng); c.eng = null; cars.delete(id); rebuildCrew();
+  engineStop(c.eng); c.eng = null; endRoll(c); cars.delete(id); rebuildCrew();
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
+  c.gas = c.rev = c.held = c.shaft = c.shaftV = c.boost = 0; c.stood = undefined; c.load = undefined; c.slam = c.strike = null; c.scrape = 0;   // the engine and its shafts at rest, nothing left of a knock
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
 }
@@ -283,7 +285,7 @@ function carMsg(a) {
 }
 function carGone(id) { removeCar(id); }
 // another's page dented a car (its own, or one its car met)
-function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) || m.d.length !== 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); if (m.w !== undefined) wearMsg(c, { w: m.w }, c === CAR.me, performance.now()); }
+function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) || m.d.length < 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); if (m.w !== undefined) wearMsg(c, { w: m.w }, c === CAR.me, performance.now()); }
 // Moving cars optionally carry four brake slip ratios in one integer, from the front left to the rear right, and the
 // slip of the two driven rear tyres in another (the left one in the low four bits). The yaw rate between two snapshots
 // turns the inner wheels slower than the outer ones.
@@ -758,7 +760,7 @@ function markHit(c, px, pz, nx, nz, k) {
 }
 // the damage of a knock on a car this page moves, told to the others
 function carHurt(c, now) {
-  const h = c.hit; if (!h) return; c.hit = null;
+  const h = c.hit || slamHit(c); if (!h) return; c.hit = null;
   const was = flats(c), d = hurtCar(c, h, now); if (!d) return;
   H.send({ t: 'dent', id: c.id, d, dmg: +c.dmg.toFixed(3) }); tornTyres(c, was);
 }
@@ -866,6 +868,7 @@ function carDrive(dt) {
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
   if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
+  if (c.strike) wheelThud(1 + c.strike[1], now);
   tellFuel(c, H.send, now); tellWear(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
@@ -918,8 +921,9 @@ function carCam(cam, dt) {
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
-  const up = c.y + S.h + (S.camUp ?? CAM.up); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
-  const pitch = P.pitch, tx = c.x, ty = CAR.camY, tz = c.z;
+  // (a car rolling over turns about its middle, not about its wheels: the camera goes with the middle)
+  const lie = S.hcg * Math.sin(c.roll || 0), up = c.y - S.hcg * (1 - Math.cos(c.roll || 0)) + S.h + (S.camUp ?? CAM.up); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
+  const pitch = P.pitch, tx = c.x - Math.cos(c.yaw) * lie, ty = CAR.camY, tz = c.z + Math.sin(c.yaw) * lie;
   const from = P.yaw - CAR.lag, aim = P.yaw - CAR.lag * CAM.aim;   // where it stands, and where it looks: a little into the bend, the car goes to its outside
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06) + CAR.pull, dx = Math.sin(from) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(from) * Math.cos(pitch);
   let d = dist;
@@ -1411,7 +1415,7 @@ function carTick(dt) {
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
-    tickCarGlass(c, dt); if (near) wearFx(c, dt, tyrePuff, now);
+    tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c);
     placeCarContact(c.contact, c, near);
   }
@@ -1431,7 +1435,7 @@ function carTick(dt) {
       CAR.startAt = 0; CAR.stalled = false;
     }
     const pedal = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
-    const throttle = c.brakePedal ? 0 : THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
+    const throttle = c.brakePedal || c.tumble ? 0 : c.load ?? THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
     engineSet(CAR.eng, c, c.miss ? 0 : throttle, 1, 0);
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;
     const S = CAR_SPEC[c.kind], gt = c.gear < 0 ? 'R' : String((c.gear || 0) + 1), rx = Math.max(0, Math.min(1, ((c.rpm || S.idle) - S.idle) / (S.red - S.idle)));

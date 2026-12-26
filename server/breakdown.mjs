@@ -13,15 +13,20 @@
    gas turns the starter and the car crawls, as with the tank dry: nobody is left where he stands; the radiator lets the coolant out,
    the engine boils in a minute or two and eats itself; the steering pulls aside and gives less lock; the brakes fade; the
    petrol runs out of the tank; a flat tyre grips worse, drags and sits low.
+   It is a shooter: a car is there to be driven hard and shot at. It shrugs off a wall at 50 km/h, a jump off a rampart and a
+   burst; a wreck takes a wall at 130, several hard crashes or a whole magazine into the nose.
    Only the bays of the car services mend it (server/repair.mjs). */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const ENGINE = 0, RADIATOR = 1, STEERING = 2, BRAKES = 3, TANK = 4, TYRE = 5, PARTS = 9;
 export const WEAR = {
-  min: 5, span: 22,         // the knock (m/s) that begins to break, and how much more makes a wreck
+  min: 9, span: 36,         // the knock (m/s) that begins to break, and how much more makes a wreck
+  land: 8, landSpan: 8,     // the same of a landing on the wheels and of a wheel driven into a kerb
+  tear: 22,                 // the knock (m/s) at a wheel that tears its tyre
+  shot: 0.3,                // the air a rifle bullet lets out of a tyre: it bangs at the second, is flat at the fourth
   dead: 0.995,              // past it the engine does not turn
-  miss: 0.45,               // past it the engine misses
+  miss: 0.6,                // past it the engine misses
   leak: 0.14,               // litres a second out of a tank torn open
-  boil: 45,                 // seconds a boiling engine lives under the gas
+  boil: 120,                // seconds a boiling engine lives under the gas
   keep: 0.4, keepBody: 0.5, // the most of the wear a car brought anew from the garage still has (its tyres are changed)
   sag: 0.18,                // how much lower the hub of a flat tyre sits, a share of the wheel's radius
 };
@@ -54,7 +59,8 @@ export function kept(wear) {
 
 /* a knock, as the dent tells it: d = [the point along the car, to its left, the normal into the body along and to the
    left, the speed]. S: CAR_SPEC of the car */
-export function crashWear(c, S, [pu, pq, nu, nl, k]) {
+export function crashWear(c, S, [pu, pq, nu, nl, k, up]) {
+  if (up != null) return;   // the roof or a door on the ground as the car rolled over: sheet, no working part under it
   const q = clamp((k - WEAR.min) / WEAR.span, 0, 1.2) ** 2; if (!(q > 0)) return;
   const corner = clamp((Math.abs(pq) / S.hw - 0.35) / 0.4, 0, 1), side = Math.sign(pq) || 1, half = S.wb / 2;
   const front = clamp((pu - half + 0.35) / 0.5, 0, 1), rear = clamp((-pu - half + 0.35) / 0.5, 0, 1), into = Math.abs(nu), across = Math.abs(nl);
@@ -66,27 +72,29 @@ export function crashWear(c, S, [pu, pq, nu, nl, k]) {
   // the metal cuts the tyre beside it, or behind the corner that was driven in
   for (let i = 0; i < 4; i++) {
     const wx = i < 2 ? half : -half, ws = i % 2 ? -1 : 1, off = (pu - wx) * Math.sign(wx), near = off > -S.wheelR - 0.45 && (off < S.wheelR + 0.45 || into > 0.5) && pq * ws > 0.3 * S.hw;
-    if (near && k * (0.55 * into + across) > 13) add(c, TYRE + i, 1);
+    if (near && k * (0.55 * into + across) > WEAR.tear) add(c, TYRE + i, 1);
   }
 }
-// the car came down hard on its wheels (k: what suspensionStep says of the landing)
-export function landWear(c, k) {
-  const q = clamp((k - 4.2) / 5, 0, 1) ** 2; if (!(q > 0)) return false;
+// the car came down hard on its wheels (k: what suspensionStep says of the landing), or drove one of them (wheel) into a kerb (kerbStrike)
+export function landWear(c, k, wheel = -1) {
+  const q = clamp((k - WEAR.land) / WEAR.landSpan, 0, 1) ** 2; if (!(q > 0)) return false;
+  if (wheel >= 0) { if (wheel < 2) add(c, STEERING, (wheel ? -1 : 1) * 0.35 * q); if (q > 0.5) add(c, TYRE + wheel, 1); return true; }
   add(c, STEERING, (c.roll > 0 ? 1 : -1) * 0.35 * q); add(c, RADIATOR, 0.25 * q); add(c, BRAKES, 0.15 * q);
-  if (q > 0.3) for (const i of [0, 1]) if (!c.loads || c.loads[i] >= c.loads[1 - i]) add(c, TYRE + i, 1);
+  if (q > 0.5) for (const i of [0, 1]) if (!c.loads || c.loads[i] >= c.loads[1 - i]) add(c, TYRE + i, 1);
   return true;
 }
 /* a bullet: p — where it entered the metal, in the car's own frame [forward, up, right]; tyre — the wheel it struck (−1
    none); dmg — of the weapon */
 export function shotWear(c, S, p, tyre, dmg) {
-  if (tyre >= 0) add(c, TYRE + tyre, 1);
+  const e = clamp(dmg / 22, 0.4, 4);
+  if (tyre >= 0) add(c, TYRE + tyre, WEAR.shot * e);
   if (!p) return tyre >= 0;
-  const e = clamp(dmg / 22, 0.4, 3), half = S.wb / 2, [x, , z] = p;
+  const half = S.wb / 2, [x, , z] = p;
   if (x > half - 0.45) {
     const face = x > S.x1 - 0.04 && Math.abs(z) < 0.65 * S.hw;   // through the grille
-    add(c, RADIATOR, (face ? 0.17 : 0.03) * e); add(c, ENGINE, (face ? 0.03 : 0.055) * e);
-  } else if (x < -half - 0.05) add(c, TANK, 0.09 * e);
-  c.dmg = Math.min(1, (c.dmg || 0) + 0.004 * e);
+    add(c, RADIATOR, (face ? 0.05 : 0.01) * e); add(c, ENGINE, (face ? 0.01 : 0.018) * e);
+  } else if (x < -half - 0.05) add(c, TANK, 0.03 * e);
+  c.dmg = Math.min(1, (c.dmg || 0) + 0.002 * e);
   return true;
 }
 /* a blast at p (the car's frame), q: 1 at the body … 0 at its reach. Returns the dent it leaves (null: too weak or right
@@ -94,27 +102,27 @@ export function shotWear(c, S, p, tyre, dmg) {
 export function blastWear(c, S, [x, y, z], q) {
   const at = (px, pz) => clamp(1 - Math.hypot(x - px, z - pz) / 3.2, 0, 1) * q, half = S.wb / 2, t = S.track / 2;
   const nose = at(S.x1 - 0.4, 0), tail = at(S.x0 + 0.4, 0);
-  add(c, RADIATOR, 1.1 * nose); add(c, ENGINE, 0.85 * nose + 0.12 * q); add(c, TANK, 0.8 * tail); add(c, BRAKES, 0.25 * q); add(c, STEERING, (z < 0 ? 1 : -1) * 0.5 * nose);
-  for (let i = 0; i < 4; i++) if (at(i < 2 ? half : -half, i % 2 ? t : -t) > 0.38) add(c, TYRE + i, 1);
-  c.dmg = Math.min(1, (c.dmg || 0) + 0.5 * q * q);
+  add(c, RADIATOR, 0.45 * nose); add(c, ENGINE, 0.32 * nose + 0.05 * q); add(c, TANK, 0.32 * tail); add(c, BRAKES, 0.1 * q); add(c, STEERING, (z < 0 ? 1 : -1) * 0.2 * nose);
+  for (let i = 0; i < 4; i++) if (at(i < 2 ? half : -half, i % 2 ? t : -t) > 0.7) add(c, TYRE + i, 1);
+  c.dmg = Math.min(1, (c.dmg || 0) + 0.25 * q * q);
   const px = clamp(x, S.x0, S.x1), pz = clamp(z, -S.hw, S.hw), dx = px - x, dz = pz - z, l = Math.hypot(dx, dz);
   return q > 0.25 && l > 0.05 ? [px, -pz, dx / l, -dz / l, 5 + 15 * q].map(v => +v.toFixed(2)) : null;
 }
 // a tick of the napalm: hot(x, z) — how hot it burns under that point of the car (its own frame)
 export function fireWear(c, S, hot) {
   const half = S.wb / 2, t = S.track / 2; let any = false; const burn = (i, v) => { if (v > 0) { add(c, i, v); any = true; } };
-  for (let i = 0; i < 4; i++) burn(TYRE + i, 0.11 * hot(i < 2 ? half : -half, i % 2 ? t : -t));
-  burn(ENGINE, 0.022 * hot(S.x1 - 0.5, 0)); burn(RADIATOR, 0.02 * hot(S.x1 - 0.2, 0)); burn(TANK, 0.012 * hot(S.x0 + 0.5, 0));
+  for (let i = 0; i < 4; i++) burn(TYRE + i, 0.04 * hot(i < 2 ? half : -half, i % 2 ? t : -t));
+  burn(ENGINE, 0.008 * hot(S.x1 - 0.5, 0)); burn(RADIATOR, 0.008 * hot(S.x1 - 0.2, 0)); burn(TANK, 0.005 * hot(S.x0 + 0.5, 0));
   return any;
 }
 
 /* the heat of the engine (c.heat: 0 as it should be … 1 boiling), on the page of the driver. load: 0 idling … 1 flat out.
-   With the radiator empty it boils after a minute or two in the traffic, in forty seconds flat out; half of the
+   With the radiator empty it boils after three or four minutes in the traffic, in a little over a minute flat out; half of the
    coolant is enough for a quiet drive. Boiling, the engine eats itself in WEAR.boil seconds under the gas */
 export function heatStep(c, load, dt) {
   const R = c.wear ? c.wear[RADIATOR] : 0; if (!R && !c.heat) return false;
   const off = engineDead(c) || c.shut;
-  c.heat = clamp((c.heat || 0) + ((off ? 0 : R * 0.022 * (0.25 + load)) - (1 - R) * 0.012 - (off ? 0.02 : 0.002)) * dt, 0, 1);
+  c.heat = clamp((c.heat || 0) + ((off ? 0 : R * 0.013 * (0.25 + load)) - (1 - R) * 0.012 - (off ? 0.02 : 0.002)) * dt, 0, 1);
   if (c.heat < 1 || off) return false;
   add(c, ENGINE, dt / WEAR.boil * (0.3 + 0.7 * Math.min(1, load * 1.5))); return true;
 }
@@ -127,7 +135,7 @@ const D = { grip: [1, 1, 1, 1], drag: [0, 0, 0, 0] };
 export function driveWear(c, u, t) {
   const w = c.wear; if (!w) return WHOLE;
   const E = w[ENGINE], f = i => w[TYRE + i], hot = clamp(((c.heat || 0) - 0.8) / 0.2, 0, 1), fast = Math.min(1, Math.abs(u) / 6);
-  for (let i = 0; i < 4; i++) { D.grip[i] = 1 - 0.4 * f(i); D.drag[i] = f(i) * (0.25 + 0.75 * fast + 0.005 * u * u); }   // the rubber torn off the rim: past 60 km/h it holds the car back
+  for (let i = 0; i < 4; i++) { D.grip[i] = 1 - 0.25 * f(i); D.drag[i] = f(i) * (0.2 + 0.5 * fast + 0.003 * u * u); }   // the rubber torn off the rim: past 60 km/h it holds the car back
   D.pull = (1 - 0.5 * E) * (1 - 0.3 * hot); D.dead = E >= WEAR.dead;
   D.cut = E > WEAR.miss && Math.sin(t * 7.3) + Math.sin(t * 17.9 + 1) > 2 - 2.1 * (E - WEAR.miss);
   D.brake = 1 - 0.6 * w[BRAKES]; D.lock = 1 - 0.3 * Math.abs(w[STEERING]); D.leak = WEAR.leak * w[TANK];
