@@ -1,7 +1,9 @@
 import { STATE } from '../core/state.js';
 import { $ } from '../core/env.js';
-import { openLobby, closeLobby } from './lobby.js';
+import { openLobby, closeLobby, lobbyAside } from './lobby.js';
 import { lobbyStash } from '../game/stash.js';
+import { cameBack, comeBack } from '../game/server.js';
+import '../render/context-loss.js';
 
 // The home screen also serves as the in-game menu. Only the lobby starts a new match.
 const card = $('startCard'), home = $('stepHome'), form = $('play'), online = $('chOnline');
@@ -14,13 +16,13 @@ function showHome() {
   $('start').hidden = false;
   (STATE.started ? $('go') : online).focus();
 }
-function showOnline(note = '') {
+function showOnline(note = '', again = false) {   // again: the card only covers the way back into the fight
   card.dataset.step = 'online';
   home.hidden = true; form.hidden = false;
   $('mpMsg').textContent = note;
   $('start').hidden = false;
-  openLobby();
-  lobbyStash();
+  if (again) lobbyAside('Возвращаемся в бой…');
+  else { openLobby(); lobbyStash(); }
   $('stepTitle').focus({ preventScroll: true });
   $('start').scrollTop = 0;
 }
@@ -37,10 +39,12 @@ window.addEventListener('dpils-step', e => {
 });
 window.addEventListener('dpils-ready', () => {
   card.hidden = false; online.disabled = false;
-  if (pending && !STATE.mp) showOnline();
+  const note = cameBack();   // the page was loaded anew in the middle of a fight
+  if ((pending || note) && !STATE.mp) showOnline(note);
   else online.focus();
 });
-window.addEventListener('dpils-lobby', e => showOnline(e.detail?.note));
+window.addEventListener('dpils-lobby', e => showOnline(e.detail?.note, e.detail?.again));
+window.addEventListener('dpils-picture-lost', () => { if (!STATE.mp && !card.hidden && card.dataset.step === 'online') comeBack('Город загружен заново.'); });
 
 // the credits: the quiet link at the bottom of the card opens a modal with the data sources and licences
 const credits = $('credits');

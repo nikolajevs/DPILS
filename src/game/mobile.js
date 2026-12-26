@@ -2,6 +2,7 @@ import { STATE } from '../core/state.js';
 import { SET } from './settings.js';
 import { canvas } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
+import { onAway } from '../core/away.js';
 import { stopTouchMove, touchLook } from './input.js';
 
 /* ---------- the fight buttons of a touch screen ----------
@@ -136,7 +137,7 @@ if (COARSE) {
     b.addEventListener('pointercancel', up);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  window.addEventListener('blur', reset);
+  window.addEventListener('blur', reset); onAway(reset);
   const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp') || blocked()) reset(); if (!cl.contains('mp') || cl.contains('dead')) menu(false); });
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   for (const el of document.querySelectorAll('.mp-settings, .bigmap, .mp-dead, .mp-end, .start, .auth, .credits, .mp-chat')) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });

@@ -1,5 +1,6 @@
 import { SET, onChange } from './settings.js';
 import { P } from './player.js';
+import { speaker, wakeSound } from './speaker.js';
 import { ROAD, buildingAt } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
 import { timeI } from '../render/lighting.js';
@@ -25,9 +26,9 @@ function chain(c, buf, type, freq, q, out) {
   s.connect(f); f.connect(g); g.connect(out); s.start(0, Math.random() * 2); return { f, g };
 }
 function start(c) {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { wakeSound(ctx); return; }
   try {
-    ctx = c || new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = SET.vol * SET.ambVol; master.connect(ctx.destination);
+    ctx = c || new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = SET.vol * SET.ambVol; master.connect(speaker(ctx));
     const white = noiseBuffer(ctx, 3, false), brown = noiseBuffer(ctx, 4, true);
     N = { wind: chain(ctx, brown, 'lowpass', 420, 0.5, master), water: chain(ctx, white, 'bandpass', 750, 0.6, master), splash: chain(ctx, white, 'lowpass', 340, 0.5, master), traffic: chain(ctx, brown, 'lowpass', 150, 0.7, master), hum: null };
     const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.type = 'sawtooth'; hum.frequency.value = 62; hg.gain.value = 0; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 220; hum.connect(hf); hf.connect(hg); hg.connect(master); hum.start(); N.hum = { g: hg };
@@ -95,7 +96,7 @@ function car() {   // a car passes: the rumble swells and its tone sweeps up and
   tg.cancelScheduledValues(t); tg.setTargetAtTime(Math.min(1, (last ? last.road : 0.5) * 1.6 + 0.2), t, 0.5); tg.setTargetAtTime(0.1, t + d * 0.6, 0.6);
 }
 function ambTick(dt) {
-  if (!ctx) return; if (ctx.state === 'suspended') ctx.resume();
+  if (!ctx) return; wakeSound(ctx);
   if ((probeT -= dt) <= 0) {
     probeT = 0.6; last = probe(P.x, P.z); const E = last;
     // water: a soft splash, much quieter than the old hiss; the two layers swell a little each probe so it gurgles
