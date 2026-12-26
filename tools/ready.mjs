@@ -55,14 +55,15 @@ async function open() {
   const send = (method, params = {}, sessionId) => new Promise((yes, no) => { wait.set(++id, { yes, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   return { send, on, close: async () => { p.removeAllListeners('exit'); const gone = new Promise(r => p.on('exit', r)); send('Browser.close').catch(() => {}); const t = setTimeout(() => p.kill('SIGKILL'), 5000); await gone; clearTimeout(t); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* its last process still writes there: a folder of the temporary ones */ } } };
 }
-/* Runs in the page before its own scripts: a login without a server (as tools/quick.mjs), nothing drawn, and the turn of a
+/* Runs in the page before its own scripts: a login without a server (as tools/quick.mjs), and the turn of a
    part: the page that built it sends the file, both stop there to be looked at */
 function pageSide(visit) {
   let seed = 1; Math.random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6D2B79F5 | 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };   // the same windows are lit in both,
   Date.now = () => 1.8e12; performance.now = () => 1000;   // the sun stands still,
   window.WebSocket = class { addEventListener() {} send() {} close() {} };   // and nobody counts the attempts to reach a server
   localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' }));
-  for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
+  // nothing is drawn, and the video card (here a program) is given nothing to keep
+  for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'generateMipmap', 'bufferData', 'bufferSubData']) WebGL2RenderingContext.prototype[n] = () => {};
   window.__tool = { lean: true, wait: 120000, async ready(part, laid, make) {
     window.__make = make; const bytes = laid ? '' : await make();
     await fetch(`/ready/${visit}/${part}/${laid ? 'laid' : 'built'}`, { method: 'POST', body: bytes }); return new Promise(() => {});
