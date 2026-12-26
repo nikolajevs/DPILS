@@ -53,6 +53,8 @@ import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
+import { vehPast } from './veh-col.js';
+import { MEET, rideShift } from './ride-shot.mjs';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { fuelMap } from './petrol.js';
@@ -69,7 +71,7 @@ import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
-import { rideSpread } from '../../server/vehicles.mjs';
+import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
 
@@ -586,15 +588,28 @@ function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   const mat = ground ? (hardGround(x, z) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
   try { hitSound(ac(), actx.master, ground ? 'ground' : 'wall', 0.7 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, mat); } catch (e) {}
 }
+/* the shooter id sits in a car, o: his eye as the server fires from it. What his streak needs (impacts.js tracerShot): the
+   car c, off — how far his seat has gone on with it on this page (ride-shot.mjs), back — the eye behind the muzzle, meet —
+   from there on it flies the true way. null: on foot */
+function rideOf(id, o, meet = MEET) {
+  const at = carSeatOf(id); return at && { c: at[0], off: rideShift(o, seatOf(...at)), back: MUZZLE, meet };
+}
+// a grenade of another out of a car ('nade'): where his hand (the launcher's barrel) is on this page, or null: on foot
+function rideHand(m) {
+  const r = rideOf(m.by, m.p); if (!r) return null;
+  const l = Math.hypot(...m.v) || 1, [x, y, z] = m.p.map((v, i) => v + r.off[i] + m.v[i] / l * MUZZLE);
+  return MV.set(x, m.kind === 'gl' ? y : y - 0.2, z);
+}
 // someone else's shot: its sound (later and duller the farther it is), the hits of its bullets near you and the crack of one
 // that flies past your head
 function otherShot(m, rs) {
   if (rs) rs.reloadSound = null;
-  const wf = WEAPONS[m.w] || WEAPONS[0], hear = m.w === 2 ? 600 : (wf.hear ?? FEEL.hear), s = spot(m.o[0], m.o[1], m.o[2]);
-  if (s.d < 60 && m.rays && m.rays[0]) { const d = m.rays[0]; near.x = m.o[0] + d[0] * 0.9; near.y = m.o[1] - 0.15 + d[1] * 0.9; near.z = m.o[2] + d[2] * 0.9; near.t = 0; near.pow = 0.8 * (1 - s.d / 60); }   // its flash lights the street
+  const ride = rideOf(m.id, m.o), from = ride ? m.o.map((v, i) => v + ride.off[i]) : m.o, mine = !!ride && (carSelf() || [])[0] === ride.c;   // where he is on this screen; mine: he sits in the car with you
+  const wf = WEAPONS[m.w] || WEAPONS[0], hear = m.w === 2 ? 600 : (wf.hear ?? FEEL.hear), s = spot(...from);
+  if (s.d < 60 && m.rays && m.rays[0]) { const d = m.rays[0]; near.x = from[0] + d[0] * 0.9; near.y = from[1] - 0.15 + d[1] * 0.9; near.z = from[2] + d[2] * 0.9; near.t = 0; near.pow = 0.8 * (1 - s.d / 60); }   // its flash lights the street
   if (s.d < hear) {
     if (s.d < 32) ambReport();
-    let real = false; try { real = shotSound(ac(), actx.master, m.w, (SHOT_VOL[m.w] ?? 0.5) * (1 - s.d / hear) * 25 / (25 + s.d), s.d, s.pan, occluded(m.o[0], m.o[1], m.o[2], s.d)); } catch (e) {}
+    let real = false; try { real = shotSound(ac(), actx.master, m.w, (SHOT_VOL[m.w] ?? 0.5) * (1 - s.d / hear) * 25 / (25 + s.d), s.d, s.pan, occluded(...from, s.d)); } catch (e) {}
     if (!real) bang((m.w === 2 ? 0.7 : m.w === 1 ? 0.5 : (wf.vol ?? FEEL.vol) * 0.85) * (1 - s.d / hear), true);
   }
   let heard = 0, close = 9, at = null;
@@ -603,14 +618,14 @@ function otherShot(m, rs) {
     const vel = (WSRV[m.w] || WSRV[0]).vel || 560, drag = (WSRV[m.w] || WSRV[0]).drag || 0;   // the muzzle velocity and the drag live in the server's table (the page's copy above has neither)
     const mz = r[3] > 0 ? MUZZLE : Math.min(MUZZLE, wallPath(m.o, r, MUZZLE + 0.5, vel, drag));
     const o = [m.o[0] + r[0] * mz, m.o[1] + r[1] * mz, m.o[2] + r[2] * mz];
-    const len = (Array.isArray(r[5]) && r[5].some(w => w[2]) ? trunkPath : carPath)(o, r, r[3], vel, drag);   // a car or a trunk as this page draws it stops it too; not a car whose door the server let it through
+    const len = vehPast(ride && ride.c, () => (Array.isArray(r[5]) && r[5].some(w => w[2]) ? trunkPath : carPath)(o, r, r[3], vel, drag));   // a car or a trunk as this page draws it stops it too; not a car whose door the server let it through, nor his own
     const bounceKind = Array.isArray(r[6]) ? r[6] : null;
     const kind = mz + (bounceKind ? len + bounceKind[3] : len) < wf.range - 0.5 ? 'surface' : 'air';   // a body hit arrives as 'bhit' and cuts the tracer there
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : vel, drag)) : null;   // of a shotgun's pellets, two are heard
-    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce, carSeatOf(m.id) ? MUZZLE : 0));
-    if (MP.dead) continue;
+    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce, ride));
+    if (MP.dead || mine) continue;
     const t = (P.x - m.o[0]) * r[0] + (P.y - m.o[1]) * r[1] + (P.z - m.o[2]) * r[2];   // the point of the bullet's path nearest to your head
     if (t < 6 || t > mz + len + 1) continue;
     const cx = m.o[0] + r[0] * t, cy = m.o[1] + r[1] * t - bulletDrop(Math.max(0, t - mz), vel, drag), cz = m.o[2] + r[2] * t, miss = Math.hypot(cx - P.x, cy - P.y, cz - P.z);
@@ -664,15 +679,16 @@ function nearMiss(d, at, w) {
 function glShot(m) {
   const own = m.by === MP.id;
   if (own) { if (vm && vm.has(8)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV); }
-  addNade(m, own && MP.weapon === 8 ? MV : null);
+  const from = own ? null : rideHand(m);
+  addNade(m, own ? (MP.weapon === 8 ? MV : null) : from);
   if (own) return;
   const rs = remotes.get(m.by); if (rs) { rs.reloadSound = null; rs.shotAt = performance.now(); }
-  const s = spot(m.p[0], m.p[1], m.p[2]), hear = WEAPONS[8].hear;
-  if (s.d < 60) { near.x = m.p[0]; near.y = m.p[1] - 0.15; near.z = m.p[2]; near.t = 0; near.pow = 0.9 * (1 - s.d / 60); }
+  const p = from ? from.toArray() : m.p, s = spot(...p), hear = WEAPONS[8].hear;
+  if (s.d < 60) { near.x = p[0]; near.y = p[1] - 0.15; near.z = p[2]; near.t = 0; near.pow = 0.9 * (1 - s.d / 60); }
   if (s.d < hear) {
     if (s.d < 32) ambReport();
     const v = (1 - s.d / hear) * 25 / (25 + s.d);
-    let real = false; try { real = shotSound(ac(), actx.master, 8, SHOT_VOL[8] * v, s.d, s.pan, occluded(m.p[0], m.p[1], m.p[2], s.d)); } catch (e) {}
+    let real = false; try { real = shotSound(ac(), actx.master, 8, SHOT_VOL[8] * v, s.d, s.pan, occluded(...p, s.d)); } catch (e) {}
     if (!real) { bang(WEAPONS[8].vol * 0.85 * (1 - s.d / hear), true); tone(120, 45, 0.18, 0.3 * v, 'sine', s.d / 340); }
   }
 }
@@ -686,19 +702,15 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
 /* ---------- shooting ---------- */
 // Keep sound and muzzle flash immediate. Draw the actual spread on the server echo.
 function ownShot(m) {
-  const w = WSRV[m.w];
+  const w = WSRV[m.w], ride = rideOf(m.id, m.o, Infinity);   // a passenger has gone on with the car since the click: the streak leaves his gun where it is now, straight for the point the bullet flies to
   m.rays.forEach((r, i) => {
-    let { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0), d = r, len = r[3];
+    const { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0), len = r[3];
     const bounce0 = Array.isArray(r[6]) ? r[6] : null;
     const kind = (bounce0 ? r[3] + bounce0[3] : r[3]) + MUZZLE < w.range - 0.5 ? 'surface' : 'air';
-    if (rideSpeed() != null && len > 5) {   // a passenger has gone on with the car since the click: the tracer leaves his gun where it is now, for the point the bullet flies to
-      const e = [o[0] + d[0] * len - P.x, o[1] + d[1] * len - P.y, o[2] + d[2] * len - P.z], l = Math.hypot(...e);
-      d = e.map(x => x / l); len = l - MUZZLE; o = [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE];
-    }
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
-    const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : d, endLen = bounce ? bounce[3] : len;
+    const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
     const impact = kind === 'surface' && i < 2 ? () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : w.vel, w.drag) : null;
-    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce, rideSpeed() != null ? MUZZLE : 0));
+    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffe9a0, impact, walls, bounce, ride));
   });
 }
 const W = () => WEAPONS[MP.weapon];
@@ -1479,7 +1491,7 @@ function onMsg(m) {
     case 'riders': carRiders(m); break;   // a passenger got in, out or over to another seat
     case 'carGone': carGone(m.id); break;   // its owner left the fight
     case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
-    case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
+    case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : rideHand(m)); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
     case 'zone': {   // the smoke screen or the burning patch: the grenade's copy goes into it (nades.js)
       addZone(m);
       const dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 120;

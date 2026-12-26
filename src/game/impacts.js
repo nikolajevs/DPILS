@@ -9,6 +9,7 @@ import { carAt } from '../world/car-hit.js';
 import { THRU, WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { carGlassEvents, passCarGlass } from './car-glass.js';
+import { rideAt, ridePast } from './ride-shot.mjs';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
@@ -348,14 +349,16 @@ function armLeg(tr, o, d, len, speed, walls) {
   tr.plates = (tr.walls || []).filter(x => x.car && x.at < len - 0.05).map(x => x.at);   // the doors of the cars it goes through
   tr.out = (tr.walls || []).filter(x => !x.car).map(x => x.at).filter(at => at < len - 0.3 && !tr.ev.some(e => Math.abs(e.t - at) < 0.2));   // the far faces of the houses it punches (a fence draws its own)
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
-  tr.cars = carGlassEvents(o, d, len, tr.leg ? 0 : tr.back);
+  tr.cars = carGlassEvents(o, d, len, tr.leg ? null : tr.ride);
 }
-function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce, back = 0) {   // back: the shooter's eye is in a car, so far behind the muzzle (car-glass.js)
+// ride: the shooter sits in a car, { c, off, back, meet } (mp.js rideOf): the streak leaves his seat as it is drawn (ride-shot.mjs), all the rest goes by the true way
+function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce, ride = null) {
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
   const speed = SPEED[w] ?? 560, k = DRAG[w] ?? 0;
   const bnc = bounce && Array.isArray(bounce) ? { d: [bounce[0], bounce[1], bounce[2]], len: bounce[3], speed: bounce[4] || speed, o: bounce[5], walls: wallsOf(bounce[6]) } : null;
   const w0 = wallsOf(walls);
-  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0, back };
+  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0, ride, meet: ride ? Math.min(len, ride.meet) : 0 };
+  if (ride && ridePast(ride.off, d, tr.meet)) tr.op = 0;
   armLeg(tr, o, d, len, speed, w0);
   tracers.push(tr); return tr;
 }
@@ -365,6 +368,7 @@ function onPath(tr, s) {
   return { o: tr.o0 || tr.o, d: tr.d0 || tr.d, s: Math.min(s, tr.leg1 ?? tr.len), speed: tr.speed0 || tr.speed, walls: tr.walls0 || tr.walls, leg: 0 };
 }
 function pointOn(tr, s) { const L = onPath(tr, s); return bulletAt(L.o, L.d, L.s, L.speed, tr.k, [0, 0, 0], L.walls); }
+const streakOn = (tr, s) => (tr.ride ? rideAt(pointOn(tr, s), tr.ride.off, s, tr.meet) : pointOn(tr, s));
 function pathFlown(tr) {
   const s1 = tr.start + flightDist(tr.t, tr.speed0 || tr.speed, tr.k, tr.walls0 || tr.walls);
   if (!tr.bounce || s1 <= tr.leg1) return Math.min(tr.len, s1);
@@ -384,12 +388,13 @@ function bindTracer(bid, tr) { if (bid && tr) { tr.bid = bid; byBid.set(bid, tr)
 function hitTracer(bid, dist, body, thru = false) {
   const tr = byBid.get(bid); if (thru && tr && !tr.done) {
     const L = onPath(tr, Math.min(dist, tr.len)), [x, y, z] = pointOn(tr, Math.min(dist, tr.len)); if (body) bodyImpact(x, y, z, L.d);
+    tr.meet = Math.min(tr.meet, dist);
     if (dist + THRU.far < tr.len) { tr.len = dist + THRU.far; tr.kind = 'air'; tr.onArrive = null; }
     return;
   }
   byBid.delete(bid);
   if (!tr) return;
-  tr.len = Math.min(tr.len, dist);
+  tr.len = Math.min(tr.len, dist); tr.meet = Math.min(tr.meet, tr.len);
   if (body === 'dome') {
     tr.kind = 'dome';
     if (!tr.domed) { const at = pointOn(tr, dist); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
@@ -528,8 +533,8 @@ function tickFx(dt) {
       const pane = showImpact(tr);
       if (tr.onArrive && !tr.domed && !pane) tr.onArrive();
     }
-    if (tr.done) { tr.fade += dt; tr.op = Math.max(0, 0.85 - tr.fade * 14); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
-    tr.tail = pointOn(tr, tail); tr.tail[1] -= 0.05; tr.head = pointOn(tr, head);
+    if (tr.done) { tr.fade += dt; tr.op = Math.max(0, Math.min(tr.op, 0.85 - tr.fade * 14)); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
+    tr.tail = streakOn(tr, tail); tr.tail[1] -= 0.05; tr.head = streakOn(tr, head);
   }
   drawStreaks();
   for (let i = parts.length - 1; i >= 0; i--) {
