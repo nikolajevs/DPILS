@@ -15,14 +15,21 @@ import { lmTick } from '../landmarks/index.js';
 import { aheadLeft, lazyTick } from '../landmarks/lazy-tiles.js';
 import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
-import { U, camera, renderer, scene } from '../render/renderer.js';
+import { U, VIEW, camera, renderer, scene } from '../render/renderer.js';
+import { frameSize } from '../render/frame-size.mjs';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
 
 /* ---------- frame loop ---------- */
-function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-window.addEventListener('resize', resize); resize();
+function resize(gfx = GFX) {
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  const size = frameSize(w, h, window.devicePixelRatio || 1, gfx.pr, gfx.upscale);
+  VIEW.w = size.w; VIEW.h = size.h; VIEW.upscale = size.upscale;
+  renderer.setDrawingBufferSize(w, h, size.ratio);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', () => resize()); resize({ pr: 1 });   // before applyGfx
 /* The near plane cuts away whatever is closer to the eye. Its corners lie farther out than its centre, the more so the
    wider the field of view (up to 100° in the game) and the screen: at 0.3 m they reached 0.5–0.8 m, past the 0.45 m the
    player keeps from a wall (collide in player.js), and a look along a wall or up a wall cut into it and showed the rooms

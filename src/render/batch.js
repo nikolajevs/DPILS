@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { camera, renderer, scene } from './renderer.js';
+import { VIEW, camera, renderer, scene } from './renderer.js';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
@@ -111,7 +111,7 @@ const RUN = 3 * 256;   // indices
    userData.fine of a material: how thick its things are, metres. The size of a pixel is that of the picture drawn, so a
    finer screen sees them farther. */
 const THIN = 0.15;
-const farthest = m => (m.userData.fine ? m.userData.fine * camera.projectionMatrix.elements[5] * renderer.getDrawingBufferSize(SIZE).y / 2 / THIN : 0), SIZE = new THREE.Vector2();
+const farthest = m => (m.userData.fine ? m.userData.fine * camera.projectionMatrix.elements[5] * VIEW.h / 2 / THIN : 0);
 // the square of the distance from the eye to the box at o of B
 function away(B, o) {
   const x = EYE.x < B[o] ? B[o] - EYE.x : EYE.x > B[o + 3] ? EYE.x - B[o + 3] : 0, y = EYE.y < B[o + 1] ? B[o + 1] - EYE.y : EYE.y > B[o + 4] ? EYE.y - B[o + 4] : 0, z = EYE.z < B[o + 2] ? B[o + 2] - EYE.z : EYE.z > B[o + 5] ? EYE.z - B[o + 5] : 0;
