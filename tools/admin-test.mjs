@@ -218,7 +218,9 @@ try {
   const kickMsg = waitFor(ws, m => m.t === 'chat' && m.text.includes('исключён администратором'));
   ok((await api('kick', { method: 'POST', body: { id: anya.id } })).j.ok, 'the kick accepted');
   await kickMsg; await closed;
-  ok(!(await api('players')).j.rows.some(r => !r.bot), 'the kicked human is out');
+  // the client may hear the close a moment before the server's own close event takes the player out: ask until he is gone
+  let out = false; for (let k = 0; k < 50 && !out; k++) { out = !(await api('players')).j.rows.some(r => !r.bot); if (!out) await sleep(100); }
+  ok(out, 'the kicked human is out');
   ok((await api('kick', { method: 'POST', body: { id: 99999 } })).status === 404, 'kicking nobody is a 404');
 
   // the list of servers: four games in one process, their matches 30 minutes apart (the two hours shared evenly), each on its own door /play/<n>
