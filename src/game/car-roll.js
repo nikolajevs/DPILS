@@ -38,11 +38,11 @@ export function rollFx(c, dt, puff) {
   scream(c, on ? sp : 0, x0, z0);
   if (!on) return;
   const S = CAR_SPEC[c.kind], paved = c.paved ?? 1, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), vx = fx * c.v + fz * (c.vl || 0), vz = fz * c.v - fx * (c.vl || 0);
-  c.rub = (c.rub || 0) + dt * Math.min(1, sp / 14) * (paved > 0.5 ? 90 : 26);
+  c.rub = (c.rub || 0) + dt * Math.min(1, sp / 14) * (paved > 0.5 ? 130 : 26);
   while (c.rub >= 1) {
     c.rub--;
     const [x, z] = toWorld(c, rnd(S.x0 * 0.6, S.x1 * 0.5), down[0] + rnd(-0.08, 0.08)), y = floor + 0.04;
-    if (paved > 0.5) ejectSpark(x, y, z, vx * rnd(0.2, 0.75) + rnd(-1.2, 1.2), rnd(0.4, 2.6), vz * rnd(0.2, 0.75) + rnd(-1.2, 1.2));
+    if (paved > 0.5) ejectSpark(x, y, z, vx * rnd(0.2, 0.75) + rnd(-1.2, 1.2), rnd(0.4, 2.6), vz * rnd(0.2, 0.75) + rnd(-1.2, 1.2), rnd(1.2, 2.8));
     else puff({ x, y: y + 0.1, z, vx: vx * 0.35 + rnd(-1, 1), vy: rnd(0.5, 1.8), vz: vz * 0.35 + rnd(-1, 1), drag: 1.8, rise: -0.1, wind: 0.9, life: rnd(0.9, 1.9), s0: 0.35, s1: rnd(1.4, 2.4), grow: 2.5,
       roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: EARTH[0], c1: EARTH[1], op: 0.32, fin: 0.05, fout: 0.4, frame: (Math.random() * 3) | 0, floor: y - 0.1 });
   }

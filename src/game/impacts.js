@@ -119,8 +119,8 @@ function puff(x, y, z, vx, vy, vz, life, s0, s1, color, op, grav) {
   parts.push(p);
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
-// one hot spark struck off the metal at (x, y, z): a rim on the asphalt, the grinder of a car service (breakdown.js)
-const ejectSpark = (x, y, z, vx, vy, vz) => puff(x, y, z, vx, vy, vz, rnd(0.18, 0.42), 0.035, 0.008, 0xffc873, 0.95, -9);
+// one hot spark struck off the metal at (x, y, z): a rim on the asphalt, the grinder of a car service (breakdown.js); big: of a whole side of a car (car-roll.js)
+const ejectSpark = (x, y, z, vx, vy, vz, big = 1) => puff(x, y, z, vx, vy, vz, rnd(0.18, 0.42) * (big > 1 ? 1.4 : 1), 0.035 * big, 0.008 * big, 0xffc873, 0.95, -9);
 onSpray(puff);   // the glass dust of a window struck (glass.js)
 
 /* ---------- the numbers of damage over the one you hit ---------- */
