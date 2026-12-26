@@ -20,16 +20,21 @@ import { frameSize } from '../render/frame-size.mjs';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
+import { onBack } from '../core/away.js';
 
 /* ---------- frame loop ---------- */
+let seenW = 0, seenH = 0;
 function resize(gfx = GFX) {
-  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight); seenW = w; seenH = h;
   const size = frameSize(w, h, window.devicePixelRatio || 1, gfx.pr, gfx.upscale);
   VIEW.w = size.w; VIEW.h = size.h; VIEW.upscale = size.upscale;
   renderer.setDrawingBufferSize(w, h, size.ratio);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', () => resize()); resize({ pr: 1 });   // before applyGfx
+// a phone turned while the page was hidden does not always tell it, and gives the new size a moment later: everybody who listens to the resize hears of it
+const sizeAgain = () => { if (window.innerWidth !== seenW || window.innerHeight !== seenH) window.dispatchEvent(new Event('resize')); };
+onBack(() => { sizeAgain(); setTimeout(sizeAgain, 400); setTimeout(sizeAgain, 1200); });
 /* The near plane cuts away whatever is closer to the eye. Its corners lie farther out than its centre, the more so the
    wider the field of view (up to 100° in the game) and the screen: at 0.3 m they reached 0.5–0.8 m, past the 0.45 m the
    player keeps from a wall (collide in player.js), and a look along a wall or up a wall cut into it and showed the rooms

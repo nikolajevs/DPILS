@@ -4,6 +4,7 @@ import { akReady, loadAK } from '../game/viewmodel.js';
 import { prop } from '../game/props.js';
 import { compileShadows, whenReady } from '../render/programs.js';
 import { worldSpace } from '../render/world-space.js';
+import { onBack } from '../core/away.js';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
@@ -463,7 +464,7 @@ function paintMatch() {
 }
 window.addEventListener('dpils-ready', () => { if (matchLast) paintMatch(); });
 window.addEventListener('dpils-server', e => { if (!STATE.mp) pickServer(+e.detail); });   // «К нему»: the teammate's server
-matchStatus(); matchPoll = setInterval(matchStatus, 10000);   // the poll lives from the first frame: the home door's badge must not wait for the lobby to open
+matchStatus(); matchPoll = setInterval(matchStatus, 10000); onBack(matchStatus);   // the poll lives from the first frame: the home door's badge must not wait for the lobby to open
 setInterval(() => { if (matchLast && !$('start').hidden) paintMatch(); }, 1000);   // the countdowns tick between the polls
 
 /* ---------- made ready while the city loads (src/main.js) ----------
@@ -563,6 +564,8 @@ function openLobby() {
   if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
   if (!matchPoll) { matchStatus(); matchPoll = setInterval(matchStatus, 10000); }
 }
+// the card is up for a moment, on the way back into a fight: the stage stays asleep and says so
+function lobbyAside(note) { if (!lost && !sleeping) return; fallback(note); $('lobbyStageView').classList.add('waking'); }   // wakeLobby takes it off
 function closeLobby() {
   open = false;
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -570,4 +573,4 @@ function closeLobby() {
 
 const lobbyState = () => ({ renderer: !!renderer, lost, sleeping: !!sleeping, waking: !!waking });   // for the tools (window.__city.lobby)
 
-export { openLobby, closeLobby, lobbyState, setLobbyKit, warmLobby };
+export { openLobby, closeLobby, lobbyAside, lobbyState, setLobbyKit, warmLobby };

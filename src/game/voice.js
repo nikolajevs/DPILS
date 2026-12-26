@@ -6,6 +6,7 @@
    'dpils-voice' (one for each speaker) puts the frames that came back into a line, waits for a short stock of them,
    because the network brings them in bursts, and plays them. */
 import { FIRST, FRAME, LAST, RATE, decode, encoder } from '../../server/voice.mjs';
+import { speaker as wayOut } from './speaker.js';
 
 const HANG = 150;      // ms the microphone stays on the air after the key: its sound comes with a delay, the last word would be cut
 const REST = 30000;    // ms of silence after which the microphone is let go
@@ -76,7 +77,7 @@ function createVoice({ audio, send, jam, onState, onSpeaking }) {
   const heard = new Map();   // id → { node, radio, near, at: when the last frame came, over: the radio, on }
   let master = null, vol = 1, held = false, live = false, closed = false, opening = null, mic = null, hang = 0, rest = 0, said = '', state = 'off', mates = [];
   const set = s => { if (closed) return; state = s; onState(s); };
-  const out = ctx => { if (!master) { master = ctx.createGain(); master.gain.value = vol; master.connect(ctx.destination); } return master; };
+  const out = ctx => { if (!master) { master = ctx.createGain(); master.gain.value = vol; master.connect(wayOut(ctx)); } return master; };
   const filter = (ctx, type, f) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = 0.7; return b; };
   const chain = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); };
 

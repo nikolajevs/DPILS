@@ -18,6 +18,15 @@ export const gameUrl = () => url + (pick > 1 ? '/play/' + pick : '');
 // the server and the match the player last joined: a reload comes back to it while that match runs (lobby.js)
 export function lastServer() { try { const v = JSON.parse(localStorage.getItem('dpils.srv') || 'null'); return v && v.id ? v : null; } catch (e) { return null; } }
 export function noteServer(id, n) { try { localStorage.setItem('dpils.srv', JSON.stringify({ id, n })); } catch (e) {} }
+/* The page itself, not its player: the same words after a reload of the tab. A page whose connection has died without the
+   server hearing of it comes back past its own body still standing in the fight (sid, the join in server/game.mjs);
+   another tab of the account is told that the account is already in the game. */
+let page = ''; try { page = sessionStorage.getItem('dpils.page') || ''; } catch (e) {}
+if (!page) { page = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); try { sessionStorage.setItem('dpils.page', page); } catch (e) {} }
+export const pageId = page;
+// a page loaded anew in the middle of a fight opens the lobby with this note (src/ui/start.js), not the first step of the card
+export function comeBack(note) { try { if (note) sessionStorage.setItem('dpils.back', note); else sessionStorage.removeItem('dpils.back'); } catch (e) {} }
+export function cameBack() { let note = ''; try { note = sessionStorage.getItem('dpils.back') || ''; } catch (e) {} comeBack(''); return note; }
 export const serverReady = ['localhost', '127.0.0.1'].includes(location.hostname)
   ? fetch('health', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
     .then(j => { if (!(j && j.ok && j.mode)) url = 'ws://localhost:8787'; })

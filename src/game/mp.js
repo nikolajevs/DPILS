@@ -17,7 +17,10 @@ import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
-import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
+import { comeBack, gameUrl, noteServer, pageId, serverPick, serverUrl } from './server.js';
+import { onAway, onBack } from '../core/away.js';
+import { speaker, wakeSound } from './speaker.js';
+import { hideOver, showLost, showOver } from '../ui/over-panel.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
 import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
@@ -440,9 +443,9 @@ function ac() {   // the audio context of the game sounds, with one volume knob 
     actx = new (window.AudioContext || window.webkitAudioContext)(); actx.master = actx.createGain(); actx.master.gain.value = SET.vol;
     const lim = actx.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.2;   // a limiter: a burst of shots does not clip
     actx.dull = actx.createBiquadFilter(); actx.dull.type = 'lowpass'; actx.dull.frequency.value = 20000; actx.dull.Q.value = 0.7;   // open; a blast close by shuts it for a few seconds (deafen)
-    actx.master.connect(actx.dull); actx.dull.connect(lim); lim.connect(actx.destination); actx.lim = lim;
+    actx.master.connect(actx.dull); actx.dull.connect(lim); lim.connect(speaker(actx)); actx.lim = lim;
   }
-  if (actx.state === 'suspended') actx.resume(); return actx;
+  wakeSound(actx); return actx;
 }
 onChange(() => { if (actx) actx.master.gain.value = SET.vol; if (voice) voice.setVolume(SET.voiceVol); });
 stormAudio.thunder = (vol, d, pan) => thunderSound(ac(), actx.master, vol, d, pan);   // the storm speaks through the game's own audio: one context, one volume knob
@@ -992,8 +995,8 @@ function stopStormAuto() {}
    time of day — and the start card opens in the online lobby (src/ui/start.js, 'dpils-lobby') with the
    lobby's figure, its settings and the list of servers as they were. The next fight starts on the same built city as
    the first one did. The materials of the others' figures are not disposed: their programs stay compiled for it. */
-function leaveGame() {
-  const ws = MP.ws, note = MP.note || ''; MP.ws = null; MP.note = '';
+function leaveGame(again) {
+  const ws = MP.ws, note = MP.note || ''; MP.ws = null; MP.note = ''; comeBack('');
   if (ws) { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
   if (voice) { voice.close(); voice = null; }
   CH.send = null; statEvent('leave'); setWhere('lobby');
@@ -1015,11 +1018,11 @@ function leaveGame() {
   document.body.classList.remove('mp', 'dead', 'ffa', 'storm', 'storm-out', 'match-soon');   // without 'mp' the city fades out behind the card (src/ui/startfx.js)
   $('hud').hidden = true; $('cross').hidden = true;
   for (const id of ['mpHud', 'mpDead', 'stormDead', 'mpOver', 'mpEnd', 'mpBoard', 'mpScope', 'mpScopeMag', 'mpDot', 'mpHurt', 'mpHurtDir', 'mpBurn', 'mpFlash', 'mpBanner', 'mpHit', 'nadeUi', 'nadeWarn', 'mpHints', 'mpHelp']) el(id).hidden = true;
-  const over = el('mpOver').querySelector('h2'); if (over) over.textContent = 'Соединение с сервером потеряно';   // a kick wrote its reason there
+  hideOver();
   cityChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
   setCycle();   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
   el('goPlay').disabled = false; nextAt = null; seekNext(+el('mpSpawn').value);
-  window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note } }));
+  window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note, again: again === true } }));   // again: straight into the next fight, the lobby stays asleep (rejoin)
 }
 let bannerT = 0;
 // a blast where the server says (a grenade's 'boom', a drone's 'dboom'): the fireball and the smoke, the bang, the windows
@@ -1312,7 +1315,7 @@ function onMsg(m) {
       nadeCancel(); punchReset();
       const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       lookAhead(); nextAt = null;   // he is there
-      if (!MP.started) { MP.started = true; enterFight(); } else coverSpawn();
+      if (!MP.started) { MP.started = true; MP.again = false; enterFight(); } else coverSpawn();
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(gamePacket({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       carSpawned();   // the car of the garage waits beside him (vehicles.js)
@@ -1506,7 +1509,7 @@ function onMsg(m) {
     case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
       const left = +m.left || 0, term = left ? ' ещё на ' + (left < 7200000 ? Math.ceil(left / 60000) + ' мин' : left < 172800000 ? Math.round(left / 3600000) + ' ч' : Math.round(left / 86400000) + ' дн') : ' навсегда';
       const text = m.t === 'kicked' ? 'Вас исключил администратор' + (m.why ? ': ' + m.why : '') + '.' : 'Аккаунт заблокирован администратором' + term + (m.why ? ': ' + m.why : '') + '.';
-      el('mpMsg').textContent = text; MP.note = text; const h = el('mpOver').querySelector('h2'); if (h) h.textContent = text;   // MP.note: the lobby shows it again after leaveGame
+      el('mpMsg').textContent = text; MP.note = text;   // MP.note: the panel over the fight says it (linkLost), the lobby again after leaveGame
       break;
     }
   }
@@ -1576,11 +1579,46 @@ function showGame() {
   firstGames(); try { ambStart(ac()); } catch (e) {}
   STATE.mp = true; MP.on = true; STATE.started = true; P.fly = false; document.body.classList.add('mp');
   $('start').hidden = true; $('hud').hidden = false; el('mpHud').hidden = false; $('cross').hidden = false; STATE.lodTimer = 0;
+  if (STATE.touch) comeBack('Телефон закрыл игру, и она загрузилась заново. Если раунд ещё идёт, в него можно вернуться.');
   MP.pingT = 1;   // the first ping waits out the freeze of the start (the city around the spawn, the models, the shaders): it would be measured in it
 }
 function dayOf(m) {
   if (m.day && m.day.len > 0) setCycle(m.day.f, m.day.len);
 }
+/* ---------- the connection is gone ----------
+   The server or the browser closed it, or the server has said nothing for QUIET seconds (it answers a ping every 2 s).
+   mpTick counts them by frames, a quarter of a second at most for each: a page that froze has the messages still waiting
+   for it, and is not taken for a silent server. A phone back from a call or on another network often keeps a dead
+   connection that nobody closes: after a return QUIET_BACK is enough.
+   In the fight the panel says what became of the round and gives the way back into it (src/ui/over-panel.js); while the
+   place was still being made ready, or before the server let him in, the lobby says it. */
+const QUIET = 8, QUIET_BACK = 5, JOIN_WAIT = 20000;
+function closeLink() { const ws = MP.ws; if (!ws) return; ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
+function linkLost() {
+  closeLink(); setWhere('lobby');
+  if (!MP.started) {
+    const msg = el('mpMsg'); el('goPlay').disabled = false;
+    if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.';
+    if (MP.again) { MP.again = false; window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note: msg.textContent } })); }   // the lobby slept through the way back: now it is needed
+    return;
+  }
+  if (!STATE.mp) { MP.note = MP.note || 'Связь прервалась до начала боя. Попробуйте ещё раз.'; leaveGame(); return; }
+  const out = MP.dead && stormOn(), n = MP.match ? MP.match.n : null;
+  nadeCancel(); MP.firing = false; stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon');
+  el('mpDead').hidden = true; el('stormDead').hidden = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (MP.note) showOver({ kick: 'Бой прерван', title: MP.note, text: '', second: { label: 'В лобби', run: leaveGame } });   // put out by the administrator: no way back to offer
+  else showLost({ srv: serverPick(), n, out }, rejoin, leaveGame);
+}
+// straight from the panel into the fight, past the lobby: waking its stage for a second would take the phone's memory for nothing
+function rejoin() {
+  const again = !!account(); leaveGame(again);
+  if (again) { MP.again = true; join(); }
+}
+window.addEventListener('dpils-picture-lost', () => {   // the page will be loaded anew (src/render/context-loss.js): the body does not stand blind in the fight meanwhile
+  if (!MP.on && !(MP.ws && MP.ws.readyState < 2)) return;   // in the fight, or on the way into it
+  comeBack('Город загружен заново. Если раунд ещё идёт, в него можно вернуться.'); closeLink(); setWhere('lobby');
+});
 function join() {
   if (!account()) { requireAccount(); return; }   // an account is mandatory for any game, the gate is already over the card
   const name = el('mpName').value.trim(), url = serverUrl(), msg = el('mpMsg');
@@ -1588,12 +1626,13 @@ function join() {
   try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true;
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
-  MP.ws = ws; MP.started = false;
-  ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
+  MP.ws = ws; MP.started = false; MP.quiet = 0; MP.quietAt = performance.now();
+  ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, sid: pageId, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.binaryType = 'arraybuffer';
-  ws.onmessage = e => { if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
+  ws.onmessage = e => { MP.quiet = 0; if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
-  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
+  ws.onclose = linkLost;
+  setTimeout(() => { if (MP.ws === ws && !MP.started) { msg.textContent = 'Не удалось подключиться: сервер не отвечает.'; linkLost(); } }, JOIN_WAIT);
 }
 let uiReady = false;
 function initUi() {   // the player fields: once, when the start card first needs them (or when the city is ready)
@@ -1609,13 +1648,13 @@ function initUi() {   // the player fields: once, when the start card first need
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
   cityChoices(); el('mpRespawnAt').onchange = e => { MP.backPick = e.target.value; if (MP.dead) seekRespawn(); };
   sel.onchange = () => { if (!MP.on) seekNext(+sel.value); };
-  el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
+  el('goPlay').onclick = () => { MP.again = false; join(); }; el('stormLobby').onclick = leaveGame;
   for (const id of ['mpReport', 'stormReport']) el(id).onclick = () => {
     if (!MP.dead || MP.ws?.readyState !== 1) return;
     reportButtons('Отправка…', true);
     MP.ws.send(gamePacket({ t: 'report' }));
   };
-  el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame; el('mpOverBtn').onclick = leaveGame;
+  el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame;
   el('bLeave').onclick = leaveGame;   // back to the lobby without reloading
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
   // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra
@@ -1658,7 +1697,7 @@ canvas.addEventListener('mousedown', e => {
   MP.firing = true; if (!(STATE.locked || STATE.touch) && !MP.dead) return; fire(performance.now());
 });
 window.addEventListener('mouseup', e => {
-  if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; throwNade(NAIM.power); } }   // the release throws with the gathered power
+  if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; if (document.hidden || (STATE.touch && !document.hasFocus())) nadeCancel(); else throwNade(NAIM.power); } }   // the release throws with the gathered power; let go because the phone took the page away (mobile.js reset), it goes back into the pocket
   if (e.button === 2 && !SET.aimToggle) { MP.scope = false; MP.glAim = false; }
 });
 const SEATS = ['w1', 'w2', 'w3', 'w4', 'w5'];   // in a car: the wheel, then the passengers' seats (vehicles.js carSeat)
@@ -1690,6 +1729,13 @@ window.addEventListener('keydown', e => {
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
 });
 window.addEventListener('blur', () => { carHorn(false); if (voice) voice.release(); });   // the release of a held key goes to another window: nobody stays on the air
+// the page is put aside (src/core/away.js): nothing goes on by itself behind the player's back — the trigger, the grenade, the sight, the horn, the microphone
+onAway(() => {
+  if (!MP.on) return;
+  nadeCancel(); MP.firing = false; carHorn(false); if (voice) voice.release(); el('mpBoard').hidden = true;
+  if (!SET.aimToggle) { MP.scope = false; MP.glAim = false; }
+});
+onBack(() => { if (MP.on) { MP.pingT = 0; MP.quiet = Math.max(MP.quiet, QUIET - QUIET_BACK); } });
 window.addEventListener('keyup', e => { if (e.code === SET.keys.grenade) carHorn(false); if (e.code === SET.keys.board) el('mpBoard').hidden = true; if (e.code === SET.keys.voice && voice) voice.release(); });
 
 /* ---------- the crosshair ----------
@@ -1875,6 +1921,7 @@ function mpTick(dt) {
   MP.burst = Math.max(0, MP.burst - dt * DECAY); heatTick(dt, now); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
   if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(gamePacket({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
+  MP.quiet += Math.min(0.25, (now - MP.quietAt) / 1000); MP.quietAt = now; if (MP.quiet > QUIET && MP.ws.readyState === 1) { linkLost(); return; }
   if (MP.firing && W().auto) fire(now);
   if (MP.dead) {   // the respawn button: the seconds left while it fills, then the key (in the free camera Space flies up: Enter)
     const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
