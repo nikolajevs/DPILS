@@ -1,5 +1,9 @@
-import { renderer } from '../render/renderer.js';
+import { VIEW, renderer } from '../render/renderer.js';
 import { gpuOk, gpuPoll } from '../render/gputime.js';
+import { TOUCH } from '../render/device.js';
+import { onAway, onBack } from '../core/away.js';
+import { STATE } from '../core/state.js';
+import { FightMinutes } from './fight-minutes.mjs';
 
 /* ---------- frame rate ----------
    PERF.fps is the frame rate of the last second or so; it is only shown (the HUD corner, the F3 line of the status).
@@ -19,11 +23,23 @@ import { gpuOk, gpuPoll } from '../render/gputime.js';
 // the longest frame, slow — how many took over 50 ms, gap — the longest wait for a snapshot of the server. snaps — the
 // snapshots of the last second, kbs — what the server sent in it, KB
 const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0 };
+// Start when the spawn cover lifts. Respawns keep the same fight. Keep the results in the lobby
+// so the player can copy them after leaving the server, even if the HUD was never opened.
+let minutes = null;
+if (TOUCH) {
+  window.addEventListener('dpils-fight', e => { if (e.detail === 'now') minutes = new FightMinutes(); });
+  const pause = () => minutes?.pause();
+  onAway(pause); onBack(pause);
+}
 const SPAN = 10, HITCH = 0.05, past = [];   // past: { worst, slow, gap } of the last seconds, the current one first
 const second = () => ({ worst: 0, slow: 0, gap: 0 });
 let cur = second(), fpsFrames = 0, fpsSpan = 0, cpuSum = 0, drawSum = 0, cpuN = 0, gpuSum = 0, gpuN = 0, snaps = 0, snapAt = 0, chars = 0;
 let away = false; document.addEventListener('visibilitychange', () => { away = true; snapAt = 0; });   // a hidden page draws no frames: the wait is no hitch
-function perfTick(rdt) {   // rdt: the real time of the frame, seconds
+function perfTick(rdt, now) {   // rdt: seconds, now: the frame timestamp in ms, after the FPS cap
+  if (minutes && STATE.mp) {
+    if (document.hidden || STATE.warmView || STATE.cityHidden) minutes.pause();
+    else minutes.frame(now, VIEW.upscale);
+  }
   if (away) away = false; else { cur.worst = Math.max(cur.worst, rdt * 1000); if (rdt > HITCH) cur.slow++; }
   fpsFrames++; fpsSpan += rdt;
   if (fpsSpan < 1) return;
@@ -63,4 +79,4 @@ function bottleneck(p = PERF, cap = 0) {
   return p.gpuSeen ? 'запас есть' : '';
 }
 
-export { PERF, bottleneck, netSample, perfSample, perfTick };
+export { PERF, bottleneck, minutes, netSample, perfSample, perfTick };
