@@ -14,6 +14,8 @@ import { scene } from '../render/renderer.js';
 import { GB } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
+import { standBaked } from '../world/bake.js';
+import { nearOnly } from '../render/near.js';
 
 /* ---- Vienības laukums ----
    The city's main square between Park Hotel Latgola and Vienības nams, where the festival stage and the New Year tree
@@ -138,7 +140,7 @@ function lmGrounds(K) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(36).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
     const im = new THREE.InstancedMesh(geo, matFlower, n);
     for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + lr() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + lr() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
-    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im);
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); standBaked(im, 0.2); nearOnly(im, 1.5);
   });
 }
 

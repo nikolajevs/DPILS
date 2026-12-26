@@ -4,6 +4,8 @@ import { COL, M_LAND, M_PAVE, inWater } from '../world/data.js';
 import { TERR, subTris, terrainH, waterLevel } from '../world/terrain.js';
 import { layEdge } from '../world/ground-jobs.js';
 import { camera, hook, scene } from '../render/renderer.js';
+import { BAKED } from '../render/world-space.js';
+import { drawBaked, onGround } from '../world/bake.js';
 import { due, pause } from '../core/pause.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, noise2, pip, reversed, sh, triangulate } from '../core/util.js';
@@ -110,9 +112,9 @@ async function reeds() {
     const n = t.l.length / 4, order = [...Array(n).keys()].sort((a, b) => hash(a * 2654435761 + t.cx) - hash(b * 2654435761 + t.cx));   // shuffled: the first k are a fair sample
     const m = new THREE.InstancedMesh(geo, mat, n); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.cx, 1, t.cz), 95); m.receiveShadow = true;
     order.forEach((i, k) => { const x = t.l[4 * i], z = t.l[4 * i + 1], s = t.l[4 * i + 2], h = t.l[4 * i + 3];
-      q.setFromAxisAngle(up, hash(x * 11 + z * 13) * 6.283); M.compose(new THREE.Vector3(x, wet(x, z) - 0.05, z), q, new THREE.Vector3(s, h, s)); m.setMatrixAt(k, M);
+      q.setFromAxisAngle(up, hash(x * 11 + z * 13) * 6.283); M.compose(new THREE.Vector3(x, wet(x, z) - 0.05, z), q, new THREE.Vector3(s, h, s)); onGround(M.elements, 0, x, z); m.setMatrixAt(k, M);
       const v = 0.72 + hash(x * 5 + z * 17) * 0.23; m.setColorAt(k, col.setRGB(v, v * (0.97 + hash(x + z) * 0.06), v * 0.9)); });
-    m.count = 0; t.m = m; t.n = n; total += n; scene.add(m); RT.push(t);
+    if (BAKED) drawBaked(m); m.count = 0; t.m = m; t.n = n; total += n; scene.add(m); RT.push(t);
   }
   return total;
 }

@@ -14,6 +14,8 @@ import { walkSlab } from '../world/walkgrid.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
+import { standBaked } from '../world/bake.js';
+import { nearOnly } from '../render/near.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
 
 /* ---------- Church Hill (Baznīcu kalns) ----------
@@ -693,7 +695,7 @@ function churchNv(K) {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(36).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
       const im = new THREE.InstancedMesh(geo, matFlower, n);
       for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + lr() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + lr() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
-      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); }); }
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); standBaked(im, 0.2); nearOnly(im, 1.5); }); }
   // the memorial boulder with its plaque, benches, ground spotlights, a paved apron and the street guardrail
   { const [x, z] = lmW(f, -4.5, 5.0); latheF(G, x, z, 0.12, [[0.7, 0], [0.85, 0.5], [0.7, 1.2], [0.5, 1.7], [0.2, 2.0]], 7, hb('#7a766e'), a);
     lmBoxL(G, f, -4.8, -4.2, 4.5, 4.55, 0.7, 1.2, hb('#3a3835')); }
@@ -888,7 +890,7 @@ function churchUs(K) {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(36).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
       const im = new THREE.InstancedMesh(geo, matFlower, n);
       for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + lr() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + lr() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
-      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); }); }
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); standBaked(im, 0.2); nearOnly(im, 1.5); }); }
   // paved path from the gate to the door, benches and ground spotlights
   { const r = rect(-6.5, -2.4, -5.2, -2.8); flatPlain(G, [r], 0.02, PAVE, false); walkSlab(r, 0.02); }
   lmBench(G, f, -4.5, -7.5, 1); lmBench(G, f, -4.5, -0.5, -1);
