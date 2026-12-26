@@ -6,11 +6,11 @@
    Usage: npm run build && node tools/phone.mjs        about two minutes without a video card
      PACK=0|astc|bc   the pictures as they are, or packed into that format (localStorage 'dpils-pack', src/render/pack.js);
                       astc by default, as a phone has it: a computer's software renderer would not pack by itself
-     DRAW=1           draw everything. Without a video card the big calls are left out: they change none of the numbers and
-                      take minutes. SHOT needs it
-     SHOT=file.jpg    a picture of the fight at the end (about five minutes more without a video card)
+     SHOT=file.jpg    a picture of the fight at the end (several minutes more without a video card)
      DIST, PORT       the built game (dist), the port of its server (8790)
 
+   Without a video card the big calls are left out: they change none of the numbers and take minutes. For SHOT they are left
+   out only while the fight begins: the page has to answer the server in time.
    The megabytes, the triangles and the calls are those of a phone. The seconds and milliseconds are of this machine: compare
    them only with another run on it. One browser at a time: the city takes about 4 GB of memory with it. */
 import { spawn } from 'node:child_process';
@@ -38,15 +38,15 @@ try {
   const page = await (await b.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
   const errs = new Set();
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.add(m.text().slice(0, 300)); }); page.on('pageerror', e => errs.add(String(e.stack || e).slice(0, 600)));
-  await page.addInitScript(({ acc, pack, skip }) => {
+  await page.addInitScript(({ acc, pack, soft, skip }) => {
     localStorage.setItem('dpils.account', JSON.stringify({ name: acc.name, url: location.origin, key: acc.key })); localStorage.setItem('dpils-pack', pack);
     performance.setResourceTimingBufferSize(2000);
-    if (!skip) return;
+    window.__skip = soft && skip; if (!soft) return;
     const P = WebGL2RenderingContext.prototype, big = 3000;   // the packing of the pictures is small calls and stays
-    const wrap = (n, size) => { const f = P[n]; P[n] = function (...a) { if (size(a) <= big) return f.apply(this, a); }; };
+    const wrap = (n, size) => { const f = P[n]; P[n] = function (...a) { if (!window.__skip || size(a) <= big) return f.apply(this, a); }; };
     wrap('drawElements', a => a[1]); wrap('drawArrays', a => a[2]); wrap('drawElementsInstanced', a => a[1] * a[4]); wrap('drawArraysInstanced', a => a[2] * a[3]);
-    const get = P.getExtension; P.getExtension = function (n) { const e = get.call(this, n); if (e && n === 'WEBGL_multi_draw') Object.defineProperty(e, 'multiDrawElementsWEBGL', { value() {}, configurable: true }); return e; };
-  }, { acc, pack: PACK, skip: !gpu && process.env.DRAW !== '1' && !SHOT });
+    const get = P.getExtension; P.getExtension = function (n) { const e = get.call(this, n); if (e && n === 'WEBGL_multi_draw') { const f = e.multiDrawElementsWEBGL.bind(e); Object.defineProperty(e, 'multiDrawElementsWEBGL', { value(...a) { if (!window.__skip) f(...a); }, configurable: true }); } return e; };
+  }, { acc, pack: PACK, soft: !gpu, skip: !SHOT });
 
   const t0 = Date.now(), long = 1500000;
   await page.goto(BASE + '/', { waitUntil: 'load' });
@@ -68,12 +68,14 @@ try {
   };
   const memory = async () => ({ ...await page.evaluate(() => window.__city.vram()), tab: await tab() });
   const lobby = await memory();
-  await page.evaluate(async () => {
+  const began = await page.evaluate(async soft => {
+    window.__skip = soft;
     const wait = ms => new Promise(r => setTimeout(r, ms));
     document.querySelector('#chOnline')?.click(); await wait(300); document.querySelector('#goPlay')?.click();
     for (let i = 0; i < 300 && !window.__city.STATE.mp; i++) await wait(200);
-    await wait(5000);
-  });
+    await wait(5000); return !!window.__city.STATE.mp;
+  }, !gpu);
+  if (!began) throw new Error('the fight did not begin');
   const fight = await memory();
   const frame = await page.evaluate(async () => {
     const c = window.__city, next = () => new Promise(r => requestAnimationFrame(r)); let tris = 0, calls = 0, most = 0, n = 0;
@@ -87,7 +89,10 @@ try {
   console.log(`кадр (${frame.level}, бой у ${frame.at.join(', ')}): ${mln(frame.tris)} треугольников, до ${mln(frame.most)}; ${Math.round(frame.calls)} вызовов; программ ${frame.programs}`);
   console.log(`сжатие ${PACK}: картинок моделей ${frame.pack.packed} (${mb(frame.pack.before)} → ${mb(frame.pack.after)}), города ${frame.city.packed} (${mb(frame.city.before)} → ${mb(frame.city.after)})`);
   console.log(`на этой машине: загрузка ${load.toFixed(0)} с, процессор ${frame.cpu.toFixed(1)} мс на кадр`);
-  if (SHOT) { await page.screenshot({ path: SHOT, type: 'jpeg', quality: 90, timeout: long }); console.log('снимок: ' + SHOT); }
+  if (SHOT) {
+    await page.evaluate(async () => { window.__skip = false; for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r)); });
+    await page.screenshot({ path: SHOT, type: 'jpeg', quality: 90, timeout: long }); console.log('снимок: ' + SHOT);
+  }
   const bad = [...errs].filter(e => !/is drawn by a landmark|GL Driver Message|KHR_parallel_shader_compile/.test(e)); if (bad.length) console.log('консоль:\n' + bad.slice(0, 40).join('\n'));
   await stop(0);
 } catch (e) { console.error(e); await stop(1); }
