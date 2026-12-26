@@ -157,7 +157,7 @@ function bricked(s, rgb, white, size) {
 const WALL_NORMAL = 'normal = normalize(mix(normal + wT * wSlope.x + wB * wSlope.y, wT * rN.x + wB * rN.y, rJamb));';
 // the sun of this pixel, as src/render/lamp-shadows.js leaves it: in the shade of the opening and of the joints there is none
 const SUN_LINE = 'directLight.color *= receiveShadow ? sunMoving() : 1.0;';
-const wallSun = src => { if (!src.includes(SUN_LINE)) throw new Error('wall-grain: the line of the sun in lights_fragment_begin changed (src/render/lamp-shadows.js)'); return src.replace(SUN_LINE, SUN_LINE + ' directLight.color *= rSun;'); };
+const wallSun = src => { if (!src.includes(SUN_LINE)) throw new Error('wall-grain: the line of the sun in lights_fragment_begin changed (src/render/lamp-shadows.js)'); return src.replaceAll(SUN_LINE, SUN_LINE + ' directLight.color *= rSun;'); };
 // the way to the sun in the space of the eye, for wallAxes
 const SUN_DIR = '\n#if NUM_DIR_LIGHTS > 0\nvec3 sunV = directionalLights[ 0 ].direction;\n#else\nvec3 sunV = vec3(0.0);\n#endif\n';
 

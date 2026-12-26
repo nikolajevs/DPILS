@@ -15,7 +15,7 @@
    How near they come (measured on the pictures of the models, whole pictures compared): colours 48–51 dB, roughness and metal 37–50 dB,
    normals within half a degree. ASTC and EAC come as near or nearer on each of them.
 
-   packer(gl, only, sure) → { ok, kind, encode, store }. ok: this card can, and a test picture came back as it was. only:
+   packer(gl, only, sure) → { ok, kind, ask, encode, store }. ok: this card can, and a test picture came back as it was. only:
    'bc' or 'astc', no other format. sure: the test has been passed on this page, it is not done again. It runs in a worker for the models (pack-worker.mjs) and in the renderer of the city for its own
    pictures (pack-city.js). */
 import { ASTC, EAC } from './pack-astc.mjs';
@@ -124,12 +124,17 @@ function formats(gl, only) {
 }
 function packer(gl, only = '', sure = false) {
   const F = formats(gl, only); if (!F) return { ok: false };
-  const progs = {}; let fb = null;
-  function program(kind) {   // 0: a picture, 1: layers of them, 2: a normal map
-    if (progs[kind]) return progs[kind];
+  const progs = {}, asked = {}; let fb = null;
+  // only asks for the program: nothing here waits for the video card
+  function ask(kind) {   // 0: a picture, 1: layers of them, 2: a normal map
+    if (asked[kind]) return asked[kind];
     const p = gl.createProgram();
     for (const [t, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, kind === 2 ? FRAG_NORMAL(F.half) : FRAG(kind, F.colour)]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); gl.deleteShader(s); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(F.kind + ': ' + gl.getProgramInfoLog(p));
+    gl.linkProgram(p); return (asked[kind] = p);
+  }
+  function program(kind) {
+    if (progs[kind]) return progs[kind];
+    const p = ask(kind); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(F.kind + ': ' + gl.getProgramInfoLog(p));
     const u = n => gl.getUniformLocation(p, n); return (progs[kind] = { p, lod: u('uLod'), layer: u('uLayer'), srgb: u('uSrgb'), vao: gl.createVertexArray() });
   }
   /* The picture in the texture tex, w × h, of n levels (and layers: 0 for a plain picture), into a new buffer of the video card →
@@ -188,9 +193,9 @@ function packer(gl, only = '', sure = false) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);   // the renderer of the city leaves them as its last picture had them
     const o = { w: S, h: S, n: 1 }; return back(px, o) <= 24 && back(nm, { ...o, normal: true }) <= 12 && !gl.getError();   // here they come within 13 and 2; a wrong block is off by far more
   }
-  let ok = sure; while (gl.getError()) if (gl.isContextLost()) return { ok: false };
-  if (!sure) try { ok = test(); } catch (e) { console.warn(e.message); }
-  return { ok, kind: F.kind, encode, store };
+  let ok = sure; if (gl.isContextLost()) return { ok: false };
+  if (!sure) { while (gl.getError()) if (gl.isContextLost()) return { ok: false }; try { ok = test(); } catch (e) { console.warn(e.message); } }
+  return { ok, kind: F.kind, ask, encode, store };
 }
 
 export { fits, levelsOf, packer };

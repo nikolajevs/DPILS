@@ -393,7 +393,7 @@ function material(key, main) {
 vec4 mvPosition = vec4(mat3(viewMatrix) * gRel, 1.0); gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = 'varying vec3 vGr; varying float vSun;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGr;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-      .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_LINE, SUN_LINE + `
+      .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, SUN_LINE + `
         reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 1.15, 0.45) * (0.08 * vSun * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0));   // the sun through the blades`))
       .replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.25')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = -1.0;');   // the sign for the shade passes (src/render/post.js)
