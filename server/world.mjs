@@ -28,6 +28,7 @@ import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
+import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -100,7 +101,7 @@ export function loadWorld() {
   const file = b => { const bb = b.bb; B.push(b); for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); } return b; };
   const dropped = new Set([...shops.values(), ...homes.values()].flatMap(p => p.drop || []));   // the canopies in the data that a store or a landmark draws itself: the page has nothing solid there
   for (let id = 0; id < C.b.length; id++) {
-    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id) || dropped.has(id) || FUEL_DROP.has(id)) continue;
+    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id) || dropped.has(id) || FUEL_DROP.has(id) || SERVICE_DROP.has(id)) continue;
     const ring = rings[0], holes = footprintHoles(id, rings);
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
     if (gates && noHouse(gates, (x0 + x1) / 2, (z0 + z1) / 2)) continue; nHoles += holes.length;   // a gate or a casemate of the fortress: its works say what stands there
@@ -149,14 +150,15 @@ export function loadWorld() {
   for (const b of B) if (b.canopy) Object.assign(b, canopyPlate(b.top, level(b.ring)));   // a canopy on posts, open at the ground
   // the filling stations (src/landmarks/fuel-plan.mjs) as the page builds them: the plates of the canopies, the shops, the
   // pumps and the columns; their numbers come after those of the data
-  const fuel = fuelWorld(site), addB = b => {
+  // the car services (src/landmarks/service-plan.mjs) the same way
+  const fuel = fuelWorld(site), repair = serviceWorld(site), addB = b => {
     B.push(b); const bb = b.bb ||= bboxOf(b.ring);
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
     return b;
   };
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
-  for (const o of fuel.solids) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
-  for (const p of fuel.shops) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
+  for (const o of [...fuel.solids, ...repair.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
+  for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
@@ -295,7 +297,7 @@ export function loadWorld() {
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
-  for (const o of fuel.solids) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations
+  for (const o of [...fuel.solids, ...repair.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services
   for (const [ax, az, bx, bz] of fuelFences()) yard.add(ax, az, bx, bz, 0.05, 0);
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {

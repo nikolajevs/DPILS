@@ -25,9 +25,9 @@ vec3 uParquet(vec2 p, float fw, vec3 c) {
   float tone = h12(id + (across ? 3.0 : 71.0)), e = min(min(q.x, 0.42 - q.x), min(q.y, 0.07 - q.y)), near = 1.0 - smoothstep(0.004, 0.02, fw), grain = wvn(vec2(q.x * 6.0, q.y * 130.0) + id);
   return c * mix(across ? 1.06 : 0.94, 0.80 + 0.4 * tone, 1.0 - smoothstep(0.02, 0.12, fw)) * (1.0 + (grain - 0.5) * 0.22 * near) * (1.0 - 0.5 * uLine(e, 0.0008, fw));
 }
-// the backs of books, or what else stands on shelves: one row in p.x, their foot at p.y = 0; 0 where the shelf shows dark over them
-vec4 uBack(float x, float y, float w0, float h, float sd, float big) {
-  float k = floor(x / w0), a = h12(vec2(k, sd)), s = fract(x / w0), top = h * (big > 0.5 ? 0.45 + 0.45 * a : 0.70 + 0.24 * a), e = min(s, 1.0 - s);
+// the backs of books on a shelf: one row in p.x, their foot at p.y = 0; 0 where the shelf shows dark over them
+vec4 uBack(float x, float y, float w0, float h, float sd) {
+  float k = floor(x / w0), a = h12(vec2(k, sd)), s = fract(x / w0), top = h * (0.70 + 0.24 * a), e = min(s, 1.0 - s);
   vec3 col = 0.5 + 0.42 * cos(6.2832 * (vec3(0.02, 0.17, 0.30) + h12(vec2(k * 1.7, sd + 5.0)))); col = mix(col, vec3(dot(col, vec3(0.33))), 0.45) * (0.35 + 0.75 * h12(vec2(k, sd + 9.0)));
   float band = step(abs(y - top * 0.72), 0.012) + step(abs(y - top * 0.24), 0.009); col = mix(col, vec3(0.75, 0.66, 0.42), min(1.0, band) * step(0.45, a));
   return vec4(col * (0.55 + 0.45 * smoothstep(0.0, 0.18, e)), step(y, top));
@@ -61,14 +61,16 @@ function roomMaterial() {
       else if (kind < 7.5) hRough = max(0.08, much);
       else if (kind < 8.5) { hMetal = 0.85; hRough = max(0.12, much); }
       else if (kind < 9.5) {   // shelves of books, 0.34 m one over another
-        float r = floor(p.y / 0.34), y = p.y - r * 0.34 - 0.03; vec4 b = uBack(p.x + 0.013 * sin(r * 9.0), y, 0.038, 0.29, r * 7.0 + sd * 91.0, 0.0); float gone = step(0.86, h12(vec2(floor(p.x / 0.26), r + sd * 40.0)));
+        float r = floor(p.y / 0.34), y = p.y - r * 0.34 - 0.03; vec4 b = uBack(p.x + 0.013 * sin(r * 9.0), y, 0.038, 0.29, r * 7.0 + sd * 91.0); float gone = step(0.86, h12(vec2(floor(p.x / 0.26), r + sd * 40.0)));
         col = y < 0.0 ? col : mix(vec3(0.035, 0.03, 0.026), b.rgb, b.a * (1.0 - gone)); hRough = 0.7;
       } else if (kind < 10.5) { vec2 e = min(p, 1.0 - p); vec3 pic = hCanvas(p, sd); col = min(e.x, e.y) < 0.03 ? vTint : mix(dot(pic, vec3(0.33)) * vec3(1.0, 0.88, 0.70), pic, 0.4); hRough = 0.7; }
       else if (kind < 11.5) { col = hPhoto(p, sd); hRough = 0.4; }
       else if (kind < 12.5) { float n = wvn(p * 38.0 + sd * 30.0); col *= 0.8 + 0.35 * n; col += col * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0) * 0.9; hRough = 1.0; }
       else if (kind < 13.5) {   // goods on shelves, 0.42 m apart
-        float r = floor(p.y / 0.42), y = p.y - r * 0.42 - 0.03, kd = h12(vec2(r, sd * 37.0)); vec4 b = uBack(p.x, y, 0.09 + 0.09 * kd, 0.36, r * 3.0 + sd * 57.0, 1.0);
-        col = y < 0.0 ? col : mix(vec3(0.05), b.rgb * 1.25 + 0.06, b.a); hRough = 0.45;
+        // the same thing stands in runs of half a metre: boxes or tins, each with its label
+        float r = floor(p.y / 0.42), y = p.y - r * 0.42 - 0.03, run = floor(p.x / 0.46), a = h12(vec2(run, r * 3.0 + sd * 57.0)), b = h12(vec2(run + 7.0, r + sd * 31.0)), w = 0.46 / floor(2.0 + 3.99 * b), k = floor(p.x / w), x = abs(fract(p.x / w) - 0.5) * 2.0, top = 0.14 + 0.2 * a - 0.03 * step(0.8, h12(vec2(k, r)));
+        vec3 g = 0.5 + 0.42 * cos(6.2832 * (vec3(0.0, 0.13, 0.27) + a * 3.7)); g = mix(g, vec3(dot(g, vec3(0.33))), 0.35) * (0.45 + 0.5 * b); float lab = step(x, 0.72) * step(abs(y - top * 0.52), top * 0.24); g = mix(g, vec3(0.80, 0.77, 0.70), lab * 0.85); g = mix(g, vec3(0.12), lab * step(x, 0.5) * step(abs(y - top * 0.58), 0.009) * (1.0 - smoothstep(0.004, 0.012, fw)));
+        g *= a > 0.5 ? 1.0 - 0.55 * x * x : 1.0 - 0.45 * smoothstep(0.86, 0.92, x); col = y < 0.0 ? col : mix(vec3(0.05), g, step(x, 0.92) * step(y, top) * step(h12(vec2(k, r * 5.0 + sd * 11.0)), 0.93)); hRough = 0.45;
       } else if (kind < 14.5) { vec2 g = floor(p * vec2(22.0, 13.0)); float on = step(0.35, h12(g + sd * 77.0)) * step(0.1, p.x) * step(p.x, 0.9) * step(0.12, p.y) * step(p.y, 0.86); glowing = mix(vTint, vTint * 0.35 + 0.05, on * step(0.3, fract(p.y * 13.0))) * 0.8; col = vec3(0.02); hRough = 0.12; }
       else if (kind < 15.5) { float v = abs(wvn(p * 2.3 + sd * 20.0) - 0.5 + 0.35 * (wvn(p * 7.0) - 0.5)); col *= 0.82 + 0.25 * wvn(p * 1.7 + 4.0); col = mix(col, vec3(0.70, 0.66, 0.60), (1.0 - smoothstep(0.0, 0.03, v)) * 0.10 + (1.0 - smoothstep(0.0, 0.2, v)) * 0.16); hRough = 0.16; sheen = 0.8; }
       else if (kind < 16.5) { col *= 0.90 + 0.14 * wvn(p * 90.0) * (1.0 - smoothstep(0.004, 0.03, fw)) + 0.06 * wvn(p * 2.0); hRough = 0.42; sheen = 0.7; }

@@ -31,6 +31,7 @@ import { lmVidzemesTunnel } from './vidzemes-tunnel.js';
 import { lmSC } from './heat-plant.js';
 import { lmKP } from './culture-palace.js';
 import { lmFuel } from './fuel.js';
+import { lmServices } from './service.js';
 import { SPW, lmSpeedway } from './speedway.js';
 import { lmStation } from './station.js';
 import { lmStationYard } from './station-yard.js';
@@ -137,7 +138,7 @@ async function buildLandmarks() {
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   const solo = builders(K), was = mark(solo);
   for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); }
-  for (const f of [lmFuel, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
+  for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel]) { await rest(); await f(K); }
   await rest();
