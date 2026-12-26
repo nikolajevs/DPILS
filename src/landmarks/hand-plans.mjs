@@ -3,8 +3,8 @@ import { paradesPlan } from './du-parades-plan.mjs';
 import { latgolaPlan } from './latgola-plan.mjs';
 
 /* ---------- the landmarks one can walk into ----------
-   A house of the cadastre that a landmark draws by hand and whose inside is planned by hand too: the hotel «Latgola», the two buildings
-   of the university (their plans are written with plan-kit.mjs).
+   A house of the cadastre that a landmark draws by hand and whose inside is planned by hand too: the hotel «Latgola», the
+   two buildings of the university (their plans are written with plan-kit.mjs).
    The page (src/buildings/buildings.js) and the game server (server/world.mjs) take the same plans from here. A maker gets
    the records of citydata.js (C.b) and dec, and gives a plan or null (its record is not in the data):
 

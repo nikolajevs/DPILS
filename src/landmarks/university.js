@@ -1,11 +1,7 @@
-import { sphereProf } from './culture-palace.js';
-import { lmSign } from './unity-house.js';
-import { lmBar, lmBlock, lmBoxL, lmLathe, lmLit, lmOp, lmOpsFor, lmRow, lmWF, lmWall } from './helpers.js';
-import { LMT, lr } from './tiles.js';
-import { LMF, LMWHITE, lmW } from './core.js';
+import { lmBar, lmBlock, lmLathe, lmLit, lmOp, lmOpsFor, lmWall } from './helpers.js';
+import { lr } from './tiles.js';
+import { LMF, lmW } from './core.js';
 import { flatPlain } from '../buildings/walls.js';
-import { COL } from '../world/data.js';
-import { walkSlab } from '../world/walkgrid.js';
 import { polyA } from '../core/geometry.js';
 import { area2, hb, pip, reversed, sh } from '../core/util.js';
 
@@ -28,17 +24,9 @@ function lmStrip(ops, a, b, s0, s1, unit, y0, y1, tile, o) {
   const n = Math.max(1, Math.round((s1 - s0) / unit)), w = (s1 - s0) / n;
   for (let k = 0; k < n; k++) { const p = lmAlong(a, b, s0 + (k + 0.5) * w); lmOp(ops, p[0], p[1], w, y0, y1, typeof tile === 'function' ? tile(k) : tile, typeof o === 'function' ? o(k) : o); }
 }
-// ribbons of 'group' windows with brick piers between them, centred in s0..s1; returns the spans for the white sills
-function lmRibbons(ops, a, b, s0, s1, y0, y1, tile, o, group = 5, unit = 1.5, gap = 1.6) {
-  const gw = group * unit, m = Math.max(1, Math.floor((s1 - s0 + gap) / (gw + gap))), tot = m * gw + (m - 1) * gap, spans = [];
-  if (tot > s1 - s0 + 0.01) return spans;
-  for (let k = 0; k < m; k++) { const g0 = s0 + (s1 - s0 - tot) / 2 + k * (gw + gap); lmStrip(ops, a, b, g0, g0 + gw, unit, y0, y1, tile, o); spans.push([g0, g0 + gw]); }
-  return spans;
-}
 const lmNear = (a, b) => Math.abs(a[0] - b[0]) < 0.06 && Math.abs(a[1] - b[1]) < 0.06;
 // foot of the walls of a block: an edge p–q listed in rules starts at height y (y ≥ top drops the wall)
 const lmFoot = rules => (a, b, y0) => { for (const [p, q, y] of rules) if ((lmNear(a, p) && lmNear(b, q)) || (lmNear(a, q) && lmNear(b, p))) return y; return y0; };
-const lmIsect = (p1, p2, p3, p4) => { const d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]), t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; };
 const lmPipL = (p, poly) => { const r = []; for (const q of poly) r.push(q[0], q[1]); return pip(p[0], p[1], r); };
 // outward unit normal (local) of the edge a→b of a polygon
 const lmOut = (poly, a, b) => { const L = lmLen(a, b), n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L], m = [(a[0] + b[0]) / 2 + n[0] * 0.3, (a[1] + b[1]) / 2 + n[1] * 0.3]; return lmPipL(m, poly) ? [-n[0], -n[1]] : n; };
