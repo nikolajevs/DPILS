@@ -114,7 +114,7 @@ import { glassState } from './game/glass.js';
    for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). 2026-12-22: with the
    ground, the routes and most of the shaders worked out beside the build the steps that grew shorter were scaled by what
    they took before and after on one cloud machine (no video card there). Re-measure when a step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300, landmarks: 4500, fortress: 1700, trees: 3500, flora: 500, transit: 1500, split: 1200, probes: 2500, models: 1500, shaders: 4000, frame: 5000, lobby: 2000 };
+const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300, landmarks: 4500, fortress: 1700, trees: 3500, flora: 500, transit: 1500, split: 1200, probes: 2500, models: 1500, shaders: 4000, frame: 5000, lobby: 2000, ...(TOUCH && { pack: 2500 }) };
 /* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
    houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
@@ -151,7 +151,7 @@ const step = (key, text, share = 1, reported = false) => {
     const shaders = () => askShaders(before, loading.frame, modelSamples());   // of what is drawn so far, compiled while the rest is built
     shaders(); await planHalls();
     await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
-    await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines();
+    await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines(); shaders();
     startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
@@ -189,7 +189,7 @@ const step = (key, text, share = 1, reported = false) => {
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     if (TOOL.look) { TOOL.look({ P, STATE, camera, scene, terrainH }); updateLod(); }
     await step('shaders', 'Готовлю шейдеры…', 1, true); if (!TOOL.sees) askGrass(); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
-    if (TOUCH) await packCity(true);   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
+    if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
     await warmSamples(false);
