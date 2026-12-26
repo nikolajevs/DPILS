@@ -11,7 +11,7 @@ import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { edgePoint } from '../ui/hud.js';
-import { $ } from '../core/env.js';
+import { $, hide } from '../core/env.js';
 import { prop, onProps } from './props.js';
 
 let cur = null;   // { id, x, z, gy, y0, t0, landAt, speed, state, group, chute, beam, ring, collapse, fade, flash }
@@ -144,10 +144,10 @@ export function cargoTick(dt) {
   V.set(c.x, c.group.position.y + 3.4, c.z).project(camera);
   const w = window.innerWidth, h = window.innerHeight;
   if (V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && d < 500 && !STATE.mpDead) {
-    label.hidden = false;
+    hide(label, false);
     const txt = 'ГРУЗ · ' + Math.max(1, Math.round(d)) + ' м'; if (label.textContent !== txt) label.textContent = txt;
     label.style.transform = 'translate(-50%,-100%) translate(' + ((V.x + 1) / 2 * w).toFixed(0) + 'px,' + ((1 - V.y) / 2 * h).toFixed(0) + 'px)';
-  } else label.hidden = true;
+  } else hide(label);
   // the screen-edge pointer when the crate is off screen (or behind): an arrow with the distance
   if (c.state !== 'gone' && !STATE.mpDead) {
     V.set(c.x, c.group.position.y + 1.5, c.z).project(camera);   // the crate itself, in the air or on the ground
@@ -155,7 +155,7 @@ export function cargoTick(dt) {
     let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
     if (behind) { sx = w - sx; sy = h - sy; }
     const on = !behind && Math.abs(V.x) < 0.95 && Math.abs(V.y) < 0.95;
-    if (on) point.hidden = true;
+    if (on) hide(point);
     else {
       const [px, py, rot] = edgePoint(sx, sy, w, h, 46, 46);   // clear of the score, the event panels and the thumbs (ui/hud.js)
       point.hidden = false;

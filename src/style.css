@@ -3204,6 +3204,7 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
   .mp-end .panel, .mp-board .panel { background: rgba(16, 20, 26, .84); }
   .mp-settings { background: rgba(8, 12, 18, .72); }
   body.driving .car-speed-fx { display: none; }   /* the blur at the edges of a fast drive, over the whole screen */
+  .hp-medal { filter: none; } .hp-runes, .hp-wave { animation: none; }   /* the runes and the waves of the way to the hill, inside a picture with a blurred glow: painted anew every frame */
 }
 
 /* the check of the video card (src/game/gpu-test.js): the line while it runs, the table after it */

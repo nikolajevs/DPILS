@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
 import { camera, scene } from '../render/renderer.js';
-import { $, reduceMotion } from '../core/env.js';
+import { $, hide, reduceMotion, write } from '../core/env.js';
 import { SIEGE } from '../../server/combat.mjs';
 import { domeClear, domeFall, domeFallAge, domeShow, domeTick, domeUp } from './siege-dome.js';
 export { siegeAudio, domeHit, domeCross } from './siege-dome.js';
@@ -150,7 +150,7 @@ const V = new THREE.Vector3();
 export function siegeTick(dt) {
   if (!S.on) return;
   const now = performance.now(), t = now / 1000;
-  $('siegeTimer').textContent = fmt(Math.max(0, S.left - (now - S.recvAt)));
+  write($('siegeTimer'), fmt(Math.max(0, S.left - (now - S.recvAt))));
   if (S.phase === 'assault') {
     const fill = $('siegeProgFill');
     fill.style.width = (S.prog * 100).toFixed(1) + '%';
@@ -171,12 +171,12 @@ export function siegeTick(dt) {
     V.set(a.x, a.gy + 8.5, a.z).project(camera);
     const w = window.innerWidth, h = window.innerHeight;
     if (V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && d < 320 && !STATE.mpDead) {
-      altarVis.label.hidden = false;
+      hide(altarVis.label, false);
       const txt = 'АЛТАРЬ · ПУШКА ДИНАБУРГА' + (S.phase === 'assault' ? ' · ' + Math.round(S.prog * 100) + '%' : '');
       if (altarVis.label.textContent !== txt) altarVis.label.textContent = txt;
       altarVis.label.style.borderColor = '#' + altarVis.col.getHexString();
       altarVis.label.style.transform = 'translate(-50%,-100%) translate(' + ((V.x + 1) / 2 * w).toFixed(0) + 'px,' + ((1 - V.y) / 2 * h).toFixed(0) + 'px)';
-    } else altarVis.label.hidden = true;
+    } else hide(altarVis.label);
   }
 }
 

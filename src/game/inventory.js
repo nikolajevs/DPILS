@@ -112,7 +112,7 @@ onProps(() => { for (const it of items.values()) hideItem(it); });   // replace 
 function showItem(it) {
   const g = it.group = makeMesh(it);
   it.baseY = walkLift(it.x, it.z) + (it.rise || 0);
-  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; scene.add(g); addMover(g, 0.6); grassCut('item' + it.id, it.x, it.z, 0.9);   // the grass must not hide it
+  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; g.userData.round = 2; scene.add(g); addMover(g, 0.6); grassCut('item' + it.id, it.x, it.z, 0.9);   // the grass must not hide it
 }
 function setItems(list) { clearItems(); for (const it of list || []) itemBack(it); }
 function itemBack(it) { itemTook(it.id); items.set(it.id, it); }
@@ -143,7 +143,7 @@ function addBag(b) {
   const had = bags.get(b.id);
   if (had) { had.b = b; return; }   // the same bag, emptied a little: its contents change, it stays where it lies
   const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, groundH(b.x, b.z, b.y) - 0.3) : groundH(b.x, b.z);
-  g.position.set(b.x, y, b.z); scene.add(g); addMover(g, 0.7); grassCut('bag' + b.id, b.x, b.z, 1.1);
+  g.position.set(b.x, y, b.z); g.userData.round = 2; scene.add(g); addMover(g, 0.7); grassCut('bag' + b.id, b.x, b.z, 1.1);
   bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0) });
 }
 function setBags(list) { clearBags(); for (const b of list || []) addBag(b); }

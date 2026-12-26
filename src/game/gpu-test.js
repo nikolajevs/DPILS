@@ -55,17 +55,20 @@ const PARTS = [
   ['кадр не рисуется', on => { STATE.still = on; }]
 ];
 const ROUNDS = 3, EVERY = 3;                     // the usual picture before every third part and at the end of a round
-const SKIP = 3, TAKE = 5, SPAN = 250;            // frames under way that pass; frames taken, and for so many ms at least
+const SKIP = 3, TAKE = 8, SPAN = 600;            // frames under way that pass; frames taken, and for so many ms at least
 let running = false, stop = null;
 onAway(() => { if (stop) stop(); });
 
 const mid = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (b[(n - 1) >> 1] + b[n >> 1]) / 2 : 0; };
-// the frames drawn now: the time from one to the next and the work of the processor in each, the middle ones
+/* The mean without the longest eighth (a hitch is no part of the picture). Not the middle one: a screen shows a frame
+   after 50 or after 67 ms and never between, so the middle frame said 17 ms or nothing of every part. */
+const mean = a => { const b = [...a].sort((x, y) => x - y), n = b.length - (b.length >> 3); let s = 0; for (let i = 0; i < n; i++) s += b[i]; return n ? s / n : 0; };
+// the frames drawn now: the time from one to the next and the work of the processor in each
 const measure = () => new Promise(done => {
   let seen = 0, from = 0, last = 0; const ms = [], cpu = [];
   const step = now => {
     if (++seen > SKIP) { if (from) { ms.push(now - last); cpu.push(PERF.last); } else from = now; last = now; }
-    if (running && (ms.length < TAKE || now - from < SPAN)) requestAnimationFrame(step); else done({ ms: mid(ms), cpu: mid(cpu), frames: seen });
+    if (running && (ms.length < TAKE || now - from < SPAN)) requestAnimationFrame(step); else done({ ms: mean(ms), cpu: mean(cpu), frames: seen });
   };
   requestAnimationFrame(step);
 });
@@ -78,6 +81,7 @@ const sec = ms => Math.max(1, Math.ceil(ms / 1000)) + ' с', NO = {
 };
 async function gpuTest() {
   if (running || !STATE.started) return;
+  const report = debugReport();   // of the fight before the check: at its end the numbers of the last second are those of the emptied pictures
   running = true; closeSettings();
   const box = el('div'), usual = [], parts = PARTS.map(([name]) => ({ name, ms: [], cpu: [], off: [] })); box.id = 'gpuTest'; box.setAttribute('role', 'status'); document.body.append(box);
   let undo = null, whole = true, scene = null; stop = () => { whole = false; running = false; };
@@ -102,7 +106,7 @@ async function gpuTest() {
       took.forEach((m, i) => { parts[i].ms.push(m.ms); parts[i].cpu.push(m.cpu); parts[i].off.push(m.ms - base); });
     }
   } finally { if (undo) undo(false); if (unwatch) unwatch(); running = false; stop = null; }
-  if (whole) show(box, { usual, parts, scene }); else { ask(false); say(box, fell() ? 'Проверка прервана: вас убили. Встаньте в укрытие и запустите её ещё раз.' : 'Проверка прервана: страница была скрыта. Запустите её ещё раз.'); }
+  if (whole) show(box, { usual, parts, scene, report }); else { ask(false); say(box, fell() ? 'Проверка прервана: вас убили. Встаньте в укрытие и запустите её ещё раз.' : 'Проверка прервана: страница была скрыта. Запустите её ещё раз.'); }
 }
 const round = v => (Math.abs(v) < 20 ? v.toFixed(1) : Math.round(v)) + '', signed = v => (v > 0 ? '+' : '−') + round(Math.abs(v));
 function table({ usual, parts }) {
@@ -119,7 +123,7 @@ function show(box, out) {
   const head = `${GPU.replace(/^ANGLE \((.*)\)$/, '$1')} · ${VIEW.w}×${VIEW.h} · ${GFX.name} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} курс ${deg.toFixed(0)}° · ${day.clock || day.name || ''} · ${out.scene}`;
   const list = el('dl'); for (const [a, b, c] of rows) { const r = el('div'); r.append(el('dt', null, a), el('dd', null, b), el('dd', null, c)); list.append(r); }
   const copy = el('button', 'btn', 'Скопировать'), field = el('textarea'); copy.type = 'button'; field.readOnly = true; field.hidden = true; field.rows = 3; field.setAttribute('aria-label', 'Текст проверки');
-  const text = ['DPILS · проверка видеокарты', head, ...rows.map(r => `${r[0]}: ${r[1]} (${r[2]})`), '', debugReport()].join('\n');
+  const text = ['DPILS · проверка видеокарты', head, ...rows.map(r => `${r[0]}: ${r[1]} (${r[2]})`), '', out.report].join('\n');
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(text); copy.textContent = 'Скопировано'; }
     catch (e) { field.value = text; field.hidden = false; field.focus(); field.select(); }   // no clipboard in this browser: a text to select
