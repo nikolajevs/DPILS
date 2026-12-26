@@ -10,8 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/lobby-ui-01a29a5b | Новый интерфейс лобби, выбор бойца и подготовка к матчу | src/ui/lobby.js, src/ui/start.js, src/game/stash.js, index.html, src/style.css, textures/lobby-*, vite.config.mjs, docs/game.md |
-| Claude | `claude/project-thread-262537` | Сетевой обмен в бою: таблица игроков изменениями, время снимка с сервера, очередь при слабом канале | `server/game.mjs` (снимок, `board`, `shoot`), `server/index.mjs`, `src/game/mp.js` (приём снимков), `src/game/vehicles.js` и `src/game/drones.js` (задержка показа) |
+| Codex | codex/lobby-ui-01a29a5b | Новый интерфейс лобби, выбор бойца и подготовка к матчу | src/ui/lobby.js, src/ui/team.js, src/game/stash.js, index.html, src/style.css, textures/lobby-*, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

@@ -6,6 +6,8 @@ import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
 import { buildingAt, onRoad, waterAt } from '../world/data.js';
 import { netSample } from './perf.js';
+import { NET } from './net-clock.mjs';
+import { tableAfter } from '../../server/wire.mjs';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
@@ -68,7 +70,7 @@ import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- online shooter: deathmatch on the city map ----------
    The server (server/index.mjs) owns health, kills and respawns. This module: the connection, the other players
-   (simple procedural figures, drawn 120 ms in the past between two snapshots), the gun in hand, shooting with the
+   (simple procedural figures, drawn a little in the past between two snapshots: net-clock.mjs), the gun in hand, shooting with the
    line of fire checked against terrain and buildings, and the game panels. The bullet really flies on the server
    (server/game.mjs, at the weapon's vel from server/combat.mjs): the page draws the tracer to the wall and the server's
    'bhit' cuts it at the body when the bullet arrives — the damage, the hit marker and the blood all land together. */
@@ -708,7 +710,7 @@ function fire(now) {
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) bang(w.pellets > 1 ? 0.6 : w.scope ? 0.8 : (w.vol ?? FEEL.vol), true);
-  MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays }));
+  MP.ws.send(gamePacket({ t: 'shoot', at: NET.drawn, aim: aim(yaw0, pitch0), w: MP.weapon, rays }));
   if (MP.ammo[MP.weapon] <= 0) reload(now);
   updatePanel();
 }
@@ -717,7 +719,7 @@ function fire(now) {
 // turns, so no case flies out
 function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
-  MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
+  MP.ws.send(gamePacket({ t: 'shoot', at: NET.drawn, aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
   kickRecoil(now);
   if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
@@ -1261,7 +1263,7 @@ function spectate(dt, now) {
   P.fly = false;
   let r = remotes.get(MP.spec); if (!r || !specAble(r)) { specNext(1); r = remotes.get(MP.spec); }
   if (!r) { specLabel('Наблюдение', '', 'некого показывать'); return; }
-  const p = pose(r, now - 120); if (!p) return;
+  const p = pose(r, NET.view(now)); if (!p) return;
   if (MP.specMode === 0) { P.x = p.x; P.y = p.y; P.z = p.z; P.yaw = p.yaw; P.pitch = p.pitch; }   // from the eyes: the watched body is hidden in mpTick
   else { const k = carSeatOf(MP.spec) ? 2 : 1; P.yaw = p.yaw; P.pitch = -0.14; P.x = p.x + Math.sin(p.yaw) * 3.2 * k; P.z = p.z + Math.cos(p.yaw) * 3.2 * k; P.y = p.y + 0.6 * k; }   // a car is watched from farther off
   specLabel('Наблюдение', r.name + (isMate(r) ? ' · свой' : ''), '← → — другой');
@@ -1330,12 +1332,12 @@ function onMsg(m) {
     }
     case 'correct': if (!carCorrect(m)) { P.x = m.x; P.z = m.z; if (m.vertical) { P.y = m.y; P.vy = P.vx = P.vz = P.up = 0; P.vault = P.lad = null; } } if (m.out) edgeNotice(); else if (m.dome) { domeNotice(); domeHit(m.x, (m.y ?? P.y) + 1.0, m.z, 1); } break;   // thrown against the field: a ripple spreads from the body
     case 'snap': {
-      cargoClock(m.now);
-      const t = performance.now(), seen = new Set();
+      const at = performance.now(), t = m.now, seen = new Set(); NET.snap(t, at); cargoClock(NET.server(at));
+      if (at - MP.toldAt > 200 && MP.ws.readyState === 1) { MP.toldAt = at; MP.ws.send(gamePacket({ t: 'ack', s: NET.count })); }   // no state has gone for a while (dead, a hidden page): the server must know that the snapshots come (server/wire.mjs)
       for (const [id, x, y, z, yaw, pitch, h, w] of m.p) { if (id === MP.id) continue; seen.add(id); const r = remotes.get(id) || addRemote(id, nameOf(id)); r.buf.push({ t, x, y, z, yaw, pitch, h, w }); if (r.buf.length > 12) r.buf.shift(); }
       for (const [id, r] of remotes) if (!seen.has(id) && !r.fallT) { r.group.visible = false; r.buf.length = 0; }
-      carSnap(m.c);   // the cars on the move
-      dronesSnap(m.d);   // the drones of the raid in the air (drones.js)
+      carSnap(m.c, t);   // the cars on the move
+      dronesSnap(m.d, t);   // the drones of the raid in the air (drones.js)
       break;
     }
     case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) ownShot(m); else otherShot(m, rs); break; }
@@ -1405,8 +1407,8 @@ function onMsg(m) {
     }
     case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : m.w === W_CRASH && m.killer === m.victim ? labelOf(m.victim, m.vn) + '  🚗 авария' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === W_CRASH ? '  (таран)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
-    case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
-      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
+    case 'board': MP.board = tableAfter(MP.board, m); { const me = MP.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
+      for (const e of MP.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!MP.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
     case 'left': dropRemote(m.id); if (voice) voice.drop(m.id); break;
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
@@ -1628,8 +1630,8 @@ function join() {
   try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true;
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
-  MP.ws = ws; MP.started = false; MP.quiet = 0; MP.quietAt = performance.now();
-  ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, sid: pageId, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
+  MP.ws = ws; MP.started = false; MP.quiet = 0; MP.quietAt = performance.now(); MP.toldAt = 0; NET.reset();
+  ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, net: 1, sid: pageId, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.binaryType = 'arraybuffer';
   ws.onmessage = e => { MP.quiet = 0; if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
@@ -1880,7 +1882,7 @@ function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380);
 /* ---------- every frame ---------- */
 function mpTick(dt) {
   if (!MP.on) return;
-  const now = performance.now(), t = now - 120;
+  const now = performance.now(), t = NET.view(now);   // t: the moment of the fight on the screen, by the server's clock
   if (voice) voice.update(); ambTick(dt); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
   reloadTick(now); recoilTick(dt, now); swayTick(dt); MP.supp = Math.max(0, MP.supp - dt / 2.4);
   P.steady = MP.scope && !MP.dead && !MP.reloadAt && !!aimMode();   // the sights are coming up or at the eye: no sprint (player.js step)
@@ -1929,7 +1931,7 @@ function mpTick(dt) {
     const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
     if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
   }
-  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(gamePacket({ t: 'state', ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
+  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.toldAt = now; MP.ws.send(gamePacket({ t: 'state', s: NET.count, ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
   for (const r of remotes.values()) {

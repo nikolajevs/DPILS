@@ -1,7 +1,7 @@
 /* The «Горячие небеса» event on the page (server/drones.mjs owns the raid, DRONES in server/combat.mjs its numbers):
    a raid of FPV kamikaze drones. This module draws the drones themselves — the model (models/drone.glb, tools/drone.mjs:
    the frame with the warhead slung under it, four props of its own that spin), placed from the snapshots a little in
-   the past as the bodies are (interpolated, 120 ms), turned along their flight and leaning into it: the nose down as
+   the past as the bodies are (interpolated, net-clock.mjs), turned along their flight and leaning into it: the nose down as
    they speed up, all the way down the dive, banked in a turn — with a faint disc of the spinning blades over each
    motor. The nearest few are the model; the rest — a raid brings up to two hundred — are one small mesh drawn in one call
    for all of them, with the discs and the lamps in two more. The kinds (DRONE_KINDS, server/combat.mjs) differ by size,
@@ -16,6 +16,7 @@ import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { $ } from '../core/env.js';
 import { markRaidSides } from '../ui/hud.js';
+import { NET } from './net-clock.mjs';
 import { prop } from './props.js';
 import { DRONE_KINDS } from '../../server/combat.mjs';
 
@@ -23,7 +24,7 @@ export const dronesAudio = { buzz: null, siren: null };   // mp.js wires them to
 const S = { on: false, phase: '', left: 0, recvAt: 0, from: '', name: '', hint: '', wave: null, total: 0, air: 0, launched: 0, downs: 0, kills: 0, durMs: 300000, siren: null, id: 0 };
 const list = new Map();   // id → { id, kind, K, body: the model while it is one of the nearest, buf: [{ t, x, y, z, m }], voice, yaw, pitch, roll, spin, vx, vy, vz, seen }
 const NEAR = 10, NEAR_R = 70, MANY = 200;   // the drones drawn by the model (the nearest, within so many metres; a scope brings them closer), the most in the small mesh
-const DELAY = 120, HEAR = 260, VOICES = 4, SHOW = 450, SIZE = 1.4;   // ms behind the snapshots (as the bodies), metres heard, the voices at once, metres drawn, the model's size (a little over the real half a metre: a target to be seen against the sky; DRONES.hitR is its body)
+const HEAR = 260, VOICES = 4, SHOW = 450, SIZE = 1.4;   // metres heard, the voices at once, metres drawn, the model's size (a little over the real half a metre: a target to be seen against the sky; DRONES.hitR is its body)
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 /* ---------- the drone: the model, or a stand-in of boxes until it comes ---------- */
@@ -102,12 +103,12 @@ export function setDrones(m) {
   paint();
   return { fresh: !was, phase: m.phase, changed: phase0 !== m.phase, wave: m.phase === 'raid' && m.wave && m.wave.i !== wave0 ? m.wave : null };
 }
-export function dronesSnap(arr) {
+export function dronesSnap(arr, at) {   // at: the moment of the snapshot by the server's clock
   const t = performance.now(), seen = new Set();
   if (arr) for (const [id, x, y, z, , m, k] of arr) {
     seen.add(id);
     const d = list.get(id) || addDrone(id, DRONE_KINDS[k] ? k : 0);
-    d.buf.push({ t, x, y, z, m }); if (d.buf.length > 10) d.buf.shift();
+    d.buf.push({ t: at, x, y, z, m }); if (d.buf.length > 10) d.buf.shift();
     d.seen = t;
   }
   for (const d of [...list.values()]) if (!seen.has(d.id) && t - d.seen > 600) dropDrone(d);   // gone without a blast: flown out of the city
@@ -156,7 +157,7 @@ export function dronesTick(dt) {
     const tm = $('droneTimer'), txt = S.phase === 'end' ? '' : fmt(left); if (tm.textContent !== txt) tm.textContent = txt;
   }
   if (!list.size) { if (swarm.box.visible || swarm.lamp.visible) drawSwarm(); return; }
-  const now = performance.now(), t = now - DELAY, zoom = Math.tan(camera.fov * Math.PI / 360) / 0.7;   // a scope brings the far ones near: what counts is how large they are seen
+  const now = performance.now(), t = NET.view(now), zoom = Math.tan(camera.fov * Math.PI / 360) / 0.7;   // a scope brings the far ones near: what counts is how large they are seen
   camera.getWorldPosition(C);
   const heard = [], seen = [];
   for (const d of list.values()) {
@@ -219,7 +220,7 @@ const LIFT = new THREE.Matrix4();
 /* ---------- the minimap: the drones heard round you (mp.js draws it into STATE.mapOverlay) ---------- */
 export function dronesMap(ctx, cx, cz, ppm, w, h) {
   if (!list.size) return;
-  const t = performance.now() - DELAY;
+  const t = NET.view(performance.now());
   ctx.save();
   for (const d of list.values()) {
     const p = pose(d, t); if (!p || Math.hypot(p.x - P.x, p.z - P.z) > HEAR) continue;

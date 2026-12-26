@@ -38,6 +38,7 @@ import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from '
 import { breakdownInit, engineDead, flats, repairing, tellWear, tornTyres, wearFx, wearMsg, wearSync, wearTick } from './breakdown.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
+import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { tyrePuff, waterSplash } from './nades.js';
@@ -70,7 +71,7 @@ import { onBridge } from '../fortress/works.mjs';
    A passenger (CAR.ride, his seat CAR.seat) goes where the car goes, drawn from the driver's snapshots (rideStep): he
    looks around, has the same two views — from the seat his gun is in his hands (armed, rideAim), he shoots and throws
    grenades out of the windows, his own car and those in it do not stop them — and gets out at his own door at any speed.
-   The others see the car standing ('car') or moving (the snapshots' c, drawn 120 ms in the past like the bodies), with
+   The others see the car standing ('car') or moving (the snapshots' c, drawn a little in the past like the bodies: net-clock.mjs), with
    its wheels turning and steering and the figures of those in it sitting inside (car-crew.js); their engines are heard within 70 m.
    The car never leaves the garage, whoever drives it in the fight: it stays where it stood when its driver dies and goes
    with its owner when he leaves the fight (with others in it — once they are out).
@@ -289,8 +290,7 @@ function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) ||
 // Moving cars optionally carry four brake slip ratios in one integer, from the front left to the rear right, and the
 // slip of the two driven rear tyres in another (the left one in the low four bits). The yaw rate between two snapshots
 // turns the inner wheels slower than the outer ones.
-function carSnap(list) {
-  const t = performance.now();
+function carSnap(list, t) {   // t: the moment of the snapshot by the server's clock
   for (const a of list || []) {
     const c = cars.get(a[0]); if (!c || c === CAR.me || c.shove) continue;
     if (!c.driver) { c.coast = 1; c.glide = null; }   // let go on the move or shoved, held by another's page
@@ -324,10 +324,10 @@ function carFence(m) {
   const b = breakBay(m.k, +m.dx || 0, +m.dz || 0, Math.max(0, +m.v || 0), +m.at || 0); if (b) fenceBang(b.x, b.z, b.mat, 4 + (+m.v || 0), false);
 }
 
-const MET_MS = 450;
+const metMs = () => 330 + (NET.delay || BASE);
 function carBump(m) {
   const c = CAR.me, now = performance.now(); if (!c || !Array.isArray(m.d) || !Array.isArray(m.h) || c.tumble) return;
-  const o = cars.get(m.id); if (!o || now - (o.metAt || -1e9) < MET_MS) return;
+  const o = cars.get(m.id); if (!o || now - (o.metAt || -1e9) < metMs()) return;
   o.metAt = now; o.metBy = 1; applyImpulse(c, m.d); markHit(c, ...m.h);
 }
 function carDied() { if (CAR.me) leaveSeat(true); if (CAR.ride) leaveRide(); }
@@ -742,11 +742,11 @@ function carCollide(c) {
    An empty one is shoved by this page (c.shove: shoveStep drives it till it stops and tells the server) */
 function carMeet(c, o, [nx, nz, px, pz]) {
   const now = performance.now(), driven = o.driver && !o.shove;
-  if (driven && o.metBy && now - o.metAt < MET_MS) return;   // the server has told this knock already
-  /* the other's car is seen 120 ms and more in the past: after the knock it is drawn going on as before it. Its speed since
+  if (driven && o.metBy && now - o.metAt < metMs()) return;   // the server has told this knock already
+  /* the other's car is seen a little in the past (net-clock.mjs): after the knock it is drawn going on as before it. Its speed since
      the knock is kept here till the snapshots show it (o.knocked), or it would strike again at every step, as a wall of
      endless weight — two equal cars met head-on flew apart as fast as they had come */
-  const ov = driven && o.knocked && now - o.metAt < MET_MS ? o.knocked : o.driver || o.shove || Math.hypot(o.v || 0, o.vl || 0) > 0.2 ? carVel(o) : [0, 0, 0];
+  const ov = driven && o.knocked && now - o.metAt < metMs() ? o.knocked : o.driver || o.shove || Math.hypot(o.v || 0, o.vl || 0) > 0.2 ? carVel(o) : [0, 0, 0];
   const J = carImpulse(c, carVel(c), o, ov, px, pz, nx, nz); if (!J) return;
   applyImpulse(c, J.c); markHit(c, px, pz, nx, nz, J.k);
   if (driven) { o.knocked = ov.map((v, i) => v + J.o[i]); o.metAt = now; o.metBy = 0; }
@@ -844,7 +844,7 @@ const turnedLook = now => { if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs
 function rideStep(dt) {
   const c = CAR.ride, now = performance.now(), yaw0 = c.yaw; CAR.rode = true;
   turnedLook(now);
-  if ((c.driver || c.coast) && !c.shove && c.buf.length) follow(c, now - 120, dt);
+  if ((c.driver || c.coast) && !c.shove && c.buf.length) follow(c, NET.view(now), dt);
   P.yaw += Math.atan2(Math.sin(c.yaw - yaw0), Math.cos(c.yaw - yaw0));
   CAR.shake *= Math.exp(-dt * 6);   // a crash shakes him too (carShake): the car is not his, only the server's word tells him of it
   lookBack(c, dt, now); seat(c);
@@ -1358,7 +1358,7 @@ function follow(c, t, dt) {
 }
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
-  const now = performance.now(), t = now - 120;
+  const now = performance.now(), t = NET.view(now);
   tickFences(dt); tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
   if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on

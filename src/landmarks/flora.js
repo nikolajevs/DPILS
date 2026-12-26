@@ -6,6 +6,9 @@ import { area2, bbox, hash, pip } from '../core/util.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { scene } from '../render/renderer.js';
 import { modelTextures } from '../render/shrink.js';
+import { LITE } from '../render/device.js';
+import { BAKED } from '../render/world-space.js';
+import { drawBaked, onGround } from '../world/bake.js';
 
 /* ---------- the flowers of the parks (ez-tree, MIT, models/ez-tree/) ----------
    Three kinds of flowers instanced over the lawn of every park, gathered by the quarter of the city they stand in, so
@@ -13,9 +16,14 @@ import { modelTextures } from '../render/shrink.js';
    flowers is some twenty draw calls: a quarter is drawn only while one of its flowers is as near as the near trees
    (floraLod, from updateLod in src/render/post.js) — farther a flower is a pixel or less. They keep off the footways,
    the beds, the playgrounds, the water and the roads. The flowers of the file are in centimetres and are scaled by a hundredth. They stand at y = 0: the
-   terrain lift of the page raises them after the instance matrix, so no height is baked in. */
+   terrain lift of the page raises them after the instance matrix (a phone has the heights in the matrices: src/world/bake.js).
+   On a phone and on Intel's built-in graphics (LITE) only the flowers that near are drawn, not their quarter: that was
+   some 160 thousand triangles, out to 3 km, for one flower by the eye. The whole city is one set of meshes there, and its
+   buffer of matrices holds the flowers round the eye (pick). A set for each park would be a thousand objects more in the
+   scene, and the processor walks all of them each frame. */
 let models = null;   // the flowers of the files, once loaded (null: not asked for)
 const FLORA = [];   // the quarters: { pts: x, z of their flowers, ms: their meshes, on }
+const KINDS = [];   // LITE: the kinds of flowers instead: { all: the matrices of the city, at: which of them the buffer holds, attr: the buffer, ms: their meshes }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 /* The files are asked for early (while the landmarks are built); the flowers are planted by plantFlora, a step of its
    own in the build (src/main.js), so that the work is on the loading bar and never falls into another step, nor after
@@ -64,28 +72,44 @@ async function build(flowers) {
       set.list.push(M.clone()); flowerN++;
     }
   }
-  for (let q = 0; q < 4; q++) FLORA.push({ pts: [], ms: [], on: true });
+  if (!LITE) for (let q = 0; q < 4; q++) FLORA.push({ pts: [], ms: [], on: true });
   for (const set of fsets) {
     if (!set.list.length) continue;
-    const buckets = [[], [], [], []];   // the four quarters of the city: each is culled whole when it is behind the camera
-    for (const m of set.list) { const q = (m.elements[12] < 0 ? 0 : 1) + (m.elements[14] < 0 ? 0 : 2); buckets[q].push(m); FLORA[q].pts.push(m.elements[12], m.elements[14]); }
-    for (let q = 0; q < 4; q++) {
-      const list = buckets[q];
-      if (!list.length) continue;
+    const add = (list, ms) => {
       const attr = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16);
-      list.forEach((m, i) => attr.array.set(m.elements, i * 16));
+      list.forEach((m, i) => { attr.array.set(m.elements, i * 16); onGround(attr.array, i * 16, m.elements[12], m.elements[14], 0.2); });
       attr.needsUpdate = true;
       for (const p of set.parts) {
         const im = new THREE.InstancedMesh(p.geo, p.mat, list.length);
         im.instanceMatrix = attr;
-        im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = false; im.userData.noProbe = true; scene.add(im); FLORA[q].ms.push(im);
+        im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = false; im.userData.noProbe = true; if (BAKED) drawBaked(im); scene.add(im); ms.push(im);
       }
+      return attr;
+    };
+    if (LITE) {
+      const ms = [], attr = add(set.list, ms); attr.setUsage(THREE.DynamicDrawUsage);
+      KINDS.push({ all: attr.array.slice(), at: Int16Array.from(set.list.keys()), attr, ms }); continue;
     }
+    const buckets = [[], [], [], []];   // the four quarters of the city: each is culled whole when it is behind the camera
+    for (const m of set.list) { const q = (m.elements[12] < 0 ? 0 : 1) + (m.elements[14] < 0 ? 0 : 2); buckets[q].push(m); FLORA[q].pts.push(m.elements[12], m.elements[14]); }
+    for (let q = 0; q < 4; q++) if (buckets[q].length) add(buckets[q], FLORA[q].ms);
   }
 }
-// shows the quarters with a flower nearer than r to the eye at (x, z), h above the ground (counted half, as the trees)
+// LITE: the flowers of the kind k within the root of r2 of (x, z) go to the front of its buffer; the rest is not drawn
+function pick(k, x, z, r2) {
+  const A = k.all; let n = 0, fresh = false;
+  for (let i = 0; 16 * i < A.length; i++) {
+    const dx = A[16 * i + 12] - x, dz = A[16 * i + 14] - z; if (dx * dx + dz * dz >= r2) continue;
+    if (k.at[n] !== i) { k.at[n] = i; k.attr.array.set(A.subarray(16 * i, 16 * i + 16), 16 * n); fresh = true; }
+    n++;
+  }
+  if (fresh) k.attr.needsUpdate = true;
+  for (const m of k.ms) { m.visible = n > 0; if (m.count !== n || fresh) { m.count = n; m.boundingSphere = null; } }   // null: three measures it anew
+}
+// shows the quarters with a flower nearer than r to the eye at (x, z), h above the ground (counted half, as the trees); LITE: those flowers alone
 function floraLod(x, z, h, r) {
   const r2 = r * r - h * h * 0.25;
+  for (const k of KINDS) pick(k, x, z, r2);
   for (const f of FLORA) {
     let on = false; const p = f.pts;
     if (r2 > 0) for (let i = 0; i < p.length; i += 2) { const dx = p[i] - x, dz = p[i + 1] - z; if (dx * dx + dz * dz < r2) { on = true; break; } }

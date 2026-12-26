@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { BLD, COL, inBuilding, inWater, onRoad } from '../world/data.js';
 import { terrainH, walkLift } from '../world/terrain.js';
 import { camera, scene } from '../render/renderer.js';
+import { LITE } from '../render/device.js';
+import { BAKED } from '../render/world-space.js';
+import { drawBaked } from '../world/bake.js';
 import { std } from '../render/materials.js';
 import { GB, polyA } from '../core/geometry.js';
 import { due, pause } from '../core/pause.js';
@@ -30,7 +33,8 @@ import { roofY } from './roofs.js';
    The body climbs them in src/game/player.js (ladderGrab here finds the one within reach); the others are seen
    climbing by ladderOn (src/game/mp.js). The model is drawn by a few instance pools around the camera, refilled as it
    moves: the full ladder (sections of 0.9 m, brackets every 2.7 m, the cage, the top) within 230 m, two bare rails out
-   to 900 m, nothing farther — five draw calls for the whole city. */
+   to 900 m, nothing farther — five draw calls for the whole city. On a phone and on Intel's built-in graphics (LITE) the
+   full ones go out to where a rail is a seventh of a pixel: 100 m for the plain eye, farther through a scope. */
 const LAD = [], WANT = [], LG = new Map(), LCELL = 32, SPACING = 25, SEC = 0.9, OFF = 0.19, HALF = 0.25, STAND = 0.6;
 const NEAR = 230, FAR = 900, CAGE_H = 12, CAGE_SHARE = 0.65, CAGE_FROM = 2.8;
 const lkey = (i, j) => (i + 2000) * 4096 + (j + 2000);
@@ -165,7 +169,7 @@ function pool(name, G, mat, cap, shadow) {
   const geo = G.mesh(null).geometry; geo.deleteAttribute('color');
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.userData.noProbe = true;
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  scene.add(m); POOL[name] = { m, cap }; return m;
+  if (BAKED) drawBaked(m); scene.add(m); POOL[name] = { m, cap }; return m;
 }
 async function buildLadders() {
   // the tallest first: of two neighbours within SPACING the taller keeps its ladder
@@ -178,7 +182,7 @@ async function buildLadders() {
       if (nearLadder(c.x, c.z, SPACING)) { LSTAT.why.spacing = (LSTAT.why.spacing || 0) + 1; continue; }
       const L = {}, why = place(c, w, L); if (why) { LSTAT.why[why] = (LSTAT.why[why] || 0) + 1; continue; }
       L.col = new THREE.Color(PAINT[Math.floor(hash(Math.round(L.x * 10) * 7919 + Math.round(L.z * 10)) * PAINT.length)]);
-      L.t0 = terrainH(L.x, L.z);   // the shaders lift every vertex by the terrain under it: the matrices hold heights over it
+      L.t0 = BAKED ? 0 : terrainH(L.x, L.z);   // the shaders lift every vertex by the terrain under it: the matrices hold heights over it (BAKED: nothing lifts them)
       LAD.push(L); const k = lkey(Math.floor(L.x / LCELL), Math.floor(L.z / LCELL)); let l = LG.get(k); if (!l) LG.set(k, l = []); l.push(L);
       if (L.cage) LSTAT.cage++; if (L.pitched) LSTAT.pitched++;
       if (++got >= w.n) break;
@@ -197,7 +201,8 @@ async function buildLadders() {
 }
 /* The pools around the camera, refilled when it has moved 12 m: the nearest ladders whole (as many as the pools hold),
    the rest within FAR as two rails. A matrix is a turn about y (the ladder's normal) and a lift. */
-let lastX = 1e9, lastZ = 1e9;
+let lastX = 1e9, lastZ = 1e9, lastR = 0;
+const nearR = () => (LITE ? Math.min(NEAR, 65 * camera.projectionMatrix.elements[5]) : NEAR);
 function put(P, L, y, sy = 1) {
   if (P.n >= P.cap) return; const e = P.m.instanceMatrix.array, o = P.n * 16, c = L.nz, s = L.nx;
   e[o] = c; e[o + 1] = 0; e[o + 2] = -s; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = sy; e[o + 6] = 0; e[o + 7] = 0;
@@ -206,9 +211,9 @@ function put(P, L, y, sy = 1) {
 }
 function ladTick(force) {
   if (!LAD.length) return;
-  const x = camera.position.x, z = camera.position.z; if (!force && Math.hypot(x - lastX, z - lastZ) < 12) return; lastX = x; lastZ = z;
+  const x = camera.position.x, z = camera.position.z, r = nearR(); if (!force && Math.hypot(x - lastX, z - lastZ) < 12 && Math.abs(r - lastR) < 20) return; lastX = x; lastZ = z; lastR = r;
   const near = [], far = [];
-  for (const L of LAD) { const d = Math.hypot(L.x - x, L.z - z); if (d < NEAR) near.push([d, L]); else if (d < FAR) far.push(L); }
+  for (const L of LAD) { const d = Math.hypot(L.x - x, L.z - z); if (d < r) near.push([d, L]); else if (d < FAR) far.push(L); }
   near.sort((a, b) => a[0] - b[0]);
   const S = { sec: { ...POOL.sec, n: 0 }, brk: { ...POOL.brk, n: 0 }, cage: { ...POOL.cage, n: 0 }, top: { ...POOL.top, n: 0 }, far: { ...POOL.far, n: 0 } };
   for (const [, L] of near) {

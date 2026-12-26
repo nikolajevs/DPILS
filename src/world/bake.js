@@ -16,9 +16,9 @@ import { BAKED, bakedDepth, bakedTwin } from '../render/world-space.js';
      aLift  (userData.overGround) the height that was added: the dirt at the foot of a wall lies by the height over the ground;
      aSlope (userData.slope) x and z of the normal of the ground, in 16 bits each: 'grid' — of the height grid alone, 'fine' —
             with the detail and the patches too, as the ground layers are lit.
-   What is built near the eye takes the heights too (bakeMesh). The trees, the lamps, the cars at the kerbs — one shape in
-   hundreds of places — and what moves are lifted by their shaders as before. For the two to agree far from the eye as
-   well, the fine detail does not fade out there any more (detailEye). */
+   What is built near the eye takes the heights too (bakeMesh), and so does each place of a shape that stands in hundreds
+   of them (onGround): a tree, a flower, a lamp. The cars at the kerbs and what moves are lifted by their shaders as
+   before. For the two to agree far from the eye as well, the fine detail does not fade out there any more (detailEye). */
 const N = 8, X = new Float64Array(N), Z = new Float64Array(N), H = new Float64Array(N);   // the last points asked for: the corners of a wall come in twos and fours
 let last = 0;
 function heightAt(x, z) {
@@ -92,4 +92,27 @@ function* bakeMesh(m) {
 // what builds a tile, with the heights in each mesh it hands over
 function* bakeTile(build) { for (const m of build) { if (m) yield* bakeMesh(m); yield m; } }
 
-export { bakeTerrain, bakeTile, bakes, drawBaked, unbakeTerrain };
+/* ---------- the same for one shape in many places ----------
+   The trees and their pictures, the flowers, the reeds, the lamps with their halos, the ladders, the covers of the streets
+   were a fifth of the triangles of a phone's frame and more than two fifths of the work on its vertices: a picture of a
+   tree has four of them, and each asked for the ground anew (docs/mobile/findings.md, «Штучные предметы»). The matrix of
+   each place takes the height of the ground there instead, once.
+   onGround: for the matrix at o of A, of what stands at (x, z). r, metres: about how far its corners reach. Then it leans
+   as the ground does over that distance (a shear: a post stays upright, a cover lies on its slope), as a shader that
+   lifts every vertex by its own ground would have it.
+   standBaked: all the matrices of the instanced mesh m, which stands unturned, and the twin of its material. */
+function onGround(A, o, x, z, r = 0) {
+  if (!BAKED || !TERR.on) return;
+  if (r > 0) {
+    const a = (terrainH(x + r, z) - terrainH(x - r, z)) / (2 * r), b = (terrainH(x, z + r) - terrainH(x, z - r)) / (2 * r);
+    for (let c = o; c < o + 12; c += 4) A[c + 1] += a * A[c] + b * A[c + 2];
+  }
+  A[o + 13] += terrainH(x, z);
+}
+function standBaked(m, r = 0) {
+  if (!BAKED) return;
+  const A = m.instanceMatrix.array, p = m.position; for (let o = 0; o < A.length; o += 16) onGround(A, o, A[o + 12] + p.x, A[o + 14] + p.z, r);
+  drawBaked(m);
+}
+
+export { bakeTerrain, bakeTile, bakes, drawBaked, onGround, standBaked, unbakeTerrain };
