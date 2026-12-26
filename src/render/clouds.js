@@ -12,7 +12,7 @@ import { POST, renderer } from './renderer.js';
    square is TILE units of the sky wide: from overhead down to where the clouds sink into the haze it is some four units.
    Elsewhere, and where a float target cannot be drawn into, they are worked out in place as before.
 
-   CLOUD_GLSL: float cloudSum(vec2 p), the sum with mipmaps by the derivatives of p; cloudSumAt, the finest one;
+   CLOUD_GLSL: float cloudSum(vec2 p), the sum with mipmaps by the derivatives of p; cloudSumAt, half as fine, for the ripples of the water;
    CLOUD_U: its uniforms (none in place). */
 const TILE = 16, SIZE = 1024, BAKED_CLOUDS = LITE && POST;
 const HASH = 'float cnH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n';
@@ -40,7 +40,7 @@ void main() { vec2 p = vUv * ${TILE}.0; gl_FragColor = vec4(cnSum(p, ${TILE}.0) 
 function cloudsReady() { if (bake) { const b = bake; bake = null; b(); } }
 const CLOUD_GLSL = BAKED_CLOUDS ? `uniform sampler2D uClouds;
 float cloudSum(vec2 p) { return texture2D(uClouds, p * ${1 / TILE}).r; }
-float cloudSumAt(vec2 p) { return textureLod(uClouds, p * ${1 / TILE}, 0.0).r; }
+float cloudSumAt(vec2 p) { return textureLod(uClouds, p * ${1 / TILE}, 1.0).r; }
 ` : '';
 
 export { BAKED_CLOUDS, CLOUD_GLSL, CLOUD_U, cloudsReady };
