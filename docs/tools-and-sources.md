@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/project-thread-gucvm3` | Быстрый деплой без простоя: сборка в GitHub, без повторных тестов на `main`, перезапуск игры только по делу. Сами тесты и `tools/run-tests.mjs` не трогаю | `.github/workflows/`, `server/deploy/`, `vite.config.mjs`, `tools/file-list.mjs`, `server/compress.mjs` |
 
 ## Автономный цикл улучшений
 
