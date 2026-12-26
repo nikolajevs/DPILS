@@ -108,7 +108,7 @@ function hotel(K) {
   const under = v => wave(v) - WAVE_T;
   for (const w of P.plan) if (w.k === TOP && w.ax === 'v' && w.a >= 5 && w.b <= T.v1 - 0.2 && w.out && Math.abs(w.at - 5.25) > 0.1) { const S = face('v', w.at + w.out * w.t, w.out, w.a, w.b); outer(S, LV[TOP] - 0.02, w.y1, plaster(DARK)); for (const v of [w.a, w.b]) box(S, v - 0.05, v + 0.05, LV[TOP], under(v), 0, 0.06, STEEL, false); }
   outer(face('u', T.mid - 0.08, -1, T.u0, 6.6), LV[TOP] - 0.02, under(T.mid) + 0.05, plaster(LINE));
-  { const S = face('v', 4.05, -1, V0 + 0.3, T.mid); bx(4.05, T.u0, V0 + 0.3, T.mid, LV[TOP] - 0.25, LV[TOP], EDGE); box(S, V0 + 0.2, T.mid, LV[TOP] - 0.3, LV[TOP] + 0.05, 0, 0.05, EDGE); }
+  { const S = face('v', 4.05, -1, V0 + 0.3, T.mid); bx(4.05, 6.62, 5.05, T.mid, LV[TOP] - 0.25, LV[TOP], hb('#c3bfb4')); box(S, V0 + 0.2, T.mid, LV[TOP] - 0.3, LV[TOP] + 0.05, 0, 0.05, EDGE); }
   for (const { q, y, glass: g } of P.bars) if (g) {
     const [u, v, u2, v2] = q, L = Math.hypot(u2 - u, v2 - v), n = Math.max(1, Math.round(L / 1.5));
     for (let i = 0; i <= n; i++) bar([u + (u2 - u) * i / n, v + (v2 - v) * i / n, y], [u + (u2 - u) * i / n, v + (v2 - v) * i / n, y + 1.05], 0.045, STEEL);

@@ -24,15 +24,15 @@ const GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a',
    over, not from its middle; full: its walls go on up to the next storey */
 const LOOK = {
   bed: { wall: [[S.wash, '#dccfb4'], [S.wash, '#cdd6cb'], [S.wash, '#d9c9bd']], floor: [[S.parq, '#a8774c'], [S.parq, '#8f6442']], lamp: 'dome', profile: 2 },
-  bath: { wall: [[S.tile, '#e6e9e4'], [S.tile, '#d9e2dd']], floor: [[S.ftile, '#8d9490']], lamp: 'dome' },
-  cor: { wall: [[S.wash, '#e4d6b4']], floor: [[S.plain, '#7a3634']], lamp: 'spots', even: true }, lift: { wall: [[S.wash, '#e4d6b4']], floor: [[S.terr, '#b9ad98']], lamp: 'spots', even: true },
+  bath: { wall: [[S.tile, '#e6e9e4'], [S.tile, '#d9e2dd']], floor: [[S.ftile, '#aab1ac']], lamp: 'dome' },
+  cor: { wall: [[S.wash, '#f2e6cb']], floor: [[S.plain, '#9a4a45']], lamp: 'spots', even: true }, lift: { wall: [[S.wash, '#f2e6cb']], floor: [[S.terr, '#c6baa4']], lamp: 'spots', even: true },
   cage: { wall: [[S.paint, '#8ea691']], floor: [[S.terr, '#aba698']], lamp: 'dome', even: true, full: true }, lounge: { wall: [[S.wash, '#dfe2d6']], floor: [[S.parq, '#9a6e48']], lamp: 'spots', profile: 2 },
   office: { wall: [[S.wash, '#dedfd8']], floor: [[S.lino, '#8d8f88']], ceil: S.grid, lamp: 'strip' }, store: { wall: [[S.paint, '#a9b1ac']], floor: [[S.lino, '#8f8a7c']], lamp: 'strip' },
   meet: { wall: [[S.wash, '#dcd6c4']], floor: [[S.plain, '#4c5b70']], ceil: S.grid, lamp: 'strip', even: true }, dine: { wall: [[S.wash, '#ecd9ae']], floor: [[S.parq, '#b58653']], lamp: 'pend', even: true, profile: 2 },
   club: { wall: [[S.wash, '#c9b592']], floor: [[S.parq, '#8a5c3b']], lamp: 'pend', even: true, full: true, profile: 1 }, sky: { wall: [[S.wash, '#e2e2da']], floor: [[S.parq, '#93694a']], lamp: 'pend', even: true, full: true, profile: 2 },
   plant: { wall: [[S.wash, '#b9bcb8']], floor: [[S.terr, '#96948c']], lamp: 'strip' }, lobby: { wall: [[S.wash, '#e9dfc6']], floor: [[S.ftile, '#cbbfa6']], ceil: S.grid, lamp: 'panel', even: true },
   salon: { wall: [[S.wash, '#f0e4e2']], floor: [[S.ftile, '#dad6ce']], lamp: 'panel', even: true }, pub: { wall: [[S.paper, '#8d5636']], floor: [[S.parq, '#7b5234']], lamp: 'pend', even: true, profile: 1 },
-  plaza: { wall: [[S.wash, '#e8c87a']], floor: [[S.ftile, '#b37e57']], lamp: 'pend', even: true }, kitchen: { wall: [[S.tile, '#eceeea']], floor: [[S.ftile, '#a9a49a']], lamp: 'strip', even: true }, cafe: { wall: [[S.wash, '#ece4d2']], floor: [[S.parq, '#bb9062']], lamp: 'pend', even: true, profile: 2 }
+  plaza: { wall: [[S.wash, '#f1d48c']], floor: [[S.ftile, '#c08a62']], lamp: 'pend', even: true }, kitchen: { wall: [[S.tile, '#eceeea']], floor: [[S.ftile, '#a9a49a']], lamp: 'strip', even: true }, cafe: { wall: [[S.wash, '#ece4d2']], floor: [[S.parq, '#bb9062']], lamp: 'pend', even: true, profile: 2 }
 };
 LOOK.suite = LOOK.bed;
 const hash = (a, b = 0) => { let h = Math.imul(a * 73856093 ^ b * 19349663 ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
@@ -47,7 +47,7 @@ function regions(plan) {
   });
   for (const l of by) l.sort((p, q) => (q.pri || 0) - (p.pri || 0));
   // the room of (u, v) on the storey k: the one that holds it, else the nearest
-  const at = (k, u, v) => { let best = null, bd = 1e9; for (const r of by[k]) { const q = r.q, d = Math.max(q[0] - u, 0, u - q[2]) + Math.max(q[1] - v, 0, v - q[3]); if (d < 0.005) return r; if (d < bd) { bd = d; best = r; } } return best; };
+  const at = (k, u, v) => { let best = null, bd = 1e9; for (const r of by[k]) { const q = r.kind === 'club' ? [TOWER.u0 + 0.3, r.q[1], r.q[2], r.q[3]] : r.q, d = Math.max(q[0] - u, 0, u - q[2]) + Math.max(q[1] - v, 0, v - q[3]); if (d < 0.005) return r; if (d < bd) { bd = d; best = r; } } return best; };
   for (const w of plan.plan) for (const o of w.ops) if (o.win && w.out) { const c = (o.a + o.b) / 2, s = w.at - w.out * (w.t + 0.3), r = w.ax === 'v' ? at(w.k, s, c) : at(w.k, c, s); o.room = r; if (!r.win) r.win = { w, o }; }
   for (const l of by) for (const r of l) {
     const q = r.q, u = (q[0] + q[2]) / 2, v = (q[1] + q[3]) / 2, [lx, lz] = lmW(F, u, v); let n = U, wd = 0, fl = 2, occ = 1;
@@ -90,6 +90,7 @@ function* draw(plan, B, panes, rg) {
     }
     yield;
   }
+  setRoom(B, null); for (const q of [[-0.6, -0.05, 5.4, 51.4], [5.2, TOWER.v1 - 0.1, TOWER.u1, 69], [-0.4, 51.3, 5.4, 63.8]]) flat(q, Y(3.83), PAL.stone, true);   // the roofs of the ground floor keep the sun off its walls
   for (const l of rg.by) for (const r of l) {
     const q = r.q, y = Y(r.y), cage = r.kind === 'cage', S0 = cage && (q[1] < 0 ? STAIR_A : STAIR_B), top = cage && (S0 === STAIR_A ? r.k === 11 : r.k === TOP);
     const land = cage ? S0 === STAIR_A ? [q[0], S0.foot, q[2], S0.land] : [q[0], S0.land, q[2], S0.foot] : q, over = l.filter(o => (o.pri || 0) > (r.pri || 0)).map(o => o.q);
@@ -105,13 +106,14 @@ function* draw(plan, B, panes, rg) {
   for (const w of plan.plan) {
     const v = w.ax === 'v', P = (s, d, y) => v ? at(w.at + d, s, y) : at(s, w.at + d, y), N = v ? U : V, D = v ? V : U, look = (s, e) => v ? rg.at(w.k, w.at + e * (w.t + 0.12), s) : rg.at(w.k, s, w.at + e * (w.t + 0.12));
     const L = w.b - w.a; if (L < 0.02) continue; const holes = w.ops.map(o => [o.a - w.a, o.b - w.a, Y(o.y0), Y(o.y1)]);
+    if (w.out) { const d = w.out * (w.t - 0.1); setRoom(B, null); for (const [s0, s1, y0, y1] of cut(L, Y(w.y0) - 0.12, Y(w.y1) + (w.k === TOP - 1 ? -0.02 : 0.12), holes)) polyA(B, [P(w.a + s0, d, y0), P(w.a + s1, d, y0), P(w.a + s1, d, y1), P(w.a + s0, d, y1)], PAL.reveal, -N[0] * w.out, 0, -N[1] * w.out); }   // a leaf within the wall: the facade shows its outer side only and would let the sun through
     for (const e of [-1, 1]) {
       if (e === w.out) continue;
       const brk = rg.by[w.k].flatMap(r => { const q = r.q, d = w.at + e * (w.t + 0.12), on = v ? d > q[0] - 0.02 && d < q[2] + 0.02 : d > q[1] - 0.02 && d < q[3] + 0.02; return on ? (v ? [q[1], q[3]] : [q[0], q[2]]).map(s => s - w.a) : []; });
       for (const [s0, s1, y0, y1] of cut(L, Y(w.y0), Y(w.y1), holes, brk)) {
         const r = look(w.a + (s0 + s1) / 2, e), hi = r.L.full ? y1 : Math.min(y1, r.ly + r.ch); if (hi < y0 + 0.01) continue;
         room(r, r.wall[0]); polyA(B, [P(w.a + s0, e * w.t, y0), P(w.a + s1, e * w.t, y0), P(w.a + s1, e * w.t, hi), P(w.a + s0, e * w.t, hi)], r.wall[1], N[0] * e, 0, N[1] * e);
-        if (y0 < Y(w.y0) + 0.01 && r.kind !== 'bath') { room(r); const h = y0 + 0.09, d = e * (w.t + 0.015); polyA(B, [P(w.a + s0, d, y0), P(w.a + s1, d, y0), P(w.a + s1, d, h), P(w.a + s0, d, h)], r.kind === 'pub' || r.kind === 'club' ? PAL.dark : PAL.wood, N[0] * e, 0, N[1] * e); }
+        if (y0 < Y(w.y0) + 0.01 && r.kind !== 'bath' && !(r.kind === 'club' && w.k === FRAME[3] && (v ? w.at : w.a + s0) < 8.5)) { room(r); const h = y0 + 0.09, d = e * (w.t + 0.015); polyA(B, [P(w.a + s0, d, y0), P(w.a + s1, d, y0), P(w.a + s1, d, h), P(w.a + s0, d, h)], r.kind === 'pub' || r.kind === 'club' ? PAL.dark : PAL.wood, N[0] * e, 0, N[1] * e); }
       }
     }
     for (const [s, e] of [[w.a, -1], [w.b, 1]]) { const r = look(s + e * 0.1, w.out ? -w.out : 1); room(r); if (!w.out) polyA(B, [P(s, -w.t, Y(w.y0)), P(s, w.t, Y(w.y0)), P(s, w.t, Math.min(Y(w.y1), r.ly + r.ch)), P(s, -w.t, Math.min(Y(w.y1), r.ly + r.ch))], r.wall[1], D[0] * e, 0, D[1] * e); }
@@ -138,7 +140,7 @@ function* draw(plan, B, panes, rg) {
     }
     if (o.glass) { const e = -w.out, h = (o.b - o.a) / 2; for (const m of [o.a - h / 2, o.b + h / 2]) { const p = P(m, e * (w.t + 0.05), 0); windowPane(panes, { ser: true }, { x1: p[0], z1: p[2], tx: -N[1] * w.out, tz: N[0] * w.out, nx: N[0] * w.out, nz: N[1] * w.out, s0: -h / 2, s1: h / 2, y0: lo + 0.02, y1: hi, panes: 1, deep: 0, tint: [40, 46, 48] }, r); } return; }
     if (!o.leaf) return;
-    const pub = q => ['cor', 'cage', 'lobby', 'sky', 'lift'].includes(q.kind), m = (o.a + o.b) / 2, e = w.out ? -w.out : pub(look(m, 1)) && !pub(look(m, -1)) ? -1 : 1, q = look(m, e), [q0, q1] = w.ax === 'v' ? [q.q[1], q.q[3]] : [q.q[0], q.q[2]], s = o.a - q0 < q1 - o.b ? o.a : o.b, k = s === o.a ? 1 : -1, W = o.b - o.a - 0.06;
+    const pub = q => ['cor', 'cage', 'lobby', 'sky', 'lift'].includes(q.kind), m = (o.a + o.b) / 2, in1 = look(m, 1), e = w.out ? -w.out : in1.kind === 'bath' || pub(in1) && !pub(look(m, -1)) ? -1 : 1, q = look(m, e), [q0, q1] = w.ax === 'v' ? [q.q[1], q.q[3]] : [q.q[0], q.q[2]], s = o.a - q0 < q1 - o.b ? o.a : o.b, k = s === o.a ? 1 : -1, W = o.b - o.a - 0.06;
     const wood = r.kind === 'plant' || r.kind === 'store' || q.kind === 'store' || w.out ? hb('#7e8a86') : PAL.leaf, p = (d, a, h0, h1, ha, hd, c) => { const g = P(s + k * a, e * (w.t + d), 0); box(B, g[0], g[2], N[0], N[1], ha, hd, h0, h1, c); };
     room(q); p(W / 2, 0.02, lo + 0.01, hi - 0.02, W / 2, 0.02, wood); for (const [h0, h1] of [[0.18, 0.92], [1.08, 1.98]]) p(W / 2, 0.02, lo + h0, lo + h1, W / 2 - 0.13, 0.026, sh(wood, 0.9)); p(W - 0.08, 0.02, lo + 0.98, lo + 1.03, 0.05, 0.07, PAL.steel);
     if (r.n && !w.out && look(m, -e).kind === 'cor') { room(look(m, -e)); const g = P(s - k * 0.22, -e * (w.t + 0.012), 0); box(B, g[0], g[2], D[0], D[1], 0.08, 0.012, lo + 1.5, lo + 1.6, PAL.brass); }   // the plate with the number of the room
@@ -222,6 +224,11 @@ function* draw(plan, B, panes, rg) {
     else if (L === 'panel') grid(3, 3.2, (u, v) => turned(u - 0.29, u + 0.29, v - 0.29, v + 0.29, y - 0.02, y, PAL.shade));
     else if (L === 'strip') grid(3, 3.4, (u, v) => turned(u - 0.07, u + 0.07, v - 0.6, v + 0.6, y - 0.07, y, PAL.shade));
     else if (r.kind !== 'club' || r.k === FRAME[3]) grid(r.wave ? 4.4 : 3.4, r.wave ? 4.6 : 3.4, (u, v) => { const t = r.wave ? Y(wave(v) - WAVE_T) : y, h = r.ly + (r.wave ? 2.7 : r.kind === 'club' ? 2.05 : 2.35); if (t < h + 0.2 || v < 5.2 && r.wave) return; room(r, S.shade); pole(u, v, h, [[0, 0], [0.2, 0.02], [0.23, 0.09], [0.06, 0.24]], 10, r.kind === 'pub' ? hb('#d9a45a') : PAL.shade); room(r); bar([u, v, h + 0.22], [u, v, t], 0.012, PAL.black); });
+    if (r.kind === 'cor' && r.k && H > 12) for (let v = q[1] + 2.6, i = 0; v < q[3] - 1; v += 3, i++) for (const [u, e] of [[q[0], 1], [q[2], -1]]) {   // lamps on the walls of a corridor, pictures between them, where no door is
+      if (plan.plan.some(w => w.k === r.k && w.ax === 'v' && Math.abs(w.at - u) < 0.2 && w.ops.some(o => o.a < v + 0.6 && o.b > v - 0.6))) continue;
+      const [a, b] = e > 0 ? [u, u + 0.1] : [u - 0.1, u]; if ((i + (e > 0)) % 2) { room(r, S.shade); turned(a, b, v - 0.09, v + 0.09, r.ly + 1.62, r.ly + 1.9, PAL.shade); room(r); turned(Math.min(u, u + e * 0.03), Math.max(u, u + e * 0.03), v - 0.05, v + 0.05, r.ly + 1.52, r.ly + 1.62, PAL.brass); }
+      else { room(r); const c = [PAL.green, PAL.navy, PAL.sand][(i + r.k) % 3]; for (const [d, h, k] of [[0.025, 0, PAL.dark], [0.032, 0.05, PAL.linen], [0.036, 0.13, c]]) turned(Math.min(u, u + e * d), Math.max(u, u + e * d), v - 0.4 + h, v + 0.4 - h, r.ly + 1.25 + h, r.ly + 1.85 - h, k); }
+    }
     if (r.kind === 'bed' && r.win) {
       const w = r.win.w.at - r.win.w.out * (r.win.w.t + 0.1), c = [hb('#3d4d73'), hb('#475a84'), hb('#8d9ab0')][Math.floor(hash(r.n, 21) * 3)]; room(r);
       for (const [a, b] of [[q[1] + 0.08, q[1] + 0.78], [q[3] - 0.78, q[3] - 0.08]]) for (let i = 0; i < 7; i++) { const v0 = a + (b - a) * i / 7, v1 = a + (b - a) * (i + 1) / 7, d = i % 2 ? 0.035 : -0.035; for (const e of [-1, 1]) polyA(B, [at(w + d, v0, r.ly + 0.04), at(w - d, v1, r.ly + 0.04), at(w - d, v1, y - 0.06), at(w + d, v0, y - 0.06)], i % 2 ? c : sh(c, 0.92), U[0] * e, 0, U[1] * e); }
