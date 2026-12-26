@@ -88,8 +88,9 @@ $('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
 /* SET.perfHud: 1 — the performance line, 2 — the panel; the settings and F3 both save, so onChange applies it. A touch
-   screen shows neither: its counter of the frame rate (hud.js) goes with 0 */
-const applyPerfHud = () => { $('stPerf').hidden = SET.perfHud !== 1; $('stFull').hidden = SET.perfHud !== 2; $('mpFps').hidden = TOUCH && !SET.perfHud; STATE.hudTimer = 0; };
+   screen has no line but the counter of the frame rate (hud.js), which goes with 0; body.f3-on makes room there for the
+   panel (style.css) */
+const applyPerfHud = () => { $('stPerf').hidden = SET.perfHud !== 1; $('stFull').hidden = SET.perfHud !== 2; document.body.classList.toggle('f3-on', SET.perfHud === 2); $('mpFps').hidden = TOUCH && !SET.perfHud; STATE.hudTimer = 0; };
 onChange(applyPerfHud); applyPerfHud();
 big.addEventListener('click', e => { if (e.target === big) closeMap(); });
 /* «Вернуться в игру» on the card the «?» button opens: the fight goes on from the same spot */
