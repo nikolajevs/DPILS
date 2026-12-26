@@ -260,13 +260,13 @@ function loadModels(onPart) {
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
-let unseen = null, cars = null;   // the altars, the dome and the cars: compiled with the samples, never drawn
+let extras = null, cars = null;   // the altars, the dome and the cars: compiled with the samples, never drawn
 /* For their shaders, asked for before they join the scene. The altars and the dome wait for no file; how the pictures of
    the cars are packed is known once a model has come (src/render/pack.js packing) */
 function modelSamples() {
-  if (!unseen) { unseen = new THREE.Group(); unseen.visible = false; unseen.add(holySample(), domeSample()); }
-  if (samples && !cars) unseen.add(cars = carSample());
-  return samples ? [samples, unseen] : [unseen];
+  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample()); }
+  if (samples && !cars) extras.add(cars = carSample());
+  return samples ? [samples, extras] : [extras];
 }
 // on: the samples into the scene just before its warm-up, their textures (and those of the arms) to the GPU, one at a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
