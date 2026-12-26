@@ -1,5 +1,7 @@
 import { account } from './identity.js';
 import { serverPick, serverReady, serverUrl } from './server.js';
+import { onBack } from '../core/away.js';
+import { TOUCH } from '../render/device.js';
 
 /* ---------- the social connection: the teams of the players ----------
    One WebSocket on the server's path /social (server/social.mjs), open for as long as the page is and an account is
@@ -44,6 +46,10 @@ function onMsg(m) {
     case 'auth-required': SOC.off = true; emit('state'); break;   // the key is not an account here any more (auth.js asks to sign in again)
   }
 }
+// back on the page, or back on the net: at once, not after the pause of the retries. A phone that was away for a minute has a dead connection even if it does not know yet
+const again = () => { wait = 2000; connect(); };
+onBack(ms => { if (!ws || (TOUCH && ms > 60000)) again(); });
+window.addEventListener('online', () => { if (!ws) again(); });
 window.addEventListener('dpils-account', () => { SOC.off = false; wait = 2000; connect(); });
 serverReady.then(connect);
 

@@ -1373,6 +1373,11 @@ export function createGame(opts) {
           if (acc && !who) { send(p, { t: 'auth-required' }); conn.close(); return; }   // an account is mandatory: the key must belong to an account of this server
           const ban = who && opts.mod ? opts.mod.banOf(who.name) : null;   // a banned account stays out (moderation.mjs): the term and the reason go to its screen
           if (ban) { send(p, { t: 'banned', left: ban.until ? Math.max(0, ban.until - t0) : 0, why: ban.why || undefined }); conn.close(); return; }
+          // the same page comes back while its dead connection is still open here (a phone after a call, another network): the
+          // old body leaves by the usual rules, then the new one comes. Another page of the account is a 'duplicate' below
+          const old = who && sessions.get(who.name);
+          p.sid = /^[0-9a-f]{24}$/.test(m.sid || '') ? m.sid : ''; p.leave = () => { handle.close(); conn.close(); };
+          if (old && p.sid && old.sid === p.sid) old.leave();
           if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }
           const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took

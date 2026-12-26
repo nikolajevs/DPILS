@@ -5,6 +5,7 @@ import { P, keys, touch } from './player.js';
 import { SET, onChange, save } from './settings.js';
 import { camera, canvas } from '../render/renderer.js';
 import { $ } from '../core/env.js';
+import { onAway } from '../core/away.js';
 import './gfx-panel.js';   // the «Графика» tab of the settings: the level, the single things over it, the performance line
 
 /* ---------- input ---------- */
@@ -79,7 +80,9 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'F3') { SET.perfHud = (SET.perfHud + 1) % 3; save(); }   // the performance line of the status, the full panel, neither
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); JOY.run = false; stopTouchMove(); });
+// the window lost the focus or the page is put aside: the fingers and the buttons that were down may never tell that they went up
+const letGo = () => { keys.clear(); JOY.run = false; stopTouchMove(); lookId = null; drag = false; };
+window.addEventListener('blur', letGo); onAway(letGo);
 $('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };

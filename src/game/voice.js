@@ -1,3 +1,5 @@
+import { speaker, wakeSound } from './speaker.js';
+
 /* ---------- voice chat ----------
    Every player is connected to every other by WebRTC (audio only, peer to peer: the game server just passes the
    handshake). The microphone is a push-to-talk key. What a player hears is decided here, by the listener: a teammate
@@ -9,7 +11,7 @@ const HEAR = 30;   // metres an enemy can be heard from
 
 function createVoice({ myId, send, info, onSpeaking }) {
   const peers = new Map(); let track = null, ctx = null, master = null, vol = 1, talking = false, acc = 0;
-  const audio = () => { if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; ctx = new A(); master = ctx.createGain(); master.gain.value = vol; master.connect(ctx.destination); } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
+  const audio = () => { if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; ctx = new A(); master = ctx.createGain(); master.gain.value = vol; master.connect(speaker(ctx)); } wakeSound(ctx); return ctx; };
   async function offer(p) { const o = await p.pc.createOffer(); await p.pc.setLocalDescription(o); send(p.id, { sdp: { type: o.type, sdp: p.pc.localDescription.sdp } }); }
   function attach(p, stream) {
     const a = new Audio(); a.srcObject = stream; a.muted = true; a.play().catch(() => {});   // Chrome only lets a remote stream flow when an element holds it
@@ -41,8 +43,9 @@ function createVoice({ myId, send, info, onSpeaking }) {
     for (const [id, p] of peers) if (!want.has(id)) { try { p.pc.close(); if (p.el) p.el.srcObject = null; } catch (e) {} peers.delete(id); }
     for (const id of want) ensure(id);
   }
+  const live = () => !!track && track.readyState === 'live';   // a phone call takes the microphone for good: it is asked for again
   async function enableMic() {
-    if (track) return true;
+    if (live()) return true;
     try {
       audio(); const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       track = s.getAudioTracks()[0]; track.enabled = talking;
@@ -63,10 +66,10 @@ function createVoice({ myId, send, info, onSpeaking }) {
     }
     onSpeaking(speaking, talking && !!track);
   }
-  function close() { for (const p of peers.values()) { try { p.pc.close(); } catch (e) {} } peers.clear(); if (track) track.stop(); track = null; }
+  function close() { for (const p of peers.values()) { try { p.pc.close(); } catch (e) {} } peers.clear(); if (track) track.stop(); track = null; if (ctx) ctx.close().catch(() => {}); ctx = master = null; }
   const status = () => [...peers.values()].map(p => ({ id: p.id, conn: p.pc.connectionState, ice: p.pc.iceConnectionState, signaling: p.pc.signalingState, track: !!p.gain, gain: p.gain ? +p.gain.gain.value.toFixed(2) : 0, speaking: p.speaking, ctx: ctx && ctx.state }));
   const setVolume = v => { vol = v; if (master) master.gain.value = v; };
-  return { close, status, setVolume, enableMic, signal, setPeers, talk, update, get hasMic() { return !!track; } };
+  return { close, status, setVolume, enableMic, signal, setPeers, talk, update, get hasMic() { return live(); } };
 }
 
 export { HEAR, createVoice };

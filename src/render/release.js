@@ -20,9 +20,9 @@ import { renderer, scene } from './renderer.js';
    Not here: the decoded pictures of the models (ImageBitmap): the lobby draws the same textures with its own renderer
    (src/ui/lobby.js) and the characters of other players come into the fight later, so they still need them.
 
-   A lost WebGL context would come back with the city's buffers and canvases empty: the page reloads instead (three
-   uploads everything anew from the arrays, which are gone). localStorage 'dpils-norelease' set to 1 keeps every copy
-   (to compare). */
+   A lost WebGL context would come back with the city's buffers and canvases empty: the page reloads instead
+   (src/render/context-loss.js; three uploads everything anew from the arrays, which are gone). localStorage
+   'dpils-norelease' set to 1 keeps every copy (to compare). */
 const RELEASE = { bytes: 0, attrs: 0, canvases: 0, canvasBytes: 0, data: 0, readBacks: 0 };
 const gl = renderer.getContext();
 const GLBUF = new WeakMap();   // a dropped attribute → its WebGL buffer
@@ -103,11 +103,5 @@ function free(cv, ts) {
     } });
   }
 }
-
-renderer.domElement.addEventListener('webglcontextrestored', () => {
-  if (!RELEASE.attrs && !RELEASE.canvases) return;
-  console.warn('release: the WebGL context came back, but the city\'s buffers were let go — reloading the page');
-  location.reload();
-});
 
 export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseData, releaseOnUpload };
