@@ -44,7 +44,10 @@ const VERT = own => `
 #include <common>
 ${own ? own.attrs + own.vars : ''}attribute float aGrp; attribute float aEdge; varying float vE; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
 void main() {
-  vec4 p = modelMatrix * vec4(position, 1.0); p.xz += uAside; p.y += terrainH(p.xz);
+  vec4 p = modelMatrix * vec4(position, 1.0); p.xz += uAside;
+#ifndef TERR_BAKED
+  p.y += terrainH(p.xz);
+#endif
   vP = p.xyz; vK = 0.0; vE = ${EDGE_VERT};
 #ifdef GROWS
   vC = pow(color, vec3(2.2)); vK = uKind < 0.0 ? floor(aGrp * 255.0 + 0.5) : uKind; if (vK > 9.5) vK = 0.0;${own ? own.vert : ''}
