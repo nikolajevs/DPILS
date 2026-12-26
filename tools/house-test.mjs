@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { FUEL_DROP } from '../src/landmarks/fuel-plan.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { SERVICE_DROP } from '../src/landmarks/service-plan.mjs';
-import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
+import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';

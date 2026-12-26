@@ -42,7 +42,7 @@
       random open ground, never a house; the fallen of the fight stand up for it, the burn outside hurts (no kill
       credit), no respawn, the one it took cannot come back, the last survivor (the last team) wins and the guns
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
-   3. Bots spare each other outside events. A real cargo fight on a flat arena (12 s of real time)
+   3. Bots spare each other outside events. A real cargo fight on a flat arena (12 s of the virtual clock)
       checks that bots still see, shoot and kill each other in the event.
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
@@ -60,6 +60,7 @@ import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stor
 import { dayPhase } from '../server/daycycle.mjs';
 import { mapLoot } from '../server/loot.mjs';
 import { PLACES } from '../src/ui/places.mjs';
+import { wait } from './clock.mjs';
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -630,7 +631,7 @@ console.log('blast push (explode):');
   const k0 = Math.hypot(bot.bot.kx, bot.bot.kz);
   ok(bot.alive && k0 > 2, 'the bot got the knockback', String(k0));
   clock += 300;   // the think tick takes dt 0.2 of it: the bot slides and the push decays
-  await new Promise(r => setTimeout(r, 250));   // let the real think clock fire
+  await wait(250);   // let the real think clock fire
   ok(Math.hypot(bot.bot.kx, bot.bot.kz) < k0, 'the bot slide decays');
   g.stop();
 }
@@ -1906,14 +1907,14 @@ console.log('bot truce (controlled clock):');
 }
 
 /* ---------- a real fight over the cargo ---------- */
-console.log('cargo fight (8 hard bots, 12 s of real time):');
+console.log('cargo fight (8 hard bots, 12 s of the virtual clock):');
 {
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 60, bases: [base(0, -25, 4), base(0, 25, 4)] }, level: 'hard', name: 'bots' });
   const S = seat(g, conn());
   msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
   for (let i = 0; i < 8; i++) g.addBot();
   g.cargoDrop();   // the whole arena fits within the approach to the falling crate
-  await new Promise(r => setTimeout(r, 12000));
+  await wait(12000);
   const kills = S.all('kill').filter(m => m.killer !== m.victim && g.players.get(m.killer).bot && g.players.get(m.victim).bot), heads = kills.filter(m => m.head).length, shots = S.all('shot').length;
   g.stop();
   console.log(`  bots: ${shots} shots, ${kills.length} kills (${heads} headshots)`);

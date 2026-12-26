@@ -2,7 +2,7 @@
 // it, open from end to end to a body, a look, a shot and a grenade, its sides in the way of all of them, and the bots
 // go through it.
 import assert from 'node:assert/strict';
-import { loadWorld } from '../server/world.mjs';
+import { loadWorld } from './city-world.mjs';
 import { createBrain } from '../server/bots.mjs';
 import { NADE_STEP } from '../server/combat.mjs';
 import { LENGTH, SIDE, floorY, point, vault } from '../src/world/vidzemes-tunnel.mjs';

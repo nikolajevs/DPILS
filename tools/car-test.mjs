@@ -17,6 +17,7 @@ import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { wait } from './clock.mjs';
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -580,7 +581,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(a.drive === car0 && car0.driver === a.id && A.last('car').c[8] === a.id && Math.abs(a.x - sx) < 0.01 && Math.abs(a.z - sz) < 0.01, 'in at the door: the driver sits in the car', JSON.stringify(A.last('car')));
   clock += 500; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -10, 0, 0, 0, 20, 0] });
   ok(car0.z === -10 && Math.abs(a.z - seatOf(car0)[2]) < 0.01, 'the driver\'s state moves the car, and him with it, whatever his own x and z say', f2(car0.z) + ' / ' + f2(a.z));
-  const snap = () => new Promise(r => setTimeout(r, 1000 / 15 + 20));
+  const snap = () => wait(1000 / 15 + 20);
   const brakes = (...code) => {
     clock += 150; msg(A, { t: 'state', h: 1.1, c: [14, 0, -10, 0, 0, 0, 12, 0, 0, null, ...code] });
   };
@@ -713,10 +714,10 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(w.hp < 100, 'it runs over who stands in its way', String(w.hp));
   clock += 100; msg(A, { t: 'shove', id: a.id, c: [2, 0, car.z - 0.1, 0, 0, 0, 0, 0, 0, wy] });
   ok(!car.by && B.last('car').c[4] === +car.z.toFixed(2) && !B.last('car').c[15], 'and tells where it stopped');
-  for (let i = 0; i < 30 && car.wy; i++) { clock += 100; await new Promise(r => setTimeout(r, 55)); }
+  for (let i = 0; i < 30 && car.wy; i++) { clock += 100; await wait(55); }
   ok(!car.wy && Math.abs(car.y) < 0.02, 'on a bridge it stands on the deck, not on the river under it', f2(car.y));
   // the page gone: it stops where it was
-  Object.assign(car, { by: 999, byT: clock, v: 10, wy: null }); clock += 100; await new Promise(r => setTimeout(r, 120));
+  Object.assign(car, { by: 999, byT: clock, v: 10, wy: null }); clock += 100; await wait(120);
   ok(!car.by && car.v === 0 && Math.abs(car.y) < 0.1, 'left by a page that is gone it stands where it was', f2(car.y));
   g.stop();
 }

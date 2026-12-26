@@ -3,7 +3,7 @@
 // and the posts of the bots.
 import assert from 'node:assert/strict';
 import { createBrain } from '../server/bots.mjs';
-import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
+import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
 import { pip, rampY, slabAt } from '../src/buildings/warehouses.mjs';

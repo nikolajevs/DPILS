@@ -14,7 +14,8 @@ const uv = (x, z) => [(x - W0[0]) * F[2] + (z - W0[1]) * F[3], -(x - W0[0]) * F[
 const S = STOPS.map(([ax, az, bx, bz, r, top, bot]) => [...uv(ax, az), ...uv(bx, bz), r, top, bot]);
 for (const s of S) { const m = 0.5 + s[4]; for (let i = Math.floor(Math.min(s[0], s[2]) - m); i <= Math.floor(Math.max(s[0], s[2]) + m); i++) for (let j = Math.floor(Math.min(s[1], s[3]) - m); j <= Math.floor(Math.max(s[1], s[3]) + m); j++) { const k = k2(i + 100, j + 100); let l = G.get(k); if (!l) G.set(k, l = []); l.push(s); } }
 const R = 0.45, STEP = 0.4, street = (u, v) => (P.indoors(u, v) && !(u > 62 && u < 66 && v > 30) ? -9 : 0.15 + 0.85 * Math.max(0, Math.min(1, u / 80)));
-const treadAt = (u, v, lim) => { let y = -9; for (const t of P.treads) if (t.y <= lim && t.y > y) { const us = t.ring.map(p => p[0]), vs = t.ring.map(p => p[1]); if (u >= Math.min(...us) && u <= Math.max(...us) && v >= Math.min(...vs) && v <= Math.max(...vs)) y = t.y; } const f = P.FRONT; if (u > f.u0 && u < 0 && v > f.v0 && v < f.v1) { const s = Math.min(f.n, Math.floor((u - f.u0) / f.run) + 1) * f.rise; if (s <= lim) y = Math.max(y, s); } return y; };
+const TREADS = P.treads.map(t => { const us = t.ring.map(p => p[0]), vs = t.ring.map(p => p[1]); return { y: t.y, u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) }; });
+const treadAt = (u, v, lim) => { let y = -9; for (const t of TREADS) if (t.y <= lim && t.y > y && u >= t.u0 && u <= t.u1 && v >= t.v0 && v <= t.v1) y = t.y; const f = P.FRONT; if (u > f.u0 && u < 0 && v > f.v0 && v < f.v1) { const s = Math.min(f.n, Math.floor((u - f.u0) / f.run) + 1) * f.rise; if (s <= lim) y = Math.max(y, s); } return y; };
 function floorOf(u, v, lim) { const [x, z] = lmW(F, u, v); return Math.max(street(u, v), treadAt(u, v, lim), wh.stand(x, z, lim)); }
 function free(u, v, y) {
   for (const s of G.get(k2(Math.floor(u) + 100, Math.floor(v) + 100)) || []) { if (y >= s[5] - 0.05 || y + 1.9 <= s[6]) continue; const dx = s[2] - s[0], dz = s[3] - s[1], l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((u - s[0]) * dx + (v - s[1]) * dz) / l)) : 0; if (Math.hypot(u - s[0] - dx * t, v - s[1] - dz * t) < R + s[4] - 0.02) return false; }
@@ -49,7 +50,7 @@ for (const { path } of plan.posts) for (let i = 1; i + 1 < path.length; i++) { c
 
 /* the game server: the same house there; the ways of the bots from the street into it and out into the courtyard */
 if (!process.argv.includes('plan')) {
-  const { loadWorld } = await import('../server/world.mjs'), { createBrain } = await import('../server/bots.mjs'), world = loadWorld(), W = (u, v) => lmW(F, u, v);
+  const { loadWorld } = await import('./city-world.mjs'), { createBrain } = await import('../server/bots.mjs'), world = loadWorld(), W = (u, v) => lmW(F, u, v);
   const look = (a, b) => { const [p, q] = [a, b].map(([u, v, y]) => { const [x, z] = W(u, v); return [x, y, z]; }), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); return world.sightPath(p, q.map((c, i) => (c - p[i]) / d), d) > d - 0.3; };
   for (const [a, b, free, what] of [[[-3, 14.65, 2.8], [20, 14.65, 2.8], true, 'from the portico into the theatre'], [[-3, 12.9, 2.8], [6, 12.9, 2.8], false, 'through the wall of the portico'], [[20, 15, 3], [46, 15, 4], true, 'from the hall to the stage'], [[17.4, 14.5, 7.8], [36, 15, 3], true, 'from the balcony to the forestage'], [[20, 15, 3], [20, 15, 13], true, 'up under the ceiling of the hall'], [[82, 25, 3], [82, 25, 6], false, 'through a floor'], [[54.87, -22, 9], [54.87, -10, 9], true, 'in through a window of the concert hall'], [[64, 50, 2], [64, 20, 2], true, 'through the gateway']]) ok(look(a, b) === free, `a look ${what}`);
   for (const [u, v, y] of [[8, 20, FL[0]], [60, -12, FL[0]], [82, 26.5, FL[0]], [66, 16, 1]]) { const h = world.floorAt(...W(u, v)); ok(Math.abs(h - y) < 0.12, `the floor at ${u}, ${v}: ${h.toFixed(2)}, in the plan ${y}`); }
@@ -63,4 +64,4 @@ if (!process.argv.includes('plan')) {
   }
   ok(world.stairPosts().filter(q => q.bld.wh?.at === wh.at).length === plan.posts.length, 'the bots do not know the stairs');
 }
-console.log(bad ? `${bad} failures` : 'Vienības nams: ok'); process.exit(bad ? 1 : 0);
+console.log(bad ? `${bad} failures` : 'Vienības nams: ok'); process.exitCode = bad ? 1 : 0;
