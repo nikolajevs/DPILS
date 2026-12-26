@@ -15,7 +15,7 @@ import { drawBaked, onGround } from '../world/bake.js';
    the quarters behind the camera are culled whole. A flower is a handful of meshes (one per material), so a quarter of
    flowers is some twenty draw calls: a quarter is drawn only while one of its flowers is as near as the near trees
    (floraLod, from updateLod in src/render/post.js) — farther a flower is a pixel or less. They keep off the footways,
-   the beds, the playgrounds, the water and the roads. The flowers of the file are in centimetres and are scaled by a hundredth. They stand at y = 0: the
+   the beds, the playgrounds, the water and the roads. A flower is 20 to 32 cm tall, whatever its size in the file (top, in build). They stand at y = 0: the
    terrain lift of the page raises them after the instance matrix (a phone has the heights in the matrices: src/world/bake.js).
    On a phone and on Intel's built-in graphics (LITE) only the flowers that near are drawn, not their quarter: that was
    some 160 thousand triangles, out to 3 km, for one flower by the eye. The whole city is one set of meshes there, and its
@@ -56,7 +56,8 @@ async function build(flowers) {
     f.updateMatrixWorld(true);
     const parts = [];
     f.traverse(o => { if (o.isMesh) parts.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld), mat: o.material }); });
-    return parts.length ? { parts, list: [] } : null;
+    let top = 0; for (const { geo } of parts) { geo.computeBoundingBox(); top = Math.max(top, geo.boundingBox.max.y); }
+    return top > 0 ? { parts, top, list: [] } : null;   // top: how tall it is in its file
   }).filter(Boolean);
   let flowerN = 0;
   for (const r of PARK_RINGS) {
@@ -67,7 +68,7 @@ async function build(flowers) {
     const pts = await spots(r, 12 * (fn - 1) + 6);
     for (let i = 0; i < fn && flowerN < 500 && fsets.length; i++) {
       const p = pts[(i * 12 + 5) % pts.length]; if (!p) break;
-      const set = fsets[i % fsets.length], h = hash(p[0] * 3.1 + p[1] * 7.7), s = 0.007 + h * 0.004;
+      const set = fsets[i % fsets.length], h = hash(p[0] * 3.1 + p[1] * 7.7), s = (0.2 + h * 0.12) / set.top;
       Q.setFromAxisAngle(UP, h * Math.PI * 2); M.compose(V.set(p[0], 0, p[1]), Q, S.set(s, s, s));
       set.list.push(M.clone()); flowerN++;
     }
