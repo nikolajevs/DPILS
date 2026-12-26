@@ -1,4 +1,4 @@
-/* The check of src/game/far-work.mjs, the far models of the fighters: on made-up models (a box, a thin barrel, an arm of
+/* The check of src/game/far-work.mjs, the far models of the fighters and the cars: on made-up models (a box, a thin barrel, an arm of
    two bones, a sheet with holes) each far model has to stay within a cube of the model it is made of, keep its colour and
    its two sides, hang on the same bones and leave out the holes. Run by npm test (a moment). */
 import { farWork } from '../src/game/far-work.mjs';
@@ -37,6 +37,10 @@ function sound(name, out, src, skinned) {   // what holds for every far model
   const s = tube(0, 0.6, 0.008, 0.005), out = run([part(s)]); sound('a barrel', out, s.p);
   ok('a barrel keeps its thickness', out.every(g => { const [a, b] = box(g.position); return b[1] - a[1] > 0.008 && b[2] - a[2] > 0.008; }));
   ok('its colour and surface', out.every(g => g.color.every((v, i) => Math.abs(v - [0.5, 0.25, 0.1][i % 3]) < 1e-6) && g.surf.every((v, i) => Math.abs(v / 255 - [0.7, 0.2, 1, 1][i % 4]) < 0.003) && !g.glow));
+}
+{ // a wheel with its paint in the vertices: dark from its middle on, light before it; the colour of the material on top
+  const s = tube(0, 0.6, 0.2, 0.01), vc = Float32Array.from(s.p, (v, i) => s.p[i - i % 3] < 0.3 ? 1 : 0.1), out = run([part({ ...s, vc })]); sound('a painted wheel', out, s.p);
+  ok('the paint of the vertices is kept', out.every((g, l) => g.color.every((v, i) => { const x = g.position[i - i % 3], c = [0.5, 0.25, 0.1][i % 3]; return Math.abs(x - 0.3) < CELLS[l] || Math.abs(v - c * (x < 0.3 ? 1 : 0.1)) < 1e-6; })));
 }
 { // an arm of two bones, in a file of another scale
   const s = tube(0, 6, 0.4, 0.05, { at: 3 }), S = 0.1; for (let i = 0; i < s.w.length; i += 4) { const x = s.p[3 * i / 4], q = x > 3.2 ? 1 : x < 2.8 ? 0 : (x - 2.8) / 0.4; s.w[i] = 1 - q; s.w[i + 1] = q; }

@@ -9,7 +9,7 @@
    m: { cells: [metres, …], unit: metres to a unit of the positions, skinned, parts: [{
      p, n (3 numbers to a vertex), m, nm (the matrices that take them into the frame of the model), index | null, flip (a
      mirroring matrix), j, w (the four bones of a vertex) | null, bone (of a stiff piece on a skeleton, −1 without),
-     uv: { name: 2 numbers to a vertex }, maps: { c, r, a, e: { d: RGBA bytes, size, uv: its name, m: its matrix } | null },
+     vc: the colour of each vertex, 3 numbers | null, uv: { name: 2 numbers to a vertex }, maps: { c, r, a, e: { d: RGBA bytes, size, uv: its name, m: its matrix } | null },
      col, glow: [r, g, b], rough, metal, spec, ao: numbers, rm, mm: the map r tells the
      roughness, the metal; cut: the opacity under which a triangle is a hole, 0 if there are none, opacity }] }
    → per cell { position, normal, color, surf (roughness, metal, specular, occlusion), glow | null, skinIndex, skinWeight, index } */
@@ -63,8 +63,7 @@ function pour(bin, o, unit) {
     for (let k = 0; k < 3; k++) {   // each corner takes a third of the triangle
       const i = t[k], j = t[(k + 1) % 3], l = t[(k + 2) % 3], c = a[k] = id[i], q = S * c, r = bin.a;
       r[q] += w; r[q + 1] += w * p[3 * i]; r[q + 2] += w * p[3 * i + 1]; r[q + 3] += w * p[3 * i + 2]; r[q + 4] += w * nn[3 * i]; r[q + 5] += w * nn[3 * i + 1]; r[q + 6] += w * nn[3 * i + 2];
-      if (C) { const d = C.d, g = h[k]; r[q + 7] += w * LIN[d[g]] * o.col[0]; r[q + 8] += w * LIN[d[g + 1]] * o.col[1]; r[q + 9] += w * LIN[d[g + 2]] * o.col[2]; }
-      else { r[q + 7] += w * o.col[0]; r[q + 8] += w * o.col[1]; r[q + 9] += w * o.col[2]; }
+      const d = C && C.d, g = h[k], tint = o.vc; for (let v = 0; v < 3; v++) r[q + 7 + v] += w * (d ? LIN[d[g + v]] : 1) * o.col[v] * (tint ? tint[3 * i + v] : 1);
       let rough = o.rough, metal = o.metal; if (R) { const g = R.at(i, j, l); if (o.rm) rough *= R.d[g + 1] / 255; if (o.mm) metal *= R.d[g + 2] / 255; }
       r[q + 10] += w * rough; r[q + 11] += w * metal; r[q + 12] += w * o.spec; r[q + 13] += w * (O ? 1 + (O.d[O.at(i, j, l)] / 255 - 1) * o.ao : 1);
       if (glows) { const g = E ? E.at(i, j, l) : 0; for (let v = 0; v < 3; v++) r[q + 14 + v] += w * o.glow[v] * (E ? LIN[E.d[g + v]] : 1); }

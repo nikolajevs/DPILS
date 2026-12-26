@@ -55,6 +55,13 @@ function feed(t) {
   while (t.queue.length) { let h = null; for (const c of t.crew) if (c.busy < 2 && (!h || c.busy < h.busy)) h = c; if (!h) return; give(t, h, t.queue.shift()); }
 }
 function give(t, h, m) { const p = t.wait.get(m.id); p.by = h; h.busy++; h.w.postMessage(m, p.gave || []); }
+/* After the build the team is gone: one helper for as long as work() runs. Several works may overlap (a figure is put on
+   while a car comes): the helper goes with the last of them */
+let users = 0, lent = false;
+async function withHelper(work) {
+  users++; if (!team) { openHelpers(1); lent = true; }
+  try { return await work(); } finally { if (!--users && lent) { lent = false; closeHelpers(); } }
+}
 /* a piece of work for the next free helper, or for the one that keeps its first part (by, from its answer); gave: the
    buffers it takes away with it
    → a promise of { out: its answer, by } */
@@ -63,4 +70,4 @@ function ask(m, by = null, gave = null) {
   return new Promise((done, no) => { m.id = t.next++; t.wait.set(m.id, { done, no, by: null, gave }); if (by) give(t, by, m); else { t.queue.push(m); feed(t); } });
 }
 
-export { ask, closeHelpers, helpers, openHelpers, tellHelpers };
+export { ask, closeHelpers, helpers, openHelpers, tellHelpers, withHelper };
