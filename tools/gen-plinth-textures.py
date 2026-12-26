@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The materials of the plinths: textures/facade_plinth.webp and its normal map facade_plinth_n.webp, 1280 x 256 each.
 
-The facade atlas (src/render/textures.js facadeAtlas) takes them 1:1 into its rows 12 and 13; the shader repeats a cell
+The facade atlas (src/render/facade-atlas.mjs) takes them 1:1 into its rows 12 and 13; the shader repeats a cell
 along the plinth and down it (src/render/plinth-glsl.js holds the size of each in metres), so each tiles both ways. The
 house's own colour of the plinth multiplies them. After the street photographs of the city (Mapillary 2016-2024), from
 the left:

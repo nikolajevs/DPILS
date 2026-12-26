@@ -26,7 +26,7 @@ import { terrainH } from '../world/terrain.js';
    - a home drawn hollow (src/buildings/houses.mjs): the windows of its plan. They are openings: a bullet and a grenade fly
      through them, so the panes are met on the way (glassEvents, glassThrough), going in and coming out;
    - any other house: the grid of its facade (BLD.win, src/buildings/buildings.js) with the panes of the cell of the atlas
-     its shader picks there (STATE.facPanes, src/render/textures.js) — the bullet ends on the wall, in the glass (glassHit);
+     its shader picks there (STATE.facPanes, src/render/facade-atlas.mjs) — the bullet ends on the wall, in the glass (glassHit);
    - the landmarks, the schools and the shops: the tiles with glass laid on their walls (src/landmarks/glazing.js).
    Every page sees the same shots and blasts, and the pattern of a pane comes from its place, so every page breaks the same
    windows the same way; a new round mends them (clearGlass). */

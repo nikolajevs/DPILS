@@ -240,7 +240,7 @@ function building(id, late = null) {
     if (worship) mat = 2;
     const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.mjs): wall family/colour, roof colour/material
     if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
-    /* the facade in the atlas (src/render/textures.js): the style's own row, or a variant of the most common facades —
+    /* the facade in the atlas (src/render/facade-atlas.mjs): the style's own row, or a variant of the most common facades —
        the small timber buildings are board sheds (8), a share of the timber houses are of logs (9), the industry is of
        steel sheet (6) or of concrete panels (10, more often the bigger it is), and the small buildings of the garage
        height (2.7 m in citydata.js) are brick garages (11), the gates on their front */

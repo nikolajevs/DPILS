@@ -97,7 +97,7 @@ function facadeMaterial() {
         // its doorway, there only where the glass is shut (farDoor, src/buildings/walls.js)
         bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = mod(floor(fl * 0.25), 2.0) > 0.5, openG = fl > 7.5;
         if (fl > 15.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
-        // the rows of the atlas (src/render/textures.js): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
+        // the rows of the atlas (src/render/facade-atlas.mjs): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
         // panels of the industry, 11 brick garages; from 12 on a plinth and from 20 on the openings in it (plinth-glsl.js)
         bool timber = (row > 4.5 && row < 5.5) || (row > 8.5 && row < 9.5), indus = (row > 5.5 && row < 6.5) || (row > 9.5 && row < 10.5);
         bool shed = (row > 6.5 && row < 8.5) || row > 10.5;
@@ -154,7 +154,7 @@ function facadeMaterial() {
         // a home's window near the eye: no glass, the room behind it is drawn (src/buildings/house-draw.js, within its NEAR)
         if (openG && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         fm.g *= open.x * open.y;
-        vec4 pb = mix(ATLAS(uFac, vec3(auv, 2.0), gx, gy), vec4(0.9, 0.0, 0.5, 1.0), rJamb);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
+        vec4 pb = mix(ATLAS(uFac, vec3(auv, 2.0), gx, gy), vec4(0.9, 0.0, 0.5, 1.0), rJamb);   // R roughness, G metalness, B height, A occlusion (src/render/facade-atlas.mjs)
         if (fm.g > 0.02 && uBrk.z > 0.0) brokenLook(brokenGlass(brkP, brkN, brkFw), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
@@ -243,7 +243,7 @@ function facadeMaterial() {
   m.userData.overGround = true;   // OWN_Y (src/render/world-space.js)
   m.extensions = { derivatives: true }; return m;
 }
-/* The pieces of each tile of the roof atlas (src/render/roof-atlas.js): how many across its 3 m along the eave and up
+/* The pieces of each tile of the roof atlas (src/render/roof-atlas.mjs): how many across its 3 m along the eave and up
    the slope, and the stagger — half a piece every other row, or (negative) every other column. roofCell gives the
    piece a point lies in, numbered over the whole roof, so every sheet, panel, tile and tab gets a shade of its own
    and the 3 m repeat of the atlas never shows as a grid. The wooden shingles are uneven in the atlas itself. */
@@ -266,7 +266,7 @@ vec2 roofCell(vec2 uv, vec3 c) {
 }
 `;
 /* The roofs: the atlas of the materials (colour, occlusion, where the weather takes hold; normal and roughness: see
-   roof-atlas.js) in the building's tint, every piece shaded its own way, and the weather of each material on top —
+   roof-atlas.mjs) in the building's tint, every piece shaded its own way, and the weather of each material on top —
    smooth fields in metres (rm), seeded per building (sd), nothing on a grid:
    – big lighter and darker patches and water marks on every roof, and on a slope rain streaks running down it;
    – moss in the troughs, laps and gaps of the old slate, clay and wooden roofs, more on a slope facing north (the

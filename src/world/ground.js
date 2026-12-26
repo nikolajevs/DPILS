@@ -295,7 +295,7 @@ async function startGround(made = null, kept = null) {
   if (TERR.on) { giveGround(); baseCut = made ? () => made.base : own(cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null), c => { kept.base = c; }); }
   for (const a of C.a) { const rings = a.slice(1).map(dec); if (a[0] === 0 && FORT.ok && fortPond(rings[0])) continue; const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
   AREAS.sort((p, q) => AREA_ORDER.indexOf(p.cls) - AREA_ORDER.indexOf(q.cls));
-  if (made) { areaCut = i => made.areas[i]; return; }
+  if (made) { if (made.areas.length !== AREAS.length) throw new Error('the finished ground is of another map'); areaCut = i => made.areas[i]; return; }
   const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0, soft: AREA_SOFT[a.cls] || 0 }); }
   areaCut = TERR.on ? own(cutMeshes(parts), (c, i) => { kept.areas[i] = c; }) : i => parts[i];
 }

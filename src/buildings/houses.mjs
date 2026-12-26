@@ -5,7 +5,7 @@
    of its facade open where the facade atlas draws glass, a floor at the top of its plinth, a slab between the storeys
    with a flight of stairs up through it and partitions with wide doorways into rooms.
 
-   The windows: the facade shader draws the panes of a bay from the mask of the atlas (src/render/textures.js) in the
+   The windows: the facade shader draws the panes of a bay from the mask of the atlas (src/render/facade-atlas.mjs) in the
    cell its hashes pick (src/render/materials.js); cellCol below is the same choice and WIN the glass of each cell of
    the atlas, so a window is open (a bullet, a grenade and a look pass it) exactly where the facade shows glass. Near
    the eye the shader does not draw that glass (fl 8), and the inside is seen through it (src/buildings/house-draw.js).

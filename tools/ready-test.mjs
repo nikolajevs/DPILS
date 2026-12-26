@@ -40,6 +40,8 @@ let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   fs.writeFileSync(`${dir}/one/${part}`, 'one'); fs.writeFileSync(`${dir}/two/ready-streets-abcdef0123.bin`, 'two');
   ok('put: the address, the file, the list of the phones', put('one') && html().includes(`<meta name="ready-streets" content="./assets/${part}"><meta name="city-code"`) && fs.existsSync(`${page}/assets/${part}`) && list()['assets/' + part] && list()['citydata.js']);
   ok('put: another version instead', put('two') && html().includes('abcdef0123') && !html().includes(part) && !fs.existsSync(`${page}/assets/${part}`) && Object.keys(list()).length === 2);
+  fs.mkdirSync(dir + '/both'); for (const n of ['ground-0011223344', 'streets-5566778899']) fs.writeFileSync(`${dir}/both/ready-${n}.bin`, n);
+  ok('put: two parts', put('both') && html().includes('content="./assets/ready-ground-0011223344.bin"') && html().includes('content="./assets/ready-streets-5566778899.bin"') && !html().includes('abcdef0123') && Object.keys(list()).length === 3);
   ok('put: none, the page as it was', put('none') && html() === bare && Object.keys(list()).length === 1);
   fs.rmSync(dir, { recursive: true });
 }

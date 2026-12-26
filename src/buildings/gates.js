@@ -6,7 +6,7 @@ import { PB, hb, pick, rnd, sh } from '../core/util.js';
    After the street photographs of the garage yards of Daugavpils: double gates of steel plate or profiled sheet, blue,
    white, brown, red or green, each owner his own; hinges on a frame of angle steel, a wicket in one leaf, the number of
    the box in paint, a concrete lintel, a ramp of concrete down to the yard, the vent pipe of the box over the roof.
-   The facade shader draws a flat gate or door in the same place (rows 7, 8 and 11 of the atlas, src/render/textures.js):
+   The facade shader draws a flat gate or door in the same place (rows 7, 8 and 11 of the atlas, src/render/facade-atlas.mjs):
    the pieces stand a few centimetres before it. The pen stands at the start of the wall: its bays go to −s (kit.js).
    K: what is seen from afar; N: the small parts, near the eye only. */
 const GATES = PB(['#4f6f8f', '#3f5d7c', '#7f3a2d', '#6b4b34', '#56704f', '#3f5a48', '#8a9094', '#c9ccca', '#5b6468', '#8f5a3a', '#a9b4b8', '#46525c']);
