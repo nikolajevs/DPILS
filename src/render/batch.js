@@ -170,6 +170,22 @@ function around(B, R, o) {
   for (let k = 0; k < B.length; k += 6) for (let c = 0; c < 3; c++) { if (B[k + c] < R[o + c]) R[o + c] = B[k + c]; if (B[k + 3 + c] > R[o + 3 + c]) R[o + 3 + c] = B[k + 3 + c]; }
   return R;
 }
+/* A geometry put into a batch that is being filled. BatchedMesh writes its indices one by one through their attributes
+   (setX, getX), 0.4 s of the loading for the city; here they go from array to array. The rest is what its own
+   setGeometryAt does (three 0.187) for a piece that takes exactly the room kept for it. */
+function putGeometry(id, g) {
+  const info = this._geometryInfo[id], v0 = info.vertexStart, i0 = info.indexStart, to = this.geometry, I = g.index.array, J = to.index.array, n = I.length;
+  for (const k in to.attributes) {
+    const a = g.attributes[k], b = to.attributes[k];
+    if (a.array.constructor !== b.array.constructor) throw new Error('batch: the attribute ' + k + ' is of another type');
+    b.array.set(a.array, v0 * b.itemSize); b.needsUpdate = true;
+  }
+  for (let i = 0; i < n; i++) J[i0 + i] = v0 + I[i];
+  to.index.needsUpdate = true;
+  info.vertexCount = info.reservedVertexCount; info.indexCount = info.count = n; info.start = i0;
+  info.boundingBox = g.boundingBox && g.boundingBox.clone(); info.boundingSphere = g.boundingSphere && g.boundingSphere.clone();
+  this._visibilityChanged = true; return id;
+}
 const box3 = (b, o) => new THREE.Box3(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), new THREE.Vector3(b[o + 3], b[o + 4], b[o + 5]));
 // before: the objects that were in the scene before the city was built (src/main.js). localStorage 'dpils-nobatch'
 // set to 1 leaves every piece on its own (to compare)
@@ -214,6 +230,7 @@ async function batchStatic(before) {
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
     const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (what is painted without depth keeps its number: three sorts by it)
+    bm.setGeometryAt = putGeometry;
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;
     bm.customDepthMaterial = o0.customDepthMaterial; bm.customDistanceMaterial = o0.customDistanceMaterial;
