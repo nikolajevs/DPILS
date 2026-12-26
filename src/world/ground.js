@@ -17,6 +17,7 @@ import { VB, vbP } from './bridge-vienibas.js';
 import { UP } from './underpass.js';
 import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
+import { Tris, letGo, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause, rest } from '../core/pause.js';
 import { GB, polyA } from '../core/geometry.js';
 import { mainAxis } from '../core/paving.js';
@@ -29,33 +30,39 @@ import { C, HX, HY, WL } from '../core/env.js';
    second one, just under the ground, writes it after them for everything else. Both leave out the water, which lies
    lower, and the works of the fortress, which have a ground of their own. DEEP: 0.5 m (src/world/ground-work.mjs). */
 /* The sheets of the city end at the edge of the works of the fortress (src/fortress/ground.js): what of a sheet lies in
-   them is cut away (src/fortress/ground-cut.mjs), and the corners the cut adds lie on the sheet as it was. y(k): how far
-   the sheet lies over the height grid at its corner k. → F, T, y of the sheet that is left. */
-function outsideWorks(F, T, y) {
-  const cut = fortCut(), C = cut && cut(F, 2, T); if (!C) return { F, T, y };
-  const at = k => terrainH(F[2 * k], F[2 * k + 1]) + y(k), up = new Float32Array(C.add.length / 2), M = C.mix;
-  for (let i = 0; i < up.length; i++) up[i] = M[6 * i + 3] * at(M[6 * i]) + M[6 * i + 4] * at(M[6 * i + 1]) + M[6 * i + 5] * at(M[6 * i + 2]) - terrainH(C.add[2 * i], C.add[2 * i + 1]);
-  return { F: Array.from(F).concat(C.add), T: C.tris, y: k => k < C.n ? y(k) : up[k - C.n] };
+   them is cut away (src/fortress/ground-cut.mjs), and the corners the cut adds lie on the sheet as it was. → sheet(y), the
+   F, T, y of what is left of it: both depth grids lie on one sheet, each at its own y(k), how far over the height grid its
+   corner k lies. */
+function outsideWorks(F, T) {
+  const cut = fortCut(), C = cut && cut(F, 2, T); if (!C) return y => ({ F, T, y });
+  const left = new Float64Array(F.length + C.add.length); left.set(F); left.set(C.add, F.length);
+  return y => {
+    const at = k => terrainH(F[2 * k], F[2 * k + 1]) + y(k), up = new Float32Array(C.add.length / 2), M = C.mix;
+    for (let i = 0; i < up.length; i++) up[i] = M[6 * i + 3] * at(M[6 * i]) + M[6 * i + 4] * at(M[6 * i + 1]) + M[6 * i + 5] * at(M[6 * i + 2]) - terrainH(C.add[2 * i], C.add[2 * i + 1]);
+    return { F: left, T: C.tris, y: k => k < C.n ? y(k) : up[k - C.n] };
+  };
 }
 // the same for a layer that is drawn already: every attribute of a new corner is mixed from those of its triangle; the grass
 // (up to −40) meets the edge of the works at its height
-function trimLayer(o, cut) {
+function trimLayer(o, cut, shared) {
   const g = o.geometry, I = g.index.array, A = g.attributes.position.array, e = o.matrixWorld.elements, ox = e[12], oz = e[14], B = cut.box, near = []; let m = 0;
   const in_ = t => { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; return Math.max(A[a], A[b], A[c]) + ox > B[0] && Math.min(A[a], A[b], A[c]) + ox < B[2] && Math.max(A[a + 2], A[b + 2], A[c + 2]) + oz > B[1] && Math.min(A[a + 2], A[b + 2], A[c + 2]) + oz < B[3]; };
   for (let t = 0; t < I.length; t += 3) if (in_(t)) near.push(I[t], I[t + 1], I[t + 2]);
   const C = near.length ? cut(A, 3, near, ox, oz) : null; if (!C) return;
   const idx = new Uint32Array(I.length - near.length + C.tris.length); for (let t = 0; t < I.length; t += 3) if (!in_(t)) { idx[m++] = I[t]; idx[m++] = I[t + 1]; idx[m++] = I[t + 2]; } idx.set(C.tris, m);
-  const n = C.n, M = C.mix, k = M.length / 6;
+  const n = C.n, M = C.mix, k = M.length / 6, old = [I];
   for (const name in g.attributes) { const a = g.attributes[name], s = a.itemSize, q = new a.array.constructor((n + k) * s), whole = !(q instanceof Float32Array); q.set(a.array);
     for (let i = 0; i < k; i++) for (let j = 0; j < s; j++) { const v = M[6 * i + 3] * q[M[6 * i] * s + j] + M[6 * i + 4] * q[M[6 * i + 1] * s + j] + M[6 * i + 5] * q[M[6 * i + 2] * s + j]; q[(n + i) * s + j] = whole ? Math.round(v) : v; }
     if (name === 'position') { const h = v => A[3 * v + 1] + terrainH(A[3 * v] + ox, A[3 * v + 2] + oz); for (let i = 0; i < k; i++) { const x = C.add[2 * i], z = C.add[2 * i + 1]; q[3 * (n + i)] = x; q[3 * (n + i) + 2] = z; q[3 * (n + i) + 1] = M[6 * i + 3] * h(M[6 * i]) + M[6 * i + 4] * h(M[6 * i + 1]) + M[6 * i + 5] * h(M[6 * i + 2]) - terrainH(x + ox, z + oz); if (C.on[i] && o.renderOrder < -39.5) q[3 * (n + i) + 1] = 0; } }
-    g.setAttribute(name, new THREE.BufferAttribute(q, s, a.normalized)); }
+    g.setAttribute(name, new THREE.BufferAttribute(q, s, a.normalized)); old.push(a.array); }
+  letGo(...old.filter(a => !shared.has(a.buffer)));   // the layer as it was
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = g.boundingSphere = null;
 }
 async function trimLayers() {
   const cut = fortCut(), list = []; if (!cut) return; scene.updateMatrixWorld(true);
   scene.traverse(o => { const mt = o.material; if (o.isMesh && !o.isInstancedMesh && o.renderOrder > -50.5 && o.renderOrder < -29.5 && o.geometry.index && mt && !Array.isArray(mt) && mt.colorWrite !== false && !Object.values(o.geometry.attributes).some(a => a.isInterleavedBufferAttribute)) list.push(o); });
-  for (const o of list) { if (due()) await pause(); trimLayer(o, cut); }
+  const shared = sharedBuffers(scene);
+  for (const o of list) { if (due()) await pause(); trimLayer(o, cut, shared); }
 }
 /* The surface grid lies this far under the base ground. The base hugs the terrain (subTris 0.35 m, and the conforming
    pass puts midpoints of shared sides exactly on it), while a street ribbon is a chord that sags up to its densify tol
@@ -148,35 +155,38 @@ async function terrainDepth(dip) {
     const X = [], Z = [], Y = [], D = [], v0 = b.v, n0 = F.length / 2;   // the points added
     const px = k => k < n0 ? F[2 * k] : X[k - n0], pz = k => k < n0 ? F[2 * k + 1] : Z[k - n0], py = k => k < n0 ? y(k) : Y[k - n0], pd = k => k < n0 ? bankAt(F[2 * k], F[2 * k + 1]) : D[k - n0];
     const between = (p, q, t) => { const x = px(p) + (px(q) - px(p)) * t, z = pz(p) + (pz(q) - pz(p)) * t; X.push(x); Z.push(z); Y.push(py(p) + (py(q) - py(p)) * t); D.push(bankAt(x, z)); return n0 + X.length - 1; };
-    const out = [], cut = (p, q, r) => {
-      const x = [px(p), px(q), px(r)], z = [pz(p), pz(q), pz(r)];
-      if (!touchesWater(Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z))) { out.push(p, q, r); return; }
+    const out = new Tris(tris.length + 3000), cut = (p, q, r) => {
+      const xp = px(p), xq = px(q), xr = px(r), zp = pz(p), zq = pz(q), zr = pz(r);   // (no lists for a triangle on dry land: most of them are)
+      if (!touchesWater(Math.min(xp, xq, xr), Math.min(zp, zq, zr), Math.max(xp, xq, xr), Math.max(zp, zq, zr))) { out.push(p, q, r); return; }
+      const x = [xp, xq, xr], z = [zp, zq, zr];
       const l = [Math.hypot(x[1] - x[0], z[1] - z[0]), Math.hypot(x[2] - x[1], z[2] - z[1]), Math.hypot(x[0] - x[2], z[0] - z[2])], L = Math.max(...l), V = [p, q, r], d = V.map(pd);
       if (Math.max(...d) > L) return;   // the open water
       if (L > 5) { const i = l.indexOf(L), A = V[i], B = V[(i + 1) % 3], E = V[(i + 2) % 3], m = between(A, B, 0.5); cut(A, m, E); cut(m, B, E); return; }
       const land = d.map(v => v <= 0), n = land.filter(Boolean).length;
       if (n === 3) out.push(p, q, r); if (n === 3 || !n) return;
       const i = land.indexOf(n === 1), A = V[i], B = V[(i + 1) % 3], E = V[(i + 2) % 3], e = between(A, B, d[i] / (d[i] - d[(i + 1) % 3])), f = between(A, E, d[i] / (d[i] - d[(i + 2) % 3]));   // A alone on its side
-      if (n === 1) out.push(A, e, f); else out.push(e, B, E, e, E, f);
+      if (n === 1) out.push(A, e, f); else { out.push(e, B, E); out.push(e, E, f); }
     };
     for (let t = 0; t < tris.length; t += 3) cut(tris[t], tris[t + 1], tris[t + 2]);
     b.ensure(n0 + X.length);
     for (let k = 0; k < n0 + X.length; k++) b.vert(px(k), py(k), pz(k), 0, 1, 0, C0);
-    for (let t = 0; t < out.length; t += 3) b.triUp(v0 + out[t], v0 + out[t + 1], v0 + out[t + 2]);
+    const O = out.list; for (let t = 0; t < O.length; t += 3) b.triUp(v0 + O[t], v0 + O[t + 1], v0 + O[t + 2]);
+    letGo(O);
   };
   await rest(); const cell = (b, k, tw) => { if (tw) { b.triUp(k, k + 1, k + nx); b.triUp(k + 1, k + nx + 1, k + nx); } else { b.triUp(k, k + 1, k + nx + 1); b.triUp(k, k + nx + 1, k + nx); } };
   /* The deep grid hugs the ground too (it is the base ground lowered offAt), so a crest hides the streets and land use
      behind it: they are drawn after this grid and depth-test against it. The coarse 20 m grid sat metres under the ground
      on embankment slopes (the twist of a cell), letting them show through. Water, fortress and the fine patch are left out. */
+  const sheet = BASESUB && outsideWorks(BASESUB.flat, BASESUB.tris);
   if (BASESUB) {
-    const { F, T, y } = outsideWorks(BASESUB.flat, BASESUB.tris, k => -offAt(BASESUB.flat[2 * k], BASESUB.flat[2 * k + 1])), keep = [];
+    const { F, T, y } = sheet(k => -offAt(BASESUB.flat[2 * k], BASESUB.flat[2 * k + 1])), keep = new Tris(T.length);
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
       if (inPatch(cx, cz, cx, cz)) continue;
       keep.push(a, b, c);
     }
-    dryLand(g, F, y, keep); await rest();
+    dryLand(g, F, y, keep.list); letGo(keep.a); await rest();
   } else {
     g.ensure(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) g.vert(TERR.x0 + i * s, -OFF[j * nx + i], TERR.z0 + j * s, 0, 1, 0, C0);
@@ -202,8 +212,8 @@ async function terrainDepth(dip) {
      railway embankment by the abutment). */
   const topPatch = (x, z) => PATCHES.some(P => P.top && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
   if (BASESUB) {
-    const F0 = BASESUB.flat, shoulder = new Uint8Array(F0.length / 2), keep = [];
-    const { F, T, y } = outsideWorks(F0, BASESUB.tris, k => (shoulder[k] ? 0 : DEEP + 0.4 - offAt(F0[2 * k], F0[2 * k + 1])) - TOP_CLEAR - (VLOW ? VLOW[k] : 0));
+    const F0 = BASESUB.flat, shoulder = new Uint8Array(F0.length / 2);
+    const { F, T, y } = sheet(k => (shoulder[k] ? 0 : DEEP + 0.4 - offAt(F0[2 * k], F0[2 * k + 1])) - TOP_CLEAR - (VLOW ? VLOW[k] : 0)), keep = new Tris(T.length);
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
@@ -216,7 +226,7 @@ async function terrainDepth(dip) {
       } else if (lat && cutInward(cx, cz)[2] < CUT.BLEND + s) continue;
       keep.push(a, b, c);
     }
-    dryLand(top, F, y, keep); await rest();
+    dryLand(top, F, y, keep.list); letGo(keep.a); await rest();
   } else {
     top.ensure(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) top.vert(TERR.x0 + i * s, (DEEP + 0.4) - OFF[j * nx + i] - TOP_CLEAR, TERR.z0 + j * s, 0, 1, 0, C0);
@@ -381,11 +391,12 @@ async function startDepth() {
   });
   sagging = sagOf(list, baseSurf && BASESUB, RING_AREAS); baseSurf = null;
 }
-async function groundDepth() {
-  if (!sagging) return;
-  const { dip, vlow } = await sagging; sagging = null;
+// told(): the sums beside the page are done
+async function groundDepth(told) {
+  if (!sagging) { told(); return; }
+  const { dip, vlow } = await sagging; sagging = null; told();
   for (let k = 0; k < dip.length; k++) if (dip[k] > DIP[k]) DIP[k] = dip[k];
-  VLOW = vlow; await rest(); await terrainDepth(DIP); VLOW = null;
+  VLOW = vlow; await rest(); await terrainDepth(DIP); VLOW = BASESUB = DIP = null;   // nothing cuts the ground any more
 }
 
 export { buildGround, groundDepth, groundSeen, groundSurf, releaseGroundSurf, startDepth, startGround };

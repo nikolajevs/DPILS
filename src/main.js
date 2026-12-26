@@ -155,17 +155,20 @@ const step = (key, text, share = 1, reported = false) => {
     startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
-    await step('blocks', 'Собираю кварталы…'); finishBuildings(); shaders();
-    await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks(); shaders();
+    await step('blocks', 'Собираю кварталы…'); finishBuildings(); shrinkCanvases(scene); shaders();   // a touch screen: the big canvases of the city at half their size (src/render/shrink.js), after each step that draws them
+    await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks(); shrinkCanvases(scene); shaders();
     await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress();
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
+    buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
+    keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
     await rest(); await buildLamps(); buildWires(); relight(); shaders();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('trees', 'Сажаю деревья…'); await buildTrees(); shaders();
     await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the parks
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
-    await groundDepth(); closeHelpers(); shaders();
+    await groundDepth(closeHelpers); shaders();
+    buildersDone(); COL.trim();   // what only the building of the city needed (docs/graphics.md «Память»)
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
     coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
@@ -192,7 +195,6 @@ const step = (key, text, share = 1, reported = false) => {
     await warmSamples(false);
     await finishFirstDraw(loading.frame);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
-    buildersDone(); COL.trim(); keepHouses(400);   // what only the building of the city needed (docs/graphics.md «Память»)
     await packCity();   // the video card packs the pictures of the city into a quarter of their size (src/render/pack-city.js)
     releaseCanvases();   // the pixels of the big canvases go now that the video card has them (src/render/release.js)
     requestAnimationFrame(frame);

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { VIEW, camera, renderer, scene } from './renderer.js';
+import { letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
 import { OCC, addBoxes } from './occlusion.js';
-import { itemsOf, releaseOnUpload } from './release.js';
+import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
 
 /* ---------- the still city in few draw calls ----------
    After the city is built (and its big meshes cut into tiles, src/render/chunks.js) it is a few thousand meshes that
@@ -219,13 +220,17 @@ async function batchStatic(before) {
     for (const c of o.children) walk(c);
   };
   for (const o of scene.children) if (!before.has(o)) walk(o);
+  const taken = [], uses = new Map(), shared = sharedBuffers(scene);   // uses: a geometry → how many batches take it, or meshes that keep it
   for (const G of groups.values()) {
-    if (G.list.length < 2 && G.list[0].geometry.index.count < 3 * MIN_TRIS) continue;   // alone, only a big one: for its runs
+    const m = G.list[0].material, order = orders.get(G.list[0].renderOrder);
+    const alone = G.list.length < 2 && G.list[0].geometry.index.count < 3 * MIN_TRIS;   // alone, only a big one: for its runs
+    const over = !alone && layered(m) && (order.get(m).size > 1 || (order.size > 1 && !separateLayer(G.list)));
+    if (over) STAT.left += G.list.length;
+    if (!alone && !over) taken.push(G);
+    for (const g of new Set(G.list.map(o => o.geometry))) uses.set(g, (uses.get(g) || 0) + 1);
+  }
+  for (const G of taken) {
     const m = G.list[0].material, o0 = G.list[0];
-    if (layered(m)) {
-      const order = orders.get(o0.renderOrder);
-      if (order.get(m).size > 1 || (order.size > 1 && !separateLayer(G.list))) { STAT.left += G.list.length; continue; }
-    }
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
@@ -241,6 +246,7 @@ async function batchStatic(before) {
       const g = o.geometry, at = geos.get(g), n = at.in, i = B.px.length;
       if (at.id < 0) {
         at.box = runBoxes(g, Math.min(step, n)); at.id = bm.addGeometry(g); STAT.geometries++;
+        if (uses.get(g) === 1 && !keep.has(g)) letGoGeometry(g, shared);   // it lies in the batch now
       }
       runs.push(at.box); for (let a = 0; a < n; a += step) { B.at.push((at.i0 + a) * bytes); B.cnt.push(Math.min(step, n - a)); } B.run.push(B.at.length);
       around(at.box, B.own, 6 * i);
@@ -256,7 +262,7 @@ async function batchStatic(before) {
     for (const g of geos.keys()) if (!keep.has(g)) g.dispose();
     for (const o of G.list) o.geometry = EMPTY;
     bm.boundingBox = box3(around(B.own, new Float32Array(6), 0), 0); bm.boundingSphere = bm.boundingBox.getBoundingSphere(new THREE.Sphere());
-    releaseOnUpload(bm.geometry);
+    releaseOnUpload(bm.geometry, true); sendGeometry(bm.geometry);   // at once: till the first frame the page held all of them, 430 MB
     scene.add(bm); BATCHES.push(B);
     STAT.batches++; STAT.pieces += G.list.length;
   }
