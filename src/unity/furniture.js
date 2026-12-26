@@ -12,7 +12,7 @@ const front = (P, a, b0, b1, y0, y1, k, metres = false) => P.face([[a, b1, y0], 
 const rear = (P, a, b0, b1, y0, y1, k, metres = false) => P.face([[a, b0, y0], [a, b1, y0], [a, b1, y1], [a, b0, y1]], [-1, 0, 0], metres ? [[0, 0], [b1 - b0, 0], [b1 - b0, y1 - y0], [0, y1 - y0]] : T4, k);
 const legs = (P, a, b, h, w, k) => { for (const x of [-1, 1]) for (const z of [-1, 1]) P.box(x * a - w / 2, x * a + w / 2, z * b - w / 2, z * b + w / 2, 0, h, k, 'y-y+'); };
 const top = (P, o, k, t = 0.035) => P.box(-o.d / 2, o.d / 2, -o.w / 2, o.w / 2, o.h - t, o.h, k);
-const CHAIR = { velvet: [WALNUT, RED], gilt: [GILT, RED], blue: [IRON, BLUE], dark: [DARK, LEATHER] };
+const CHAIR = { velvet: [WALNUT, RED], gilt: [GILT, RED], blue: [IRON, BLUE], dark: [DARK, LEATHER], white: [WHITE, S('#74777c', 'velvet')] };
 const COSTUME = ['#7a2530', '#c9b27a', '#2f4a6d', '#e4dfd2', '#4b5c3c', '#8a5a7c', '#25262b', '#b5552f'];
 
 const DRAW = {
@@ -40,7 +40,7 @@ const DRAW = {
     if (o.look !== 'bar' && o.look !== 'cloak') { P.box(-0.14, 0.02, h - 0.62, h - 0.32, o.h, o.h + 0.12, GREY, 'y-'); P.box(-0.1, -0.08, h - 0.62, h - 0.32, o.h + 0.12, o.h + 0.33, BLACK); P.box(0, 0.2, -h + 0.25, -h + 0.46, o.h, o.h + 0.05, PAPER, 'y-'); }
   },
   bench(P, o) { if (o.look === 'velvet') { P.box(-o.d / 2, o.d / 2, -o.w / 2, o.w / 2, 0.3, o.h, RED); P.box(-o.d / 2 + 0.03, o.d / 2 - 0.03, -o.w / 2 + 0.03, o.w / 2 - 0.03, 0.24, 0.3, GILT); legs(P, o.d / 2 - 0.05, o.w / 2 - 0.06, 0.24, 0.045, GILT); } else { for (const a of [-0.13, 0, 0.13]) P.box(a - 0.055, a + 0.055, -o.w / 2, o.w / 2, o.h - 0.035, o.h, OAK); for (const b of [-o.w / 2 + 0.15, o.w / 2 - 0.15]) P.box(-0.17, 0.17, b - 0.02, b + 0.02, 0, o.h - 0.035, IRON, 'y-'); } },
-  sofa(P, o) { const k = { red: RED, blue: BLUE, grey: S('#6c6f73', 'velvet') }[o.look] || S('#6b4b3a', 'velvet'), h = o.w / 2; P.box(-o.d / 2, o.d / 2, -h, h, 0.1, 0.26, k, 'y+'); P.box(-o.d / 2 + 0.2, o.d / 2, -h + 0.16, h - 0.16, 0.26, 0.43, k); P.box(-o.d / 2, -o.d / 2 + 0.22, -h, h, 0.26, o.h, k); for (const s of [-1, 1]) P.box(-o.d / 2 + 0.2, o.d / 2, s * h - (s > 0 ? 0.17 : 0), s * h + (s > 0 ? 0 : 0.17), 0.26, 0.6, k); P.box(-o.d / 2 + 0.22, o.d / 2 + 0.003, -0.006, 0.006, 0.27, 0.434, BLACK); legs(P, o.d / 2 - 0.07, h - 0.07, 0.1, 0.05, DARK); },
+  sofa(P, o) { const k = { red: RED, blue: BLUE, grey: S('#6c6f73', 'velvet'), black: LEATHER }[o.look] || S('#6b4b3a', 'velvet'), h = o.w / 2; P.box(-o.d / 2, o.d / 2, -h, h, 0.1, 0.26, k, 'y+'); P.box(-o.d / 2 + 0.2, o.d / 2, -h + 0.16, h - 0.16, 0.26, 0.43, k); P.box(-o.d / 2, -o.d / 2 + 0.22, -h, h, 0.26, o.h, k); for (const s of [-1, 1]) P.box(-o.d / 2 + 0.2, o.d / 2, s * h - (s > 0 ? 0.17 : 0), s * h + (s > 0 ? 0 : 0.17), 0.26, 0.6, k); P.box(-o.d / 2 + 0.22, o.d / 2 + 0.003, -0.006, 0.006, 0.27, 0.434, BLACK); legs(P, o.d / 2 - 0.07, h - 0.07, 0.1, 0.05, DARK); },
   arm(P, o) { DRAW.sofa(P, { ...o, look: o.look === 'orange' ? 'red' : o.look }); },
   // a grand piano, its keys ahead (or an upright one where there is little room)
   piano(P, o) {

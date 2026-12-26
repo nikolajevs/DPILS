@@ -22,12 +22,13 @@ const LAMP = {
   bulb(P, u, v, y, top) { P.bar([u, v, y + 0.1], [u, v, top], 0.012, CORD); P.turn(u, v, y - 0.08, [[0, 0], [0.045, 0.03], [0.05, 0.07], [0.022, 0.14], [0.02, 0.19]], 8, S('#ffc987', 'lamp', 0.7)); },
   spots(P, u, v, y, top) { P.box(u - 1.2, u + 1.2, v - 0.015, v + 0.015, top - 0.06, top - 0.03, BLACK); for (const s of [-0.8, 0, 0.8]) for (const w of [-1, 1]) { P.bar([u + s, v, top - 0.06], [u + s, v + 0.12 * w, top - 0.24], 0.075, BLACK, 6); P.face([[u + s - 0.035, v + 0.1 * w, top - 0.25], [u + s + 0.035, v + 0.1 * w, top - 0.25], [u + s + 0.035, v + 0.15 * w, top - 0.236], [u + s - 0.035, v + 0.15 * w, top - 0.236]], [0, 0.3 * w, -0.95], [[0, 0], [1, 0], [1, 1], [0, 1]], OPAL); } },
   round(P, u, v, y, top) { P.turn(u, v, top - 0.09, [[0.27, 0], [0.3, 0.04], [0.3, 0.09]], 14, S('#e9e4d4', 'gloss', 0.4)); P.turn(u, v, top - 0.12, [[0, 0], [0.16, 0.012], [0.25, 0.04]], 14, OPAL); },
-  // crystal: two crowns of candles on curved arms, drops of glass under them
+  // crystal: two crowns of candles on curved arms, strings of beads between them, drops of glass under them
   crystal(P, u, v, y, top) {
-    P.bar([u, v, y + 0.3], [u, v, top], 0.03, PEARL); P.turn(u, v, top - 0.09, [[0.05, 0], [0.16, 0.05], [0.17, 0.09]], 10, PEARL); P.turn(u, v, y - 0.42, [[0, 0], [0.05, 0.05], [0.1, 0.12], [0.05, 0.22], [0.09, 0.34], [0.05, 0.5], [0.08, 0.66], [0.03, 0.78]], 8, PEARL);
+    const G = S('#e6ecef', 'metal', 0.1), W = S('#f4f0e6', 'gloss', 0.15); P.bar([u, v, y + 0.3], [u, v, top], 0.016, W); P.turn(u, v, top - 0.07, [[0.03, 0], [0.11, 0.04], [0.12, 0.07]], 10, W); P.turn(u, v, y - 0.4, [[0, 0], [0.03, 0.04], [0.055, 0.09], [0.02, 0.17], [0.075, 0.3], [0.025, 0.42], [0.05, 0.58], [0.015, 0.72]], 8, G);
     for (const [n, r, h] of [[10, 0.62, 0], [6, 0.36, 0.3]]) for (let i = 0; i < n; i++) {
-      const a = i * TAU / n + h, c = Math.cos(a), s = Math.sin(a), at = (q, z) => [u + c * q, v + s * q, y + h + z]; P.bar(at(0.05, -0.05), at(r * 0.55, -0.2), 0.022, PEARL, 4); P.bar(at(r * 0.55, -0.2), at(r, -0.05), 0.022, PEARL, 4);
-      P.turn(...at(r, -0.05), [[0.015, 0], [0.055, 0.03], [0.055, 0.04]], 6, PEARL); P.turn(...at(r, -0.01), [[0.013, 0], [0.013, 0.07]], 5, PEARL); P.turn(...at(r, 0.06), [[0.008, 0], [0.024, 0.03], [0, 0.1]], 5, OPAL); P.turn(...at(r, -0.2), [[0, 0], [0.022, 0.05], [0, 0.13]], 4, S('#dfe6ea', 'metal', 0.12));
+      const at = (q, z, o = 0) => { const a = (i + o) * TAU / n + h; return [u + Math.cos(a) * q, v + Math.sin(a) * q, y + h + z]; }; P.bar(at(0.03, -0.04), at(r * 0.4, -0.17), 0.011, W, 4); P.bar(at(r * 0.4, -0.17), at(r * 0.8, -0.17), 0.011, W, 4); P.bar(at(r * 0.8, -0.17), at(r, -0.05), 0.011, W, 4);
+      P.turn(...at(r, -0.05), [[0.008, 0], [0.036, 0.018], [0.036, 0.024]], 6, G); P.turn(...at(r, -0.03), [[0.009, 0], [0.009, 0.075]], 5, W); P.turn(...at(r, 0.045), [[0.005, 0], [0.015, 0.022], [0, 0.07]], 5, OPAL);
+      for (const [q, z, o] of [[r, -0.16, 0], [r * 0.8, -0.27, 0], [r * 0.98, -0.12, 0.25], [r * 0.96, -0.15, 0.5], [r * 0.98, -0.12, 0.75], [r * 0.5, -0.27, 0.5]]) P.turn(...at(q, z, o), [[0, 0], [0.014, 0.03], [0, 0.08]], 4, G);
     }
   },
   // the concert hall: a hoop of brass with candles under a rosette in the shape of a star
@@ -91,6 +92,21 @@ function cove(P, a, c, n, t, at, L, prof, k) {
   const end = (s, way) => { const [u, v] = at(s + way * 0.05), y = a.y1 - 0.05, inn = isOpen(u - n[0] * 0.05, v - n[1] * 0.05, y, false); return !inn ? -1 : isOpen(u + n[0] * 0.05, v + n[1] * 0.05, y, false) ? 1 : 0; }, e0 = end(c.s0, -1), e1 = end(c.s1, 1);
   const pt = (s, e, [d, h]) => { const [u, v] = at(s + e * d); return [u - n[0] * d, v - n[1] * d, a.y1 - h]; };
   for (let i = 0; i + 1 < prof.length; i++) { const [p, q] = [prof[i], prof[i + 1]], dx = q[0] - p[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1, N = [-n[0] * dy / l, -n[1] * dy / l, -dx / l]; P.face([pt(c.s0, -e0, p), pt(c.s1, e1, p), pt(c.s1, e1, q), pt(c.s0, -e0, q)], N, [[c.s0, p[1]], [c.s1, p[1]], [c.s1, q[1]], [c.s0, q[1]]], k); }
+}
+
+/* ---- the pictures on the walls: none is in the plan, they hang where a wall is free ---- */
+const FRAME = { small: ['canvas', GILT, 1.5, 1.05, 2.4], mirror: ['canvas', GILT, 1.1, 1.4, 3.4], gallery: ['canvas', GILT, 1.3, 0.95, 3], lounge: ['canvas', BRASS, 0.9, 0.7, 2.6], tradition: ['canvas', HAND, 0.8, 0.6, 2.2], media: ['photo', S('#1b1b1d'), 1.3, 0.85, 1.9], corridor: ['photo', HAND, 0.7, 0.52, 4.6], foyer2: ['photo', BRASS, 0.75, 1, 2.6], konc: ['photo', BRASS, 0.8, 1.1, 2.8], class: ['photo', HAND, 0.8, 0.6, 3.4], office: ['photo', HAND, 0.6, 0.45, 3], library: ['photo', HAND, 0.8, 0.6, 5], usa: ['photo', S('#1b1b1d'), 0.8, 0.6, 1.7], cafe: ['photo', HAND, 0.55, 0.7, 1.7], bar: ['photo', GILT, 0.5, 0.65, 1.3], radio: ['photo', HAND, 0.8, 0.6, 2.4] };
+function* pictures(P, room, light) {
+  const f = FRAME[room.id] || FRAME[room.look]; if (!f) return; const [kind, k, w, h, pitch] = f, y = room.y0 + (h > 0.9 ? 1.35 : 1.5), m = y + h / 2; let i = Math.round(room.y0 * 7);
+  for (const a of room.parts) for (const [p, q, n] of edges(a.ring)) for (const c of faces(p, q, n, a.y0, a.y1)) {
+    if (c.y0 > y - 0.1 || c.y1 < y + h + 0.1) continue; const L = Math.hypot(q[0] - p[0], q[1] - p[1]), t = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], s0 = c.s0 + (c.s0 < 0.02 ? 0.4 : 1.15), s1 = c.s1 - (c.s1 > L - 0.02 ? 0.4 : 1.15), N = Math.floor((s1 - s0 - w) / pitch) + 1; if (s1 - s0 < w) continue;
+    for (let j = 0; j < N; j++) {
+      const s = (s0 + s1) / 2 + (j - (N - 1) / 2) * pitch, at = (x, d, z) => [p[0] + t[0] * (s + x) - n[0] * d, p[1] + t[1] * (s + x) - n[1] * d, z], A = at(-w / 2 - 0.05, 0.02, 0), B = at(w / 2 + 0.05, 0.9, 0), box = (x0, x1, d0, d1, z0, z1, q2, no) => { const C = at(x0, d0, 0), D = at(x1, d1, 0); P.box(Math.min(C[0], D[0]), Math.max(C[0], D[0]), Math.min(C[1], D[1]), Math.max(C[1], D[1]), z0, z1, q2, no); };
+      i += 37; if (things.some(o => !o.soft && o.y1 > y - 0.1 && o.y0 < y + h && o.u0 < Math.max(A[0], B[0]) && o.u1 > Math.min(A[0], B[0]) && o.v0 < Math.max(A[1], B[1]) && o.v1 > Math.min(A[1], B[1]))) continue;
+      P.small(...at(0, 0.25, m), i); const e = 0.045; for (const [x0, x1, z0, z1] of [[-w / 2 - e, w / 2 + e, y - e, y], [-w / 2 - e, w / 2 + e, y + h, y + h + e], [-w / 2 - e, -w / 2, y, y + h], [w / 2, w / 2 + e, y, y + h]]) box(x0, x1, 0, 0.035, z0, z1, k);
+      const flip = (n[0] * t[1] - n[1] * t[0]) < 0, U0 = flip ? 1 : 0, U1 = 1 - U0; P.face([at(-w / 2, 0.02, y), at(w / 2, 0.02, y), at(w / 2, 0.02, y + h), at(-w / 2, 0.02, y + h)], [-n[0], -n[1], 0], [[U0, 0], [U1, 0], [U1, 1], [U0, 1]], S('#c9b89a', kind)); P.free(); yield;
+    }
+  }
 }
 
 /* ---- the windows: what is behind the wall of the street (src/landmarks/unity-house.js draws it up to the glass) ---- */
@@ -161,7 +177,7 @@ function leaf(P, panes, d, [k, metal], X, box, H, [t0, t1], e, g, lw, along) {
 function steps(P, room, light) {
   const st = room.stairs, X = (s, c) => { const a = st.a + st.dir * s; return st.ax === 'u' ? [a, c] : [c, a]; }, tread = LOOK[room.look].floor, under = S('#e4dfd0'), mid = (st.c0 + st.c1) / 2, dir = st.ax === 'u' ? [st.dir, 0] : [0, st.dir], cross = st.ax === 'u' ? [0, 1] : [1, 0];
   const quad = (P4, n, k, T = [[0, 0], [1, 0], [1, 1], [0, 1]]) => P.face(P4, n, T, k); P.room(light); P.seed(9);
-  for (const t of things) if (t.land === room.id || t.panel === room.id) P.box(t.u0, t.u1, t.v0, t.v1, t.y0, t.y1, t.panel ? LOOK[room.look].wall : tread, '');
+  for (const t of things) if (t.land === room.id || t.panel === room.id) { P.box(t.u0, t.u1, t.v0, t.v1, t.y0, t.y1, t.panel ? LOOK[room.look].wall : tread, t.panel ? '' : 'y-'); if (!t.panel) quad([[t.u0, t.v0, t.y0], [t.u1, t.v0, t.y0], [t.u1, t.v1, t.y0], [t.u0, t.v1, t.y0]], [0, 0, -1], under); }
   for (let k = 0; k + 1 < st.levels.length; k++) {
     const y0 = st.levels[k], y1 = st.levels[k + 1], ym = (y0 + y1) / 2, n = Math.round((ym - y0) / 0.165);
     for (const [c0, c1, lo, up] of [[st.c0, st.c0 + st.w, y0, true], [st.c1 - st.w, st.c1, ym, false]]) {
@@ -182,4 +198,4 @@ function steps(P, room, light) {
 // a rail with bars between two points of a floor
 function guard(P, a, b, y, h = 0.95) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.13)); P.bar([...a, y + h], [...b, y + h], 0.055, HAND, 6); for (let i = 0; i <= n; i++) { const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; P.bar([...p, y], [...p, y + h], i % 8 ? 0.018 : 0.035, RAIL); } }
 
-export { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, door1, folds, guard, lightOf, shell, steps, uniq, window1, winsOf };
+export { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, door1, folds, guard, lightOf, pictures, shell, steps, uniq, window1, winsOf };

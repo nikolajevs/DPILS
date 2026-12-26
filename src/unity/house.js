@@ -7,7 +7,7 @@ import { levelled } from '../world/terrain.js';
 import { SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { lmW } from '../landmarks/frame.mjs';
 import { F, FRONT, doors, holds, ramps, rooms, stops, stuff, treads, wins, world } from './plan.mjs';
-import { LAMP, door1, lightOf, shell, steps, window1 } from './draw.js';
+import { LAMP, door1, lightOf, pictures, shell, steps, window1 } from './draw.js';
 import { BANDS, EXTRA, NOTE, few, flight, posts, theatre } from './grand.js';
 import { DRAW, furnishing } from './furniture.js';
 import { Pen } from './pen.js';
@@ -37,7 +37,7 @@ function sort() {
   }
 }
 const LIGHTS = new Map(), light = r => { let l = LIGHTS.get(r.id); if (!l) LIGHTS.set(r.id, l = lightOf(r, EXTRA[r.id])); return l; };
-const PIECE = 40000, meshOf = B => { const m = B.take(MAT); if (m) { m.name = 'unity-room'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; };
+const PIECE = 24000, meshOf = B => { const m = B.take(MAT); if (m) { m.name = 'unity-room'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; };
 // goes on with the drawing it in steps, the ground taken out of the heights: a step leaves STATE.GBC as it found it
 const LEVEL = levelled(0);
 function* within(it) { for (;;) { const was = STATE.GBC; STATE.GBC = LEVEL; let d; try { d = it.next(); } finally { STATE.GBC = was; } if (d.done) return; yield; } }
@@ -50,16 +50,16 @@ function* drawShell(P, panes, e) {
   for (const o of e.notes) { NOTE[o.type](P, l, o); P.free(); yield; }
   P.room(l); P.free(); for (const q of l.lamps) if (q.kind) { P.small(q.p[0], q.p[1], q.p[2] - 0.6, 1); P.cube = P.cube.map(([a, b]) => [a, Math.min(b, 1.6) + 0.5]); LAMP[q.kind](P, ...q.p, q.top, q); P.free(); } yield;
 }
-function* drawThings(P, panes, e) { const l = light(e.r); let n = 0; P.room(l); for (const o of e.things) { P.light = l; P.B.A[2] = l.warm; furnishing(P, o); if (++n % 4 === 0) yield; } }
-const build = draw => function* (t) {
+function* drawThings(P, panes, e) { const l = light(e.r); let n = 0; P.room(l); yield* pictures(P, e.r, l); P.room(l); for (const o of e.things) { P.light = l; P.B.A[2] = l.warm; furnishing(P, o); if (++n % 4 === 0) yield; } }
+const drawn = draw => function* (t) {
   const B = new GB(true, true), panes = new GB(true, true), P = new Pen(B);
   for (const e of t.list) for (const it = within(draw(P, panes, e)); !it.next().done;) { if (B.v > PIECE) yield meshOf(B); else yield; }
   yield meshOf(B); yield glazing(panes);
 };
-const buildShell = build(drawShell), buildThings = build(drawThings);
+const build = { shells: drawn(drawShell), things: drawn(drawThings) };
 function unityLod(x, z, y) {
   if (!TILES.shells.length) return;
-  lazyLod(TILES.shells, x, z, y, OPEN_R + 8, buildShell, { soon: OPEN_R, margin: 60, keep: 80, reach: 0 }); lazyLod(TILES.things, x, z, y, FIT, buildThings, { soon: 40, margin: 40, keep: 80, reach: 0 });
+  lazyLod(TILES.shells, x, z, y, OPEN_R + 8, build.shells, { soon: OPEN_R, margin: 60, keep: 80, reach: 0 }); lazyLod(TILES.things, x, z, y, FIT, build.things, { soon: 40, margin: 40, keep: 80, reach: 0 });
 }
 
 function openUnity(plan, b) {
@@ -76,4 +76,4 @@ function finishUnity() {
   MAT = roomMaterial(); if (!TILES.shells.length) return; const B = new GB(true, true), was = STATE.GBC; STATE.GBC = null; const v = SPECK.map(p => B.vert(...p, 0, 1, 0, [128, 128, 128], 0, 0, 0, 0, 0)); B.tri(v[0], v[2], v[1]); B.tri(v[0], v[3], v[2]); speck(meshOf(B)); STATE.GBC = was;
 }
 
-export { finishUnity, openUnity, unityLod };
+export { TILES, build, finishUnity, openUnity, unityLod };

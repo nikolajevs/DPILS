@@ -6,7 +6,7 @@ import { PIT, STAGE, TC, TH, ramps, slopeY, things } from './plan.mjs';
 
 /* ---------- the great rooms of Vienības nams: the theatre, the concert hall, the media hall ----------
    What the plan notes of them (things.mjs note) drawn after the photographs of the halls (docs/city-places.md) */
-const SAGE = S('#a9c3b2'), CREAM = S('#eeeadd', 'gloss', 0.6), TERRA = S('#b2532f'), VELVET = S('#6b1f24', 'cloth', 0.6), BLACK = S('#141416', 'cloth', 0.5), DECK = S('#a87642', 'boards', 0.1), DARK = S('#1c1c1f', 'metal', 0.5), WHITE = S('#ecebe5'), OCHRE = S('#a9772c', 'cloth', 0.7);
+const SAGE = S('#a9c3b2'), CREAM = S('#eeeadd', 'gloss', 0.6), TERRA = S('#a05a44'), VELVET = S('#6b1f24', 'cloth', 0.6), BLACK = S('#141416', 'cloth', 0.5), DECK = S('#a87642', 'boards', 0.1), DARK = S('#1c1c1f', 'metal', 0.5), WHITE = S('#ecebe5'), OCHRE = S('#a9772c', 'cloth', 0.7);
 const T4 = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 /* A profile [[out, up], …] drawn along the points [u, v] at the height y; it juts out to the side of the point o. k(i): the look
