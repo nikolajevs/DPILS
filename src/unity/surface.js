@@ -28,7 +28,7 @@ vec3 uParquet(vec2 p, float fw, vec3 c) {
 // the backs of books, or what else stands on shelves: one row in p.x, their foot at p.y = 0; 0 where the shelf shows dark over them
 vec4 uBack(float x, float y, float w0, float h, float sd, float big) {
   float k = floor(x / w0), a = h12(vec2(k, sd)), s = fract(x / w0), top = h * (big > 0.5 ? 0.45 + 0.45 * a : 0.70 + 0.24 * a), e = min(s, 1.0 - s);
-  vec3 col = 0.5 + 0.42 * cos(6.2832 * (vec3(0.02, 0.34, 0.60) + h12(vec2(k * 1.7, sd + 5.0)))); col = mix(col, vec3(dot(col, vec3(0.33))), 0.45) * (0.35 + 0.75 * h12(vec2(k, sd + 9.0)));
+  vec3 col = 0.5 + 0.42 * cos(6.2832 * (vec3(0.02, 0.17, 0.30) + h12(vec2(k * 1.7, sd + 5.0)))); col = mix(col, vec3(dot(col, vec3(0.33))), 0.45) * (0.35 + 0.75 * h12(vec2(k, sd + 9.0)));
   float band = step(abs(y - top * 0.72), 0.012) + step(abs(y - top * 0.24), 0.009); col = mix(col, vec3(0.75, 0.66, 0.42), min(1.0, band) * step(0.45, a));
   return vec4(col * (0.55 + 0.45 * smoothstep(0.0, 0.18, e)), step(y, top));
 }

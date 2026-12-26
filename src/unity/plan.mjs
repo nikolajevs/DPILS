@@ -355,6 +355,14 @@ const PLAN = { id: ID, key: 'unity', house: true, hand: true, landmark: true, ti
 PLAN.botWalls = () => stops().filter(w => w[6] < FL[0] + 1.6 && w[5] > FL[0] + 0.45).map(w => w.slice(0, 4));
 PLAN.ways = [...ways.map(wayRamp), rampRec([(FRONT.u0 + 0.1) / 2, 14.7], [1, 0], (0.1 - FRONT.u0) / 2, 15.1, 0.1, FL[0])];
 PLAN.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: CE[0], doors: [], props: [], pf: null, fh: 3.5, slabs: [], ramps: PLAN.ways, ways: PLAN.ways, top: 18.2, floor: FL[0], house: true, at, stand, over, roof, wins: PLAN.wins, gb: 0, ser: true });
+/* where a marksman of the bots goes up to (server/world.mjs stairPosts): from the street by a stair to a window of the first floor, [u, v, over the ground floor]:
+   the mirror hall by the portico, the concert hall by the foyer of Rīgas iela, the library by Ģimnāzijas iela */
+const UP = TH[1] - TH[0], H = FL[1] - FL[0], upTo = (pts, [nu, nv]) => { const [nx, nz] = dir(nu, nv), [u, v, y] = pts[pts.length - 1], [x, z] = lmW(F, u, v); return { path: pts.map(([a, b, h]) => [...lmW(F, a, b), h]), y, spot: { x, z, yaw: Math.atan2(-nx, -nz) } }; };
+PLAN.posts = [
+  upTo([[-4, 14.65, 0], [-2.8, 14.65, -0.92], [-0.4, 14.65, 0], [5.6, 14.65, 0], [5.6, 3, 0], [11, 2.1, 0], [14.2, 2.1, 0], [14.2, -1.7, 0], [15.8, -1.7, 0], [19.6, -1.7, UP / 2], [20.3, -1.7, UP / 2], [20.3, -0.1, UP / 2], [19.6, -0.1, UP / 2], [15.8, -0.1, UP], [14.2, -0.1, UP], [14.2, 2.1, UP], [8, 2.1, UP], [7.8, 5, UP], [5.4, 8, UP], [4.8, 11.43, UP]], [-1, 0]),
+  upTo([[27, -6.2, 0], [28.6, -6.2, -0.4], [29.2, -6.2, 0], [31.4, -6.2, 0], [31.9, -8.85, 0], [31.3, -9.8, 0], [31.3, -10.3, 0], [31.3, -13.2, H / 2], [31.3, -13.8, H / 2], [32.9, -13.8, H / 2], [32.9, -13.2, H / 2], [32.9, -10.3, H], [32.9, -9.7, H], [32.1, -8.85, H], [33.2, -7, H], [50.6, -7, H], [50.6, -15, H]], [0, -1]),
+  upTo([[90, 2.43, 0], [88.6, 2.43, 0], [76, 2.43, 0], [76, -4.4, 0], [78.6, -4.4, 0], [78.6, -5.2, 0], [79.4, -5.2, 0], [82.6, -5.2, H / 2], [83.6, -5.2, H / 2], [83.6, -3.6, H / 2], [82.6, -3.6, H / 2], [79.4, -3.6, H], [78.6, -3.6, H], [77.6, -4.4, H], [75.8, -4.4, H], [75.8, 24.6, H], [79, 24.6, H], [79, 26.5, H], [86.1, 26.5, H]], [1, 0])
+];
 // the plan of the house in the data (records: those of citydata.js), or null when they have another one there
 function unityPlan(records, dec) { const r = records && records[ID]; if (records && !(r && r[7])) return null; const p = r && dec(r[7]); return p && !(Math.abs(p[0] - outer[0]) < 160 && Math.abs(p[1] - outer[1]) < 160) ? null : PLAN; }
 
