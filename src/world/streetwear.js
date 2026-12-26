@@ -51,11 +51,9 @@ function blobTex(fill, speck, seed) {
 /* ---------- placement ---------- */
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function instanced(geo, mat, list, tint) {
-  if (!list.length) return null;
-  const im = new THREE.InstancedMesh(geo, mat, list.length);
-  const attr = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16);
-  const c = new THREE.Color();
-  list.forEach((m, i) => { attr.array.set(m.elements, i * 16); if (tint) im.setColorAt(i, tint(i, c)); });
+  const n = list.length / 16; if (!n) return null;
+  const im = new THREE.InstancedMesh(geo, mat, n), attr = new THREE.InstancedBufferAttribute(list.slice(), 16);   // a copy: the heights of the ground go into it
+  const c = new THREE.Color(); if (tint) for (let i = 0; i < n; i++) im.setColorAt(i, tint(i, c));
   im.instanceMatrix = attr; im.frustumCulled = false; standBaked(im, 0.5);
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   scene.add(im); return im;
@@ -86,6 +84,11 @@ async function buildStreetWear(sorted) {
       else if (h1 < 0.16) { const lane = (k % 2 ? 1 : -1) * hw / 2, o = lane + (hash(li * 4 + k) - 0.5) * 1.2; put(stains, x + nx * o, z + nz * o, 0.011, 0.7 + hash(li * 6 + k) * 1.1, hash(li * 3 + k) * 6.28, 700); }
     }
   }
+  layWear(...[covers, patches, stains].map(l => { const a = new Float32Array(l.length * 16); l.forEach((m, i) => a.set(m.elements, i * 16)); return a; }));
+}
+let laid = null;   // the places of the three kinds, 16 numbers each
+function layWear(covers, patches, stains) {
+  laid = [covers, patches, stains];
   // the covers: iron, a little lighter or darker each
   const coverMat = std({ map: manholeTex(), alphaTest: 0.5, roughness: 0.5, metalness: 0.55 }, 'wear-cover');
   const coverGeo = new THREE.PlaneGeometry(1, 1); coverGeo.rotateX(-Math.PI / 2);
@@ -97,7 +100,8 @@ async function buildStreetWear(sorted) {
   const quad = new THREE.PlaneGeometry(1, 1); quad.rotateX(-Math.PI / 2);
   const pm = instanced(quad, patchMat, patches); if (pm) { pm.renderOrder = -33.8; pm.receiveShadow = true; }
   const sm = instanced(quad, stainMat, stains); if (sm) { sm.renderOrder = -33.7; sm.receiveShadow = true; }
-  return { covers: covers.length, patches: patches.length, stains: stains.length };
 }
+// for the finished streets (src/world/streets-ready.js)
+const wearReady = { out: () => laid, lay(v) { layWear(...v); }, done() { laid = null; } };
 
-export { buildStreetWear, wearMat };
+export { buildStreetWear, wearMat, wearReady };

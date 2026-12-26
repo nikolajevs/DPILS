@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
+import { maker } from '../core/made.mjs';
 import { rest } from '../core/pause.js';
 import { fortGround, fortReady } from '../fortress/ground-height.js';
 import { gfCarve } from '../landmarks/griva-fortress.js';
@@ -310,9 +311,8 @@ function bridgeLevel(B, x, z) {   // the height of a deck at (x, z), past its ed
     const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(x - px, z - pz); if (d < best) { best = d; v = bridgeAt(B, i, px, pz, x, z); } }
   return v;
 }
-function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything above the underside of the deck goes with the deck
-  return (x, y, z) => y < -1.4 ? 0 : bridgeLevel(B, x, z) - terrainH(x, z);
-}
+// GBC for the geometry of one bridge: everything above the underside of the deck goes with the deck
+const bridgeDeck = maker('bridgeDeck', B => (x, y, z) => y < -1.4 ? 0 : bridgeLevel(B, x, z) - terrainH(x, z));
 /* which ends of a deck land on the ground: its height there within a kerb of the ground (the bridges of the streets,
    whose ends are the ground by bridgeOf, the overpass of 18. novembra iela at its feet). Such a deck ends at that end:
    past it the street runs on the ground. The nearest point of the deck there is the end itself, so out to the half width

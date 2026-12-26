@@ -3,6 +3,7 @@ import { STATE } from '../core/state.js';
 import { SegGrid } from '../core/geometry.js';
 import { C } from '../core/env.js';
 import { dec, rnd } from '../core/util.js';
+import { geoIn, geoOut, snapGeo } from '../core/ready.js';
 import { LITE } from '../render/device.js';
 import { scene } from '../render/renderer.js';
 import { railKind } from './rail-kinds.mjs';
@@ -44,10 +45,10 @@ class Verts {
   }
   // a quad between two rows, a → b on the left row, c → d on the right one, facing up
   quad(a, b, c, d) { this.idx.push(a, c, b, b, c, d); }
-  mesh(mat) {
+  geo() {
     if (!this.idx.length) return null;
     const g = new THREE.BufferGeometry(); for (const k in this.A) { const [T, s] = this.A[k]; g.setAttribute(k, new THREE.BufferAttribute(this[k].slice(0, this.n * s), s, T !== Float32Array)); }
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1)); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m;
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1)); return snapGeo(g);
   }
 }
 
@@ -157,10 +158,20 @@ function* layTracks(list, o) {
       for (let a = Math.floor(Math.min(q.x, r.x) / CELL); a <= Math.floor(Math.max(q.x, r.x) / CELL); a++) for (let b = Math.floor(Math.min(q.z, r.z) / CELL); b <= Math.floor(Math.max(q.z, r.z) / CELL); b++) { const k = a * 4096 + b; (NEAR.cells.get(k) || NEAR.cells.set(k, []).get(k)).push(t, i - 1); } });
   }
   STATE.GBC = null;
-  const b = bed.mesh(bedMaterial()), s = strip.mesh(stripMaterial()), r = rail.mesh(railMaterial());
+  layMeshes(bed.geo(), strip.geo(), rail.geo());
+}
+let laidGeo = null;   // the three geometries, till the streets stand (tracksReady)
+function layMeshes(...geos) {
+  laidGeo = geos; const [b, s, r] = [bedMaterial, stripMaterial, railMaterial].map((mat, k) => { const M = mat(), g = geos[k]; if (!g) return null; const m = new THREE.Mesh(g, M); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; });
   if (b) b.renderOrder = -35; if (s) s.renderOrder = -33.5; if (r) r.castShadow = true;
   makeNear();
 }
+// for the finished streets (src/world/streets-ready.js)
+const tracksReady = {
+  out: () => ({ geos: laidGeo.map(g => g && geoOut(g)), cells: NEAR.cells, rows: NEAR.rows, stat: { tracks: STAT.tracks, rows: STAT.rows, km: STAT.km } }),
+  lay(v) { for (const [k, l] of v.cells) NEAR.cells.set(k, l); NEAR.rows.push(...v.rows); Object.assign(STAT, v.stat); layMeshes(...v.geos.map(g => g && geoIn(g))); },
+  done() { laidGeo = null; },
+};
 /* The edges of the bed: past the sleepers on the free side, half way to the next track alongside on the other: the tracks of
    a station or a yard lie in one bed of stone, a pair of tram tracks in one floor of pavers. u: across, e: how far inside the
    edge of the bed that is (the stones thin out towards 0, src/world/track-material.js), k: the kind of the track there, −1
@@ -220,4 +231,4 @@ function railTop(x, z, cls) {
   return top;
 }
 
-export { RAIL_TOP, STAT as TRACKS, layTracks, railTop, tracksNear };
+export { RAIL_TOP, STAT as TRACKS, layTracks, railTop, tracksNear, tracksReady };

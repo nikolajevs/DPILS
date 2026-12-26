@@ -355,4 +355,6 @@ function worksSkipLine(cls, pts) {
   return wallCover(pts, (x, z) => { let hit = false; COVER.near(x, z, 1, () => { hit = true; }); return hit; }) >= COVERED;
 }
 
-export { WORKS_TAG, lmWorks, onWorks, paintRow, worksLod, worksSkipLine };
+const worksLinesDone = () => { COVER = null; };   // the lines are all read
+
+export { WORKS_TAG, lmWorks, onWorks, paintRow, worksLinesDone, worksLod, worksSkipLine };
