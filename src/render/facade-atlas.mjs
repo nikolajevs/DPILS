@@ -12,12 +12,11 @@ const ATLAS_ROWS = 14, BRICK_GREY = '#d8d8d8';
 // tint), loaded before the atlas is drawn; each is null if its file is missing, and the row falls back to its drawn material
 const MAT_TILES = ['wood', 'boards', 'logs', 'metal', 'concrete', 'block'];
 const tilePixels = img => { const c = mkCanvas(256, 256), x = pen(c, true); x.drawImage(img, 0, 0, 256, 256); return x.getImageData(0, 0, 256, 256).data; };
-// load: an address → the picture, or null where the file is missing
-async function facadePhotos(load) {
-  const imgs = await Promise.all([...MAT_TILES.map(n => `textures/facade_${n}.webp`), 'textures/facade_plinth.webp', 'textures/facade_plinth_n.webp'].map(load));
-  const out = { plinth: imgs[MAT_TILES.length], plinthN: imgs[MAT_TILES.length + 1] };
-  MAT_TILES.forEach((n, i) => { out[n] = imgs[i] ? tilePixels(imgs[i]) : null; });
-  return out;
+// load: an address → the picture, or null where the file is missing; pixels: → its pixels, 256 × 256, or null if it cannot say
+async function facadePhotos(load, pixels = () => null) {
+  const file = n => `textures/facade_${n}.webp`, tile = async n => { const px = await pixels(file(n)); if (px) return px; const img = await load(file(n)); return img && tilePixels(img); };
+  const [plinth, plinthN, ...tiles] = await Promise.all([load(file('plinth')), load(file('plinth_n')), ...MAT_TILES.map(tile)]), out = { plinth, plinthN };
+  MAT_TILES.forEach((n, i) => { out[n] = tiles[i]; }); return out;
 }
 // → layers: the colour, the mask, the PBR and the normals; panes, wins: the glass and the openings of the cells
 function paintFacades(photos) {

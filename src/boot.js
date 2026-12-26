@@ -14,7 +14,7 @@ import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
 // stays hidden until a fight is running (src/ui/startfx.js). The grid runs only in the lobby.
 import './ui/startfx.js';
-import { readyAt } from './core/ready-at.js';
+import { coarse, readyAt } from './core/ready-at.js';
 import { cacheReady, countKept, forget } from './core/phone-cache.js';   // a phone keeps the files below for the next visit (sw.js)
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
@@ -85,7 +85,7 @@ async function download() {
     const code = document.querySelector('meta[name="city-code"]'); if (code) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = code.content; document.head.appendChild(l); }
     // the pictures the first step of the build waits for (the facades, the railings and gates): asked for with the data too
     const early = (as, name) => { const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.crossOrigin = 'anonymous'; l.href = `textures/${name}.webp`; document.head.appendChild(l); };
-    for (const n of ['wood', 'boards', 'logs', 'metal', 'concrete', 'block', 'plinth', 'plinth_n']) early('image', 'facade_' + n);
+    if (!coarse()) for (const n of ['wood', 'boards', 'logs', 'metal', 'concrete', 'block', 'plinth', 'plinth_n']) early('image', 'facade_' + n);   // on a phone a helper fetches them itself (src/render/atlases.js)
     early('fetch', 'kit'); early('fetch', 'kit_n');
     const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);

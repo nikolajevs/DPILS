@@ -10,4 +10,4 @@ function readyAt(part) {
   const at = document.querySelector(`meta[name="ready-${part}"]`)?.content; return at ? new URL(at, document.baseURI).href : null;
 }
 
-export { readyAt, refuse };
+export { coarse, readyAt, refuse };

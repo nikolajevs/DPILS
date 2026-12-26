@@ -33,8 +33,7 @@ function arrayOf(w, h, n) {
 }
 const filled = (t, px) => { t.image.data = px; t.needsUpdate = true; };
 
-/* The facades take the longest: a phone asks for them at once, while the page reads the heights and the helpers have little
-   else to do. The others wait till the ground is cut, for which the page waits. */
+/* The facades take the longest: a phone asks for them at once. The others wait till the ground lies, for which the page waits. */
 function askFacades() { if (BESIDE) { first = numbers({ atlas: 'facades' }); first.catch(() => {}); } }
 function askAtlases() { for (const go of later) coming(go()); later = []; }
 // → atlas: the array of textures (colour, mask, PBR, normals); panes, wins: the glass and the openings of its cells

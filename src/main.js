@@ -154,16 +154,18 @@ const step = (key, text, share = 1, reported = false) => {
     // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
     // paints the textures and plans the houses, which do not stand on it. A phone gets the ground and the streets finished,
     // if the site has them (src/core/ready.js): there a helper unpacks them meanwhile, and the heights come last
-    openHelpers(); const groundLast = askReady('ground') || !!TOOL.ready; askReady('streets', streetNames); askFacades();
+    openHelpers(); askReady('streets', streetNames); const groundLast = askReady('ground') || !!TOOL.ready;
+    askFacades();   // a job of the helper that has the streets: the ground is needed first
+    const did = part => loading.did(part);   // the parts of the steps, for the report of a phone
     const cutGround = async () => {
-      const laid = await takeReady('ground', async v => { const made = groundIn(v); await terrainInit(made.heights); await startGround(made); });
+      const laid = await takeReady('ground', async v => { did('ждал файл'); const made = groundIn(v); await terrainInit(made.heights); await startGround(made); });
       if (!laid) { const kept = TOOL.ready ? keepGround() : null; await terrainInit(null, kept); await startGround(null, kept); }
-      return laid;
+      did('рельеф'); return laid;
     };
     await step('materials', 'Рисую фасады и крыши…'); let groundLaid = groundLast ? null : await cutGround();
-    await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); await rest();
-    setCycle(); await rest();
-    await treeShapes(); sendGeometry(new THREE.PlaneGeometry());   // what draws while the city is built draws for the first time now, before a line of shaders stands there
+    await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); did('материалы'); await rest();
+    setCycle(); did('небо и свет'); await rest();
+    await treeShapes(); did('деревья'); sendGeometry(new THREE.PlaneGeometry());   // what draws while the city is built draws for the first time now, before a line of shaders stands there
     applyGfx(true); await rest();   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
     /* The shaders of what is drawn so far, compiled while the rest is built. The video card has little to do till the
        streets lie, and is behind from then on: so the players and the guns are asked for as soon as they are here, and on a
@@ -171,8 +173,8 @@ const step = (key, text, share = 1, reported = false) => {
     const samples = () => (TOOL.lean ? [] : modelSamples()), ask = roots => askShaders(before, loading.frame, roots), shaders = () => ask([scene, ...samples()]);
     shaders(); models.then(() => ask(samples()));
     if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
-    await planHalls();
-    await step('ground', 'Заливаю Даугаву и озёра…'); if (groundLast) groundLaid = await cutGround(); await buildGround();
+    did('шейдеры'); await planHalls(); did('планы магазинов');
+    await step('ground', 'Заливаю Даугаву и озёра…'); if (groundLast) groundLaid = await cutGround(); await buildGround(); did('земля');
     await TOOL.ready?.('ground', groundLaid, () => pack(groundOut())); askAtlases(); shaders();   // ready: tools/ready.mjs
     await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); const laid = await takeReady('streets', streetsIn); if (!laid) { await buildLines(); streetsSettle(); }
     await TOOL.ready?.('streets', laid, () => pack(streetsOut())); streetsDone(); shaders();
@@ -181,21 +183,21 @@ const step = (key, text, share = 1, reported = false) => {
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
     await step('blocks', 'Собираю кварталы…'); finishBuildings(); shrinkCanvases(scene); shaders();   // a touch screen: the big canvases of the city at half their size (src/render/shrink.js), after each step that draws them
     await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks(); shrinkCanvases(scene); shaders();
-    await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress();
+    await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress(); did('сетки');
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
-    buildersDone(true);   // the walls of the landmarks are meshes now
-    await startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
+    did('берег'); buildersDone(true);   // the walls of the landmarks are meshes now
+    await startDepth(); did('глубина');   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
     shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
-    await rest(); await buildLamps(); buildWires(); relight(); shaders();
+    did('комнаты'); await rest(); await buildLamps(); buildWires(); did('фонари и провода'); relight(); shaders(); did('свет фонарей');
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('trees', 'Сажаю деревья…'); await buildTrees(); shaders();
     await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the models
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
-    await groundDepth(() => { if (!cutting()) closeHelpers(); }); shaders();   // their copies of the heights (75 MB each) go before the grids come, if they are done
+    did('маршруты и машины'); await groundDepth(() => { if (!cutting()) closeHelpers(); }); did('глубина'); shaders();   // their copies of the heights (75 MB each) go before the grids come, if they are done
     buildersDone(); COL.trim();   // what only the building of the city needed (docs/graphics.md «Память»)
-    await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene); closeHelpers();   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
-    await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene); did('нарезка'); closeHelpers();   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
+    await batchStatic(before); did('сборка');   // the still pieces of one material drawn by one call each (src/render/batch.js)
     coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
     if (TERR.on) {   // what is left is culled by its sphere, which knows nothing of the lift of the terrain
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry && o.layers.mask && !Object.hasOwn(o, 'intersectsFrustum')) ms.push(o); });
