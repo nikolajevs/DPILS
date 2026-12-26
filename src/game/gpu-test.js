@@ -1,9 +1,10 @@
 import { STATE } from '../core/state.js';
 import { onAway } from '../core/away.js';
-import { GPU, VIEW, camera, renderer } from '../render/renderer.js';
+import { GPU, U, VIEW, camera, renderer } from '../render/renderer.js';
 import { GFX, dayInfo } from '../render/lighting.js';
 import { ORDER } from '../render/order.js';
 import { PP } from '../render/post.js';
+import { sky } from '../world/terrain.js';
 import { PERF } from './perf.js';
 import { ask } from './quiet.js';
 import { closeSettings } from './settings.js';
@@ -13,7 +14,8 @@ import { debugReport } from '../ui/debug-panel.js';
    A phone does not say how long its video card worked (no timer queries in its browser), only how long the frame took.
    So the page finds it out by leaving things out: it draws the same view without one part, then without another, and the
    time that goes away is the time the part took. Fewer points against all of them tells the work of the points; the same
-   calls with one triangle each, the work of the vertices; the calls left without their ranges, that of the ranges.
+   calls with one triangle each, the work of the vertices. The sky and the light of the street lamps are the two dearest
+   things a point of the screen can ask for at night, so each has a row of its own.
    A frame of a phone jumps by a third from one second to the next (the fight, the heat, the city still being built). So
    every part is left out for a few frames only, in several rounds, and is held against the picture drawn as usual in
    the same round; the table says how far the rounds were apart. The first try (one long turn for each part, 2026-12-26)
@@ -28,8 +30,8 @@ const without = part => on => { ORDER.without = on ? part : ''; };
 // The points: the scene is drawn into a corner of its target, everything else about the frame stays (the calls, the vertices)
 const points = k => on => { const t = PP.rt; if (t) t.viewport.set(0, 0, Math.max(1, Math.round(t.width * (on ? k : 1))), Math.max(1, Math.round(t.height * (on ? k : 1)))); };
 /* The calls of the city go through here while the page is measured: they are counted, and may go out with one triangle in
-   each range (lean 1) or with one range of one triangle (lean 2). */
-let lean = 0, ranges = 0, ones = new Int32Array(0);
+   each range (lean). */
+let lean = false, ranges = 0, ones = new Int32Array(0);
 function watch() {
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_multi_draw'), own = gl.drawElements; if (!ext) return () => {};
   const many = ext.multiDrawElementsWEBGL, put = value => Object.defineProperty(ext, 'multiDrawElementsWEBGL', { value, configurable: true, writable: true });
@@ -37,20 +39,23 @@ function watch() {
     ranges += n;
     if (!lean) return many.call(ext, mode, counts, from, type, starts, at, n);
     if (ones.length < n) ones = new Int32Array(n + 1024).fill(3);
-    many.call(ext, mode, ones, 0, type, starts, at, lean === 2 ? Math.min(n, 1) : n);
+    many.call(ext, mode, ones, 0, type, starts, at, n);
   });
   gl.drawElements = function (mode, count, type, at) { own.call(gl, mode, lean ? Math.min(count, 3) : count, type, at); };
-  return () => { delete gl.drawElements; put(many); lean = 0; };
+  return () => { delete gl.drawElements; put(many); lean = false; };
 }
+// The light of the street lamps, by its strength (src/world/lamp-light.js); by day it is 0 and the row says nothing
+let lamps = 0;
+const noLamps = on => { const v = U.uLampOn.value; if (on) { lamps = v.x; v.x = 0; } else v.x = lamps; };
 const PARTS = [
   ['без интерфейса', css('gpu-bare')],
   ['в 4 раза меньше точек', points(0.5)],
-  ['вызовы без треугольников', on => { lean = on ? 1 : 0; }],
-  ['вызовы без участков', on => { lean = on ? 2 : 0; }],
+  ['вызовы без треугольников', on => { lean = on; }],
+  ['без неба', on => { sky.visible = !on; }],
+  ['без света фонарей', noLamps],
   ['без домов и деревьев', without('solid')],
   ['без земли', without('ground')],
   ['без рук и оружия', without('hand')],
-  ['прежний порядок', on => { ORDER.off = on; }],
   ['пустой город', without('all')],
   ['кадр не рисуется', on => { STATE.still = on; }]
 ];

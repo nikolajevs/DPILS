@@ -122,7 +122,7 @@ function lampCells(tab) {
 const M4 = new THREE.Matrix4();
 function frustumOf(cam, fr) { cam.updateMatrixWorld(); fr.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem); }
 function take(s, j, tab) {
-  const sl = slots[s], F = tab.F, meta = tab.T[4 * j + 3], foot = ((meta >>> 18) & 1023) * 0.1;
+  const sl = slots[s], F = tab.F, meta = tab.T[4 * j + 3], foot = ((meta >>> 18) & 511) * 0.1;
   sl.lamp = j; slotOf[j] = s; sl.drawn = false; sl.ready = 0; sl.dyn = false; sl.reach = LAMP_REACH[meta & 3];
   const c = sl.cam; c.near = NEAR; c.far = foot + BELOW; c.updateProjectionMatrix();   // the shader takes the same far plane from the same foot
   c.position.set(F[4 * j], F[4 * j + 1], F[4 * j + 2]); c.up.set(0, 0, -1); c.lookAt(c.position.x, c.position.y - 1, c.position.z);

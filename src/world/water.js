@@ -7,6 +7,7 @@ import { sky } from './terrain.js';
 import { U, hook } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { WAVES_GLSL, WAVE_TEX } from './waves.js';
+import { BAKED_CLOUDS, CLOUD_GLSL, CLOUD_U } from '../render/clouds.js';
 
 /* ---------- water ----------
    The rivers, the lakes and the ponds. Ripples that live (src/world/waves.js), smooth lanes and ruffled ones as the
@@ -31,7 +32,7 @@ void main() {
    city — the gradient, the glow round the sun, the clouds (their uniforms: waterSkyU). */
 const WATER_SKY = `uniform vec3 uSunDir; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform float uCover;
 ${WAVES_GLSL}
-float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+${CLOUD_GLSL}float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
 // metres from the outline of the water (less than 0: on the land), and from the waterline one sees. That one leaves the
@@ -57,11 +58,11 @@ vec3 waterSky(vec3 R, float rough) {
   vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
   // the clouds of the sky, mirrored: as soft as the water is rough
   vec2 cp = R.xz / (ry + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
-  float cn = wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3), soft = 0.15 + 2.0 * rough;
+  float cn = ${BAKED_CLOUDS ? 'cloudSumAt(cp)' : 'wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3)'}, soft = 0.15 + 2.0 * rough;
   float dn = smoothstep(0.95 - uCover * 0.4 - soft, 0.95 - uCover * 0.4 + soft, cn) * smoothstep(0.0, 0.26, ry);
   return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
 }`;
-const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover }; };
+const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover, ...CLOUD_U }; };
 const SMALL_WATER = 6;   // metres from the bank, for a water without the field: the ditches of the fortress, the tiniest ponds
 const FRAG = `uniform float uTime; uniform sampler2D uShore; uniform vec4 uShoreA;
 uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;
