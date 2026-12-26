@@ -14,7 +14,7 @@
    The megabytes, the triangles and the calls are those of a phone. The seconds and milliseconds are of this machine: compare
    them only with another run on it. One browser at a time: the city takes about 4 GB of memory with it. */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchBrowser } from './browser.js';
@@ -34,7 +34,7 @@ try {
   for (let i = 0; ; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) { /* not yet */ } if (i > 100) throw new Error('no answer from the server'); await sleep(200); }
   const name = 'T' + Math.random().toString(36).slice(2, 9);
   const acc = await (await fetch(BASE + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: 'test1234' }) })).json();
-  const { browser: b, gpu } = await launchBrowser({ args: ['--enable-precise-memory-info'] }); browser = b;
+  const { browser: b, gpu } = await launchBrowser(); browser = b;
   const page = await (await b.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
   const errs = new Set();
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.add(m.text().slice(0, 300)); }); page.on('pageerror', e => errs.add(String(e.stack || e).slice(0, 600)));
@@ -60,7 +60,13 @@ try {
     }
     return { by, n };
   });
-  const memory = () => page.evaluate(() => { const v = window.__city.vram(); return { ...v, js: performance.memory ? performance.memory.usedJSHeapSize : 0 }; });
+  // the memory of the tab: its process without the files it shares (Linux only)
+  const cdp = await b.newBrowserCDPSession(), tab = async () => {
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo'); let most = 0;
+    for (const { type, id } of processInfo) if (type === 'renderer') { try { most = Math.max(most, 1024 * /RssAnon:\s*(\d+)/.exec(readFileSync(`/proc/${id}/status`, 'utf8'))[1]); } catch (e) { /* another system */ } }
+    return most;
+  };
+  const memory = async () => ({ ...await page.evaluate(() => window.__city.vram()), tab: await tab() });
   const lobby = await memory();
   await page.evaluate(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -77,7 +83,7 @@ try {
   const sum = Object.values(net.by).reduce((a, v) => a + v, 0), mln = v => (v / 1e6).toFixed(2).replace('.', ',') + ' млн';
   console.log(`скачано до лобби: ${mb(sum)} (${net.n} запросов): ${Object.entries(net.by).sort((a, b) => b[1] - a[1]).filter(([, v]) => v > 1e4).map(([k, v]) => k + ' ' + mb(v)).join(', ')}`);
   console.log(`видеопамять, картинки: лобби ${mb(lobby.tex)}, бой ${mb(fight.tex)}; геометрия: лобби ${mb(lobby.buf)}, бой ${mb(fight.buf)}; всего на пике ${mb(fight.peak)}`);
-  console.log(`куча JS: лобби ${mb(lobby.js)}, бой ${mb(fight.js)}`);
+  if (fight.tab) console.log(`вкладка: лобби ${mb(lobby.tab)}, бой ${mb(fight.tab)}`);
   console.log(`кадр (${frame.level}, бой у ${frame.at.join(', ')}): ${mln(frame.tris)} треугольников, до ${mln(frame.most)}; ${Math.round(frame.calls)} вызовов; программ ${frame.programs}`);
   console.log(`сжатие ${PACK}: картинок моделей ${frame.pack.packed} (${mb(frame.pack.before)} → ${mb(frame.pack.after)}), города ${frame.city.packed} (${mb(frame.city.before)} → ${mb(frame.city.after)})`);
   console.log(`на этой машине: загрузка ${load.toFixed(0)} с, процессор ${frame.cpu.toFixed(1)} мс на кадр`);

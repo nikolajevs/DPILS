@@ -16,8 +16,8 @@
    normals within half a degree. ASTC and EAC come as near or nearer on each of them.
 
    packer(gl, only) → { ok, kind, encode, store }. ok: this card can, and a test picture came back as it was. only: 'bc' or
-   'astc', no other format. It runs in a worker for
-   the models (pack-worker.mjs) and in the renderer of the city for its own pictures (pack-city.js). */
+   'astc', no other format. It runs in a worker for the models (pack-worker.mjs) and in the renderer of the city for its own
+   pictures (pack-city.js). */
 import { ASTC, EAC } from './pack-astc.mjs';
 
 const VERT = '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }';
@@ -186,7 +186,7 @@ function packer(gl, only = '') {
       const a = (x - 7.5) / 12, b = (y - 7.5) / 12; nm.set([127.5 + 127.5 * a, 127.5 + 127.5 * b, 127.5 + 127.5 * Math.sqrt(1 - a * a - b * b), 255].map(Math.round), 4 * i);
     }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);   // the renderer of the city leaves them as its last picture had them
-    const o = { w: S, h: S, n: 1 }; return back(px, o) <= 14 && back(nm, { ...o, normal: true }) <= 6 && !gl.getError();
+    const o = { w: S, h: S, n: 1 }; return back(px, o) <= 24 && back(nm, { ...o, normal: true }) <= 12 && !gl.getError();   // here they come within 13 and 2; a wrong block is off by far more
   }
   let ok = false; while (gl.getError()) if (gl.isContextLost()) return { ok };
   try { ok = test(); } catch (e) { console.warn(e.message); }
