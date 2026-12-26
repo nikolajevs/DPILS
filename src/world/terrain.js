@@ -19,6 +19,7 @@ import { smPatch } from './smilsu-overpass.js';
 import { rigasArchPatch, rigasArchRoadLift } from './rigas-arch.js';
 import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { BAKED, BAKED_GLSL, NO_LIFT } from '../render/world-space.js';
+import { BAKED_CLOUDS, CLOUD_GLSL, CLOUD_U } from '../render/clouds.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { whFloor } from '../buildings/wh-floor.js';
@@ -405,8 +406,9 @@ uniform float uTime; uniform float uStars; uniform float uCover; uniform float u
 varying vec3 vDir;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
-float cloud(vec2 p) { float n = fbm(p) + 0.3 * fbm(p * 0.31 + 5.3); return smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, n); }
+${BAKED_CLOUDS ? CLOUD_GLSL : `float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+float cloudSum(vec2 p) { return fbm(p) + 0.3 * fbm(p * 0.31 + 5.3); }
+`}float cloud(vec2 p) { return smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, cloudSum(p)); }
 void main() {
   vec3 d = normalize(vDir);
   float y = max(d.y, 0.0), s = max(dot(d, uSunDir), 0.0);
@@ -424,12 +426,12 @@ void main() {
     vec3 q = d * 380.0, c = floor(q), f = fract(q) - 0.5; float h = h21(c.xy + c.z * 37.7);
     col += vec3(0.85, 0.92, 1.0) * (step(0.9972, h) * smoothstep(0.4, 0.0, length(f)) * (0.3 + 2.5 * fract(h * 917.3)) * uStars * smoothstep(0.02, 0.3, d.y));
   }
+  vec2 p = d.xz / (y + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015), sd = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;   // sd: towards the sun
+${BAKED_CLOUDS ? '  vec3 dns = vec3(cloud(p), cloud(p + sd), cloud(p + sd * 2.2));   // looked up outside the branches, which have no derivatives' : ''}
   if (d.y > 0.0) {
-    vec2 p = d.xz / (d.y + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
-    float dn = cloud(p);
+    float dn = ${BAKED_CLOUDS ? 'dns.x' : 'cloud(p)'};
     if (dn > 0.001) {
-      vec2 sd = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;
-      float occ = cloud(p + sd) * 0.6 + cloud(p + sd * 2.2) * 0.4;
+      float occ = ${BAKED_CLOUDS ? 'dns.y * 0.6 + dns.z * 0.4' : 'cloud(p + sd) * 0.6 + cloud(p + sd * 2.2) * 0.4'};
       vec3 cc = mix(uCloudDark, uCloudLit, exp(-occ * 1.6) * (1.0 - 0.35 * dn));
       cc += uSkyGlow * (pow(s, 10.0) * (1.0 - dn) * 0.8);
       cc += uSunDisc * ((1.0 - dn) * (halo + 0.016 * pow(s, 24.0)));   // bright sunward fringe through thin cloud
@@ -447,7 +449,7 @@ function skyMaterial() {
   const c = () => ({ value: new THREE.Color() });
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { uSkyTop: c(), uSkyHor: c(), uSkyGlow: c(), uSkyGnd: c(), uSunDir: U.sunDir, uSunDisc: c(), uCloudLit: c(), uCloudDark: c(), uTime: U.time, uStars: { value: 0 }, uCover: { value: 0.4 }, uSkyline: { value: 0 } },
+    uniforms: { uSkyTop: c(), uSkyHor: c(), uSkyGlow: c(), uSkyGnd: c(), uSunDir: U.sunDir, uSunDisc: c(), uCloudLit: c(), uCloudDark: c(), uTime: U.time, uStars: { value: 0 }, uCover: { value: 0.4 }, uSkyline: { value: 0 }, ...CLOUD_U },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: SKY_FRAG
   });

@@ -10,6 +10,7 @@ import { matGold } from '../world/data.js';
 import { allMats } from './materials.js';
 import { probeQuality, probeTime } from './cityprobe.js';
 import { mixCube, pmremLike } from './cubemix.js';
+import { cloudsReady } from './clouds.js';
 import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
 import { LIGHTDIR, MAXTEX, POST, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
@@ -79,6 +80,7 @@ function mixKeys(A, B, t) {   // every frame of a running day: no allocations
   TOD.haze = Math.exp(Math.log(A.haze) + (Math.log(B.haze) - Math.log(A.haze)) * t);   // the haze thins and thickens by factors
 }
 function skyLook(s, T, env) {
+  cloudsReady();
   const u = s.material.uniforms;
   u.uSkyTop.value.copy(T.c.top); u.uSkyHor.value.copy(T.c.hor); u.uSkyGnd.value.copy(T.c.gnd); u.uSkyGlow.value.fromArray(T.glow);
   u.uSunDisc.value.copy(T.c.sun).multiplyScalar(env ? 0 : T.disc); u.uCloudLit.value.fromArray(T.cloudLit); u.uCloudDark.value.fromArray(T.cloudDark);
