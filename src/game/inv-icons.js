@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { askMore, whenDone } from '../render/programs.js';
 import { renderer } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { prop } from './props.js';
@@ -98,29 +99,37 @@ async function shoot(j) {
   pics.set(j.key, URL.createObjectURL(blob));
   return true;
 }
+/* The programs of the pictures, asked for as soon as the models have come, in the line of the build
+   (src/render/programs.js askMore): a phone compiles its programs one after another, and seventeen more of them at the
+   shot stopped the page. Each model waits in the studio, posed, for makePics. */
+const staged = new Map();   // key → its pose, compiled or being compiled
+function stageOne(key) {
+  if (pics.has(key) || staged.has(key)) return [];
+  let j = null; try { j = pose(key); } catch (e) { console.warn('inventory picture ' + key + ':', e); pics.set(key, null); }
+  if (!j) return [];
+  staged.set(key, j); probe ||= new THREE.WebGLRenderTarget(4, 4);
+  const was = renderer.getRenderTarget();
+  try { renderer.setRenderTarget(probe); return renderer.compile(j.holder, j.cam, studio()); } finally { renderer.setRenderTarget(was); }   // compiled for a target, as they will be drawn
+}
+let probe = null;
+function askPics() { for (const key of KEYS) askMore(() => stageOne(key)); }
 /* shoot whatever has come and is not shot yet. All the models stand in the studio together first, so the browser
-   compiles their programs side by side (compileAsync: KHR_parallel_shader_compile) instead of one model after
-   another; then each is shot alone, and each new picture is told to the subscribers. The page does it once, in the
-   build (src/main.js, «Одеваю игроков…»); the panel asks again for what had not come by then. */
+   compiles their programs side by side (KHR_parallel_shader_compile) instead of one model after another; then each is
+   shot alone, and each new picture is told to the subscribers. The page does it once, at the end of the build
+   (src/main.js, after the shaders of the city: nothing waits for the video card then); the panel asks again for what had
+   not come by then. */
 async function makePics() {
   if (busy) return; busy = true;
-  const jobs = [];
   try {
-    for (const key of KEYS) {
-      if (pics.has(key)) continue;
-      try { const j = pose(key); if (j) jobs.push(j); } catch (e) { console.warn('inventory picture ' + key + ':', e); pics.set(key, null); }
-    }
-    if (!jobs.length) return;
-    const sc = studio(), probe = new THREE.WebGLRenderTarget(4, 4), prevRT = renderer.getRenderTarget();
-    try { renderer.setRenderTarget(probe); const compiled = renderer.compileAsync(sc, jobs[0].cam); renderer.setRenderTarget(prevRT); await compiled; }   // compiled for a target, as they will be drawn
-    finally { renderer.setRenderTarget(prevRT); probe.dispose(); }
-    for (const j of jobs) {
+    const fresh = []; for (const key of KEYS) fresh.push(...stageOne(key));
+    await whenDone(fresh);
+    for (const j of staged.values()) {
       let ok = false; try { ok = await shoot(j); } catch (e) { console.warn('inventory picture ' + j.key + ':', e); pics.set(j.key, null); }
       drop(j);
       if (ok) for (const f of subs) f(j.key);
     }
-  } finally { for (const j of jobs) if (j.holder.parent) drop(j); busy = false; }
+  } finally { for (const j of staged.values()) if (j.holder.parent) drop(j); staged.clear(); if (probe) probe.dispose(); probe = null; busy = false; }
 }
 const picUrl = key => pics.get(key) || null;
 const onPic = f => { subs.add(f); };
-export { makePics, onPic, picUrl };
+export { askPics, makePics, onPic, picUrl };
