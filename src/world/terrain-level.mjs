@@ -2,7 +2,7 @@ import { hallPlan } from '../fortress/hall-plans.mjs';
 import { lmL } from '../landmarks/frame.mjs';
 import { spwCap } from '../landmarks/speedway-axis.mjs';
 import { southApproach } from './karklu-profile.mjs';
-import { CUT, JN, WTAPER, cutH, cutLocal, initCut, wallSide } from './latgales-profile.mjs';
+import { CUT, JN, WALLS, WTAPER, cutH, cutLocal, initCut, wallSide } from './latgales-profile.mjs';
 import { northGrade } from './vidzemes-north.mjs';
 
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -208,4 +208,12 @@ function cutCarve(T, q, keep, C, dec) {   // keep: per node of the grid, how muc
     const lim = cutH(s) + Math.max(0, d - flat) * CUT.SLOPE, k = j * nx + i; if (q[k] * 0.1 > lim) { q[k] = Math.round(lim * 10); keep[k] = 0; } }
 }
 
-export { RAIL_ENDS, detailKeep, levelGround };
+/* What levelGround leaves beside the grid (the ends of the railways, the cutting of Latgales iela), as plain data for the
+   finished ground of the phones (src/world/ground-ready.js), and back */
+const levelOut = () => ({ rails: RAIL_ENDS, cut: CUT, joints: JN, walls: WALLS.map(W => W.d) });
+function levelIn({ rails, cut, joints, walls }) {
+  RAIL_ENDS.length = 0; for (const v of rails) RAIL_ENDS.push(v);
+  Object.assign(CUT, cut); JN.forEach((J, i) => Object.assign(J, joints[i])); WALLS.forEach((W, i) => { if (walls[i]) W.d = walls[i]; });
+}
+
+export { RAIL_ENDS, detailKeep, levelGround, levelIn, levelOut };

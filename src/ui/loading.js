@@ -25,6 +25,7 @@ let speed = 1;              // real milliseconds per reference millisecond on th
 let spentW = 0, spentT = 0;
 let pctShown = -1;          // the percent written beside the bar
 const took = new Map();     // the steps done → [how long each took, how much of it in the pauses], ms (the panel of F3)
+let parts = [], since = 0;  // the parts of the steps: [step, part, ms]; when the one going on began
 let began = 0, whole = 0;   // when the first step began; how long the loading took
 let ticking = false;        // the percent follows the bar at every frame (from the first step to done or fail)
 
@@ -61,6 +62,7 @@ function finishStep() {
   if (!step) return;
   const t = performance.now() - step.t0;
   const name = step.text.replace(/[:…].*$/, ''); const [a, b] = took.get(name) || [0, 0]; took.set(name, [a + t, b + loading.aside() - step.aside]);
+  since = performance.now();
   if (step.cal) { spentW += step.w; spentT += t; speed = spentT / spentW; }
   step = null;
 }
@@ -76,7 +78,7 @@ const loading = {
     finishStep();
     label.textContent = text; percent(at());
     if (!ticking) { ticking = true; requestAnimationFrame(tick); }
-    began ||= performance.now(); step = { text, a, b, w: reported ? 0 : w, t0: performance.now(), aside: loading.aside(), cal: !reported && w > 0 && a >= PHASE.build[0] };
+    since = performance.now(); began ||= since; step = { text, a, b, w: reported ? 0 : w, t0: performance.now(), aside: loading.aside(), cal: !reported && w > 0 && a >= PHASE.build[0] };
     if (reported || !(b > a)) move([[0, a]]);
     else { const E = Math.max(0.15, w * speed / 1000); move([[E, a + K1 * (b - a)], [(T2 - 1) * E, a + 0.99 * (b - a)]]); }
     step.t0 = performance.now();
@@ -89,6 +91,8 @@ const loading = {
     const v = step.a + (step.b - step.a) * Math.max(0, Math.min(1, f));
     if (v > shown) move([[0.25, v]]);
   },
+  /** A part of the step is done: the time since the one before it goes to its name (the report of the phones). */
+  did(part) { const t = performance.now(); if (step) parts.push([step.text.replace(/[:…].*$/, ''), part, t - since]); since = t; },
   /** Finish the bar before the ready event shows the main menu. */
   async done() {
     finishStep(); whole = performance.now() - began; ticking = false; move([[0.35, 1]], true); percent(1, true);
@@ -102,8 +106,8 @@ const loading = {
   frame,
   /** ms in the pauses of the build so far: main.js gives it (src/core/pause.js), nothing here waits for the city's modules. */
   aside: () => 0,
-  /** How long the loading took and its steps, in turn: [name, ms, ms of it in the pauses] (the panel of F3). */
-  times: () => ({ whole, steps: [...took].map(([name, t]) => [name, ...t]) }),
+  /** How long the loading took, its steps in turn: [name, ms, ms of it in the pauses], and their parts (the panel of F3). */
+  times: () => ({ whole, parts, steps: [...took].map(([name, t]) => [name, ...t]) }),
 };
 
 export { PHASE, loading };

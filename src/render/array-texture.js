@@ -5,7 +5,7 @@ import { freeCanvas } from './release.js';
 /* ---------- many pictures behind one sampler ----------
    A shader has 16 samplers, and the facades and the land of the city use every one. Pictures of one size can lie in one
    array of textures instead, a layer each, and take a single sampler together: the grain of the ground and the walls
-   (src/render/grain.js), the four atlases of the facades (src/render/textures.js) and of the series
+   (src/render/grain.js), the four atlases of the facades (src/render/facade-atlas.mjs) and of the series
    (src/buildings/series.js).
 
    The video card draws the layers in itself, so no pixel passes through the page's memory. body: the fragment shader of

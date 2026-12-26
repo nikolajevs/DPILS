@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Material tiles of the most common facades: textures/facade_<name>.webp, one 256 x 256 tile each.
 
-The facade atlas (src/render/textures.js facadeAtlas) draws one cell per bay x storey; a tile here is laid 1:1 into the
+The facade atlas (src/render/facade-atlas.mjs) draws one cell per bay x storey; a tile here is laid 1:1 into the
 cells of its row and repeats with them, so it tiles both ways. No texture unit is free in the facade shader (all 16
 are taken), so the materials are baked into the atlas, as the brick photographs are. Each tile packs three channels:
 
@@ -9,7 +9,7 @@ are taken), so the materials are baked into the atlas, as the brick photographs 
   G  height, 0.5 = the wall plane (joints, gaps and grooves lower, ribs and battens higher): the atlas takes it for
      its height channel, its occlusion (bakeAO) and its normal map (bakeNormals)
   B  how much of the tint applies, 255 = all: below that the bare material shows (weathered wood under peeled paint,
-     rust on the sheet, cement where the whitewash came off) in the bare colour of the material (BARE in textures.js)
+     rust on the sheet, cement where the whitewash came off) in the bare colour of the material (BARE in src/render/facade-atlas.mjs)
 
 Saved lossless (lossy WebP would blur the three channels into each other through its chroma). Everything is drawn
 4x larger and averaged down, so the edges are antialiased. Deterministic: the same files every run.
@@ -414,7 +414,7 @@ TILES = {'wood': wood, 'boards': boards, 'logs': logs, 'metal': metal, 'concrete
 SAMPLE = {'wood': (0.62, 0.48, 0.32), 'boards': (0.62, 0.58, 0.52), 'logs': (0.55, 0.40, 0.27), 'metal': (0.75, 0.78, 0.80),
           'concrete': (0.78, 0.77, 0.74), 'block': (0.85, 0.83, 0.79)}
 BARE = {'wood': (0.55, 0.52, 0.47), 'boards': (0.42, 0.35, 0.28), 'logs': (0.42, 0.36, 0.28), 'metal': (0.50, 0.34, 0.25),
-        'concrete': (0.30, 0.29, 0.28), 'block': (0.66, 0.65, 0.62)}   # as BARE in src/render/textures.js
+        'concrete': (0.30, 0.29, 0.28), 'block': (0.66, 0.65, 0.62)}   # as BARE in src/render/facade-atlas.mjs
 
 
 def preview(name, alb, h, w, out):

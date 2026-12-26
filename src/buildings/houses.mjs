@@ -5,7 +5,7 @@
    of its facade open where the facade atlas draws glass, a floor at the top of its plinth, a slab between the storeys
    with a flight of stairs up through it and partitions with wide doorways into rooms.
 
-   The windows: the facade shader draws the panes of a bay from the mask of the atlas (src/render/textures.js) in the
+   The windows: the facade shader draws the panes of a bay from the mask of the atlas (src/render/facade-atlas.mjs) in the
    cell its hashes pick (src/render/materials.js); cellCol below is the same choice and WIN the glass of each cell of
    the atlas, so a window is open (a bullet, a grenade and a look pass it) exactly where the facade shows glass. Near
    the eye the shader does not draw that glass (fl 8), and the inside is seen through it (src/buildings/house-draw.js).
@@ -17,6 +17,7 @@ import { SegGrid } from '../core/seg-grid.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { worksGate } from '../landmarks/works-plan.mjs';
 import { SER, serSections, serType } from './series-axes.mjs';
+import { SET_BACK } from './set-back.mjs';
 import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
@@ -185,10 +186,7 @@ const WIN = {
   10: [[0, 74, 256, 118], null, [28, 74, 228, 186], null]   // concrete panels: a ribbon, plain, a tall window of small panes, a gate
 };
 const S = 256;
-/* How far back the frames stand in the wall, metres: by the row of the facade atlas (src/render/textures.js draws their
-   openings, the shader gives them the depth: src/render/wall-grain.js), of a shop window and of the standard blocks. The
-   glass of a hollow house stands just behind the frame its facade draws. w: a window of the plan h. */
-const SET_BACK = { 0: 0.13, 1: 0.13, 2: 0.12, 3: 0.1, 4: 0.14, 5: 0.05, 6: 0.09, 7: 0.08, 8: 0.04, 9: 0.05, 10: 0.09, 11: 0.08, shop: 0.16, ser: 0.1 };
+// how far back the frame of the window w of the plan h stands (set-back.mjs)
 const frameBack = (w, h) => w.deep ?? h.deep ?? (h.ser ? SET_BACK.ser : h.arow === 4 && w.col === 2 ? 0 : w.col === 3 ? SET_BACK.shop : SET_BACK[h.arow] ?? 0);
 const glassBack = (w, h) => w.deep ?? h.deep ?? (frameBack(w, h) ? frameBack(w, h) + 0.012 : 0.08);
 
@@ -905,4 +903,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SET_BACK, SLAB, WIN, buildingRecords, cellCol, frameBack, glassBack, h12, houseBarriers, houseOpen, housePlans, houseWalls, keepHouses, kimEnt, kimOf, kimType, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SLAB, WIN, buildingRecords, cellCol, frameBack, glassBack, h12, houseBarriers, houseOpen, housePlans, houseWalls, keepHouses, kimEnt, kimOf, kimType, yardObstacles };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { due, pause, rest } from '../core/pause.js';
+import { loading } from '../ui/loading.js';
 import { FORT_PAL, fortDrops, fortIn, fortVoid } from '../fortress/index.js';
 import { townOf } from '../fortress/town-houses.mjs';
 import { townHouse, townRoof } from '../fortress/town.js';
@@ -94,7 +95,7 @@ let HALLS = null; const SHOP_DROPS = new Set();   // the canopies and the porche
 async function planHalls() {
   const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
   const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
-  const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); await rest();
+  const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); loading.did('планы домов'); await rest();
   for (const [id, p] of shopPlans(records, dec, footprintHoles, fp, obstacles)) { SHOPS.set(id, p); for (const k of p.drop) SHOP_DROPS.add(k); } await rest();
   const marks = landmarkPlans(records, dec); for (const p of marks.values()) for (const k of p.drop || []) SHOP_DROPS.add(k);
   HALLS = new Map([...halls, ...homes, ...SHOPS, ...handPlans(records, dec), ...marks]); await rest();   // the last: the arsenals of the fortress and its smithy, the landmarks one can walk into
@@ -239,7 +240,7 @@ function building(id, late = null) {
     if (worship) mat = 2;
     const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.mjs): wall family/colour, roof colour/material
     if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
-    /* the facade in the atlas (src/render/textures.js): the style's own row, or a variant of the most common facades —
+    /* the facade in the atlas (src/render/facade-atlas.mjs): the style's own row, or a variant of the most common facades —
        the small timber buildings are board sheds (8), a share of the timber houses are of logs (9), the industry is of
        steel sheet (6) or of concrete panels (10, more often the bigger it is), and the small buildings of the garage
        height (2.7 m in citydata.js) are brick garages (11), the gates on their front */

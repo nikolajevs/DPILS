@@ -5,6 +5,8 @@ import { paneBar, paneMark, tilePanes } from './glazing.js';
 
 /* ---- textures ---- */
 let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147483647;
+// n numbers of it for someone who draws them himself (src/render/atlases.js) → where they begin
+const lrGive = n => { const from = lmRand; for (let i = 0; i < n; i++) lr(); return from; };
 // wall surfaces, repeating: 0 Vitands' terrazzite render cut into large ashlar blocks, 1 plain render
 /* The walls of the landmarks: what is larger than a hand, the shade of a block and its joints. The skin of the render near
    the eye is laid by the shader (skinned, src/render/wall-grain.js), the bricks of 3, 6 and 7 as well, one by one. */
@@ -607,4 +609,4 @@ function lmOCFacade() {
   return [t, te];
 }
 
-export { LMS, LMT, LMWS, LM_FLOWERS, OCF, bedSpecies, lmFlowerAtlas, lmOCFacade, lmSigns, lmTiles, lmWallTex, lr };
+export { LMS, LMT, LMWS, LM_FLOWERS, OCF, bedSpecies, lmFlowerAtlas, lmOCFacade, lmSigns, lmTiles, lmWallTex, lr, lrGive };

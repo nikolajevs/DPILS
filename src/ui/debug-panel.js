@@ -124,6 +124,12 @@ function debugPanel() {
   put('Ошибки', ERRORS.n ? ERRORS.n + ', последняя: ' + ERRORS.last : '', true);
 }
 
+// the long parts of the steps, so that a report from a phone tells what to shorten next
+function insides() {
+  const by = new Map(); for (const [step, part, ms] of loading.times().parts) if (ms >= 400) by.set(step, [...by.get(step) || [], `${part} ${(ms / 1000).toFixed(1)}`]);
+  return by.size ? ['Внутри шагов, с — ' + [...by].map(([step, l]) => `${step}: ${l.join(', ')}`).join(' · ')] : [];
+}
+
 // Refresh even if F3 is off. Keep raw error messages (which can include URLs) on the player's screen.
 function debugReport() {
   debugPanel();
@@ -133,7 +139,7 @@ function debugReport() {
     if (name === 'FPS') out.push((MP.started ? 'Бой' : 'Последний бой') + ' — ' + minuteLine(true));
     else if (name === 'Ошибки') out.push('Ошибки — ' + ERRORS.n);
     else out.push(name + ' — ' + row.text);
-    if (name === 'Загрузка') out.push('Шаги загрузки, с (в скобках паузы) — ' + loading.times().steps.map(([step, ms, aside]) => `${step} ${(ms / 1000).toFixed(1)}` + (aside > 100 ? ` (${(aside / 1000).toFixed(1)})` : '')).join(' · '));
+    if (name === 'Загрузка') out.push('Шаги загрузки, с (в скобках паузы) — ' + loading.times().steps.map(([step, ms, aside]) => `${step} ${(ms / 1000).toFixed(1)}` + (aside > 100 ? ` (${(aside / 1000).toFixed(1)})` : '')).join(' · '), ...insides());
   }
   return out.join('\n').replace(/\u00a0/g, ' ');
 }

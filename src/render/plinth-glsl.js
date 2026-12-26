@@ -1,7 +1,7 @@
 /* ---------- the plinths, in the shader of the facades ----------
    A plinth is drawn with the walls, by the same material in the same call: the rows of the facade shader from 12 on
    (aInfo.x) are its materials, from 20 on the openings in it. src/buildings/plinths.js writes the vertices, the cells lie
-   in the rows 12 and 13 of the atlas (src/render/textures.js).
+   in the rows 12 and 13 of the atlas (src/render/facade-atlas.mjs).
      a wall of it: aUv — metres along the wall and up from the top edge (below it: negative), aInfo — the material, the
        seed of the house, 0. vWy is the height over the ground.
      an opening: aUv — metres from its lower left corner as seen from outside, aInfo — 20 + its kind, a seed of its own,

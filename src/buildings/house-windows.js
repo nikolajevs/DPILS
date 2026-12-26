@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { U, hook } from '../render/renderer.js';
 import { SAMPLE_GLSL, WEAR_GLSL } from '../render/materials.js';
-import { ATLAS_ROWS } from '../render/textures.js';
+import { ATLAS_ROWS } from '../render/facade-atlas.mjs';
 import { BRK, BRK_GLSL } from '../render/broken-glass.js';
 import { GLASS_GLSL, MU } from '../render/mirror.js';
 import { PU } from '../render/cityprobe.js';

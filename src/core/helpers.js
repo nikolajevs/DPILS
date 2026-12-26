@@ -4,7 +4,8 @@ import { TOUCH } from '../render/device.js';
    The city is built on the thread of the page. The long sums of the build that need neither the scene nor the video card
    go to helpers (Web Workers, src/core/helper-worker.mjs) while the page goes on with what does not wait for them: the
    ground cut to the relief (src/world/ground-jobs.js) and its meshes into tiles (src/render/chunks.js), the routes of the buses and trams (src/transit/transit.js), the
-   far models of the fighters (src/game/far-models.js). They
+   far models of the fighters (src/game/far-models.js), on a phone the atlases of the facades and the roofs
+   (src/render/atlases.js). They
    run the same pure modules (.mjs) with the same numbers, so what they answer is what the page would work out itself;
    and it does where there are no helpers (one processor, an old browser, a helper that failed): every ask() is refused
    then, and whoever asked has its own way.
@@ -27,7 +28,7 @@ function openHelpers(most = 4) {
       const h = { w: new Worker(new URL('./helper-worker.mjs', import.meta.url), { type: 'module' }), busy: 0 }; t.crew.push(h);
       h.w.onmessage = ({ data: m }) => {
         const p = t.wait.get(m.id); if (!p) return; t.wait.delete(m.id); h.busy--;
-        if (!m.error) p.done({ out: m.out, by: h }); else { p.no(Object.assign(new Error(m.error), { back: m.back })); if (!m.own) fail(t, m.error); }   // own: a file that did not come (src/core/ready.js), nothing wrong with the helper
+        if (!m.error) p.done({ out: m.out, by: h }); else { p.no(Object.assign(new Error(m.error), { back: m.back })); if (!m.own) fail(t, m.error); }   // own: a file that did not come (src/core/ready.js), nothing wrong with the helper; or a browser that cannot paint there (src/render/atlases.js)
         if (t.crew.length) feed(t); else if (!holds(t, h)) h.w.terminate();
       };
       h.w.onerror = h.w.onmessageerror = e => { if (e.preventDefault) e.preventDefault(); fail(t, e.message || 'it did not start', h); };

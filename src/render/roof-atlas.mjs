@@ -1,8 +1,5 @@
-import * as THREE from 'three';
-import { rest } from '../core/pause.js';
-import { hash } from '../core/util.js';
-import { LITE } from './device.js';
-import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
+import { hash } from '../core/hash.mjs';
+import { fbm, mkCanvas, pen, valueNoise } from './paint.mjs';
 
 /* ---------- the roof atlas ----------
    4 × 2 tiles of 3 m, 512 px each (≈ 6 mm a pixel, close enough for a body standing on the roof; 256 on a touch
@@ -18,9 +15,10 @@ import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
    of ROOF_GLSL (src/render/materials.js), so the shader knows each piece and shades it its own way: the 3 m repeat
    of the atlas then never shows as a grid. Drawn tile by tile, resting between them (≈ 50 ms a tile at 512 px on a
    laptop, ≈ 0.45 s in all). The built-in Intel graphics (LITE, src/render/device.js) take the 256 px of a touch screen:
-   their memory is the machine's, and the relief they do not draw either.
+   their memory is the machine's, and the relief they do not draw either. A phone has it painted by a helper beside the page
+   (src/render/atlases.js), so nothing here needs the page.
    Tile coordinates: tu along the eave, tv up the slope, both 0…1 over the 3 m; the canvas row goes down, tv up. */
-const S = LITE ? 256 : 512, MASK = S - 1, PX = 3 / S;
+let S = 512, MASK = S - 1, PX = 3 / S;   // the side of a tile: paintRoofs sets it
 const sstep = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };
 const fr = x => x - Math.floor(x);
 const cl01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -167,8 +165,10 @@ function blurWrap(src, r) {
   return out;
 }
 
-async function roofAtlas() {
-  const cv = mkCanvas(S * 4, S * 2), nv = mkCanvas(S * 4, S * 2), g = cv.getContext('2d'), gn = nv.getContext('2d');
+// size: the side of a tile, pixels; rest: what to wait for between the tiles → the canvases of the colour and of the relief
+async function paintRoofs(size, rest) {
+  S = size; MASK = S - 1; PX = 3 / S;
+  const cv = mkCanvas(S * 4, S * 2), nv = mkCanvas(S * 4, S * 2), g = pen(cv), gn = pen(nv);
   const H = new Float32Array(S * S), A = new Float32Array(S * S), M = new Float32Array(S * S), R = new Float32Array(S * S);
   for (let t = 0; t < TILES.length; t++) {
     TILES[t](H, A, M, R);
@@ -187,9 +187,7 @@ async function roofAtlas() {
     g.putImageData(ci, (t & 3) * S, (t >> 2) * S); gn.putImageData(ni, (t & 3) * S, (t >> 2) * S);
     await rest();
   }
-  const tc = toTex(cv, false, false), tn = toTex(nv, false, false);
-  tc.minFilter = tn.minFilter = THREE.LinearMipmapLinearFilter;
-  return [tc, tn];
+  return [cv, nv];
 }
 
-export { roofAtlas };
+export { paintRoofs };
