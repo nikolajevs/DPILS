@@ -14,6 +14,7 @@ import { groundH } from '../fortress/ground-height.js';
 import { lazyLeft } from '../landmarks/lazy-tiles.js';
 import { PERF, bottleneck, minutes } from '../game/perf.js';
 import { P } from '../game/player.js';
+import { NET } from '../game/net-clock.mjs';
 import { MP, fighters } from '../game/mp.js';
 import { carNow, driving, rideSpeed } from '../game/vehicles.js';
 import { stormState } from '../game/storm.js';
@@ -114,7 +115,7 @@ function debugPanel() {
   const f = fighters();
   put('Игра', line(day.clock || day.name, stormState.on ? 'шторм' : '', doing(), `людей ${f.people}, ботов ${f.bots}, видно ${f.seen}`));
   const spread = MP.rtts.length ? Math.round(Math.max(...MP.rtts) - Math.min(...MP.rtts)) : 0;
-  put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, p.kbs.toFixed(0) + ' КБ/с'));
+  put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, NET.delay ? `другие с задержкой ${NET.delay} мс` : '', p.kbs.toFixed(0) + ' КБ/с'));
   const load = loading.times(TOUCH ? 2 : 4), sec = ms => (ms / 1000).toFixed(1);
   put('Загрузка', load.whole ? line(sec(load.whole) + ' с', ...load.longest.map(([name, ms]) => `${name} ${sec(ms)}`), KEPT.asked ? `из памяти телефона ${KEPT.given} из ${KEPT.asked} первых файлов` : '') : '');
   put('Версия', line(build, `открыта ${Math.round(performance.now() / 60000)} мин`));

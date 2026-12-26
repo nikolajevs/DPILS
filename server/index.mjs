@@ -255,7 +255,7 @@ wss.on('connection', (ws, req) => {
     if (!ws.probe || String(data) !== ws.probe.id) return;
     trips.push(performance.now() - ws.probe.at); ws.probe = null;
     if (trips.length > 5) trips.shift();
-    conn.rtt = Math.min(...trips);
+    conn.rtt = Math.min(...trips); conn.spread = Math.max(...trips) - conn.rtt;   // how uneven the line is
   });
   ws.on('message', (raw, binary) => {
     if (!accept(Date.now(), 1 + raw.length / 2048)) {

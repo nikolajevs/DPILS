@@ -15,8 +15,9 @@ import { monitor } from './anticheat.mjs';
 import { movement, correction, fell, repeated } from './ac-movement.mjs';
 import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
-import { PING, budget, honestPing, validPacket } from './ac-network.mjs';
+import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mjs';
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
+import { snapFlow, tableChanges } from './wire.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
@@ -344,7 +345,15 @@ export function createGame(opts) {
   // the Tab scoreboard reads more than the score: the round's damage and accuracy, the ping of a human (a bot has none),
   // and who is on their feet — so the held table shows the live round, not only the kills
   const board = () => [...players.values()].map(p => ({ id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, bot: !!p.bot, char: p.char, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0, ping: p.bot ? undefined : Math.round(p.rtt), alive: p.alive, mark: p.markUntil > now() || undefined, tag: p.clan ? p.clan.tag : undefined, clan: p.clan ? p.clan.id : undefined }));
-  const sendBoard = () => all({ t: 'board', board: board() });
+  // whole to who has none yet and to a page of before 26.12.2026, to the others what changed since the last time (wire.mjs)
+  const changes = tableChanges();
+  function sendBoard() {
+    const rows = board(), m = changes(rows), short = m && JSON.stringify(m); let whole = '';
+    for (const p of players.values()) if (p.conn) {
+      if (p.table) { if (short) p.conn.send(short); continue; }
+      p.conn.send(whole ||= JSON.stringify({ t: 'board', board: rows })); p.table = p.wire;
+    }
+  }
   // a spot next to a living teammate of p's team (who passes ok), facing as he faces: the team appears together
   function besideMate(p, ok = () => true) {
     if (!p.clan) return null;
@@ -362,16 +371,18 @@ export function createGame(opts) {
     }
     if (changed) sendBoard();
   }
-  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
+  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], shown: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
     issued: {}, kitted: false, hurtAt: 0, woundAt: 0, healAcc: 0, car: null });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another; woundAt: the last damage of any kind, healAcc: the part of a hp grown since (stepRegen)
-  // where the player stood at time t (the shooter saw the target 120 ms in the past plus half the round trip);
+  // where the player stood at time t (the shooter saw the target in the past: lookBack in ac-network.mjs);
   // the eye height, the heading and the aim's pitch (the arms swing with the gun) are rewound with the position, so a
   // crouch or a turn back then counts as it looked
-  function poseAt(p, t) {
-    const cur = { x: p.x, y: p.y, z: p.z, eye: p.eye, yaw: p.yaw, pitch: p.pitch || 0 }, h = p.hist;
+  // from his own states, or (h = p.shown) from the snapshots, exactly as the pages draw him: a snapshot carries his last
+  // state, up to 50 ms old, and at a run that is half a metre
+  function poseAt(p, t, h = p.hist) {
+    const cur = { x: p.x, y: p.y, z: p.z, eye: p.eye, yaw: p.yaw, pitch: p.pitch || 0 };
     if (!h.length || t >= h[h.length - 1][0]) return cur;
     const at = e => ({ x: e[1], y: e[2], z: e[3], eye: e[4] ?? 1.7, yaw: e[5] ?? 0, pitch: e[6] ?? 0 });
     if (t <= h[0][0]) return at(h[0]);
@@ -454,7 +465,7 @@ export function createGame(opts) {
       if (k.target || t - k.threatAt < 4000 || t - k.hurtAt < 4000) continue;
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
-      b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = 0;
+      b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = b.shown.length = 0;
       k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
@@ -463,7 +474,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
@@ -1014,7 +1025,9 @@ export function createGame(opts) {
   // the view, not the eye: a wall nearer than that rests the muzzle on it and the shot dies at the face. The 'shot'
   // message carries the eye, the wall distance from the barrel and a bullet id per ray so the page can fly its tracer
   // from the muzzle and cut it at the body when 'bhit' comes.
-  function shoot(p, wi, rays, lagMs, stops = null) {   // stops: per ray, a car or a trunk the shooter's page met (metres from the eye, 0 none)
+  // nadeLag: the same for the grenades in the air — the page flies its copy without the delay the bodies are drawn with,
+  // so it is seen a round trip in the past. drawn: lagMs is the moment his page named (lookBack)
+  function shoot(p, wi, rays, lagMs, stops = null, { nadeLag = 0, drawn = false } = {}) {   // stops: per ray, a car or a trunk the shooter's page met (metres from the eye, 0 none)
     const W = WEAPONS[wi], t0 = now(); if (!Array.isArray(rays) || !rays.length || !p.alive) return;
     if (MATCH && roundOver) return;   // the guns are cold after the storm, until the next match
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
@@ -1039,11 +1052,11 @@ export function createGame(opts) {
     if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
     // a passenger is carried on while his shot travels here: it left the place where his page showed him
-    const from = p.ride ? poseAt(p, t0 - lagMs) : p, eye = [from.x, from.y, from.z], out = [];
+    const then = v => poseAt(v, t0 - lagMs, drawn ? v.shown : v.hist), from = p.ride ? then(p) : p, eye = [from.x, from.y, from.z], out = [];
     // every living enemy as the shooter saw them at the click (lag-compensated), frozen for the whole flight: the page
     // aims at the same past, and a claim that drifted (lag, a crouch) must not cost a hit that was really there
     const foes = roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && !together(p, v) && t0 > v.protectUntil);
-    const shot = { aim, by: p.id, w: wi, o: eye, hit: false, hits: new Map(), pending: 0, poses: foes.map(v => ({ v, pose: poseAt(v, t0 - lagMs) })) };
+    const shot = { aim, by: p.id, w: wi, o: eye, hit: false, hits: new Map(), pending: 0, poses: foes.map(v => ({ v, pose: then(v) })) };
     for (const [ri, ray] of rays.slice(0, W.pellets).entries()) {   // a rifle shot is one ray, a shotgun shot is up to eight pellets
       if (!Array.isArray(ray)) continue;
       const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) continue; d.forEach((x, i) => d[i] = x / l);
@@ -1064,9 +1077,6 @@ export function createGame(opts) {
         for (const c of cars.values()) if (c !== inCar(p)) { const t = bodyRay(c, bnc.o, bnc.d, len2); if (t < len2) len2 = t; }
         bounce = { o: bnc.o, d: bnc.d, speed: bnc.speed * met.k, walls: bnc.walls || [], dist: len2, keep: bnc.speed * met.k / Math.max(1, vel) };
       }
-      // the grenade's copy on the page flies without the interpolation buffer the bodies have, so it is seen a whole rtt
-      // in the past: lagMs is 120 + rtt/2, and 2·(lagMs − 120) gives that rtt back (0 for a bot, which sees the live world)
-      const nadeLag = lagMs > 0 ? Math.min(600, Math.max(0, 2 * (lagMs - 120))) : 0;
       bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: vel, vMuzzle: vel, k: drag, walls, last: t0, dist: 0, max: wall, base: 0, bounce, shot, nadeLag, lag: lagMs });
       shot.pending++;
       const pack = [+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4), +wall.toFixed(1), bid];
@@ -1376,7 +1386,7 @@ export function createGame(opts) {
           if (q === p || q.bot || !q.conn) continue;
           const mate = onAir(p, q), gain = mate ? 1 : loudness(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z));
           if (mate) mates.push(q.id);
-          if (gain < 0.01 || q.conn.lag > FLOW.lag) continue;
+          if (gain < 0.01 || q.conn.lag > FLOW.lag || q.flow.behind()) continue;
           q.conn.send(mate ? radio ||= relay(raw, p.id, true, 1) : relay(raw, p.id, false, gain));
         }
         if (start) send(p, { t: 'air', mates });
@@ -1412,9 +1422,10 @@ export function createGame(opts) {
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           if (p.dac && who) history?.connect(p, m.key, serverId);
           if (players.size >= botTarget) detachBot();
-          p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
+          p.wire = m.net === 1; p.flow = snapFlow(p.wire); p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          p.table = p.wire;   // he has the table now: what changed since the last one the others got is laid over it (sendBoard below)
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -1422,6 +1433,7 @@ export function createGame(opts) {
           return;
         }
         if (!p.joined) return;
+        p.flow.got(m.s, t0);   // how many snapshots have come to him (wire.mjs): in his states, or alone in an 'ack' when none go (dead, a hidden page)
         if (m.t === 'report' && p.dac && history && !p.alive) {
           send(p, { t: 'reportAck', result: history.report(p.dac) }); return;
         }
@@ -1473,7 +1485,7 @@ export function createGame(opts) {
           else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carryRiders(car); runOver(p, car, t0); meetCars(car, t0); crash(car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           look();
-        } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, 120 + Math.min(p.dac ? PING.rewind : 300, p.rtt / 2), m.stop);
+        } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), m.stop, { nadeLag: Math.min(p.dac ? 2 * PING.rewind : 600, p.rtt), drawn: Number.isFinite(m.at) });
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);
         else if (m.t === 'use' && m.kind === 'med') useMed(p, t0);
@@ -2095,8 +2107,11 @@ export function createGame(opts) {
       cl.push(pose); crews.push([c.driver, ...c.riders]);
     }
     const t = now(), smoke = smokeCoresAt(t), d = raid.snap();
-    if (!opts.dac && players.size) all({ t: 'snap', now: t, p: list, c: cl.length ? cl : undefined, d });
-    if (opts.dac) for (const p of players.values()) if (p.conn) {
+    for (const p of players.values()) if (p.alive) { p.shown.push([t, p.x, p.y, p.z, p.eye, p.yaw, p.pitch || 0]); if (p.shown.length > 16) p.shown.shift(); }   // a second of them (poseAt)
+    let everybody = '';   // the snapshot without the anticheat: the same for each
+    for (const p of players.values()) if (p.conn && p.flow.ready(t, p.conn.lag)) {   // his line is behind: he waits for a newer one (wire.mjs)
+      p.flow.sent(t);
+      if (!opts.dac) { p.conn.send(everybody ||= JSON.stringify({ t: 'snap', now: t, p: list, c: cl.length ? cl : undefined, d })); continue; }
       const a = p.dac;
       for (const id of a.seen.keys()) if (!players.get(id)?.alive) a.seen.delete(id);
       for (const id of a.los.keys()) if (!players.get(id)?.alive) a.los.delete(id);
