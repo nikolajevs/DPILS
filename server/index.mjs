@@ -44,7 +44,7 @@ import { createEvents } from './events.mjs';
 import { createModeration } from './moderation.mjs';
 import { createHistory } from './ac-history.mjs';
 import { createStash } from './stash.mjs';
-import { compressible, encodingFor, packed, warm } from './compress.mjs';
+import { compressible, encodingFor, packed, versionOf, warm } from './compress.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -107,7 +107,8 @@ const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, bots: BOT
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
 
 /* the page itself (STATIC=dist): files of the folder, / is index.html; the bundle in assets/ has hashes in its names
-   and is cached for long, the rest (the page, the city data) is checked every time */
+   and is cached for long, the rest (the page, the city data, sw.js and assets/files.json, the versions of the files a
+   phone keeps) is checked every time */
 const STATIC = process.env.STATIC ? path.resolve(process.env.STATIC) : '';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.txt': 'text/plain; charset=utf-8' };
 function serveFile(req, res) {
@@ -125,8 +126,8 @@ function serveFile(req, res) {
     // x-file-size: the size of the file as it is, on every answer (304 too, so the browser keeps it with its copy). The
     // content-length of a compressed answer is the compressed size, and the loading bar (src/boot.js) adds the city
     // data up by the bytes the page gets.
-    const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
-    const cache = { 'cache-control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': st.mtime.toUTCString(), etag, 'x-file-size': st.size };
+    const etag = 'W/"' + versionOf(st) + '"';
+    const cache = { 'cache-control': rel.startsWith('/assets/') && rel !== '/assets/files.json' ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': st.mtime.toUTCString(), etag, 'x-file-size': st.size };
     if (compressible(file)) cache.vary = 'Accept-Encoding';
     const inm = req.headers['if-none-match'], ims = Date.parse(req.headers['if-modified-since'] || '');
     const good = inm && inm.split(',').map(t => t.trim()).find(t => t === '*' || t.replace(/-(br|gzip)"$/, '"') === etag);

@@ -78,6 +78,8 @@ awk -v h="$(curl -s ifconfig.me)" '{print h, $1, $2}' /etc/ssh/ssh_host_ed25519_
 
 Если Deploy красный, в логе прогона (`gh run view <id> --log-failed`) — вывод `update.sh`: `git merge`, `npm`, сборка, `pm2`. Причина временная — перезапустить: Actions → Deploy → Run workflow или `gh workflow run deploy.yml --ref main`. Строки `npm warn install-scripts … esbuild` в логе — норма: npm на VPS новее и без разрешения не запускает postinstall, а бинарник esbuild приходит отдельным пакетом, сборка от этого не зависит. Успешные выходы `update.sh` сделаны через `return`, а не `exit 0`: в login-shell (`bash -l`) builtin `exit` запускает `~/.bash_logout`, где под унаследованным `set -e` падает `clear_console` без терминала, и Deploy краснел на каждом мерже только с документацией (07.12.2026).
 
+Телефоны хранят у себя модели, картинки и данные города. Если с этим что-то пошло не так, хранение выключается сразу и без перезапуска: `echo '{"off":true}' > ~/dpils/dist/assets/files.json` (действует до следующей сборки; подробности — [docs/development.md](../../docs/development.md#второй-вход-из-памяти-телефона)).
+
 Обновлять VPS вручную по SSH — только если Deploy не может достучаться до VPS или пишет «Автодеплой выключен» (`npm ci` — если менялись зависимости):
 
 ```bash
