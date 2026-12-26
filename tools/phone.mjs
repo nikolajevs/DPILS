@@ -6,7 +6,7 @@
    Usage: npm run build && node tools/phone.mjs        about two minutes without a video card
      PACK=0|astc|bc   the pictures as they are, or packed into that format (localStorage 'dpils-pack', src/render/pack.js);
                       astc by default, as a phone has it: a computer's software renderer would not pack by itself
-     SHOT=file.jpg    a picture of the fight at the end (several minutes more without a video card)
+     SHOT=file.jpg    the frame of the fight at the end, without the buttons and panels (minutes more without a video card)
      DIST, PORT       the built game (dist), the port of its server (8790)
 
    Without a video card the big calls are left out: they change none of the numbers and take minutes. For SHOT they are left
@@ -14,7 +14,7 @@
    The megabytes, the triangles and the calls are those of a phone. The seconds and milliseconds are of this machine: compare
    them only with another run on it. One browser at a time: the city takes about 4 GB of memory with it. */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchBrowser } from './browser.js';
@@ -90,8 +90,8 @@ try {
   console.log(`сжатие ${PACK}: картинок моделей ${frame.pack.packed} (${mb(frame.pack.before)} → ${mb(frame.pack.after)}), города ${frame.city.packed} (${mb(frame.city.before)} → ${mb(frame.city.after)})`);
   console.log(`на этой машине: загрузка ${load.toFixed(0)} с, процессор ${frame.cpu.toFixed(1)} мс на кадр`);
   if (SHOT) {
-    await page.evaluate(async () => { window.__skip = false; for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r)); });
-    await page.screenshot({ path: SHOT, type: 'jpeg', quality: 90, timeout: long }); console.log('снимок: ' + SHOT);
+    const jpg = await page.evaluate(() => { window.__skip = false; window.__city.renderFrame(); return document.getElementById('view').toDataURL('image/jpeg', 0.9); });   // read before the browser shows it and lets it go
+    writeFileSync(SHOT, Buffer.from(jpg.split(',')[1], 'base64')); console.log('снимок: ' + SHOT);
   }
   const bad = [...errs].filter(e => !/is drawn by a landmark|GL Driver Message|KHR_parallel_shader_compile/.test(e)); if (bad.length) console.log('консоль:\n' + bad.slice(0, 40).join('\n'));
   await stop(0);

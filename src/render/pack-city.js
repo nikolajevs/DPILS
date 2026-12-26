@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { renderer, scene } from './renderer.js';
-import { ONLY, packing } from './pack.js';
+import { ONLY, mayPack } from './pack.js';
 import { fits, levelsOf, packer } from './packer.mjs';
 
 /* ---------- the pictures of the city, packed where they lie ----------
@@ -44,7 +44,7 @@ function shape(t, names) {
 const PARAMS = ['TEXTURE_MIN_FILTER', 'TEXTURE_MAG_FILTER', 'TEXTURE_WRAP_S', 'TEXTURE_WRAP_T', 'TEXTURE_WRAP_R'].map(n => gl[n]), ANI = gl.getExtension('EXT_texture_filter_anisotropic');
 let P = null;
 async function packCity(early = false) {
-  if (!packing()) return;
+  if (!mayPack()) return;
   P ||= packer(gl, ONLY); renderer.resetState(); if (!P.ok) return;
   const all = pictures(), users = new Map();   // the texture of the card → how many of three draw it: two of one image share it, and three keeps count of that by itself
   const later = t => early && !DONE.has(t) && t.version > 0 && t.image && !t.isRenderTargetTexture && !t.isDataTexture && t.image.width * t.image.height >= LEAST && fits(...SIZE(t)) && renderer.properties.get(t).__version !== t.version;   // big, and not on the card yet

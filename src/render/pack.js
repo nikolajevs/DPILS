@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GPU_NAME, SOFT_GPU } from './device.js';
+import { GPU_NAME, SOFT_GPU, TOUCH } from './device.js';
 import { fits } from './packer.mjs';
 
 /* ---------- the pictures of the models, packed before they are sent to the video card ----------
@@ -25,7 +25,8 @@ const SMALL = 128, LEAST = 128 * 128, IDLE = 20000;   // pixels of a side; texel
 const STAT = { packed: 0, kept: 0, before: 0, after: 0, dropped: 0 };
 let own = null; try { own = localStorage.getItem('dpils-pack'); } catch (e) {}
 const ONLY = own === 'astc' || own === 'bc' ? own : '';
-let want = own !== '0' && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!window.ImageBitmap && (own === '1' || !!ONLY || !SOFT_GPU.test(GPU_NAME));
+const may = own !== '0' && (own === '1' || !!ONLY || !SOFT_GPU.test(GPU_NAME));
+let want = may && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!window.ImageBitmap, able = false;   // able: a worker of this page has answered that it can
 const FORMATS = { bc: [THREE.RGBA_BPTC_Format, THREE.RED_GREEN_RGTC2_Format], astc: [THREE.RGBA_ASTC_4x4_Format, THREE.RG11_EAC_Format] };   // of a picture, of a normal map
 let kind = 'bc';   // what the card of this page has: the worker tells it when it is ready
 let team = null;   // { w: the worker, ready: a promise of whether it can, wait: id → resolve, busy: models in work, next, timer }
@@ -34,15 +35,15 @@ function open() {
   if (team) return team;
   const t = team = { w: null, ready: null, wait: new Map(), busy: 0, next: 1, timer: 0 };
   t.ready = new Promise(res => {
-    const off = why => { want = false; if (why) console.warn('pack: the pictures of the models stay as they are: ' + why); res(false); for (const r of t.wait.values()) r(null); t.wait.clear(); if (t.w) t.w.terminate(); if (team === t) team = null; };
+    const off = (why, late) => { want = !!late && able; if (why) console.warn('pack: the pictures of the models stay as they are: ' + why); res(false); for (const r of t.wait.values()) r(null); t.wait.clear(); if (t.w) t.w.terminate(); if (team === t) team = null; };
     try {
       t.w = new Worker(new URL('./pack-worker.mjs', import.meta.url), { type: 'module', name: ONLY });
       t.w.onmessage = ({ data: m }) => {
-        if ('ready' in m) { clearTimeout(t.timer); if (m.ready) { kind = m.kind; res(true); rest(t); } else off(''); return; }
+        if ('ready' in m) { clearTimeout(t.timer); if (m.ready) { kind = m.kind; able = true; res(true); rest(t); } else off(''); return; }
         const r = t.wait.get(m.id); t.wait.delete(m.id); if (r) r(m);
       };
       t.w.onerror = t.w.onmessageerror = e => { if (e.preventDefault) e.preventDefault(); off(e.message || 'the worker did not start'); };
-      t.timer = setTimeout(() => off('the worker did not answer'), 8000);
+      t.timer = setTimeout(() => off('the worker did not answer', true), TOUCH ? 20000 : 8000);   // the shaders of the city keep the card busy: a second worker may be late, a third is asked again
     } catch (e) { off(e.message); }
   });
   return t;
@@ -97,6 +98,7 @@ async function packPictures(t, result, how) {
   for (const [src, n] of per) if (n > 1 && src.data && src.data.close && list.every(u => u.src !== src || u.at.every(([m, k]) => m[k].isCompressedTexture))) src.data.close();
 }
 const packing = () => want;   // whether the models come packed: known once a model has come
+const mayPack = () => may;   // whether pictures are packed at all: the city asks the card itself (pack-city.js)
 const normalFormat = () => FORMATS[kind][1];   // of their packed normal maps
 
-export { ONLY, STAT as PACK, glassDone, lookAt, normalFormat, packModel, packing };
+export { ONLY, STAT as PACK, glassDone, lookAt, mayPack, normalFormat, packModel, packing };

@@ -95,7 +95,7 @@ node tools/shots.js shots 0 square:-1440,1300,25:-1487,1263,0   # автомат
 ```bash
 npm run build && node tools/phone.mjs            # около двух минут без видеокарты
 PACK=0 node tools/phone.mjs                      # картинки без сжатия, для сравнения
-SHOT=out/phone.jpg node tools/phone.mjs          # ещё и снимок боя, дольше
+SHOT=out/phone.jpg node tools/phone.mjs          # ещё и кадр боя без кнопок и панелей, дольше
 ```
 
 Собранная игра в headless Chromium, который называет себя телефоном. Печатает, сколько скачано до лобби, видеопамять (и её пик), память вкладки, треугольники и вызовы в бою, ошибки консоли. Мегабайты и треугольники — как на телефоне, секунды — этой машины. Что с этими числами делать — [docs/mobile](mobile/README.md).
