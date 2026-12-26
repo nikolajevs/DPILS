@@ -8,7 +8,7 @@ import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
 import { MP, enablePlay, loadModels, modelSamples, prepareUi, warmSamples } from './game/mp.js';
 import { wearSoon } from './game/wardrobe.js';
-import { makePics } from './game/inv-icons.js';
+import { askPics, makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
 import { lobbyState, warmLobby } from './ui/lobby.js';
@@ -38,7 +38,7 @@ import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { PACK } from './render/pack.js';
 import { vram } from './render/vram.js';
-import { PACK_CITY, packCity } from './render/pack-city.js';
+import { PACK_CITY, askPack, packCity } from './render/pack-city.js';
 import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
@@ -139,6 +139,7 @@ const step = (key, text, share = 1, reported = false) => {
     const models = TOOL.lean ? Promise.resolve() : loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
     // the lobby has a context of its own (src/ui/lobby.js): made ready beside the build once those files are here; on a
     // phone after it, when the arrays of the city are let go
+    if (!TOOL.lean) models.then(askPics);
     let stage = null;
     const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
     if (!TOUCH && !TOOL.lean) models.then(lobby);
@@ -178,18 +179,19 @@ const step = (key, text, share = 1, reported = false) => {
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
     buildGrass();   // the blades around the eye (src/world/grass.js)
+    if (TOUCH) askPack();   // the programs of packCity below
     openOcclusion(); shaders();   // from now on the houses hide what is behind them (src/render/occlusion.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
-    // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
-    // stopped it for a second and a half
-    if (!TOOL.lean) await makePics();
     // the shaders of every material, a few at a time, compiled beside the page (src/render/programs.js) before anything
     // draws the city: the cubes of the reflections, then the first frame (shadow map, environment, post-processing)
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     if (TOOL.look) { TOOL.look({ P, STATE, camera, scene, terrainH }); updateLod(); }
     await step('shaders', 'Готовлю шейдеры…', 1, true); if (!TOOL.sees) askGrass(); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
+    // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
+    // stopped it for a second and a half
+    if (!TOOL.lean) await makePics();
     if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);

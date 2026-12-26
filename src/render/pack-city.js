@@ -43,6 +43,8 @@ function shape(t, names) {
 }
 const PARAMS = ['TEXTURE_MIN_FILTER', 'TEXTURE_MAG_FILTER', 'TEXTURE_WRAP_S', 'TEXTURE_WRAP_T', 'TEXTURE_WRAP_R'].map(n => gl[n]), ANI = gl.getExtension('EXT_texture_filter_anisotropic');
 let P = null;
+// its two programs, among the longest of the page, asked for while the city is being built — once the card is known to pack
+function askPack() { const t = tested(); if (!mayPack() || !t[1] || P) return; P = packer(gl, ...t); if (P.ok) { P.ask(0); P.ask(1); } }
 async function packCity(early = false) {
   if (!mayPack()) return;
   // the worker of the models has tested the card by now: a second test compiled the program of the normal maps, the longest of all, which the city has no use for
@@ -76,4 +78,4 @@ function free(t) {
   renderer.properties.get(rt).__webglFramebuffer = undefined;
 }
 
-export { STAT as PACK_CITY, packCity };
+export { STAT as PACK_CITY, askPack, packCity };

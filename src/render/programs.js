@@ -46,10 +46,20 @@ async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
     if (!beside(target)) settle(target);
     const list = target.info.programs || [];
     let ready = 0; while (ready < list.length && isDone(list[ready], target)) ready++;
-    touch(list, ready, 8);
+    if (beside(target) || ready >= list.length) touch(list, ready, 8);   // (compiled one after another, a question about a program that is done waits for those behind it too)
     if (report) report(list.length ? ready / list.length : 1);
     if ((ready >= list.length && list.every(p => touched.has(p))) || performance.now() - t0 > limit) return;
     await nextFrame();
+  }
+}
+
+// until the programs of these materials are done (renderer.compile returns them), whatever else is being asked for meanwhile
+async function whenDone(materials, limit = 20000) {
+  const t0 = performance.now(), list = [...materials].map(m => renderer.properties.get(m).currentProgram).filter(Boolean);
+  for (;;) {
+    if (!beside(renderer)) settle(renderer);
+    if (list.every(p => isDone(p, renderer)) || performance.now() - t0 > limit) return;
+    await new Promise(r => setTimeout(r, 10));
   }
 }
 
@@ -129,8 +139,8 @@ function compileSome(objs, i, cam, ms = Infinity, stopAt = Infinity) {
    has to ask the video card for in the middle of the build waits for all of them. They are read in warmUp.
    roots: the scene, and what joins it later (the samples of the players and the guns); target(): sets the target the
    scene is drawn into; first: what else to ask for, once ([a function, …]). */
-const QUEUE = 12, LINE = 3;
-const early = { seen: new Set(), shadows: new Set(), queue: [], on: false, over: false };
+const QUEUE = 12, LINE = 6;
+const early = { seen: new Set(), shadows: new Set(), queue: [], on: false, over: false, run: null };
 /* What a program depends on in a geometry: which attributes it has, not what lies in them. By the time a request gets
    its turn a batch may have taken the geometry of its piece (o.geometry = EMPTY), and a program without the normals was
    compiled for nothing: 35 of them on a phone. So the request keeps the names alone, and none of the arrays. */
@@ -155,8 +165,11 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
     if (fresh) early.queue.push(() => { const all = scene.children; scene.children = all.filter(o => o.isLight).concat([s]); try { renderer.compile(scene, cam); } finally { scene.children = all; } });
     if (o.isMesh && renderer.shadowMap.enabled) for (const d of shadowSamples(s, early.shadows)) early.queue.push(() => compileSamples(renderer, scene, cam, [d]));
   });
-  if (!early.on) { early.on = true; pumpEarly(cam, target, nextFrame).catch(e => console.warn('shaders: ' + e.message)); }
+  early.run = () => pumpEarly(cam, target, nextFrame).catch(e => console.warn('shaders: ' + e.message)); pump();
 }
+const pump = () => { if (!early.on && early.run) { early.on = true; early.run(); } };
+// programs of something that is not in the scene, asked for in the same line: f() compiles a few of them. Once the line is closed (warmUp) it does nothing
+function askMore(f) { if (!early.over) { early.queue.push(f); pump(); } }
 async function pumpEarly(cam, target, nextFrame) {
   const side = beside(renderer), most = side ? QUEUE : LINE;
   while (!early.over) {
@@ -191,4 +204,4 @@ async function finishFirstDraw(nextFrame) {
   } finally { gl.deleteSync(sync); }
 }
 
-export { STAT as SHADERS, askEarly, combos, compileShadows, compileSome, endEarly, finishFirstDraw, whenReady };
+export { STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, whenDone, whenReady };
