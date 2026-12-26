@@ -108,4 +108,32 @@ void main() {
   gl_FragColor = vec4(textureLod(tSrc, vUv + (flat_ ? vec2(0.0, shift) : vec2(shift, 0.0)), 0.0).rgb, 1.0);
 }`;
 
-export { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, VEIL, filmOf };
+// The slider still sets exactly the old number of scene pixels. Only enlarge the final colour image,
+// at most twice along a side and up to 1.5 MP. Neither limit can lower the player's chosen resolution.
+function frameSize(width, height, dpr, pr, enabled) {
+  const scene = Math.min(dpr, pr);
+  const w = Math.max(1, Math.floor(width * scene)), h = Math.max(1, Math.floor(height * scene));
+  const limit = Math.min(dpr, 2 * scene, Math.sqrt(1500000 / (width * height)));
+  const upscale = !!enabled && Math.floor(width * limit) > w && Math.floor(height * limit) > h;
+  return { w, h, upscale, ratio: upscale ? limit : scene };
+}
+
+// Five bilinear samples in the finished, display-referred image. Restore local contrast lost in the
+// stretch. Suppress grain and soften the correction on high-contrast steps (wires against the sky).
+// Never introduce a colour outside the range of the neighbours, even at the edge of the canvas.
+const UPSCALE_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tSrc, vUv).rgb;
+  vec3 n = texture2D(tSrc, vUv + vec2(0.0, uPx.y)).rgb;
+  vec3 s = texture2D(tSrc, vUv - vec2(0.0, uPx.y)).rgb;
+  vec3 e = texture2D(tSrc, vUv + vec2(uPx.x, 0.0)).rgb;
+  vec3 w = texture2D(tSrc, vUv - vec2(uPx.x, 0.0)).rgb;
+  vec3 lo = min(c, min(min(n, s), min(e, w)));
+  vec3 hi = max(c, max(max(n, s), max(e, w)));
+  float span = dot(hi - lo, vec3(0.299, 0.587, 0.114));
+  float gain = smoothstep(0.008, 0.04, span) * mix(0.85, 0.32, smoothstep(0.15, 0.65, span));
+  vec3 detail = c - 0.25 * (n + s + e + w);
+  gl_FragColor = vec4(clamp(c + gain * detail, lo, hi), 1.0);
+}`;
+
+export { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf, frameSize };

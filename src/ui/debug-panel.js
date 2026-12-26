@@ -3,7 +3,7 @@ import { ERRORS } from '../core/errors.js';
 import { $ } from '../core/env.js';
 import { loading } from './loading.js';
 import { MEM } from '../render/device.js';
-import { GPU, camera, renderer } from '../render/renderer.js';
+import { GPU, VIEW, camera, renderer } from '../render/renderer.js';
 import { GFX, QUALITY, dayInfo, gfxState } from '../render/lighting.js';
 import { vram } from '../render/vram.js';
 import { buildingAt, waterAt } from '../world/data.js';
@@ -94,7 +94,8 @@ function debugPanel() {
   put('Память', line(`видео ≈ ${size(v.tex + v.buf)} (картинки ${size(v.tex)})`, js ? 'вкладка ≈ ' + size(js) : ''));
   renderer.getDrawingBufferSize(PX);
   const own = Object.entries(g.own).map(([k, w]) => k + '=' + w).join(' ');
-  put('Графика', line(QUALITY[g.qi].name + (own ? ` (${own})` : ''), `${PX.x}×${PX.y}`, GFX.msaa ? `MSAA ${GFX.msaa}×` : 'без MSAA', GFX.shadow ? 'тени ' + GFX.shadow : 'без теней', `видно ${Math.round(GFX.far)} м`));
+  const resolution = (VIEW.upscale ? `${VIEW.w}×${VIEW.h} → ` : '') + `${PX.x}×${PX.y}`;
+  put('Графика', line(QUALITY[g.qi].name + (own ? ` (${own})` : ''), resolution, GFX.msaa ? `MSAA ${GFX.msaa}×` : 'без MSAA', GFX.shadow ? 'тени ' + GFX.shadow : 'без теней', `видно ${Math.round(GFX.far)} м`));
   put('Устройство', machine);
   const deg = ((-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360;
   put('Камера', line(point(c.x, c.y, c.z), (c.y - groundH(c.x, c.z, c.y)).toFixed(1) + ' м над землёй', `курс ${deg.toFixed(0)}° наклон ${(camera.rotation.x * 180 / Math.PI).toFixed(0)}°`, `обзор ${camera.fov.toFixed(0)}°`));
