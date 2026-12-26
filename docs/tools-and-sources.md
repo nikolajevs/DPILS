@@ -83,6 +83,7 @@ node tools/combat-test.mjs     # только бой, ~3 с
 - [tools/breakdown-test.mjs](../tools/breakdown-test.mjs) — поломки и ремонт машин ([server/breakdown.mjs](../server/breakdown.mjs), [server/repair.mjs](../server/repair.mjs)): что ломает удар, пуля и огонь, как едет сломанная машина, ремонт в боксе за латы (~20 с, без города).
 - [tools/tunnel-test.mjs](../tools/tunnel-test.mjs) — тоннель под железной дорогой у Vidzemes iela на сервере ([src/world/vidzemes-tunnel.mjs](../src/world/vidzemes-tunnel.mjs)): два уровня земли, стены, пули, гранаты и дорога ботов насквозь (~8 с, загружает город).
 - [tools/far-test.mjs](../tools/far-test.mjs) — лёгкие модели далёких бойцов и машин ([src/game/far-work.mjs](../src/game/far-work.mjs)): модель не уходит от исходной дальше своего куба, держит цвет, обе стороны и кости, дырки остаются дырками.
+- [tools/places-test.mjs](../tools/places-test.mjs) — места картинок в программах видеокарты ([src/render/texture-places.mjs](../src/render/texture-places.mjs)): общая картинка всегда на своём месте, две на одно не попадают.
 - [tools/facing-test.mjs](../tools/facing-test.mjs) — участки сетки, повёрнутые от глаза ([src/render/facing.mjs](../src/render/facing.mjs)): ни один видимый треугольник не пропущен, порядок треугольников внутри направления прежний.
 
 ## Тёплый браузер для проверок: `tools/warm.mjs`

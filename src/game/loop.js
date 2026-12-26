@@ -18,6 +18,7 @@ import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, VIEW, camera, renderer, scene } from '../render/renderer.js';
 import { frameSize } from '../render/frame-size.mjs';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
+import { ORDER } from '../render/order.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
 import { onBack } from '../core/away.js';
@@ -88,6 +89,7 @@ function frame(now, loop = true) {
   if (Math.abs(camera.far - (far + 100)) > 20 || Math.abs(camera.near - near) > near * 0.05) { camera.far = far + 100; camera.near = near; camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position); detailEye(camera.position);   // the 1 m detail of the ground fades out far from the eye (src/world/terrain.js)
   updateSun();
+  const b0 = performance.now();
   if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); }
   lazyTick();   // the yards and the fences near the eye, a few milliseconds a frame (src/landmarks/lazy-tiles.js)
   // STATE.still: only the tools set it (tools/quick.mjs), a frame then costs seconds and is drawn when a picture is asked for
@@ -98,7 +100,7 @@ function frame(now, loop = true) {
   const drawMs = performance.now() - d0;
   camera.updateMatrixWorld(); updateTags(); mpLabels();
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
-  perfSample(performance.now() - t0, drawMs);
+  perfSample(performance.now() - t0, drawMs, Math.max(0, ORDER.chosen - d0), d0 - b0);
 }
 
 export { clock, frame, resize };
