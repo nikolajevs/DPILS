@@ -226,7 +226,7 @@ function panesRound(x, y, z, R, fn) {
   const seen = new Set();
   const near = p => { const m = (p.s0 + p.s1) / 2, d = Math.hypot(p.x1 + p.tx * m - x, (p.y0 + p.y1) / 2 - y, p.z1 + p.tz * m - z); if (d < R) fn(p, d); };
   for (let i = Math.floor((x - R) / 60); i <= Math.floor((x + R) / 60); i++) for (let j = Math.floor((z - R) / 60); j <= Math.floor((z + R) / 60); j++) for (const id of BGRID.get((i + 2000) * 4096 + j + 2000) || []) {
-    const b = BLD[id], bb = b.bb; if (seen.has(id) || !b.win || bb[0] > x + R || bb[2] < x - R || bb[1] > z + R || bb[3] < z - R) continue; seen.add(id);
+    const b = BLD[id], bb = b.bb; if (seen.has(id) || !(b.win || b.wh && b.wh.wins) || bb[0] > x + R || bb[2] < x - R || bb[1] > z + R || bb[3] < z - R) continue; seen.add(id);
     const h = b.wh;
     if (h && h.wins) { for (const w of h.wins) { const m = (w.s0 + w.s1) / 2; if (Math.hypot(w.x1 + w.tx * m - x, w.z1 + w.tz * m - z) < R + 1.5) sashes(w, h).forEach((_, k) => near(homePane(h, w, k))); } continue; }
     const g = b.win; if (g.arow < 0) continue;

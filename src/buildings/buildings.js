@@ -31,6 +31,8 @@ import { footprintHoles } from './passage-holes.mjs';
 import { CANOPY_SKIP, canopyPlate, edgeGaps, floorLevel, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
 import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
 import { handPlans } from '../fortress/hall-plans.mjs';
+import { landmarkPlans } from '../landmarks/hand-plans.mjs';
+import { openLandmark } from '../landmarks/open-hand.js';
 import { finishHalls, openHalls } from '../fortress/halls.js';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
@@ -87,13 +89,14 @@ const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 // the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
 // houses: the server plans the same
 const records = buildingRecords(C.b);
-let HALLS = null; const SHOP_DROPS = new Set();   // the canopies of the data that a store draws itself
+let HALLS = null; const SHOP_DROPS = new Set();   // the canopies and the porches of the data that a store or a landmark draws itself
 async function planHalls() {
   const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
   const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
   const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); await rest();
   for (const [id, p] of shopPlans(records, dec, footprintHoles, fp, obstacles)) { SHOPS.set(id, p); for (const k of p.drop) SHOP_DROPS.add(k); } await rest();
-  HALLS = new Map([...halls, ...homes, ...SHOPS, ...handPlans(records, dec)]); await rest();   // the last: the arsenals of the fortress and its smithy
+  const marks = landmarkPlans(records, dec); for (const p of marks.values()) for (const k of p.drop || []) SHOP_DROPS.add(k);
+  HALLS = new Map([...halls, ...homes, ...SHOPS, ...handPlans(records, dec), ...marks]); await rest();   // the last: the arsenals of the fortress and its smithy, the landmarks one can walk into
 }
 const hallOf = id => HALLS.get(id);
 
@@ -168,6 +171,7 @@ function building(id, late = null) {
       if (fort) { BLD[bid].shut = false; if (hall?.hand) openHalls(hall, BLD[bid]); else lmHall(); return; }   // a magazine: solid for the bullets and on the map, its walls for the body are those of the model; an arsenal: open (src/fortress/halls.js)
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
       // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
+      if (hall?.landmark) { openLandmark(hall, BLD[bid]); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks, its walk and its inside by its plan (src/landmarks/hand-plans.mjs)
       if (hall) hallCollision(hall);
       else if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
       c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)

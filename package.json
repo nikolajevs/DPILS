@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "node tools/check.mjs",
-    "test": "node tools/anticheat-test.mjs && node tools/dac-history-test.mjs && node tools/combat-test.mjs && node tools/car-test.mjs && node tools/crew-test.mjs && node tools/pole-test.mjs && node tools/fence-test.mjs && node tools/dodge-test.mjs && node tools/petrol-test.mjs && node tools/breakdown-test.mjs && node tools/stash-test.mjs && node tools/social-test.mjs && node tools/admin-test.mjs && node tools/house-test.mjs && node tools/shop-test.mjs && node tools/fort-test.mjs && node tools/tunnel-test.mjs && node tools/fuel-test.mjs && node tools/service-test.mjs && node tools/horizon-test.mjs && node tools/far-test.mjs && node tools/glass-test.mjs",
+    "test": "node tools/anticheat-test.mjs && node tools/dac-history-test.mjs && node tools/combat-test.mjs && node tools/car-test.mjs && node tools/crew-test.mjs && node tools/pole-test.mjs && node tools/fence-test.mjs && node tools/dodge-test.mjs && node tools/petrol-test.mjs && node tools/breakdown-test.mjs && node tools/stash-test.mjs && node tools/social-test.mjs && node tools/admin-test.mjs && node tools/house-test.mjs && node tools/shop-test.mjs && node tools/latgola-test.mjs && node tools/fort-test.mjs && node tools/tunnel-test.mjs && node tools/fuel-test.mjs && node tools/service-test.mjs && node tools/horizon-test.mjs && node tools/far-test.mjs && node tools/glass-test.mjs",
     "server": "node server/index.mjs",
     "loop": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/improve-loop.ps1"
   },

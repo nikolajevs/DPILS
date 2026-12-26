@@ -1,6 +1,6 @@
 import { BGRID, BLD, COL } from '../world/data.js';
 import { pip } from '../core/util.js';
-import { rampY } from './warehouses.mjs';
+import { rampY, slabAt, storeyOf } from './warehouses.mjs';
 
 /* ---------- the roofs the body stands on ----------
    A house whose roof the builder knows registers it here (roofSet): the surface over its outline — flat at one
@@ -88,6 +88,9 @@ function topSet(ring, y, y0 = -Infinity) {
     const k = (i + 2000) * 4096 + j + 2000; let l = TOPS.get(k); if (!l) TOPS.set(k, l = []); l.push(t);
   }
 }
+// the things of the storey of a house at the height alt: near (x, z) where they are kept by squares (warehouses.mjs nearLists)
+const NOTHING = [];
+const thingsAt = (w, x, z, alt) => { const k = storeyOf(w, alt - w.floor); return w.near ? w.near[k].get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || NOTHING : w.pf[k]; };
 // the highest roof under (x, z) that is not above the feet at alt (absolute), or −Infinity: the body stands on it
 function roofLift(x, z, alt) {
   let best = -Infinity; const lim = alt + RISE;
@@ -96,11 +99,11 @@ function roofLift(x, z, alt) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return best;
   for (let q = 0; q < l.length; q++) {
     const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
-    if (b.wh) for (const p of b.wh.pf ? b.wh.pf[Math.max(0, Math.min(b.wh.pf.length - 1, Math.floor((alt - b.wh.floor) / b.wh.fh)))] : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
+    if (b.wh) for (const p of b.wh.pf ? thingsAt(b.wh, x, z, alt) : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
     if (b.wh && b.wh.house) {   // a home (houses.mjs): the slab of the upper storey round the hole of its stairs, the stairs
       const w = b.wh, ib = w.ib;
       if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
-        for (const s of w.slabs) if (s.y <= lim && s.y > best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y;
+        for (const s of w.slabs) if (s.y <= lim && s.y > best && slabAt(s, x, z)) best = s.y;
         if (w.ramps) for (const r of w.ramps) { const rb = r.bb; if (x >= rb[0] && x <= rb[2] && z >= rb[1] && z <= rb[3] && pip(x, z, r.ring)) { const y = rampY(r, x, z); if (y <= lim && y > best) best = y; } }
       }
     }
@@ -123,7 +126,8 @@ function headroom(x, z, feet) {
     const w = BLD[l[q]].wh; if (!w || !w.house) continue; const ib = w.ib;
     if (x < ib[0] || x > ib[2] || z < ib[1] || z > ib[3] || !pip(x, z, w.inner)) continue;
     if (w.ceil > feet + 0.3 && w.ceil < best) best = w.ceil;
-    for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y0;
+    for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && slabAt(s, x, z)) best = s.y0;
+    if (w.ramps) for (const r of w.ramps) if (r.th && r.y1 > feet && x >= r.bb[0] && x <= r.bb[2] && z >= r.bb[1] && z <= r.bb[3] && pip(x, z, r.ring)) { const y = rampY(r, x, z) - r.th; if (y > feet + 0.3 && y < best) best = y; }   // a flight of stairs over the head
   }
   return best;
 }

@@ -215,4 +215,4 @@ function roomsOf(plan, fy, fa, seed) {
   return { at, breaks, slabs, fixtures, byF };
 }
 
-export { S as SURF, roomsOf, setRoom };
+export { S as SURF, rectMinus, roomsOf, setRoom };

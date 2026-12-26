@@ -12,7 +12,7 @@
 
    Heights in the plan are over the floor (the top of the plinth: yb over the level the house stands at), the windows
    over that level (they follow the facade's storeys). houseOpen makes them absolute for buildingAt (whAt). */
-import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, nearLists, obb, offsetRing, pip, rect } from './warehouses.mjs';
+import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, nearLists, obb, offsetRing, pip, rect, storeyOf } from './warehouses.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { worksGate } from '../landmarks/works-plan.mjs';
@@ -830,10 +830,11 @@ function keepHouses(n) { most = n; forget(); }
 function forget() { if (asked.length <= most) return; const k = asked.length - (most >> 1); for (let i = 0; i < k; i++) asked[i].sets = null; asked = asked.slice(k); }
 class HouseOpen {
   constructor(plan, fa, gb) {
-    const fh = plan.fh, slabs = [{ y0: fa - 3, y: fa, slab: true, holes: plan.pits && plan.pits.length ? plan.pits : null }];   // the ground floor: the plinth under it is solid (not the steps up from a porch)
-    for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
-    const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry })) : null;
-    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, floor: fa, house: true, sets: null });
+    const fh = plan.fh, lv = plan.lv, slabs = [{ y0: fa - 3, y: fa, slab: true, holes: plan.pits && plan.pits.length ? plan.pits : null }];   // the ground floor: the plinth under it is solid (not the steps up from a porch)
+    if (plan.slabs) for (const s of plan.slabs) slabs.push({ y0: fa + s.y0, y: fa + s.y, ring: s.ring, bb: s.ring && bboxOf(s.ring), holes: s.holes && s.holes.length ? s.holes : null, slab: true });   // each over its own outline
+    else for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
+    const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry, th: s.th })) : null;
+    Object.assign(this, { plan, level: gb, inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, fh, lv, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, top: gb + plan.h, roof: plan.landmark ? plan.roof : null, floor: fa, house: true, sets: null });   // roof: of a landmark of parts of different heights (server roofOver)
   }
   get doors() { return this.all().doors; }
   get props() { return this.all().props; }
@@ -841,11 +842,13 @@ class HouseOpen {
   get near() { return this.all().near; }
   all() {
     if (this.sets) return this.sets;
-    const { plan, floor: fa, level: gb, fh } = this, doors = [];
+    const { plan, floor: fa, level: gb, fh, lv } = this, doors = [];   // lv: storeys of different heights, the level of each floor
     for (const d of plan.doors) { const W = d.w / 2, T = -(d.t ?? WALL_T) - 0.3, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, T], [-W, T]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
     for (const w of plan.gaps || plan.wins) { const T = -(w.wt ?? WALL_T) - 0.3, r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, T], [w.s0, T]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
     const props = [], pf = Array.from({ length: plan.floors }, () => []);
-    const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p); pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); };
+    const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p);
+      if (!lv) { pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); return; }
+      for (let k = storeyOf(plan, y0 + 0.01), e = storeyOf(plan, y1 - 0.01); k <= e; k++) pf[k].push(p); };   // (a thing through several storeys: in each)
     for (const p of plan.parts) add(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, p.y0, p.y1, 6);
     for (const f of plan.furn) add(f.cx, f.cz, f.ux, f.uz, f.ha, f.hb, f.y0, f.y0 + f.ht, 5);
     asked.push(this); forget();
@@ -863,7 +866,7 @@ function houseBarriers(plan, fa, segment) {
     const x = d.x + d.nx * v, z = d.z + d.nz * v, dx = d.tx * d.w / 2, dz = d.tz * d.w / 2;
     segment(x - dx, z - dz, x + dx, z + dz, 0, fa + plan.ceil, fa + plan.fh - plan.slab);
   }
-  for (const s of plan.flights) if (!s.entry) {
+  for (const s of plan.flights) if (!s.entry && !s.th) {
     // The tall end stops someone approaching from behind. A walker still
     // one body radius short of the landing needs to clear the last step.
     const x = s.cx + s.ux * s.ha, z = s.cz + s.uz * s.ha;
@@ -874,6 +877,8 @@ function houseBarriers(plan, fa, segment) {
     // the upper floor so a player can freely enter the stairs from below.
     segment(...r, 0, fa + y + 1, fa + y - (divider ? plan.fh : 0));
   }
+  // what stops the body alone (hb: half its thickness): the glass of the windows, the rail between two flights
+  for (const { r, hb = 0, y0, y1 } of plan.stops || []) segment(...r, hb, fa + y1, fa + y0);
   const box = (p, top) => {
     if (p.hb <= 0.075) {
       segment(p.cx - p.ux * p.ha, p.cz - p.uz * p.ha, p.cx + p.ux * p.ha, p.cz + p.uz * p.ha, p.hb, fa + top, fa + p.y0);
@@ -889,7 +894,7 @@ function houseBarriers(plan, fa, segment) {
 /* the walls of a house the bots keep off and a straight route must not cross (server/world.mjs): the outer and the inner
    face with the doors open, the partitions of the ground floor, the open side of the stairs */
 function houseWalls(plan, hallWalls) {
-  const out = hallWalls(plan);
+  const out = plan.bare ? [] : hallWalls(plan);   // bare: its outer walls are parts too
   for (const p of plan.parts) if (p.y0 < 0.3 && !p.door) out.push([p.cx - p.ux * p.ha, p.cz - p.uz * p.ha, p.cx + p.ux * p.ha, p.cz + p.uz * p.ha]);
   for (const s of plan.flights) { if (s.y0 > 0.3 || s.entry) continue; const r = s.ring; for (let i = 0; i < 8; i += 2) out.push([r[i], r[i + 1], r[(i + 2) % 8], r[(i + 3) % 8]]); }
   return out;

@@ -101,12 +101,13 @@ const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; th
 const NODES = 30000, TURN_NODES = 20000, FRESH = 3000;
 
 /* The cells of the routes, 4 m each, judged once and for all: 0 not yet, else DRY or WET (free; its middle on the ground or
-   in the water) or SHUT, and DOOR when a way through a wall goes by it. The city does not change, so all the games over
+   in the water) or SHUT, and DOOR when a way through a wall goes by it (TIGHT: one between the
+   walls of a large house). The city does not change, so all the games over
    one world share the judgement; a field of its own (a district, an arena) only cuts it by its edge. SIDE cells a side
    round the origin (±4 km; the city is ±3.5 km), nothing beyond is free. NODE_AT, the node of a cell in the search that
    runs now, is one for the process: the searches run one at a time, and a value under the search's own base is left over
    from an earlier one. */
-const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4;
+const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, TIGHT = 8;
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
@@ -153,7 +154,7 @@ export function createBrain(g) {
   const DOORS = new Map();
   for (const d of world.navDoors || []) for (const t of [5, 3.5, 2, 0.8, 0, -0.8, -2, -3.5, -5]) {
     const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
-    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
+    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t), d.tight]);
   }
   const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
   const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
@@ -162,7 +163,7 @@ export function createBrain(g) {
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
     if (dp) v = world.walkable(dp[0], dp[1]);
     else v = standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
-    fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? DOOR : 0);
+    fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
   function within(m, i, j) {   // inside the edge of the field
@@ -176,7 +177,10 @@ export function createBrain(g) {
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
   // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
-  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
+  // a way through the rooms of a large house (tight: src/landmarks/hand-plans.mjs) has walls on both sides of it: a step to or from one must not cross any
+  const spot = (i, j) => DOORS.get(cellKey(i, j)) || [i * CELL + CELL / 2, j * CELL + CELL / 2];
+  const crossed = (i, j, a, b) => { const p = spot(i, j), q = spot(a, b); return world.wallCross(p[0], p[1], q[0], q[1]); };
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !((cellAt(i, j) | cellAt(i + di, j + dj)) & TIGHT && crossed(i, j, i + di, j + dj)) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
   // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
   // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
   const POCKET = 1500;
