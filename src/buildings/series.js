@@ -8,6 +8,7 @@ import { canvasArray } from '../render/array-texture.js';
 import { GRAIN, loadGrain } from '../render/grain.js';
 import { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from '../render/wall-grain.js';
 import { U } from '../render/renderer.js';
+import { OWN_Y } from '../render/world-space.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from '../render/broken-glass.js';
@@ -147,8 +148,8 @@ function seriesMaterial() {
   const m = std({ roughness: 0.9, metalness: 0 }, 'series', s => {
     s.uniforms.uFac = { value: STATE.serAtlas }; s.uniforms.uWin = { value: STATE.serWins }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit;
     Object.assign(s.uniforms, PU, MU, BRK, GRAIN);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP; varying float vWy; varying float vWx;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;' + WALL_X)
+    s.vertexShader = OWN_Y + 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP; varying float vWy; varying float vWx;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = OWN_Y((modelMatrix * vec4(transformed, 1.0)).y);' + WALL_X)
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
     s.fragmentShader = 'uniform mediump sampler2DArray uFac; uniform highp sampler2D uWin; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP; varying float vWy; varying float vWx;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + WALL_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
@@ -272,6 +273,7 @@ function seriesMaterial() {
 #endif
       `);
   });
+  m.userData.overGround = true;   // OWN_Y (src/render/world-space.js)
   m.extensions = { derivatives: true }; return m;
 }
 // a vertical quad of the series façade; the winding follows the normal

@@ -1,5 +1,6 @@
 import { OPEN_R, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { U } from '../render/renderer.js';
+import { OWN_Y } from '../render/world-space.js';
 import { SHOP } from './fuel-plan.mjs';
 
 /* ---- the materials of the filling stations (fuel.js, fuel-shop.js) ----
@@ -121,13 +122,14 @@ function fuelMaterial(sign, inside) {
   const m = std({ roughness: 0.6, metalness: 0 }, inside ? 'fuel-in' : 'fuel', s => {
     s.uniforms.tSign = { value: sign }; s.uniforms.uNight = U.night;
     const vary = 'varying vec4 vF0; varying vec4 vF1; varying vec3 vWf;\n' + (inside ? 'varying vec3 vLamp; varying vec4 vRm; varying vec4 vRm2;\n' : 'varying float vUp;\n');
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\n' + (inside ? 'attribute vec3 aLamp; attribute vec4 aRm; attribute vec4 aRm2;\n' : '') + vary +
-      s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWf = terrWorld.xyz; vF0 = vec4(aUv, aInfo.xy); vF1 = vec4(pow(aTint, vec3(2.2)), aInfo.z);' + (inside ? ' vLamp = aLamp; vRm = aRm; vRm2 = aRm2;' : ' vUp = position.y;'));
+    s.vertexShader = (inside ? '' : OWN_Y) + 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\n' + (inside ? 'attribute vec3 aLamp; attribute vec4 aRm; attribute vec4 aRm2;\n' : '') + vary +
+      s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWf = terrWorld.xyz; vF0 = vec4(aUv, aInfo.xy); vF1 = vec4(pow(aTint, vec3(2.2)), aInfo.z);' + (inside ? ' vLamp = aLamp; vRm = aRm; vRm2 = aRm2;' : ' vUp = OWN_Y(position.y);'));
     s.fragmentShader = `#define OPEN_FAR ${OPEN_R.toFixed(1)}\n#define LAMP_DAY 1.0\n#define LAMP_NIGHT 0.8\n` + (inside ? '#define RECEIVE_STREET_LAMPS false\n#define FUEL_INSIDE\n' : '') + vary + SAMPLE_GLSL + WEAR_GLSL + SURF + s.fragmentShader.replace('#include <map_fragment>', KINDS)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;')
       .replace('#include <normal_fragment_maps>', BUMP).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowing;');
     if (inside) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.3;').replace('#include <aomap_fragment>', INSIDE); else s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', OUTSIDE);
   });
+  if (!inside) m.userData.overGround = true;   // OWN_Y (src/render/world-space.js)
   m.extensions = { derivatives: true }; return m;
 }
 

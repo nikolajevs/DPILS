@@ -8,6 +8,7 @@ import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
 import { GRAIN, HASH_GLSL, loadGrain } from './grain.js';
 import { GROUND_GLSL, PAVERS_GLSL } from './ground-grain.js';
 import { LITE } from './device.js';
+import { OWN_Y, SLOPE_ATTR } from './world-space.js';
 import { ATLAS_ROWS, BRICK_GREY, macroTex } from './textures.js';
 import { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from './wall-grain.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
@@ -78,8 +79,8 @@ function facadeMaterial() {
   const m = std({ roughness: 0.9, metalness: 0 }, 'facade', s => {
     s.uniforms.uFac = { value: STATE.facAtlas }; s.uniforms.uWin = { value: STATE.facWins }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uTime = U.time;
     Object.assign(s.uniforms, PU, MU, BRK, GRAIN);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying float vWx; varying vec3 vBrkP;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;' + WALL_X)
+    s.vertexShader = OWN_Y + 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying float vWx; varying vec3 vBrkP;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = OWN_Y((modelMatrix * vec4(transformed, 1.0)).y);' + WALL_X)
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
     s.fragmentShader = `uniform mediump sampler2DArray uFac; uniform vec4 uWin[${ATLAS_ROWS * 8}]; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying float vWx; varying vec3 vBrkP;\n` + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + WALL_GLSL + plinthGLSL(ATLAS_ROWS) +
       s.fragmentShader.replace('#include <map_fragment>', `
@@ -238,6 +239,7 @@ function facadeMaterial() {
 #endif
       `);
   });
+  m.userData.overGround = true;   // OWN_Y (src/render/world-space.js)
   m.extensions = { derivatives: true }; return m;
 }
 /* The pieces of each tile of the roof atlas (src/render/roof-atlas.js): how many across its 3 m along the eave and up
@@ -543,8 +545,12 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
     if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
-    s.vertexShader = 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
-    if (!own || own.sheet) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
+    s.vertexShader = SLOPE_ATTR + 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
+    if (!own || own.sheet) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `
+#ifdef TERR_BAKED
+        vec3 objectNormal = vec3(aSlope.x, sqrt(max(0.0, 1.0 - dot(aSlope, aSlope))), aSlope.y);   // worked out once: src/world/bake.js
+#else
+        vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
         // the four samples in a loop: written out, terrFine (the detail and ten patches) was inlined four times, and
@@ -553,7 +559,9 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         for (int j = 0; j < 4; j++) tf[j] = terrFine(tW + (j == 0 ? -e1 : j == 1 ? e1 : j == 2 ? -e1.yx : e1.yx));
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
-        vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
+        vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));
+#endif
+`);
     s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
@@ -563,6 +571,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   });
   // blended over what is drawn already, among the layers of the ground: the paint over the asphalt, a soft edge over the ground it runs out on; the alpha of the frame is not its own (post.js)
   if (hard === 'paint' || soft) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
+  if (!own || own.sheet) m.userData.slope = 'fine';   // its batches bring the normal of the ground (src/world/bake.js), with what is finer than the grid
   if (soft) m.userData.soft = true;   // its geometry says how far across its soft edge every vertex lies (GB.soft)
   if (hard === 'pave') m.userData.lay = true;   // its geometry says where every vertex lies in the pattern (src/core/paving.js)
   return m;

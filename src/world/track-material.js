@@ -5,7 +5,7 @@ import { metalSky } from '../render/metal.js';
 import { noCity } from '../render/renderer.js';
 import { loadInto, macroTex, mkCanvas, toTex } from '../render/textures.js';
 import { wetGround, wetUniforms } from '../render/wet.js';
-import { NO_LIFT } from '../render/world-space.js';
+import { NO_LIFT, SLOPE_ATTR } from '../render/world-space.js';
 
 /* ---------- the materials of the tracks (src/world/tracks.js) ----------
    bed      the stone of the railway and the pavers of the tram beds: a layer of the ground, opaque
@@ -51,7 +51,13 @@ float band(float x, float w, float fw) { return clamp((w - abs(x)) / fw + 0.5, 0
 `;
 const RAY = 'float dEye = length(vViewPosition);\n#ifdef USE_FOG\n vec3 ray = vFogRay / max(length(vFogRay), 1e-3);\n#else\n vec3 ray = vec3(0.0, -1.0, 0.0);\n#endif\n';
 // the ground lies flat in its geometry: its normal is the smooth slope of the terrain
-const SLOPE = `vec2 tS = -terrSlope((modelMatrix * vec4(position, 1.0)).xz); vec3 objectNormal = normalize(vec3(tS.x, 1.0, tS.y));`;
+const SLOPE = `
+#ifdef TERR_BAKED
+vec3 objectNormal = vec3(aSlope.x, sqrt(max(0.0, 1.0 - dot(aSlope, aSlope))), aSlope.y);   // worked out once: src/world/bake.js
+#else
+vec2 tS = -terrSlope((modelMatrix * vec4(position, 1.0)).xz); vec3 objectNormal = normalize(vec3(tS.x, 1.0, tS.y));
+#endif
+`;
 
 /* aT: metres along the track, metres across it (the right rail at +0.76), metres in from the edge of the bed, its kind:
    0 a main line, 1 a yard, 2 a spur (between two tracks it runs from the one to the other), 3 pavers. What grows in the stone, the blades of src/world/grass.js ask too. */
@@ -66,7 +72,7 @@ function bedMaterial() {
   const wet = wetGround('ballast');
   const m = std({ roughness: 0.95, metalness: 0, depthWrite: false }, 'ground-track-bed', s => {
     uniforms(s); wetUniforms(s);
-    s.vertexShader = 'attribute vec4 aT; varying vec4 vT; varying vec2 vWxz;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', SLOPE)
+    s.vertexShader = SLOPE_ATTR + 'attribute vec4 aT; varying vec4 vT; varying vec2 vWxz;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', SLOPE)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
     s.fragmentShader = 'varying vec4 vT; varying vec2 vWxz;\n' + SAMPLE_GLSL + MACRO_GLSL + STONE_GLSL + WEED + wet.pars + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       ${RAY} vec2 dN = vec2(0.0); float bRough = 0.95;
@@ -105,7 +111,7 @@ function bedMaterial() {
   // for the grass (src/world/grass.js): a few weeds in the stone of the yards, none on the pavers
   m.userData.grows = { attrs: 'attribute vec4 aT;\n', vars: 'varying vec4 vT;\n', vert: '\nvT = aT;', uniforms: {}, pars: '', inOrder: true, late: WEED, look: [0.2, 0.55, 1, 0],
     colour: '\nif (vT.w < 2.5 && vT.z < 0.25) discard; green = vT.w < 2.5 ? smoothstep(0.45, 0.95, weedAt(vP.xz, vT.w, vT.z)) : 0.0; c = vec3(0.1, 0.125, 0.045);' };
-  return m;
+  m.userData.slope = 'grid'; return m;
 }
 
 /* aT: metres along the track, metres across, how far the sleepers reach to the left and to the right (0: none here).
@@ -122,7 +128,7 @@ function stripMaterial() {
   const wet = wetGround('ballast');
   const m = std({ roughness: 0.92, metalness: 0, transparent: true, depthWrite: false }, 'track-strip', s => {
     uniforms(s); wetUniforms(s);
-    s.vertexShader = 'attribute vec4 aT; attribute vec4 aQ; attribute float aO; varying vec4 vT; varying vec4 vQ; varying float vO; varying vec2 vWxz;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', SLOPE)
+    s.vertexShader = SLOPE_ATTR + 'attribute vec4 aT; attribute vec4 aQ; attribute float aO; varying vec4 vT; varying vec4 vQ; varying float vO; varying vec2 vWxz;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', SLOPE)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vQ = aQ; vO = aO; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
     s.fragmentShader = 'varying vec4 vT; varying vec4 vQ; varying float vO; varying vec2 vWxz; uniform float uSleepR;\n' + SAMPLE_GLSL + MACRO_GLSL + STONE_GLSL + BARE + `
       vec4 over(vec4 a, vec3 c, float k) { float o = k + a.a * (1.0 - k); return vec4(o > 0.0 ? (c * k + a.rgb * a.a * (1.0 - k)) / o : c, o); }   // c laid over a, straight alpha
@@ -178,7 +184,7 @@ function stripMaterial() {
   m.userData.grows = { attrs: 'attribute vec4 aT; attribute vec4 aQ;\n', vars: 'varying vec4 vT; varying vec4 vQ;\n', vert: '\nvT = aT; vQ = aQ;', uniforms: {}, pars: '', inOrder: true, late: BARE, look: [0, 0, 0, 0], colour: '',
     mow: `vQ.w > 0.2 ? smoothstep(1.3, 1.42, abs(vT.y)) : (1.0 - bareAt(vP.xz, vT.y, vQ.x)) * mix(0.42, 1.0, smoothstep(0.95, 1.6, abs(vT.y))) * smoothstep(0.045, 0.1, abs(abs(vT.y) - 0.76))
       * (1.0 - vQ.y * step(-vT.z, vT.y) * step(vT.y, vT.w) * (1.0 - smoothstep(0.1, 0.2, abs(fract(vT.x / ${PITCH.toFixed(2)}) - 0.5) * ${PITCH.toFixed(2)})))` };
-  return m;
+  m.userData.slope = 'grid'; return m;
 }
 
 /* The rails. aR: metres along, the point of the profile (1 … 10, src/world/tracks.js PROFILE), how bright trains keep the

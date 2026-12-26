@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { VIEW, camera, renderer, scene } from './renderer.js';
-import { letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
+import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
+import { BAKED } from './world-space.js';
+import { bakeTerrain, unbakeTerrain } from '../world/bake.js';
 
 /* ---------- the still city in few draw calls ----------
    After the city is built (and its big meshes cut into tiles, src/render/chunks.js) it is a few thousand meshes that
@@ -39,14 +41,17 @@ import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
    No matrix texture. A batch reads each piece's matrix from a texture in its vertex shader; the facades and the
    landmark details already use all 16 texture units of a shader, and every piece here has the identity matrix anyway.
    The batching chunks therefore give the identity: no texture is read, none is uploaded. Every BatchedMesh of this
-   page is one of these (they are all made here, and only of identity pieces). */
+   page is one of these (they are all made here, and only of identity pieces).
+
+   The heights of the ground. On a phone and on Intel's built-in graphics the pieces take them into their vertices as they
+   go into a batch, and the programs of the batches do not lift (src/world/bake.js). */
 {
   const pars = THREE.ShaderChunk.batching_pars_vertex, k = pars.indexOf('#ifdef USE_BATCHING_COLOR');
   if (k < 0 || !THREE.ShaderChunk.batching_vertex.includes('getBatchingMatrix')) console.warn('three.js: the batching chunks changed; src/render/batch.js keeps them as they are');
   else { THREE.ShaderChunk.batching_pars_vertex = pars.slice(k); THREE.ShaderChunk.batching_vertex = '#ifdef USE_BATCHING\n\tconst mat4 batchingMatrix = mat4( 1.0 );\n#endif\n'; }
 }
 
-const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0 };   // ms: the work of batchStatic, wall: with its pauses
+const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0, bake: 0 };   // ms: the work of batchStatic, wall: with its pauses; bake: of it, the heights of the ground
 const BATCHES = [];   // { bm, px: the stand-ins, vis: the visibility each instance has now (null: given back) }
 const PROXY = new WeakMap();   // stand-in → [its batch, its instance, where its geometry lies in the batch]
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
@@ -230,7 +235,7 @@ async function batchStatic(before) {
     for (const g of new Set(G.list.map(o => o.geometry))) uses.set(g, (uses.get(g) || 0) + 1);
   }
   for (const G of taken) {
-    const m = G.list[0].material, o0 = G.list[0];
+    const m = G.list[0].material, o0 = G.list[0], bakes = BAKED && !m.userData.noTerr;
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
@@ -240,13 +245,14 @@ async function batchStatic(before) {
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;
     bm.customDepthMaterial = o0.customDepthMaterial; bm.customDistanceMaterial = o0.customDistanceMaterial;
     const step = renderer.extensions.has('WEBGL_multi_draw') ? RUN : Infinity, runs = [], bytes = nv > 65535 ? 4 : 2;   // bytes: of an index, as BatchedMesh makes them
-    const B = { bm, px: [], vis: [], run: [0], own: new Float32Array(6 * G.list.length), box: null, at: [], cnt: [], occ: -1, back: m.transparent };
+    const B = { bm, px: [], vis: [], run: [0], own: new Float32Array(6 * G.list.length), box: null, at: [], cnt: [], occ: -1, back: m.transparent, bakes };
     for (const o of G.list) {
       if (due()) { work += performance.now() - seg; await pause(); seg = performance.now(); }
       const g = o.geometry, at = geos.get(g), n = at.in, i = B.px.length;
       if (at.id < 0) {
-        at.box = runBoxes(g, Math.min(step, n)); at.id = bm.addGeometry(g); STAT.geometries++;
-        if (uses.get(g) === 1 && !keep.has(g)) letGoGeometry(g, shared);   // it lies in the batch now
+        const mine = uses.get(g) === 1 && !keep.has(g), P = g.attributes.position.array, own = mine && !shared.has(P.buffer), t = performance.now(), b = bakes ? bakeTerrain(g, m, own) : g; STAT.bake += performance.now() - t;
+        at.box = runBoxes(b, Math.min(step, n), !bakes); at.id = bm.addGeometry(b); STAT.geometries++;
+        if (mine) letGoGeometry(b, shared); if (bakes && !own) letGo(b.attributes.position.array);   // it lies in the batch now
       }
       runs.push(at.box); for (let a = 0; a < n; a += step) { B.at.push((at.i0 + a) * bytes); B.cnt.push(Math.min(step, n - a)); } B.run.push(B.at.length);
       around(at.box, B.own, 6 * i);
@@ -292,6 +298,7 @@ function giveBack(o) {
   const r = PROXY.get(o); if (!r) return; PROXY.delete(o);
   const [B, i, at] = r, src = B.bm.geometry, g = new THREE.BufferGeometry();
   for (const n in src.attributes) { const a = src.attributes[n]; g.setAttribute(n, new THREE.BufferAttribute(itemsOf(a, at.v0, at.vn), a.itemSize, a.normalized)); }
+  if (B.bakes) unbakeTerrain(g.attributes.position.array);   // its own program lifts it
   const ix = itemsOf(src.index, at.i0, at.in); for (let k = 0; k < ix.length; k++) ix[k] -= at.v0;
   g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = box3(B.own, 6 * i).getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += TERRAIN_MARGIN;   // it may go where the ground is higher
   o.geometry = g; o.layers.set(0); B.vis[i] = null; B.bm.setVisibleAt(i, false); STAT.given++;
