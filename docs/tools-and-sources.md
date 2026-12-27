@@ -333,4 +333,3 @@ https://data.gov.lv/dati/api/3/action/package_search?q=…
 - **Улицы на дамбах** (`terrainDams`) — ровный гребень дамбы под улицей.
 - **Теги OSM по отдельным путям** ([src/world/street-tags.js](../src/world/street-tags.js)): полосы, загородные участки, односторонние съезды в одну полосу.
 
-| Codex | codex/login-page-design | Дизайн страницы входа | src/style.css |
