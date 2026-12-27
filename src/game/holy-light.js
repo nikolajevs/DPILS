@@ -8,12 +8,18 @@ import { LITE } from '../render/device.js';
 import { reduceMotion } from '../core/env.js';
 
 export const BEAM_H = 420, ARC_H = 58;
-const COMMON = `
-uniform float uTime, uNight, uWide, uPower, uFront, uRise, uRoof;
+export const waveHeight = wave => (265 + 290 * wave) * wave;
+
+// Shared by the columns, crown and connecting streams, including their daylight tint and fallback without HDR.
+export const LIGHT_BASE = `
+uniform float uTime, uNight, uPower;
 uniform vec3 uColor, uThread;
-const float H = ${BEAM_H}.0, ARC = ${ARC_H}.0;
 const float TAU = 6.2831853;
 float glow(float x) { return 1.0 / (1.0 + x*x); }
+`;
+const COLUMN = `
+uniform float uWide, uFront, uRise, uRoof;
+const float H = ${BEAM_H}.0, ARC = ${ARC_H}.0;
 float lit(float h) { return smoothstep(-6.0, 5.0, uRise - h); }
 float pulse(float h) { return glow((h - uFront) / (5.0 + h * 0.065)); }
 float level(float i) { return i < 0.5 ? 13.0 : (i < 1.5 ? ARC : uRoof); }
@@ -21,7 +27,7 @@ float level(float i) { return i < 0.5 ? 13.0 : (i < 1.5 ? ARC : uRoof); }
 
 // Premultiplied light. A little extinction behind the coloured parts keeps the gold and the ruby visible against
 // sunlit clouds. The white centre can bloom in HDR. The soft wings are drawn even at the lowest graphics setting.
-const LIGHT = COMMON + `
+export const LIGHT_FS = LIGHT_BASE + `
 vec3 jewel(vec3 c) { return c * c * vec3(1.0, 0.74, 0.51); }
 void light(vec3 rgb, float alpha, float strength) {
   rgb *= strength * mix(1.0, 0.5, uNight);
@@ -31,6 +37,21 @@ void light(vec3 rgb, float alpha, float strength) {
   gl_FragColor = vec4(rgb, clamp(alpha * strength * (1.0 - 0.8*uNight), 0.0, 1.0));
 }
 `;
+
+const COMMON = LIGHT_BASE + COLUMN, LIGHT = LIGHT_FS + COLUMN;
+
+export function lightMesh(geometry, uniforms, vertexShader, fragmentShader, order) {
+  const defines = {};
+  if (LITE) defines.LITE = 1;
+  if (!POST) defines.LDR = 1;
+  const mat = new THREE.ShaderMaterial({
+    uniforms, vertexShader, fragmentShader, defines, side: THREE.DoubleSide, forceSinglePass: true,
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+  const mesh = new THREE.Mesh(geometry, mat);
+  mesh.userData.noProbe = true; mesh.renderOrder = order; mesh.frustumCulled = false;
+  return mesh;
+}
 
 // One vertical section through the axis, turned to the eye. Widen it gently in the distance so even the core
 // still covers a pixel across the city. Above the last rose the shaft fans out into the sky.
@@ -87,12 +108,15 @@ void main() {
 }`;
 
 // Strip coordinates in position: side, fraction along the strip and its index. The shader bends it in 3D.
-function strips(count, segments) {
+export function strips(count, segments, quads = 0) {
   const pos = [], indices = [];
-  for (let k = 0; k < count; k++) for (let i = 0; i <= segments; i++) {
-    const n = pos.length / 3, f = i / segments;
-    pos.push(-1, f, k, 1, f, k);
-    if (i < segments) indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+  for (let k = 0; k < count + quads; k++) {
+    const steps = k < count ? segments : 1;   // optional stars ride the same draw as the strips
+    for (let i = 0; i <= steps; i++) {
+      const n = pos.length / 3, f = i / steps;
+      pos.push(-1, f, k, 1, f, k);
+      if (i < steps) indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -218,7 +242,7 @@ void main() {
   if (power > 0.0) mv.xy += vQ * size;
   gl_Position = projectionMatrix * mv;
 }`;
-const STAR_FS = LIGHT + `
+export const STAR_FS = LIGHT_FS + `
 varying vec2 vQ;
 varying vec2 vStar;
 void main(){
@@ -251,16 +275,9 @@ export function makeColumn(group, top, index) {
     uFront: { value: 1000 }, uRise: { value: 1000 }, uRoof: { value: 205 + 18 * index },
     uColor: { value: new THREE.Color() }, uThread: { value: new THREE.Color() },
   };
-  const defines = {};
-  if (LITE) defines.LITE = 1;
-  if (!POST) defines.LDR = 1;
   function layer(geo, vertexShader, fragmentShader, order) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: u, vertexShader, fragmentShader, defines, side: THREE.DoubleSide, forceSinglePass: true,
-      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    });
-    const m = new THREE.Mesh(geo, mat);
-    m.position.y = top; m.userData.noProbe = true; m.renderOrder = order; m.frustumCulled = false;
+    const m = lightMesh(geo, u, vertexShader, fragmentShader, order);
+    m.position.y = top;
     group.add(m);
     return m;
   }
@@ -269,20 +286,17 @@ export function makeColumn(group, top, index) {
   layer(strips(3, LITE ? 64 : 112), ROSE_VS, ROSE_FS, 20);
   const stars = layer(strips(STARS + SPARKS, 1), STAR_VS, STAR_FS, 21);
 
-  let bell = null;
   return {
-    strike(color) { bell = color; },   // 'bell' can precede the next owner update by a second
-    tick(dt, distance, age, { wave, burst, col }, taking, held) {
+    tick(dt, distance, age, { wave, burst, col, bellColor }, taking, held) {
       // The four columns light in sequence. A late join sees the race where it stands.
       const t = age - 0.21 * index;
       const rise = !reduceMotion && t < 3 ? 100 * t + 49 * t * t : 1000;
       u.uRise.value = rise;
-      u.uFront.value = wave && !reduceMotion ? (265 + 290 * wave) * wave : rise;
-      if (!wave) bell = null;
+      u.uFront.value = wave && !reduceMotion ? waveHeight(wave) : rise;
       // Let the flow speed up as the altar is taken, without a jump in phase. Leave room to see the fight below.
       u.uTime.value += dt * (reduceMotion ? 0.12 : (taking ? 1.65 : 1) + burst * 1.45);
       u.uColor.value.copy(col);
-      u.uThread.value.lerp(bell || taking || col, Math.min(1, dt * 10));
+      u.uThread.value.lerp(bellColor || taking || col, Math.min(1, dt * 10));
       u.uPower.value = (held ? 1.0 : 0.86) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
       u.uWide.value = 1 + 0.0023 * distance;
       const fine = distance < 1100;
