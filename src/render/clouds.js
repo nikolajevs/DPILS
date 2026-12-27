@@ -11,7 +11,7 @@ import { POST, U, renderer } from './renderer.js';
    times, and its lattice closes at the edge of the square: the same kind of clouds, only not the very same ones. The
    square is TILE units of the sky wide: from overhead down to where the clouds sink into the haze it is some four units.
    On a computer with a video card of its own the clouds are the very same ones as if each point summed them, and the sky
-   costs a tenth: the square does not repeat, it is a window on the endless sum (WINDOW units wide, more than four texels to
+   costs a fraction of it: the square does not repeat, it is a window on the endless sum (WINDOW units wide, more than four texels to
    the finest wave), and what drifts is only where the sky looks into it. Once the sky has drifted to its edge (every ten
    minutes or so) it is drawn anew a little farther on (cloudsReady, before each frame): a few milliseconds of one frame.
    The water of a computer still sums them in place: it is seldom in the picture.

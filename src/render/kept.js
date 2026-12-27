@@ -15,8 +15,8 @@ import { camera } from './renderer.js';
    Here that is asked of a view a little wider than the eye's (TURN each way and more where the look is turning to, from anywhere within GO of the eye), and
    the answer is good until the eye looks out of that view, until the houses hide something else (OCC.stamp,
    src/render/occlusion.js), or until something of the city comes, goes, or is shown or hidden (the same things offered in the
-   same order; BATCH.turned: the pieces of the batches). A player who runs asks some ten times a second; one who turns fast, every
-   other frame. What it holds goes straight into three's list of draws, once three has put there what moves (orderFrame,
+   same order; BATCH.turned: the pieces of the batches). A player who stands asks next to never, one who runs and looks round some fifteen
+   times a second. What it holds goes straight into three's list of draws, once three has put there what moves (orderFrame,
    src/render/order.js), and three never walks it. In the band round the edge a few calls more go out than are seen.
 
    Which: what src/render/culling.js (cover) and src/render/batch.js have given a property `still`: fits() — it is as it was
