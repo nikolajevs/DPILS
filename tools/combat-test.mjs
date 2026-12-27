@@ -35,7 +35,7 @@
       in the pack and refills the belt as it is spent (also on respawn); the sights live in the pack — mounting
       frees the cell, a swap returns the old sight to it, a full pack refuses the take-off.
    2l'. The health comes back by itself (g.stepRegen by the test clock): nothing before the wait is over, then point by
-      point up to the full; new damage starts the wait again; a bot heals the same, the dead do not.
+      point up to the full, the nearer the slower; new damage starts the wait again; a bot heals the same, the dead do not.
    2m. The match of the server and its «Шторм» (opts.match, storm.mjs): two hours from a whole multiple, the door
       open for 30 minutes (then only the players of the match come back), the storm in the last 20 — its first
       circle holds the whole field, nine nested stages and the sudden death fit the window, the final point is
@@ -47,7 +47,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, regenRate, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -1471,18 +1471,23 @@ console.log('the health comes back by itself:');
   ok(hurt < 60 && hurt > 0, 'a fall wounds', String(hurt));
   run(REGEN.delayMs);
   ok(p.hp === hurt && !A.last('heal'), 'nothing heals while the wait lasts', String(p.hp));
-  run(2000);
-  ok(near(p.hp, hurt + 2 * REGEN.perSec, 1), 'then the health grows by its rate', p.hp + ' from ' + hurt);
+  run(4000);
+  const grown = p.hp;
+  ok(near(grown, hurt + 4 * regenRate(hurt), 1), 'then the health grows by its rate', grown + ' from ' + hurt);
   ok(A.last('heal')?.hp === p.hp && A.last('heal').quiet === 1 && A.last('heal').regen === 1, 'and the page is told', JSON.stringify(A.last('heal')));
   drop(5);
   const again = p.hp;
-  ok(again > 0 && again < hurt + 2 * REGEN.perSec, 'new damage takes some of it back', String(again));
+  ok(again > 0 && again < grown, 'new damage takes some of it back', String(again));
   run(REGEN.delayMs);
   ok(p.hp === again, 'and starts the wait again', String(p.hp));
   bot.hp = 50; bot.woundAt = clock;
-  run(REGEN.delayMs + 1000);
-  ok(near(bot.hp, 50 + REGEN.perSec, 1), 'a bot heals the same', String(bot.hp));
-  run(30000);
+  run(REGEN.delayMs + 4000);
+  ok(near(bot.hp, 50 + 4 * regenRate(50), 1), 'a bot heals the same', String(bot.hp));
+  // the pace: quick at first, slower and slower towards the full
+  const secs = to => { let n = 0; while (p.hp < to && n < 600) { run(200); n++; } return n / 5; };
+  p.hp = 10; const low = secs(40), mid = secs(70), top = secs(100);
+  ok(low < mid && mid < top && near(low, 13, 2) && near(mid, 19, 2) && near(top, 36, 3), 'each third to the full takes longer than the one before', [low, mid, top].join(' / ') + ' s');
+  run(60000);
   ok(p.hp === 100 && bot.hp === 100, 'up to the full and not over', p.hp + ' / ' + bot.hp);
   drop(30);
   run(REGEN.delayMs + 2000);
