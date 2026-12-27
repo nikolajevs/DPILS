@@ -94,15 +94,16 @@ function floors(G) {
   for (const [s, d] of LID) lid(at(s, d), 0.42);
   for (const s of DRAIN) for (const g of [-1, 1]) lid(at(s, g * 2.82), 0.26);
 
-  // by "Solo"
+  // by "Solo"; at either end it rises to the walks of the streets across
   const PALE = hb('#c3beb4'), BUFF = hb('#b39d78'), s0 = 2.2, s1 = SOLO_LENGTH - 0.4, m = () => soloDrawn(0), M = d => soloDrawn(d), wall = reach(solo, m, -1, 8.2, 11);
-  strip(solo, s0, s1, wall, M(4), PALE, LAY.PLATE, false, 0.5);
-  strip(solo, s0 + 2, s1 - 2, M(-8.3), M(-6.5), BUFF, LAY.BRICK); strip(solo, s0 + 2, s1 - 2, wall, M(-8.3), hb('#8f9294'), LAY.OLD, false, 0.5);
-  strip(solo, s0 + 0.6, s1 - 0.6, M(-RED), M(RED), hb('#8c5443'), LAY.CLINKER, true); strip(solo, s0 + 0.6, s1 - 0.6, M(-0.11), M(0.11), sh(PALE, 1.04), LAY.PLATE);
-  strip(solo, s0 + 6, s1 - 9, M(-2.97), M(-2.8), DRAINC, LAY.FLAT);
-  for (const s of [s0 + 0.05, s1 - 0.5]) strip(solo, s, s + 0.45, M(-RED), M(RED), hb('#b8964a'), LAY.BRICK, true, 0.45);   // the ribbed yellow strip at either end
-  strip(solo, 5.8, 20, M(4), 5.55, PALE, LAY.PLATE); strip(solo, 116, 120.2, M(4), 5.55, PALE, LAY.PLATE); strip(solo, 20, 116, M(4), 5.55, hb('#6e3a37'), LAY.HERRING); strip(solo, s0 + 6, s1 - 6, M(4) - 0.06, M(4) + 0.08, hb('#a9a69e'), LAY.PLATE);   // the parking strip and its flush kerb
-  for (const s of M_TREE) strip(solo, s - 0.87, s + 0.87, M(-5.6), M(-3.8), hb('#25282b'), LAY.FLAT, false, 1.74);
+  const rise = s => WH * Math.max(0, Math.min(1, (5 - s) / 1.5), Math.min(1, (s - 122.5) / 1.5)), part = (s2, s3, a, e, col, kind, across = false) => strip(solo, s2, s3, a, e, col, kind, across, 0.5, rise);
+  part(s0, s1, wall, M(4), PALE, LAY.PLATE);
+  part(s0 + 2, s1 - 2, M(-8.3), M(-6.5), BUFF, LAY.BRICK); part(s0 + 2, s1 - 2, wall, M(-8.3), hb('#8f9294'), LAY.OLD);
+  part(s0 + 0.6, s1 - 0.6, M(-RED), M(RED), hb('#8c5443'), LAY.CLINKER, true); part(s0 + 0.6, s1 - 0.6, M(-0.11), M(0.11), sh(PALE, 1.04), LAY.PLATE);
+  part(s0 + 6, s1 - 9, M(-2.97), M(-2.8), DRAINC, LAY.FLAT);
+  for (const s of [s0 + 0.05, s1 - 0.5]) part(s, s + 0.45, M(-RED), M(RED), hb('#b8964a'), LAY.BRICK, true);   // the ribbed yellow strip at either end
+  part(5.8, 20, M(4), 5.55, PALE, LAY.PLATE); part(116, 120.2, M(4), 5.55, PALE, LAY.PLATE); part(20, 116, M(4), 5.55, hb('#6e3a37'), LAY.HERRING); part(s0 + 6, s1 - 6, M(4) - 0.06, M(4) + 0.08, hb('#a9a69e'), LAY.PLATE);   // the parking strip and its flush kerb
+  for (const s of M_TREE) part(s - 0.87, s + 0.87, M(-5.6), M(-3.8), hb('#25282b'), LAY.FLAT);
   for (const [s, d] of [[18, 1.9], [29.5, 1.9], [41, 1.8], [54.5, 1.6], [67.5, 1.5], [72.5, 1.5], [98, 1.4], [118.3, -1.2]]) { const p = soloAt(s, d); disc(p, 0.42, hb('#4a4643')); disc(p, 0.36, sh(PALE, 1.02)); }
 
   // west of Vienības iela: the cobbles level with the carriageway, the kerb, the raised walk to the houses or along the park
@@ -148,13 +149,17 @@ const stand = (o, u0, u1, v0, v1, h) => walkSlab([to(o, u0, v0), to(o, u1, v0), 
 // a body up to the height h: no way through it, a jump gets onto it, a shot goes over it
 function solid(a, b, r, h) { const k = COL.s.length / 6; COL.add(a[0], a[1], b[0] + 0.01, b[1], r, 0); wallTopSet(k, k + 1, terrainH((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) + h); }
 
-// a tuft of leaves with a flower on it, at (x, z) from the height y
+// a tuft of narrow leaves with two flowers over it, at (x, z) from the height y
 function tuft(G, x, z, y, h, k, blossom) {
-  const a0 = rnd(k, 41) * 6.28, r = 0.1 + 0.07 * rnd(k, 43), leaf = sh(hb('#4b6a2c'), 0.8 + 0.4 * rnd(k, 47)), P = (a, q, t) => [x + Math.cos(a) * q, y + t, z + Math.sin(a) * q];
-  for (let i = 0; i < 3; i++) { const a = a0 + i * 2.094, b = a + 2.094, m = a + 1.047; polyA(G, [P(a, r, 0), P(b, r, 0), P(m, 0.02, h)], leaf, Math.cos(m) * 0.7, 0.7, Math.sin(m) * 0.7); }
-  if (blossom) for (let i = 0; i < 3; i++) { const a = a0 + 1 + i * 2.094, b = a + 2.094, m = a + 1.047; polyA(G, [P(a, r * 0.75, h * 0.8), P(b, r * 0.75, h * 0.8), P(m, 0, h * 1.12)], blossom, Math.cos(m) * 0.6, 0.8, Math.sin(m) * 0.6); }
+  const a0 = rnd(k, 41) * 6.28, leaf = sh(hb('#4b6a2c'), 0.75 + 0.45 * rnd(k, 47)), P = (a, q, t) => [x + Math.cos(a) * q, y + t, z + Math.sin(a) * q];
+  for (let i = 0; i < 5; i++) { const a = a0 + i * 1.257, w = 0.5, q = 0.13 + 0.07 * rnd(k + i, 43); polyA(G, [P(a - w, q * 0.5, 0), P(a + w, q * 0.5, 0), P(a + w * 0.6, q, h * 0.6), P(a, q * 1.5, h * 0.8), P(a - w * 0.6, q, h * 0.6)], sh(leaf, i & 1 ? 0.88 : 1.06), Math.cos(a) * 0.5, 0.85, Math.sin(a) * 0.5); }
+  if (blossom) for (let i = 0; i < 2; i++) {
+    const a = a0 + 0.6 + i * 3, c = P(a, 0.05, h * (0.95 + 0.15 * i)), r = 0.045 + 0.02 * rnd(k + i, 53), ring = q => [0, 1, 2, 3, 4, 5].map(n => { const b = n * 1.047 + a0; return [c[0] + Math.cos(b) * q, c[1] - (q === r ? 0.018 : 0), c[2] + Math.sin(b) * q]; });
+    const out = ring(r), top = ring(r * 0.4); for (let n = 0; n < 6; n++) { const m = (n + 1) % 6; polyA(G, [out[n], out[m], top[m], top[n]], sh(blossom, n & 1 ? 0.86 : 1.1), Math.cos(a) * 0.3, 0.95, Math.sin(a) * 0.3); }
+    polyA(G, top, sh(blossom, 0.6), 0, 1, 0);
+  }
 }
-const BLOOM = ['#b3261c', '#c8501d', '#d08a1f', '#a92a3a'].map(hb);
+const GREEN = hb('#39471f'), BLOOM = ['#b3261c', '#c8501d', '#d08a1f', '#a92a3a'].map(hb);
 
 // a raised bed: walls of dark granite under a pale coping, red mulch or flowers within
 function bed(G, [s0, s1, a, e, , flowers]) {
@@ -162,7 +167,7 @@ function bed(G, [s0, s1, a, e, , flowers]) {
   const Q = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
   for (const [u0, u1, v0, v1] of [[s0, s1, n, n + w], [s0, s1, f - w, f], [s0, s0 + w, n + w, f - w], [s1 - w, s1, n + w, f - w]]) { prism(G, Q(u0, u1, v0, v1), 0, H, WALL, false); prism(G, Q(u0 === s0 ? u0 - 0.03 : u0, u1 === s1 ? u1 + 0.03 : u1, v0 === n ? v0 - 0.03 : v0, v1 === f ? v1 + 0.03 : v1), H, BED_H, COPE); }
   const mi = (s0 + s1) / 2, half = x => (flowers === 3 || (flowers === 1 && x < mi) || (flowers === 2 && x > mi));
-  const lay = (u0, u1, col) => polyA(G, Q(u0, u1, n + w, f - w).map(p => [p[0], H - 0.02, p[1]]), col, 0, 1, 0), MULCH = hb('#5c2c22'), SOIL = hb('#3f3126');
+  const lay = (u0, u1, col) => polyA(G, Q(u0, u1, n + w, f - w).map(p => [p[0], H - 0.02, p[1]]), col, 0, 1, 0), MULCH = hb('#5c2c22'), SOIL = GREEN;
   if (!flowers || flowers === 3) lay(s0 + w, s1 - w, flowers ? SOIL : MULCH); else { lay(s0 + w, mi, flowers === 1 ? SOIL : MULCH); lay(mi, s1 - w, flowers === 2 ? SOIL : MULCH); }
   let k = Math.round(s0 * 7); if (flowers) for (let u = s0 + 0.45; u < s1 - 0.4; u += 0.3) if (half(u)) for (let v = n + 0.45; v < f - 0.4; v += 0.3) { const p = P(u + 0.2 * rnd(k, 3) - 0.1, v + 0.2 * rnd(k, 5) - 0.1); tuft(G, p[0], p[1], H - 0.03, 0.26 + 0.14 * rnd(k, 7), k, rnd(k, 9) < 0.7 ? BLOOM[Math.floor(rnd(k, 11) * 2.99)] : null); k++; }
   walkSlab(Q(s0, s1, n, f).flat(), BED_H);
@@ -206,14 +211,14 @@ function bench(G, o) {
 function bin(G, o) { const C = hb('#2f3438'); block(G, o, -0.2, 0.2, -0.2, 0.2, 0.06, 0.78, C); block(G, o, -0.24, 0.24, -0.24, 0.24, 0.84, 0.9, sh(C, 1.2)); for (const u of [-0.17, 0.17]) block(G, o, u - 0.02, u + 0.02, -0.16, 0.16, 0.78, 0.84, C); }
 // a round bowl of flowers
 function bowl(G, p, s) {
-  lmLathe(G, p[0], p[1], 0, [[0.42, 0], [0.5, 0.06], [0.86, 0.36], [0.95, 0.52], [0.9, 0.55], [0.84, 0.48], [0, 0.5]], 14, hb('#aab0b0'));
+  lmLathe(G, p[0], p[1], 0, [[0.42, 0], [0.5, 0.06], [0.86, 0.36], [0.95, 0.52], [0.9, 0.55], [0.84, 0.48]], 14, hb('#aab0b0')); lmLathe(G, p[0], p[1], 0, [[0.86, 0.5], [0.5, 0.58], [0, 0.62]], 14, GREEN);
   let k = Math.round(s * 13); for (let r = 0.12; r < 0.85; r += 0.2) { const n = Math.max(3, Math.round(r * 18)); for (let i = 0; i < n; i++, k++) { const a = 2 * Math.PI * (i + rnd(k, 3)) / n; tuft(G, p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r, 0.5 + 0.16 * (1 - r * r), 0.3, k, rnd(k, 9) < 0.55 ? BLOOM[Math.floor(rnd(k, 11) * 3.99)] : null); } }
 }
 // a tall grey box of flowers
 function flowerBox(G, o, s) {
   const C = hb('#75777a'); block(G, o, -0.45, 0.45, -0.45, 0.45, 0, 1, C);
   for (const u of [-0.15, 0.15]) block(G, o, u - 0.008, u + 0.008, -0.455, 0.455, 0, 1.001, sh(C, 0.75));
-  let k = Math.round(s * 31); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++, k++) { const p = to(o, -0.36 + i * 0.144, -0.36 + j * 0.144); tuft(G, p[0], p[1], 0.99, 0.14 + 0.16 * rnd(k, 7), k, rnd(k, 9) < 0.5 ? BLOOM[Math.floor(rnd(k, 11) * 3.99)] : null); }
+  block(G, o, -0.4, 0.4, -0.4, 0.4, 0.98, 1.03, GREEN); let k = Math.round(s * 31); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++, k++) { const p = to(o, -0.36 + i * 0.144, -0.36 + j * 0.144); tuft(G, p[0], p[1], 0.99, 0.14 + 0.16 * rnd(k, 7), k, rnd(k, 9) < 0.5 ? BLOOM[Math.floor(rnd(k, 11) * 3.99)] : null); }
 }
 // a hoop for bicycles from a to b
 function rack(G, a, b) { const C = hb('#26292c'); lmBar(G, [a[0], 0, a[1]], [a[0], 0.8, a[1]], 0.05, C); lmBar(G, [b[0], 0, b[1]], [b[0], 0.8, b[1]], 0.05, C); lmBar(G, [a[0], 0.8, a[1]], [b[0], 0.8, b[1]], 0.05, C); }
