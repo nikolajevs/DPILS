@@ -133,6 +133,11 @@ function processor() {
       this.tickA = BQ('bp', o.tickF, 6); this.tickB = BQ('bp', o.tickF * 1.41, 5);
       this.blockA = BQ('bp', 2200, 0.5); this.blockB = BQ('hp', 700, 0.7); this.blockE = 0;
       this.cab1 = BQ('lp', 650, 0.7); this.cab2 = BQ('lp', 650, 0.7); this.cabLow = BQ('lp', 160, 0.8); this.stLp = BQ('lp', 1800, 0.7);
+      // Short returns off the sides and roof. Keep the low end in phase down the middle.
+      this.early = new Float32Array(Math.round(sampleRate * 0.0071));
+      this.leftTap = Math.round(sampleRate * 0.0039); this.tap = -1;
+      this.panel = BQ('bp', 720, 0.55);
+      this.flutter = 0; this.drift = 0; this.count = 0;
       this.dc = 0; this.cab = 0; this.aph = 0; this.gph = 0; this.sph = 0; this.tick = 0; this.popT = -1; this.popE = 0; this.lim = 0;
     }
     g() { const r = this.r; return (r() + r() + r() - 1.5) * 2; }   // about a normal deviate
@@ -152,7 +157,14 @@ function processor() {
       const W = o.W, fire = o.fire, bank = o.bank, run = o.run, sr = sampleRate, gain = o.gain * 0.25;
       const rasp = o.rasp * (0.35 + 0.65 * load), drive = 0.25 + 0.3 * load, gf = rpm0 / 60 * o.gearT, mech = 0.12 * Math.min(1.5, rpm0 / 4000);
       for (let s = 0; s < N; s++) {
-        let rpm = rpm0, comp = 0;
+        // A flywheel smooths the tiny differences between firing cycles. A settled engine
+        // still wanders a little, more so at idle. Leave the actual gear and road speed alone.
+        if (--this.count <= 0) {
+          this.count = Math.round(sr * (0.012 + r() * 0.026));
+          this.drift = this.g() * o.rough * (rpm0 < o.idle * 1.25 ? 0.056 : 0.021);
+        }
+        this.flutter += (this.drift - this.flutter) * (65 / sr);
+        let rpm = rpm0 * (1 + this.flutter), comp = 0;
         if (ign < 0.5 && rpm > 0 && rpm < 600) { comp = Math.sin(this.th * Math.PI / 360 * n); rpm *= 1 + 0.45 * comp; }   // no spark: each compression slows the crank
         this.th += 6 * rpm / sr; if (this.th >= 720) this.th -= 720;
         const ex = this.ex, en = this.en; ex[0] = ex[1] = en[0] = en[1] = 0;
@@ -205,8 +217,13 @@ function processor() {
         let l = 0.72 * tl0 + 0.28 * tl1 + rest;
         let rr = 0.28 * tl0 + 0.72 * tl1 + rest;
         if (c > 1e-3) {
-          const e = (tl0 + tl1) * 0.5, inside = this.cab2(this.cab1(e)) * 0.6 + this.cabLow(e) * 0.9 + intake * 1.5 + tk * 0.9 + block * 0.6 + whine * 1.4 + starter;
-          l += (inside - l) * c; rr += (inside - rr) * c;
+          const e = (tl0 + tl1) * 0.5, inside = this.cab2(this.cab1(e)) * 0.62 + this.cabLow(e) * 0.74 + intake * 0.98 + tk * 0.85 + block * 0.56 + whine * 1.4 + starter;
+          const buf = this.early, k = Math.max(0, this.tap), j = k + this.leftTap;
+          const left = buf[j < buf.length ? j : j - buf.length], right = buf[k];
+          buf[k] = this.panel(inside); this.tap = k + 1 === buf.length ? 0 : k + 1;
+          l += (inside + 0.23 * left - l) * c; rr += (inside + 0.18 * right - rr) * c;
+        } else if (this.tap >= 0) {
+          this.early.fill(0); this.tap = -1;
         }
         l *= gain; rr *= gain;
         L[s] = l / (1 + Math.abs(l)); if (R !== L) R[s] = rr / (1 + Math.abs(rr));   // a soft ceiling
