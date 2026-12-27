@@ -9,7 +9,8 @@
    from right by its walls, all of it is drawn. The glass of a home is drawn shut from farther than OPEN_R (src/render/
    materials.js), and so are the windows and the doors of a shop (its dark sheets, src/buildings/shop-draw.js): the rooms do not
    show through them, only what stands in the wall itself, the reveals and the frames. The door of a home stands open.
-   Used by turnRuns (src/render/culling.js), only on the light page; tools/openings-test.mjs checks it. */
+   Used by turnRuns (src/render/culling.js), only on the light page (LITE): a computer with a video
+   card of its own gained nothing by it and lost 0.4 ms of the processor (2026-12-27); tools/openings-test.mjs checks it. */
 const EDGE = 0.3;         // metres: an opening is taken wider by this on every side (the reveals, a frame, the sway of the plan)
 const BY = 1.5;           // metres: an eye this near to the house sees all of it
 const CELL = 64, GRID = new Map(), HOUSES = [];

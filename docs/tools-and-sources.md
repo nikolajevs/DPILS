@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (проект DPILS) | `claude/project-thread-hrnc4k` | Скорость на компьютере: кадр, затем загрузка (готовые земля и улицы, атласы у помощников) | `src/render/`, `src/world/ground-ready.js`, `src/world/streets-ready.js`, `src/core/ready*.js`, `tools/ready.mjs` |
 
 ## Автономный цикл улучшений
 

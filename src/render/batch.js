@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, camera, renderer, scene } from './renderer.js';
+import { POST, VIEW, camera, renderer, scene } from './renderer.js';
 import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS, READY } from './chunks.js';
@@ -46,7 +46,7 @@ import { terrainH } from '../world/terrain.js';
    The batching chunks therefore give the identity: no texture is read, none is uploaded. Every BatchedMesh of this
    page is one of these (they are all made here, and only of identity pieces).
 
-   The heights of the ground. On a phone and on Intel's built-in graphics the pieces take them into their vertices as they
+   The heights of the ground: the pieces take them into their vertices as they
    go into a batch, and the programs of the batches do not lift (src/world/bake.js). */
 {
   const pars = THREE.ShaderChunk.batching_pars_vertex, k = pars.indexOf('#ifdef USE_BATCHING_COLOR');
@@ -166,7 +166,7 @@ function fill(B, hidden, S, C, eye = false, near = null) {
 // the batch bm asks for its ranges itself
 function byRuns(B) {
   const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false;
-  const near = LITE && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
+  const near = POST && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
   if (starts.length < S.length) { starts = new Int32Array(S.length); counts = new Int32Array(S.length); }
   const use = (s, c, k) => { bm._multiDrawStarts = s; bm._multiDrawCounts = c; bm._multiDrawCount = k; };
   bm.frustumCulled = true;

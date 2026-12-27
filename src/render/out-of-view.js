@@ -1,6 +1,5 @@
 import { camera } from './renderer.js';
 import { frustumOf } from './culling.js';
-import { LITE } from './device.js';
 import { GFX } from './lighting.js';
 import { OCC, hiddenBox } from './occlusion.js';
 
@@ -12,11 +11,11 @@ import { OCC, hiddenBox } from './occlusion.js';
    src/render/post.js), and a fighter who does not show takes a new pose five times a second only (src/game/avatar.js).
    userData.round: metres round a point userData.rise (1) metres over its place; userData.tall: its top over its place, when
    that is lower than the ball; userData.placed: its matrices are read by others (the hits on a car) and stay right.
-   On the light page without shadows only: what does not show may still throw its shadow into the view. */
+   Without shadows and mirrors only: what does not show may still throw its shadow into the view, or stand in the glass. */
 const P = new Float64Array(24); let on = false;
 // before the city is drawn: the view of this frame
 function look() {
-  on = LITE && !GFX.shadow; if (!on) return;
+  on = !GFX.shadow && !GFX.mirror; if (!on) return;
   camera.updateWorldMatrix(false, false); const f = frustumOf(camera).planes;
   for (let i = 0; i < 6; i++) { const n = f[i].normal; P[4 * i] = n.x; P[4 * i + 1] = n.y; P[4 * i + 2] = n.z; P[4 * i + 3] = f[i].constant; }
 }

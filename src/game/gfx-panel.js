@@ -3,6 +3,7 @@ import { SET, onBuild, onChange, onReset, save, showRange } from './settings.js'
 import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
 import { IGPU, MEM, TOUCH } from '../render/device.js';
+import { gpuOk } from '../render/gputime.js';
 import { debugReport } from '../ui/debug-panel.js';
 import { gpuTest } from './gpu-test.js';
 
@@ -99,12 +100,12 @@ function copyMeasurements() {
   block.append(button, status, field);
   return block;
 }
-// a phone's browser does not time its video card: the page finds out by itself what holds it (gpu-test.js)
+// what holds the video card (gpu-test.js); not on a computer whose browser does not time it
 function gpuButton() {
-  if (!TOUCH) return null;
+  if (!TOUCH && !gpuOk) return null;
   const block = el('div', 'set-measures'), button = el('button', 'btn', 'Проверить видеокарту'), status = el('p', 'set-hint'); button.type = 'button'; status.setAttribute('role', 'status');
   button.onclick = () => { if (STATE.started) { status.textContent = ''; gpuTest(); } else status.textContent = 'Проверка идёт в бою: войдите в бой и откройте настройки там.'; };
-  block.append(button, status, el('p', 'set-hint', 'В бою, около минуты: игра три раза по кругу убирает части картинки и показывает, сколько времени берёт каждая. Встаньте там, где тормозит. Пока вы стоите и не стреляете, вас не могут ранить.'));
+  block.append(button, status, el('p', 'set-hint', 'В бою, около минуты: игра три раза по кругу убирает части картинки и показывает, сколько времени ' + (TOUCH ? '' : 'видеокарты ') + 'берёт каждая. Встаньте там, где тормозит. Пока вы стоите и не стреляете, вас не могут ранить.'));
   return block;
 }
 const group = (...rows) => { const g = el('div', 'set-group'); g.append(...rows.filter(Boolean)); return g; };

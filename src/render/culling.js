@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { camera, renderer, scene } from './renderer.js';
-import { LITE } from './device.js';
 import { faceRuns, facesAway } from './facing.mjs';
 import { OPEN_R } from './materials.js';
 import { OCC, addBoxes, hiddenBox } from './occlusion.js';
@@ -109,7 +108,7 @@ function cover(o) {
   if (ms.some(m => !m || m.isShaderMaterial && !m.userData.stays || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
   const lifted = lifts(ms[0]); if (ms.some(m => lifts(m) !== lifted)) return false;
   o.updateWorldMatrix(true, false);
-  const ways = LITE && !lifted && !inst ? turnRuns(o) : null;   // before all that reads the order of its triangles
+  const ways = !lifted && !inst ? turnRuns(o) : null;   // before all that reads the order of its triangles
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
   const runs = !inst && g.index && p.itemSize === 3 && !p.normalized && !p.isInterleavedBufferAttribute && p.array instanceof Float32Array ? runStarts(p.array, g.index.array, run, 2 * PARTS) : run;   // cut at the gaps too
   const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, runs, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
@@ -130,7 +129,7 @@ function cover(o) {
   const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle
   STILL.objects++; STILL.parts += parts; return true;
 }
-/* On the light page a mesh of some size goes out without what faces away from the eye (src/render/facing.mjs) or is out of
+/* A mesh of some size goes out without what faces away from the eye (src/render/facing.mjs) or is out of
    its view: the rooms of the houses round a square were 191 thousand triangles of a frame, 56 thousand of them faced the
    eye in its view (2026-12-26). Its indices are put in the order of where the triangles face, and for the eye it is drawn
    by ranges: the first by three itself, the others by one call more, right after, while the program and the buffers are

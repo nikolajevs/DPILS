@@ -24,8 +24,9 @@ import { FightMinutes } from './fight-minutes.mjs';
 // the video card's work measured by gputime.js (0 and gpuOk false when it cannot). Over the last SPAN seconds: worst —
 // the longest frame, slow — how many took over 50 ms, gap — the longest wait for a snapshot of the server. snaps — the
 // snapshots of the last second, kbs — what the server sent in it, KB. frames — how many were made since the load: a tick
-// of the screen may pass without one (the cap of the frame rate, the queue of the video card: loop.js)
-const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, pick: 0, build: 0, last: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0, frames: 0 };
+// of the screen may pass without one (the cap of the frame rate, the queue of the video card: loop.js); card — the video card's work on the latest frame it has told of, cards — of how
+// many frames it has (gpu-test.js)
+const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, pick: 0, build: 0, last: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0, frames: 0, card: 0, cards: 0 };
 // Start when the spawn cover lifts. Respawns keep the same fight. Keep the results in the lobby
 // so the player can copy them after leaving the server, even if the HUD was never opened.
 let minutes = null;
@@ -59,7 +60,7 @@ function perfTick(rdt, now) {   // rdt: seconds, now: the frame timestamp in ms,
 function perfSample(cpuMs, drawMs = 0, pickMs = 0, buildMs = 0) {
   PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles;
   PERF.frames++; PERF.last = cpuMs; cpuSum += cpuMs; drawSum += drawMs; pickSum += pickMs; buildSum += buildMs; cpuN++;
-  const g = gpuPoll(); if (g >= 0) { gpuSum += g; gpuN++; }
+  const g = gpuPoll(); if (g >= 0) { gpuSum += g; gpuN++; PERF.card = g; PERF.cards++; }
 }
 
 /* The messages of the game server as they come (mp.js): the length of each; of a snapshot of the players also how long
