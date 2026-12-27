@@ -333,6 +333,35 @@ export function loadWorld() {
     nearHouse[k] = hit ? 1 : 2; return hit;
   }
   const walkable = (x, z) => openAt(x, z) && !(nearSolid(x, z) && AROUND.some(([dx, dz]) => buildingAt(x + dx, z + dz)));
+  /* the way of a body, BODY wide to each side, along a straight line: does a wall, a fence, a tree or a house stand in it.
+     The segments are measured against the whole line at once: point by point the same took ten times as long, and the bots
+     ask at every step. In the fortress and by the tunnel, where a height or a ramp decides, it goes point by point */
+  const gap2 = (x, z, x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz; let t = l ? ((x - x0) * dx + (z - z0) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const a = x0 + dx * t - x, c = z0 + dz * t - z; return a * a + c * c; };
+  function met(G, x0, z0, x1, z1, r, wide) {   // wide: the segments have a half width of their own, up to 2 m with r
+    const m = wide ? 2 : r, S = G.s, c = G.cell, ax = Math.min(x0, x1) - m, bx = Math.max(x0, x1) + m, az = Math.min(z0, z1) - m, bz = Math.max(z0, z1) + m;
+    for (let i = Math.floor(ax / c), i1 = Math.floor(bx / c); i <= i1; i++) for (let j = Math.floor(az / c), j1 = Math.floor(bz / c); j <= j1; j++) {
+      const l = G.m.get((i + 2000) * 4096 + j + 2000); if (!l) continue;
+      for (const id of l) {
+        const o = id * 6, sx = S[o], sz = S[o + 1], ex = S[o + 2], ez = S[o + 3]; if ((sx < ax && ex < ax) || (sx > bx && ex > bx) || (sz < az && ez < az) || (sz > bz && ez > bz)) continue;
+        const k = r + (wide ? S[o + 4] : 0), q = k * k;
+        if (gap2(sx, sz, x0, z0, x1, z1) < q) return true;
+        if ((sx !== ex || sz !== ez) && (gap2(ex, ez, x0, z0, x1, z1) < q || gap2(x0, z0, sx, sz, ex, ez) < q || gap2(x1, z1, sx, sz, ex, ez) < q || segX(x0, z0, x1, z1, sx, sz, ex, ez))) return true;
+      }
+    }
+    return false;
+  }
+  function clearLine(x0, z0, x1, z1) {
+    const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (L < 1e-6) return walkable(x1, z1);
+    if (L > 16) return clearLine(x0, z0, mx, mz) && clearLine(mx, mz, x1, z1);
+    if (inFort(mx, mz, L) || nearTunnel(x0, z0) || nearTunnel(x1, z1)) {
+      for (let n = Math.ceil(L / 0.5), i = 0; i <= n; i++) if (!walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+      return !wallCross(x0, z0, x1, z1);
+    }
+    if (met(fences, x0, z0, x1, z1, 0.55, false) || met(hallSegs, x0, z0, x1, z1, BODY, false) || met(yard, x0, z0, x1, z1, 0.45, true)) return false;
+    const ux = (x1 - x0) / L * BODY, uz = (z1 - z0) / L * BODY;
+    for (let n = Math.ceil(L / 0.4), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
+    return true;
+  }
   /* does the straight line of a body's middle go through a wall: a house, the wall of a hall (wallCross), a fence. For the
      steps walkable cannot judge: from a place too near to a wall, and through a door */
   function wallCut(x0, z0, x1, z1) {
@@ -382,12 +411,22 @@ export function loadWorld() {
     }
     return rooms = { upstairs, warehouses };
   }
+  /* the places of the city there is something to go to, for the bots (game.mjs, bots.mjs): the filling stations, the car
+     services, the shops, the landmarks one can walk into, the stops of the buses and the trams. k: which, r: how far
+     round it one stands, w: how much it draws */
+  const doorOf = p => { const d = p.doors[0]; return d ? [d.x + d.nx * 4, d.z + d.nz * 4] : [p.outer[0], p.outer[1]]; }, spots = [], TR = glob('transit.js', 'TRANSIT');
+  const spotAt = (k, [x, z], r, weight) => { if (!spots.some(s => s.k === k && Math.hypot(s.x - x, s.z - z) < 25)) spots.push({ k, x, z, r, w: weight }); };
+  for (const st of fuel.stations) spotAt('fuel', st.S.at, 26, 5);
+  for (const T of repair.services) if (T.halls[0]) spotAt('service', doorOf(T.halls[0]), 26, 5);
+  for (const p of shops.values()) spotAt('shop', doorOf(p), 24, 3);
+  for (const p of homes.values()) if (p.hand && p.doors.length) spotAt('landmark', doorOf(p), 24, 3);
+  for (const s of TR?.stops || []) spotAt('stop', [s[1] / 10, s[2] / 10], 14, 1);
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
   city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;

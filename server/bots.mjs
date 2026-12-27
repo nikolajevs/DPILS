@@ -95,10 +95,11 @@ const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks abou
    round the one altar, the attackers took it in three minutes in 3 trials of 6, against 1 of 6 without it */
 const APART = { way: 6, far: 160, hunt: 3, hear: 2, spot: 40, ring: [30, 85], side: 14, file: 16, crate: 4, altar: 4 };
 const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; the next leg is planned where this one ends
-// a planning turn stops after so many nodes of the searches, and one search after so many cells judged for the first time
-// (~5 µs each): whoever is cut short tries again at his next turn, and the cells judged so far are kept
+// a planning turn stops after so many nodes of the searches; what one moment may cost in judging the ground for the first
+// time is given in ms by the game (g.slice, game.mjs; none given: no limit): whoever is cut short tries again at his next
+// turn, and what is judged so far is kept
 // NODES: a search that has not found its goal by then has none to find (the longest found, 830 m round the city, took 20 thousand)
-const NODES = 30000, TURN_NODES = 20000, FRESH = 3000;
+const NODES = 30000, TURN_NODES = 20000;
 
 /* The cells of the routes, 4 m each, judged once and for all: 0 not yet, else DRY or WET (free; its middle on the ground or
    in the water) or SHUT, and DOOR when a way through a wall goes by it (TIGHT: one between the
@@ -112,7 +113,7 @@ const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR =
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
-const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE) }); return c; };
+const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE), fields: new Map() }); return c; };   // fields: what is known of the parts of a field (fieldMemo)
 /* The steps between the cells, judged once too: a fence or a wall may stand between two free cells, or slip between the
    samples of one. EDGE[(di + 1) * 3 + dj + 1]: the bit of the step from a cell to its neighbour, −1 when the neighbour keeps
    it (a step is the same both ways); the low four bits of edges say it is judged, the high four that it is shut */
@@ -128,7 +129,7 @@ export function createBrain(g) {
   // (g.areaOf, else g.area): the pilgrims of the «Царь горы» fight within Church Hill while they are there (game.mjs),
   // the rest keep the field of the game. think() sets the bot's own field (cur) before it walks or plans a route
   const roam = () => !!(g.field && g.storm);
-  let roamMemo = false, areaRevMemo = -1, cur = null;
+  let cur = null; const { cells, edges, fields } = gridOf(world);
   const areaFor = p => (g.areaOf ? g.areaOf(p) : g.area);
   const inArea = (x, z) => { const a = cur || g.area; return roam() || Math.hypot(x - a.cx, z - a.cz) < a.r - 8; };
   // ---- routes: A* over a grid of 4 m cells; a cell is free when its centre and its four corners can be stood on (about
@@ -140,18 +141,25 @@ export function createBrain(g) {
   // goal's side runs out of cells in a few hundred steps, and the pocket is remembered (its cells, with the field's memo),
   // so the next goal in it is refused at once. In the storm the bots roam the whole city: they plan it by legs (LEG).
   // A route across it was 60000 cells for nothing, four goals a turn, and the server stood still for up to 17 s
-  const memos = new Map(); let lastRoute = 0;
-  // the memo of the field the bot stands in: { pocket: cell → the id of the closed pocket it lies in }, and its edge squared
-  // (r2; r2in, r2out: a cell surely within it and surely beyond it, whatever point of the cell stands for it)
+  let lastRoute = 0;
+  /* the memo of the field the bot stands in, one for all the games over one world, since the walls are the same: its edge
+     squared (r2; r2in, r2out: a cell surely within it and surely beyond it, whatever point of the cell stands for it), and
+     lab, the parts it falls into: cell → the number of its part, 0 not asked yet. A part is a closed pocket (shut) or
+     open ground; two numbers found to be one ground are joined (up), two between which a search found no way are kept
+     (apart). There were 16 memos a game for 48 districts: they were thrown away and flooded anew all the time, a fifth of
+     all the bots' thinking */
   function fieldMemo() {
-    if (roam() !== roamMemo) { roamMemo = roam(); memos.clear(); }   // the storm opened (or closed) the field: its pockets are other
-    if (g.areaRev !== areaRevMemo) { areaRevMemo = g.areaRev; memos.clear(); }   // the field was swapped
-    const a = cur || g.area, mk = roamMemo ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
-    let m = memos.get(mk);
-    if (!m) { if (memos.size > 16) memos.clear(); const r = a.r - 8; m = { pocket: new Map(), pockets: 0, roam: roamMemo, a, r2: r * r, r2in: Math.max(0, r - CELL) ** 2, r2out: (r + CELL) ** 2 }; memos.set(mk, m); }
-    if (m.pocket.size > 200000) m.pocket.clear();   // the storm roams the whole city: the memo must not grow without bound
+    const a = cur || g.area, all = roam(), mk = all ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
+    let m = fields.get(mk);
+    if (!m) {
+      const r = a.r - 8, i0 = all ? -HALF : Math.max(-HALF, Math.floor((a.cx - a.r) / CELL)), j0 = all ? -HALF : Math.max(-HALF, Math.floor((a.cz - a.r) / CELL)), n = all ? SIDE : Math.min(SIDE, Math.ceil(2 * a.r / CELL) + 2);
+      if (fields.size > 80) fields.clear();   // the arenas and the hills come and go
+      fields.set(mk, m = { roam: all, a: { cx: a.cx, cz: a.cz, r: a.r }, i0, j0, n, lab: new Uint16Array(n * n), up: [0], shut: [false], apart: new Set(), r2: r * r, r2in: Math.max(0, r - CELL) ** 2, r2out: (r + CELL) ** 2 });
+    }
     return m;
   }
+  const at = (m, i, j) => (i - m.i0) * m.n + j - m.j0, inMemo = (m, i, j) => i >= m.i0 && j >= m.j0 && i < m.i0 + m.n && j < m.j0 + m.n;
+  const partOf = (m, k) => { let id = m.lab[k]; while (m.up[id] !== id) id = m.up[id]; return id; };
   let fm = null;   // the memo of the route being planned (route sets it); cellOK outside a route finds its own
   /* the gates and doors of the hollow warehouses (src/buildings/warehouses.mjs): a cell is too coarse to see a way through
      a wall, so the cells along the line through each opening (from 5 m out to 5 m in) are free whatever the samples say,
@@ -163,14 +171,17 @@ export function createBrain(g) {
   }
   const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
   const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
-  const { cells, edges } = gridOf(world); let fresh = 0;   // fresh: the cells judged by this search
+  // the time for judging the ground: from the first question of a moment on, all the searches of that moment together
+  let sliceAt = -1, sliceEnd = Infinity;
+  const slice = () => { if (!g.slice) return; const t = g.now(); if (t !== sliceAt) { sliceAt = t; sliceEnd = performance.now() + g.slice; } };
+  const late = () => sliceEnd !== Infinity && performance.now() > sliceEnd;
   const stand = world.openAt || world.walkable;   // the point alone, without the room of a body round it: the corners of a cell
   const corner = (x, z) => stand(x, z) || wet(x, z);
   function judge(i, j, k) {
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
     if (dp) v = world.walkable(dp[0], dp[1]);
     else v = standOrSwim(x, z) && corner(x + h, z + h) && corner(x - h, z + h) && corner(x + h, z - h) && corner(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
-    fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
+    return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
   function within(m, i, j) {   // inside the edge of the field
@@ -178,16 +189,16 @@ export function createBrain(g) {
     if (d < m.r2in) return true; if (d > m.r2out) return false;
     const dp = DOORS.get(cellKey(i, j)); return dp ? (dp[0] - a.cx) ** 2 + (dp[1] - a.cz) ** 2 < m.r2 : d < m.r2;
   }
-  const cellFree = (m, i, j) => inGrid(i, j) && (m.roam || within(m, i, j)) && (cellAt(i, j) & 3) !== SHUT;
+  const cellFree = (m, i, j) => inGrid(i, j) && inMemo(m, i, j) && (m.roam || within(m, i, j)) && (cellAt(i, j) & 3) !== SHUT;
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
-  // a body can walk the straight line: no wall across it, and every GAIT metres a place to stand on. A wall keeps a body 0.35 m
-  // off on both sides (a fence 0.55): none fits between two samples. Most lines fail at the coarse look, so it goes first
-  const lineFree = (x0, z0, x1, z1, on = world.walkable) => {
-    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), m = Math.ceil(d / GAIT);
+  // a body can walk the straight line: a place to stand on every 2 m of it, and no wall, fence or tree in its way
+  // (world.clearLine; a world without it is looked at every GAIT metres). swim: open water will do too
+  const lineFree = (x0, z0, x1, z1, swim = false) => {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), on = swim ? standOrSwim : world.walkable;
     for (let i = 1; i < n; i++) if (!on(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
-    if (world.wallCross && world.wallCross(x0, z0, x1, z1)) return false;
-    for (let i = 1; i < m; i++) if (!on(x0 + (x1 - x0) * i / m, z0 + (z1 - z0) * i / m)) return false;
-    return true;
+    if (world.clearLine) return world.clearLine(x0, z0, x1, z1);
+    for (let m = Math.ceil(d / GAIT), i = 1; i < m; i++) if (!on(x0 + (x1 - x0) * i / m, z0 + (z1 - z0) * i / m)) return false;
+    return !(world.wallCross && world.wallCross(x0, z0, x1, z1));
   };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
   // the cell a route from (x, z) starts in: the nearest free one with no wall between, else the nearest free one
@@ -195,7 +206,7 @@ export function createBrain(g) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = null, bd = 1e9;
     for (let r = 0; r <= 2 && !best; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !cellOK(i + di, j + dj)) continue;
-      const [a, b] = spot(i + di, j + dj), d = Math.hypot(a - x, b - z); if (d < bd && lineFree(x, z, a, b, standOrSwim)) { bd = d; best = [i + di, j + dj]; }
+      const [a, b] = spot(i + di, j + dj), d = Math.hypot(a - x, b - z); if (d < bd && lineFree(x, z, a, b, true)) { bd = d; best = [i + di, j + dj]; }
     }
     return best || nearestFree(i, j);
   }
@@ -207,26 +218,36 @@ export function createBrain(g) {
     const e = EDGE[(di + 1) * 3 + dj + 1]; if (e < 0) return shut(i + di, j + dj, -di, -dj);
     const k = cellKey(i, j), v = edges[k]; if (v & 1 << e) return !!(v & 16 << e);
     const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), door = (cellAt(i, j) | cellAt(i + di, j + dj)) & DOOR;   // through a door the jambs are nearer than a body likes: only what stands across counts
-    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !lineFree(ax, az, bx, bz, standOrSwim);
+    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !lineFree(ax, az, bx, bz, true);
     edges[k] |= (no ? 17 : 1) << e; return no;
   }
   const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !shut(i, j, di, dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
-  // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
-  // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
+  // the part of the field (i, j) lies in: flooded until it meets a part known already, runs out of cells (a closed pocket)
+  // or has POCKET of them (open ground, a part of its own till the ways join it to another); 0 when the time is up
   const POCKET = 1500;
   function pocketOf(m, i0, j0) {
-    const k0 = cellKey(i0, j0), known = m.pocket.get(k0); if (known !== undefined) return known;
-    const seen = new Set([k0]), q = [i0, j0];
-    for (let h = 0; h < q.length; h += 2) {
-      const i = q[h], j = q[h + 1];
+    const k0 = at(m, i0, j0); if (m.lab[k0]) return partOf(m, k0);
+    const seen = new Set([k0]), q = [i0, j0]; let id = 0;
+    flood: for (let h = 0; h < q.length && seen.size < POCKET; h += 2) {
+      const i = q[h], j = q[h + 1]; if (late()) return 0;   // what is judged is kept, the next turn goes on
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const nk = cellKey(i + di, j + dj); if (seen.has(nk)) continue;
-        if (seen.size >= POCKET) { for (const k of seen) m.pocket.set(k, 0); return 0; }   // open: so is every cell it reached, and no goal among them floods again
+        const nk = at(m, i + di, j + dj); if (seen.has(nk)) continue;
+        if (m.lab[nk]) { id = partOf(m, nk); break flood; }
         seen.add(nk); q.push(i + di, j + dj);
       }
     }
-    const id = ++m.pockets; for (const k of seen) m.pocket.set(k, id); return id;
+    if (!id) { if (m.up.length > 65000) { m.lab.fill(0); m.up.length = m.shut.length = 1; m.apart.clear(); } id = m.up.length; m.up.push(id); m.shut.push(seen.size < POCKET); }
+    for (const k of seen) m.lab[k] = id; return id;
+  }
+  /* a place from which a bot can go somewhere: open ground of the field, no closed yard. For the spawns (game.mjs) and for
+     the places the bots choose; null: not known yet, the time for the searches of this moment is up */
+  function roomy(x, z, field = cur, whole = false) {   // whole: however long it takes (a spawn)
+    const was = cur, end = sliceEnd; cur = field; try {
+      const m = fieldMemo(); if (whole) sliceEnd = Infinity; else slice();
+      const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (!cellFree(m, i, j)) return false;
+      const id = pocketOf(m, i, j); return id ? !m.shut[id] : null;
+    } finally { cur = was; if (whole) sliceEnd = end; }
   }
   /* the cells of a field a bot can walk to from (x, z): (x, z) → whether the point lies in one of them. The siege puts its
      fighters only where a route leads to the altar (game.mjs siegeSpot): the outer works of the fortress and closed yards
@@ -254,12 +275,12 @@ export function createBrain(g) {
   }
   let spent = 0;   // the nodes the searches of this planning turn went through (TURN_NODES)
   function search(m, sx, sz, gx, gz) {
-    fresh = 0;
+    slice();
     const s0 = startCell(sx, sz), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
     const gi = g0[0], gj = g0[1];
     if (s0[0] !== gi || s0[1] !== gj) {   // a goal in a closed pocket the start is not in: no route, and no search
-      const pg = pocketOf(m, gi, gj);
-      if (pg && m.pocket.get(cellKey(s0[0], s0[1])) !== pg) return null;
+      const pg = pocketOf(m, gi, gj), ps = pg && pocketOf(m, s0[0], s0[1]);
+      if (pg !== ps && (m.shut[pg] || m.shut[ps] || m.apart.has(pg + ',' + ps))) return null;
     }
     if (!NODE_AT) NODE_AT = new Int32Array(SIDE * SIDE); else if (nodeBase > 2e9) { NODE_AT.fill(0); nodeBase = 1; }
     const base = nodeBase; let nn = 0, hn = 0;
@@ -269,7 +290,7 @@ export function createBrain(g) {
     const hh = (i, j) => Math.hypot(i - gi, j - gj);
     const st = node(s0[0], s0[1], cellKey(s0[0], s0[1])); nG[st] = 0; push(hh(s0[0], s0[1]), st);
     let n = 0, goal = -1;
-    while (hn && fresh < FRESH && n++ < NODES) {
+    while (hn && n++ < NODES && !((n & 15) === 0 && late())) {
       const v = pop(); if (nClosed[v]) continue; nClosed[v] = 1;
       const i = nI[v], j = nJ[v], gv = nG[v];
       if (i === gi && j === gj) { goal = v; break; }
@@ -281,10 +302,18 @@ export function createBrain(g) {
       }
     }
     nodeBase = base + nn; spent += n;
-    if (goal < 0) return null;
+    const ps = partOf(m, at(m, s0[0], s0[1])), pg = partOf(m, at(m, gi, gj));
+    if (goal < 0) { if (!hn && ps && pg && ps !== pg) { m.apart.add(pg + ',' + ps); m.apart.add(ps + ',' + pg); } return null; }
+    if (ps && pg && ps !== pg) m.up[ps] = pg;
     const way = []; for (let v = goal; v >= 0; v = nFrom[v]) { const dp = DOORS.get(cellKey(nI[v], nJ[v])); way.push(dp ? [dp[0], dp[1]] : [nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]); }
-    way.reverse(); const out = []; let at = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump to the farthest point that can be walked to in a line
-    while (idx < way.length) { let far = idx; for (let t = way.length - 1; t > idx; t--) if (lineFree(at[0], at[1], way[t][0], way[t][1])) { far = t; break; } out.push(way[far]); at = way[far]; idx = far + 1; }
+    way.reverse(); const out = []; let from = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump far along the way as long as a line is free: 1, 2, 4… points on, then halving what is between
+    const sees = t => lineFree(from[0], from[1], way[t][0], way[t][1]);
+    while (idx < way.length) {
+      let far = idx, no = way.length;
+      for (let d = 1; idx + d < way.length; d *= 2) { if (sees(idx + d)) far = idx + d; else { no = idx + d; break; } }
+      while (no - far > 1) { const t = (far + no) >> 1; if (sees(t)) far = t; else no = t; }
+      out.push(way[far]); from = way[far]; idx = far + 1;
+    }
     return out;
   }
   // the rounds of a gun at hand: its reserve and the boxes of it in the pack (a reload opens them, game.mjs openAmmo)
@@ -423,7 +452,7 @@ export function createBrain(g) {
     const burnt = !!fireAt(p);   // out of the fire, no step goes into it (the bot walks round the patch); in it, any step out will do
     // it looks ahead 2.5 steps and turns aside in time; where that much is not free on any side, the step itself will do
     const step = Math.min(v * dt, Math.max(0.05, Math.hypot(hx - p.x, hz - p.z)));
-    for (const ahead of [v * dt * 2.5, step]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
+    for (const ahead of [Math.max(step, Math.min(v * dt * 2.5, 1.25)), step]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
       const a = want + off, nx = p.x + Math.cos(a) * ahead, nz = p.z + Math.sin(a) * ahead;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
@@ -436,6 +465,7 @@ export function createBrain(g) {
   // wall already (a blast, a spawn) may go anywhere but through it, best of all (out) where it can stand
   function stepFree(x, z, nx, nz, out = false) {
     if (!standOrSwim(x, z) && world.wallCut) return (!out || standOrSwim(nx, nz)) && (!world.wallCut(x, z, nx, nz) || !!world.buildingAt(x, z));   // in the wall itself: out of it
+    if (world.clearLine) return standOrSwim(nx, nz) && world.clearLine(x, z, nx, nz);
     for (let n = Math.ceil(Math.hypot(nx - x, nz - z) / GAIT), i = n; i > 0; i--) if (!standOrSwim(x + (nx - x) * i / n, z + (nz - z) * i / n)) return false;
     return true;
   }
@@ -747,7 +777,7 @@ export function createBrain(g) {
   function reached(p, b, at) {
     const d = Math.hypot(at[0] - p.x, at[1] - p.z), next = b.path[b.pi + 1]; if (d >= 3) return false;
     if (d < 0.5) return true;
-    return next ? lineFree(p.x, p.z, next[0], next[1], standOrSwim) : !b.lad;
+    return next ? lineFree(p.x, p.z, next[0], next[1], true) : !b.lad;
   }
   // the post of a bot of the garrison: they spread round the garden
   function siegePost(p) { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; return [SIEGE.altar.x + Math.cos(a) * r, SIEGE.altar.z + Math.sin(a) * r]; }
@@ -1162,5 +1192,5 @@ export function createBrain(g) {
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
       aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
   };
-  return { think, make, route, reachFrom, noise };
+  return { think, make, route, reachFrom, roomy, noise };
 }

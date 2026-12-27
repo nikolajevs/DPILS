@@ -19,6 +19,12 @@ export const QUIET = { ms: 120000, againMs: 180000, calmMs: 5000, step: 1.5, aft
 // sends the idle bots within this elsewhere; zone: the radius of a base of an arena — its share of the arena radius,
 // at least zone[1], at most zone[2]; baseBonus: a spot at a base beats one in the open arena by this much
 export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter: 25, clear: 60, zone: [0.1, 8, 40], baseBonus: 25, tries: 32 };
+// the open city of the server (hubs): the bots come up farther from the people than in an arena and are moved farther off the
+// spot where one appears; place: and that far from the places of the map the people choose to appear at (src/ui/places.mjs)
+export const SPAWN_CITY = { human: 120, clear: 100, place: 110, seen: 200 };
+/* the bots nobody can meet: farther than `away` metres from every human, out of any fight and any event, a bot thinks every
+   `every`-th tick only, for the whole time at once (game.mjs stepBots). They were most of the bots and most of the load */
+export const BOT_FAR = { away: 260, every: 4, look: 500 };
 // the districts of the bots of the open city on the server (index.mjs passes them as opts.hubs): a bot is born, and
 // comes back after each death, in the district that has the fewest of its share (w of the sum) and fights and roams
 // within that disc. There are nearly as many districts as bots and they cover the whole city: a district holds one to
