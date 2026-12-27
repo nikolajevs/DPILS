@@ -9,7 +9,7 @@ import { fortPhoto } from './textures.js';
 /* ---- the materials of the houses inside the fortress (src/fortress/town.js) ----
    Both take the vertices of a textured GB: aTint the colour, aUv metres, aInfo three bytes.
    The wall: aUv along it and over its foot; aInfo.x the kind × 32 + the wear 0–31, y the height of its eaves in tenths of a
-   metre, z the colour under the render (uPatch), + 128 where bricks show there. The render is the colour of the house over
+   metre, z the colour under the render (uPatch), + 64 for a house of a street, painted anew: an even coat, + 128 where bricks show there. The render is the colour of the house over
    the tone, the streaks and the patches of fort_plaster.webp (tools/gen-fort-textures.py), the brick and the stone are
    photographs. */
 const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (arsenal-walls.js)
@@ -28,7 +28,7 @@ function townWall() {
       vec2 p = vTu; float up = floor(vTi.y + 0.5) * 0.1 - p.y, fw = max(length(dFdx(p)), length(dFdy(p))), bare = 0.0, brick = 0.0;
       vec3 a = texture2D(tPl, p / 3.2).rgb, col = vTc;
       if (kind > 6.5) {   // aTint the render, uPatch the brick, the wear the share of the wall that has lost its render
-        vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 128.0))];
+        vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 64.0))];
         float field = 0.76 * b.b + 0.24 * a.g - wear;
         vec3 bricks = texture2D(tBr, p / 2.6).rgb * vec3(2.42, 6.15, 9.3) * under * mix(0.8, 1.14, c.g);
         bricks = mix(bricks, vTc * (0.62 + 0.5 * a.r), 0.4 * smoothstep(0.42, 0.85, 0.65 * c.b + 0.35 * a.b));   // a film of whitewash
@@ -37,9 +37,10 @@ function townWall() {
         col *= 1.0 - 0.45 * smoothstep(0.035, 0.0, abs(field + 0.004)) * step(0.04, wear) * (1.0 - smoothstep(0.01, 0.05, fw));   // the broken edge of the render
         col *= mix(vec3(0.66, 0.64, 0.58), vec3(1.0), smoothstep(-0.45, 0.7, p.y + 0.8 * (b.g - 0.4))) * mix(0.86, 1.0, smoothstep(0.0, 0.8, up + 0.5 * (a.g - 0.5)));
       } else if (kind < 1.5 || kind > 5.5) {
-        vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 128.0))];
-        float tone = 0.52 + 0.96 * a.r;
-        col *= tone * mix(0.86, 1.1, c.b);
+        vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 64.0))];
+        float coat = step(63.5, mod(pal, 128.0)) * (1.0 - 0.6 * smoothstep(0.1, 0.5, wear));
+        float tone = mix(0.52 + 0.96 * a.r, 0.9 + 0.2 * a.r, coat);
+        col *= tone * mix(mix(0.86, 1.1, c.b), 1.0, 0.6 * coat);
         // paint washed off in streaks, and whole patches of render gone: more of both near the ground and under the eaves
         float soak = smoothstep(2.2, 0.0, p.y + 1.6 * (c.g - 0.5)), drip = smoothstep(1.7, 0.0, up + 1.6 * (b.g - 0.5));
         float w = wear * (0.7 + 0.7 * soak + 0.5 * drip);
@@ -58,11 +59,11 @@ function townWall() {
           float j = 1.0 - smoothstep(0.006, 0.024 + fw, min(e.x, e.y));
           col *= 1.0 - (0.5 * j + 0.16 * smoothstep(0.05, 0.0, q.y) ) * (1.0 - smoothstep(0.06, 0.3, fw)) * (1.0 - 0.6 * bare);
         }
-        col *= mix(vec3(0.60, 0.585, 0.53), vec3(1.0), smoothstep(-0.05, 0.85, p.y + 0.7 * (b.g - 0.4)));   // splashed by the rain
-        col *= mix(0.84, 1.0, smoothstep(0.0, 0.7, up + 0.5 * (a.g - 0.5)));
+        col *= mix(mix(vec3(0.60, 0.585, 0.53), vec3(0.86, 0.85, 0.83), coat), vec3(1.0), smoothstep(-0.05, 0.85, p.y + 0.7 * (b.g - 0.4)));   // splashed by the rain
+        col *= mix(mix(0.84, 0.95, coat), 1.0, smoothstep(0.0, 0.7, up + 0.5 * (a.g - 0.5)));
       } else if (kind < 2.5) { col *= texture2D(tAs, p / vec2(4.0, 2.0)).rgb * vec3(3.5, 3.8, 4.25); brick = -1.0; }
       else if (kind < 3.5) { col *= texture2D(tBr, p / 3.0).rgb * vec3(2.42, 6.15, 9.3) * mix(0.86, 1.1, texture2D(tPl, p / 17.0).b); col *= mix(0.7, 1.0, smoothstep(0.0, 0.8, p.y)); brick = 1.0; }
-      else if (kind < 4.5) col *= 0.82 + 0.36 * a.r;
+      else if (kind < 4.5) col *= pal > 63.5 ? 0.92 + 0.16 * a.r : 0.82 + 0.36 * a.r;
       else { float k = fract(p.x / 0.17); col *= (0.7 + 0.5 * a.r) * (0.85 + 0.3 * fract(floor(p.x / 0.17) * 0.618)) * (1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.07 + fw * 6.0, min(k, 1.0 - k)))); }
       diffuseColor.rgb = col;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -50,7 +50,10 @@ function townRoof(b, T, ring, seed) {
     const P = (s, t, y) => { const q = along ? w.W(cu + s, cv + t) : w.W(cu + t, cv + s); return [q[0], y, q[1]]; }, yE = T.H + 0.02, yR = yE + (h + ov) * tan;
     const e = [-1, 1].map(s => { const q = P(s * a, 0, 0); return gable(q[0], q[2]); }), A = e.map(g => a + (g ? (ends ? 0.02 : Math.min(0.35, ov)) : ov)), rr = e.map((g, i) => (g ? A[i] : Math.max(0, a - h)));
     const dx = along ? ux : -uz, dz = along ? uz : ux;
-    for (const t of [-1, 1]) roofFace(b, [P(-A[0], t * (h + ov), yE), P(A[1], t * (h + ov), yE), P(rr[1], 0, yR), P(-rr[0], 0, yR)], dx, dz, c, mat, seed);
+    for (const t of [-1, 1]) {
+      const m = P(0, t * h, 0), o = ends && gable(m[0], m[2]) ? 0.02 : ov, y = yE + (ov - o) * tan;   // no eaves over the house next door
+      roofFace(b, [P(-A[0], t * (h + o), y), P(A[1], t * (h + o), y), P(rr[1], 0, yR), P(-rr[0], 0, yR)], dx, dz, c, mat, seed);
+    }
     for (const i of [0, 1]) if (!e[i]) { const s = i ? 1 : -1; roofFace(b, [P(s * A[i], -(h + ov), yE), P(s * A[i], h + ov, yE), P(s * rr[i], 0, yR)], -dz, dx, c, mat, seed); } else if (ends) { const s = i ? 1 : -1; ends.push([P(s * a, -h, T.H), P(s * a, h, T.H), P(s * a, 0, yR - 0.05), null, dx * s, dz * s]); }
   }
   return { k: 3, tp: tan, e: T.H + ov * tan, y: r.top + 0.02, wt: T.H, wings: w, ov, ends };
@@ -152,7 +155,7 @@ class Wall {
 const palette = [];
 function patchOf(T) {   // the colour under the render: its place in the uniform of the material
   const key = T.patch || '#a39a8c'; let i = palette.indexOf(key); if (i < 0) { i = palette.push(key) - 1; const c = hb(key).map(v => Math.pow(v / 255, 2.2)); if (i < PATCH.length) PATCH[i].set(...c); }
-  return Math.min(i, PATCH.length - 1) + (T.under === 'brick' ? 128 : 0);
+  return Math.min(i, PATCH.length - 1) + (T.street ? 64 : 0) + (T.under === 'brick' ? 128 : 0);
 }
 const ZINC = hb('#7f8486'), IRON = hb('#2c2b2a'), CONC = hb('#8d8a84'), DOOR = '#5a4a3c';
 
@@ -166,7 +169,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     const row = T.street ? [p.side?.party === 1, q.side?.party === 1] : null;   // the party walls of a house in a row: its mouldings end there
     const W = new Wall(B, G, e, off, row && row[0] ? 0 : turn(p, e), row && row[1] ? 0 : turn(e, q), T.H), at = u => e.at ? e.at(u) : e.L - u; off += e.L; W.row = row;
     const wall = W.look(hb(side.wall || T.wall), T.brick || side.brick ? KIND.brick : KIND.render, side.wear ?? wear, pal), trimC = c => W.look(hb(c || side.trimC || T.trimC || T.cornice.c), KIND.render, wear * 0.45, pal & 127);
-    const bs = { ...base, ...side.base }, baseL = W.look(hb(bs.c), kindOf(bs.k), wear * 0.8, pal);
+    const bs = { ...base, ...side.base }, baseL = W.look(hb(bs.c), kindOf(bs.k), wear * (T.street ? 0.3 : 0.8), pal);
     let foot = 0; for (let k = 0; k <= Math.ceil(e.L / 5); k++) { const s = e.L * k / Math.ceil(e.L / 5); foot = Math.min(foot, terrainH(e.x1 + e.tx * s, e.z1 + e.tz * s) - gb); } foot -= 0.35;
     if (side.party === 1) { W.rect(0, e.L, foot, T.H, 0, wall); continue; }
     // the openings: the doors of the plan where it has them, the others as described
@@ -183,13 +186,13 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     const cuts = [...niches, ...holes.filter(h => !h.niche)];
     // the base, the wall over it, the gable
     const top = side.H || T.H, bh = Math.min(bs.h, top);
-    if (bh > 0.05) {
+    if (bh > foot + 0.1) {
       W.plane(-W.m0 * bs.p, e.L + W.m1 * bs.p, foot, bh, bs.p, cuts, baseL);
       const g = cuts.filter(h => h.y0 < bh && h.y1 > bh).sort((a, b) => a.s - b.s).map(h => [h.s - h.hw, h.s + h.hw]); W.mould([[bs.p, bh], [0, bh + bs.p * 0.6]], baseL, g);
     }
     // the wall in its zones: the ground floor and the top storey may have colours of their own, a front may change its colour half-way
-    const y00 = bh > 0.05 ? bh : foot, gz = side.yard ? null : T.gf, tz = T.top, cut = side.split ? at(side.split[0]) : 0, tone = (c, k) => (c ? W.look(hb(c), kindOf(k), side.wear ?? wear, pal) : null);
-    const zones = [[cut, e.L, wall, tone(side.split?.[3] || side.gf || gz?.c, gz?.k)]]; if (cut > 0) zones.push([0, cut, tone(side.split[1], T.brick && 'brick') || wall, tone(side.split[2] || side.gf || gz?.c, gz?.k)]);
+    const y00 = bh > foot + 0.1 ? bh : foot, gz = side.yard ? null : T.gf, tz = T.top, cut = side.split ? at(side.split[0]) : 0, tone = (c, k, w = 1) => (c ? W.look(hb(c), kindOf(k), (side.wear ?? wear) * w, pal) : null);
+    const zones = [[cut, e.L, wall, tone(side.split?.[3] || side.gf || gz?.c, gz?.k, 0.4)]]; if (cut > 0) zones.push([0, cut, tone(side.split[1], T.brick && 'brick') || wall, tone(side.split[2] || side.gf || gz?.c, gz?.k, 0.4)]);
     const high = tz && tone(tz.c), lookAt = (s, y) => { const z = zones.find(z => s >= z[0]) || zones[0]; return gz && y < gz.h ? z[3] : high && y > tz.h ? high : z[2]; };
     for (const [s0, s1, w, g] of zones) { const y1 = gz ? Math.max(y00, gz.h) : y00, y2 = high ? tz.h : top; if (y1 > y00) W.plane(s0, s1, y00, y1, 0, cuts, g); W.plane(s0, s1, y1, y2, 0, cuts, w); if (y2 < top) W.plane(s0, s1, y2, top, 0, cuts, high); }
     if (side.gable && roof) W.face([[0, 0, T.H], [e.L, 0, T.H], [e.L / 2, 0, T.H + (e.L / 2) * roof.tp + roof.ov * roof.tp]], [0, 1, 0], wall);
@@ -203,7 +206,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
       else if (h.k === 'board') { side1(face, d0 - 0.12); W.shut(h, d0 - 0.12, SHUT.boards, hb(h.c || '#7d6f5d'), o); }
       else if (h.k === 'door') {
         const deep = -TOWN_DEEP; side1(face, deep); W.shut(h, deep, h.glass ? SHUT.glassDoor : SHUT.door, hb(h.c || DOOR), { ...o, n: 2 * h.hw > 1.15 ? 2 : 1, open: !!h.plan });
-        if (!h.plan && h.y0 > 0.2) stairs(W, h, foot, bs.p);
+        const g = terrainH(e.x1 + e.tx * h.s + e.nx * 0.6, e.z1 + e.tz * h.s + e.nz * 0.6) - gb; if (!h.plan && h.y0 > g + 0.2) stairs(W, h, foot, bs.p, Math.min(g, 0));
       } else {
         const cellar = h.k === 'cellar', deep = d0 - (cellar ? 0.16 : h.niche ? TOWN_DEEP + NICHE : TOWN_DEEP), room = plan && plan.wins.some(w => w.edge === i && Math.abs((w.s0 + w.s1) / 2 - h.s) < 0.05 && Math.abs(w.y0 - h.y0) < 0.05);
         side1(cellar ? baseL : face, deep);
@@ -218,7 +221,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     for (const [y, hh, p, c] of [...(side.yard ? [] : T.bands || []), ...(side.bands || [])]) { const g = [...cuts].filter(h => h.y0 < y + hh - 0.02 && h.y1 > y + 0.02).sort((a, b) => a.s - b.s).map(h => [h.s - h.hw, h.s + h.hw]); W.mould([[0, y], [p, y + 0.03], [p, y + hh - 0.04], [0, y + hh]], c ? W.look(hb(c), KIND.render, wear * 0.6, pal & 127) : trimC(), g); }
     const C = T.cornice, y = top, h = C.h, pr = C.p, cl = W.look(hb(C.c), KIND.render, wear * 0.4, pal & 127);
     if (h > 0 && !side.gable) W.mould([[0, y - h], [pr * 0.18, y - h + 0.03], [pr * 0.2, y - h * 0.62], [pr * 0.5, y - h * 0.42], [pr * 0.55, y - h * 0.3], [pr * 0.96, y - h * 0.22], [pr, y - 0.05], [pr, y], [pr + 0.1, y + 0.02]], cl);
-    if (C.br && !side.yard) for (let j = 0, m = Math.max(1, Math.round(e.L / 0.62)); j < m; j++) { const s = e.L * (j + 0.5) / m; W.box(s - 0.075, s + 0.075, 0, pr * 0.8, y - h * 0.8, y - h * 0.3, cl, 'flrb'); }   // on brackets
+    if (C.br && !side.yard) for (let j = 0, m = Math.max(1, Math.round(e.L / 0.52)); j < m; j++) { const s = e.L * (j + 0.5) / m; W.box(s - 0.06, s + 0.06, 0, pr * 0.72, y - h * 0.66, y - h * 0.3, cl, 'flrb'); }   // on brackets
     if (side.zig) zigzag(W, e.L, side.zig, 3.6, T, wear, pal);
     if (side.pier) { const [hw, y0, y1, out, kind] = side.pier, k0 = kind ? W.look(hb(side.wall || T.wall), kindOf(kind), side.wear ?? wear, pal) : wall; for (let k = 0; k + 1 < e.bays.length; k++) if (kind || (e.bays[k][1] === 'p' && e.bays[k + 1][1] === 'p')) { const s = (e.bays[k][0] + e.bays[k + 1][0]) / 2, w = kind ? hw : Math.min(hw, (e.bays[k + 1][0] - e.bays[k][0]) / 2) * 0.42; W.box(s - w, s + w, 0, out, y0, y1, k0, 'flrt'); } }
     for (const u of side.pipes || []) { const s = at(u), d = bs.p + 0.05, z = W.look(ZINC, KIND.plain); W.box(s - 0.055, s + 0.055, d, d + 0.11, 0.25, top - h - 0.1, z, 'flr'); W.box(s - 0.12, s + 0.12, d - 0.05, d + 0.2, top - h - 0.35, top - h - 0.02, z); W.face([[s - 0.055, d + 0.11, top - h], [s + 0.055, d + 0.11, top - h], [s + 0.055, pr + 0.08, top - 0.06], [s - 0.055, pr + 0.08, top - 0.06]], [0, 0.7, -0.7], z); }
@@ -226,7 +229,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
   }
 }
 // steps up to a door that stays shut
-function stairs(W, h, foot, d) { const k = W.look(CONC, KIND.plain), n = Math.max(1, Math.round((h.y0 - 0.02) / 0.17)); for (let i = 0; i < n; i++) W.box(h.s - h.hw - 0.25, h.s + h.hw + 0.25, 0, d + 0.3 * (i + 1), foot, h.y0 - i * h.y0 / n, k, 'flrt'); }
+function stairs(W, h, foot, d, g) { const k = W.look(CONC, KIND.plain), up = h.y0 - g, n = Math.max(1, Math.round((up - 0.02) / 0.17)); for (let i = 0; i < n; i++) W.box(h.s - h.hw - 0.25, h.s + h.hw + 0.25, 0, d + 0.3 * (i + 1), foot, h.y0 - i * up / n, k, 'flrt'); }
 // behind the corners of an arched window one looks through from the room: they are closed on the inside
 function lining(W, h, k) { const n = steps(h); for (let i = 0; i < n; i++) { const a = h.s - h.hw + 2 * h.hw * i / n, b = h.s - h.hw + 2 * h.hw * (i + 1) / n; W.face([[a, -0.03, archY(h, a)], [b, -0.03, archY(h, b)], [b, -0.03, h.y1], [a, -0.03, h.y1]], [0, -1, 0], k); } }
 function trim(W, h, t, d, k) {

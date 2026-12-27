@@ -14,9 +14,9 @@
 import { TOWN } from './town-data.mjs';
 import { RIGAS } from '../landmarks/rigas-data.mjs';
 
-const key = (x, z) => x * 100000 + z;
-const BY = new Map([...TOWN, ...RIGAS].map(T => [key(T.at[0], T.at[1]), T]));
-const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(key(r[0], r[1])) || null : null; };
+// a record is known by the first corner of its outline (at), and by its first side too where two houses begin at one corner
+const BY = new Map([...TOWN, ...RIGAS].map(T => [T.at.join(), T]));
+const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(r[0] + ',' + r[1]) || BY.get(r.slice(0, 4).join()) || null : null; };
 // the record as described: a rendered house of its real height, never a shed nor a hall of the industry
 function townRecord(rec) {
   const T = townOf(rec); if (!T) return rec;
