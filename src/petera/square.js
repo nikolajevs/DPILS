@@ -56,9 +56,11 @@ function heart(G) {
     for (const [L, q] of [[out, 1], [inn, -1]]) { const e = [L[j][0] - L[k][0], L[j][1] - L[k][1]], nu = -e[1] * q, ny = e[0] * q, m = [nu * c, ny, nu * s]; quad([P(L[k], -D), P(L[j], -D), P(L[j], D), P(L[k], D)], m, RED); }
   }
   // the words, up the left leg on both faces
-  const name = 'ES MĪLU DAUGAVPILI', mid = f => { const k = 34 + f * 14, i = Math.floor(k), t = k - i, g = L => [L[i % N][0] + (L[(i + 1) % N][0] - L[i % N][0]) * t, L[i % N][1] + (L[(i + 1) % N][1] - L[i % N][1]) * t], [A, B] = [g(out), g(inn)]; return [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; }, H = 0.15;
+  const name = 'ES MĪLU DAUGAVPILI', on = k => { const i = Math.floor(k), t = k - i, g = L => [L[i % N][0] + (L[(i + 1) % N][0] - L[i % N][0]) * t, L[i % N][1] + (L[(i + 1) % N][1] - L[i % N][1]) * t], [A, B] = [g(out), g(inn)]; return [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; }, H = 0.14;
+  const way = Array.from({ length: 49 }, (_, i) => on(34 + i * 13 / 48)), far = [0]; for (let i = 1; i < 49; i++) far.push(far[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
+  const mid = f => { const d = f * far[48], i = Math.max(1, far.findIndex(v => v >= d)), t = (d - far[i - 1]) / (far[i] - far[i - 1]); return [0, 1].map(j => way[i - 1][j] + (way[i][j] - way[i - 1][j]) * t); };   // along the leg by its length
   for (const q of [1, -1]) for (let i = 0; i < name.length; i++) { const f = q > 0 ? 1 - i / (name.length - 1) : i / (name.length - 1), p = mid(f), n = mid(Math.min(1, f + 0.03)), m = mid(Math.max(0, f - 0.03)), e = Math.hypot(n[0] - m[0], n[1] - m[1]), d = [(n[0] - m[0]) / e, (n[1] - m[1]) / e].map(v => (q > 0 ? -v : v)), up = [-d[1] * q, d[0] * q];
-    const at = ([X, Y]) => P([p[0] + d[0] * (X - 0.3) * H + up[0] * (Y - 0.5) * H, p[1] + d[1] * (X - 0.3) * H + up[1] * (Y - 0.5) * H], q * (D + 0.008)); for (const L of ABC[name[i]] || []) for (let k = 0; k + 1 < L.length; k++) lmBar(G, at(L[k]), at(L[k + 1]), 0.024, RED); }
+    const o = 'IĪ'.includes(name[i]) ? 0 : 0.3, at = ([X, Y]) => P([p[0] + d[0] * (X - o) * H + up[0] * (Y - 0.5) * H, p[1] + d[1] * (X - o) * H + up[1] * (Y - 0.5) * H], q * (D + 0.008)); for (const L of ABC[name[i]] || []) for (let k = 0; k + 1 < L.length; k++) lmBar(G, at(L[k]), at(L[k + 1]), 0.024, RED); }
 }
 function kiosk(G) {
   const { x, z, a, hu, hv } = KIOSK, f = [x, z, Math.cos(a), Math.sin(a)], WALL = hb('#a4483c'), ROOF = hb('#9c2f2b'), DARK = hb('#2b3338'), WHITE = hb('#e6e2da');
