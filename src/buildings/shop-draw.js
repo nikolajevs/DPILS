@@ -29,7 +29,7 @@ import { floorAdd } from './wh-floor.js';
 const NEAR = 150, EARLY = 70, KEEP = 160, TILES = [], FAR = new GB(false), SHOPS = new Map();   // SHOPS: the plans, by the number of the house
 const LOOK = {
   rimi: { floor: '#a8a196', wall: '#e2e0da', band: '#c8222c', accent: '#c8222c' }, maxima: { floor: '#a3a4a2', wall: '#e1e2e2', band: '#1d3d8f', accent: '#1d3d8f' }, mego: { floor: '#aca497', wall: '#e4e0d6', band: '#23408e', accent: '#23408e' }, lidl: { floor: '#94979a', wall: '#dcdddd', band: '#0a50a8', accent: '#0a50a8' },
-  beta: { floor: '#ab9f8d', wall: '#e4ded2', band: '#d88a1c', accent: '#2445b8' }, top: { floor: '#a09e99', wall: '#e0dfdd', band: '#d8262c', accent: '#d8262c' }, jysk: { floor: '#988f82', wall: '#e2e1df', band: '#174b91', accent: '#174b91' }, depo: { floor: '#a5a6a4', wall: '#e4e5e4', band: '#c8222c', accent: '#c8222c' }, fixprice: { floor: '#a2a2a0', wall: '#e1e1df', band: '#1f62b8', accent: '#1f62b8' }, mall: { floor: '#b3aa9b', wall: '#e2dfd8', band: '#b9a98f', accent: '#8a6f4a' },
+  beta: { floor: '#ab9f8d', wall: '#e4ded2', band: '#d88a1c', accent: '#2445b8' }, top: { floor: '#a09e99', wall: '#e0dfdd', band: '#d8262c', accent: '#d8262c' }, jysk: { floor: '#988f82', wall: '#e2e1df', band: '#174b91', accent: '#174b91' }, depo: { floor: '#a5a6a4', wall: '#e4e5e4', band: '#c8222c', accent: '#c8222c' }, ksenukai: { floor: '#a3a5a6', wall: '#e3e5e6', band: '#1c3a9a', accent: '#1c3a9a' }, fixprice: { floor: '#a2a2a0', wall: '#e1e1df', band: '#1f62b8', accent: '#1f62b8' }, mall: { floor: '#b3aa9b', wall: '#e2dfd8', band: '#b9a98f', accent: '#8a6f4a' },
 };
 const WOODEN = new Set(['fashion', 'home', 'books', 'cafe', 'shoes']), ROOM_FLOOR = { fashion: '#b9966a', home: '#c2a279', books: '#8a6444', cafe: '#7c5a40', shoes: '#ad8a62', tech: '#8f959a', phones: '#b9bbbc', sport: '#6f757a', beauty: '#c2b0ae', toys: '#b3a884', pharmacy: '#b9c0ba', pets: '#b9b8a8', market: '#a8a196' };
 const FRAME = K('#2f3439', SHOP.paint, 0.4), ALU = K('#b9bdc0', SHOP.metal, 0.34), CONCRETE = K('#8d8c88', SHOP.rough, 1), HAZARD = K('#e8b81c', SHOP.stripe), LED = K('#fffaf0', SHOP.lamp, 0.85), HOUSING = K('#e6e8e9', SHOP.paint, 0.5), DUCT = K('#b4babd', SHOP.metal, 0.42), PIPE = K('#a8221e', SHOP.paint, 0.45), MAT_ = K('#26282a', SHOP.cloth), SHUTTER = K('#a5abaf', SHOP.metal, 0.5);
@@ -95,8 +95,12 @@ function* lamps(B, plan, fy, L) {
       if (L.mode === LINES.lines) { q.box(-h, h, -0.06, 0.06, H, H + 0.07, HOUSING, 'fbtlr'); q.flat(-h, h, -0.045, 0.045, H - 0.003, -1, LED); for (let s = -h + 1; s < h; s += 4.2) q.box(s - 0.006, s + 0.006, -0.006, 0.006, H + 0.07, plan.ceil, DUCT, 'fblr'); }
       else for (let j = Math.ceil(a / L.pitch); j * L.pitch < b; j++) { const s = j * L.pitch - (a + b) / 2; q.box(s - 0.3, s + 0.3, -0.3, 0.3, H - 0.01, big ? H + 0.06 : H + 0.02, HOUSING, 'fblrt'); q.flat(s - 0.28, s + 0.28, -0.28, 0.28, H - 0.013, -1, LED); if (big) q.box(s - 0.006, s + 0.006, -0.006, 0.006, H + 0.06, plan.ceil, DUCT, 'fblr'); }
       if (big && i % 3 === 1 && b - a > 8) { const y = plan.ceil - 0.27; round(q, -h + 0.6, h - 0.6, L.pitch / 2, y, 0.2, DUCT, 10); for (let s = -h + 2.5; s < h - 1.5; s += 4) q.box(s - 0.2, s + 0.2, L.pitch / 2 - 0.12, L.pitch / 2 + 0.12, y - 0.235, y - 0.18, HOUSING, 'fblru'); }
-      if (big && i % 3 === 0 && b - a > 5) { round(q, -h + 0.3, h - 0.3, L.pitch / 2, plan.ceil - 0.16, 0.03, PIPE, 6); for (let s = -h + 1.5; s < h; s += 3) q.box(s - 0.012, s + 0.012, L.pitch / 2 - 0.012, L.pitch / 2 + 0.012, plan.ceil - 0.3, plan.ceil - 0.18, PIPE, 'fblru'); }
       yield;
+    }
+    // the pipe hangs half a pitch aside: its own runs, or it comes out through a wall that steps in
+    const px = x + L.lb[0] * L.pitch / 2, pz = z + L.lb[1] * L.pitch / 2; if (big && i % 3 === 0) for (const [a, b] of runs(plan, px, pz, L.la[0], L.la[1], R)) {
+      if (b - a <= 5) continue; const h = (b - a) / 2, q = new Pen(B, { cx: px + L.la[0] * (a + b) / 2, cz: pz + L.la[1] * (a + b) / 2, ux: L.la[0], uz: L.la[1] }, fy, i + 60);
+      round(q, -h + 0.3, h - 0.3, 0, plan.ceil - 0.16, 0.03, PIPE, 6); for (let s = -h + 1.5; s < h; s += 3) q.box(s - 0.012, s + 0.012, -0.012, 0.012, plan.ceil - 0.3, plan.ceil - 0.18, PIPE, 'fblru'); yield;
     }
   }
 }

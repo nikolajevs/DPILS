@@ -31,6 +31,7 @@ import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortres
 import { rgSolids } from '../src/landmarks/rigas-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
+import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
 import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -154,7 +155,7 @@ export function loadWorld() {
   // the filling stations (src/landmarks/fuel-plan.mjs) as the page builds them: the plates of the canopies, the shops, the
   // pumps and the columns; their numbers come after those of the data
   // the car services (src/landmarks/service-plan.mjs) the same way
-  const fuel = fuelWorld(site), repair = serviceWorld(site), depo = depoWorld(site), addB = b => {
+  const fuel = fuelWorld(site), repair = serviceWorld(site), depo = depoWorld(site), ks = ksWorld(site), addB = b => {
     B.push(b); const bb = b.bb ||= bboxOf(b.ring);
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
     return b;
@@ -162,7 +163,8 @@ export function loadWorld() {
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
   const beside = [...homes.values()].flatMap(p => (p.solids || []).map(o => ({ ...o, f: p.f })));   // the colonnades and the bell tower beside a landmark
   for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
-  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
+  for (const p of ks.plates) addB({ ...p, holes: null, canopy: true });
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
@@ -304,7 +306,7 @@ export function loadWorld() {
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
   for (const o of beside) if (o.round) { const [x, z] = lmW(o.f, o.round[0], o.round[1]); yard.add(x, z, x, z, o.round[2], 0); } else for (let i = 0, n = o.ring.length; i < n; i += 2) yard.add(o.ring[i], o.ring[i + 1], o.ring[(i + 2) % n], o.ring[(i + 3) % n], 0, 0);
-  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yard of Depo
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
