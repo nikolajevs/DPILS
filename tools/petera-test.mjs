@@ -4,6 +4,7 @@
    dome; then the same on the game server, with the ways of the bots. */
 import * as P from '../src/petera/plan.mjs';
 import { lmL, lmW } from '../src/landmarks/frame.mjs';
+import { HEART, KIOSK } from '../src/petera/square-plan.mjs';
 
 const { F, FL, LO, CH } = P, plan = P.peteraPlan(), wh = plan.wh(), b = { ring: plan.outer, wh }; let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('  FAIL ' + m); } }, at = (u, v, y) => wh.at(b, ...lmW(F, u, v), y);
@@ -51,6 +52,10 @@ if (!process.argv.includes('plan')) {
     [[cu - 1.5, cv, 5], [cu + 1.5, cv, 5], false, 'through a column of the colonnade'], [[P.BELL.u - 3, P.BELL.v, 4], [P.BELL.u + 3, P.BELL.v, 4], false, 'through the bell tower']]) ok(look(a, c) === free1, `a look ${what}: ${free1 ? 'stopped' : 'free'}`);
   for (const [u, v, y] of [[-3, 0, FL], [15, 0, FL], [33.75, 2, CH], [-9, 0, P.TER]]) { const h = world.floorAt(...W(u, v)); ok(Math.abs(h - y) < 0.12, `the floor at ${u}, ${v}: ${h.toFixed(2)}, in the plan ${y}`); }
   for (const [u, v, y, floor] of [[17.3, 0, 9, FL], [11, 2.8, 8.2, LO], [33.5, 0, 6, CH]]) { const [x, z] = W(u, v), n = { p: [x, y, z], v: [0.3, 1, 0.2] }; for (let t = 0; t < 6 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null); ok(n.p[1] > floor - 0.1 && n.p[1] < floor + 1.4, `a grenade dropped at ${u}, ${v} lies at ${n.p[1].toFixed(2)}, the floor ${floor}`); }
+  // the square: the heart and the kiosk stop a shot, over the round of the square and its walks one goes freely
+  const see = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return world.sightPath([p[0], 2.6, p[1]], [(q[0] - p[0]) / d, 0, (q[1] - p[1]) / d], d) >= d - 0.05; };
+  for (const [o, d, what] of [[HEART, 1.05, 'the heart'], [KIOSK, 0, 'the kiosk']]) { const x = o.x - d * Math.cos(o.a), z = o.z - d * Math.sin(o.a), n = [-Math.sin(o.a) * 3, Math.cos(o.a) * 3]; ok(!see([x + n[0], z + n[1]], [x - n[0], z - n[1]]), 'a shot goes through ' + what); }
+  for (const [x, z] of [[-1325, 1093], [-1325.5, 1108], [-1320, 1124], [-1309, 1126], [-1305, 1141], [-1300, 1152], [-1284, 1160], [-1256, 1140]]) ok(world.walkable(x, z), `the paving is shut at ${x}, ${z}`);
   const brain = createBrain({ world, area: { cx: W(17, 0)[0], cz: W(17, 0)[1], r: 200 }, players: new Map(), items: new Map(), now: () => 0, WEAPONS: [], R: {}, spares: () => false });
   for (const [a, c, most, what] of [[[-14, 0], [12.4, 0], 45, 'into the hall'], [[-14, 0], [33.75, 2], 75, 'to the altar'], [[31, 16.5], [24.5, 0], 45, 'through the sacristy'], [[-14, 0], [2.5, -11], 40, 'into the porch']]) {
     const [p, q] = [W(...a), W(...c)], way = brain.route(...p, ...q); if (!way) { ok(false, `no way for a bot ${what}`); continue; }

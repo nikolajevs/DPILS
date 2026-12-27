@@ -52,7 +52,7 @@ const BENCHES = (() => {
 const boxAt = (x, z, a, hu, hv) => { const c = Math.cos(a), s = Math.sin(a); return [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]); };
 const off = (o, u) => [o.x + u * Math.cos(o.a), o.z + u * Math.sin(o.a)];
 const SOLIDS = [
-  { ring: boxAt(...off(HEART, -0.1), HEART.a, 0.95, 0.24), y: 2.05 }, { ring: boxAt(...off(HEART, -1.05), HEART.a, 0.3, 0.24), y: 4 }, { ring: boxAt(...off(HEART, 1.15), HEART.a, 0.26, 0.24), y: 3.5 },   // the foot of the heart and its two sides: one shoots and looks through it
+  { ring: boxAt(...off(HEART, 0.07), HEART.a, 0.82, 0.24), y: 2.05 }, { ring: boxAt(...off(HEART, -1.05), HEART.a, 0.3, 0.24), y: 4 }, { ring: boxAt(...off(HEART, 1.15), HEART.a, 0.26, 0.24), y: 3.5 },   // the foot of the heart and its two sides (side by side: where two overlap the server takes the first): one shoots and looks through it
   { ring: boxAt(KIOSK.x, KIOSK.z, KIOSK.a, KIOSK.hu, KIOSK.hv), y: 4.1 }, { ring: boxAt(STALL.x, STALL.z, STALL.a, 0.95, 0.4), y: 2.35 }, { ring: boxAt(...SCULPTURE, 0.6, 0.4, 0.4), y: 2.9 },
   ...BOWLS.map(([x, z, r]) => ({ ring: boxAt(x, z, 0, r * 0.8, r * 0.8), y: 2.75 }))
 ];
