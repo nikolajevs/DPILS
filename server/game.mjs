@@ -19,10 +19,12 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
+import { GUARD, dutiesOf } from './garrison.mjs';
+import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
 import { createBorder } from './border.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
@@ -83,7 +85,12 @@ export function createGame(opts) {
   const arena = opts.arena ? { ...opts.arena, bases: opts.arena.bases.map(b => b.map(([x, z]) => walkSpot(x, z))) } : null;
   const area = arena || (opts.area ? { cx: opts.area.cx ?? -1487, cz: opts.area.cz ?? 1263, r: opts.area.r ?? 450 } : { cx: -1487, cz: 1263, r: 450 });   // a centre alone keeps the default radius
   // the districts of the bots (BOT_HUBS in combat.mjs, given by the server): only in the open city
-  const HUBS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs : null;
+  // spots: the places of the district the bots come up at and walk to (world.spots); a district with no filling station, car
+  // service, shop or landmark is a backwater: a quarter of its share
+  const DISTRICTS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs.map(h => { const spots = (world.spots || []).filter(s => Math.hypot(s.x - h.cx, s.z - h.cz) < h.r - 45); return { ...h, spots, w: h.w * (!world.spots || spots.some(s => s.k !== 'stop') ? 1 : 0.25) }; }) : null;
+  // the fortress has a guard of its own (garrison.mjs) instead of its share of the bots
+  const inFortress = h => Math.hypot(h.cx - world.garrison.area.cx, h.cz - world.garrison.area.cz) < world.garrison.area.r - 60, FORT = DISTRICTS && world.garrison && DISTRICTS.some(inFortress) ? { name: 'Крепость', spots: [], w: 0, ...world.garrison.area } : null, DUTIES = FORT ? dutiesOf(world.garrison) : [];
+  const HUBS = FORT ? DISTRICTS.filter(h => !inFortress(h)) : DISTRICTS, FIELDS = FORT ? [FORT, ...HUBS] : HUBS;
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
   // a body thrown by a blast or a blow: his page adds the velocity to the walk, the anticheat lets him rise
   const push = (p, vx, vy, vz) => { if (p.dac) p.dac.pushedAt = now(); send(p, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) }); };
@@ -349,6 +356,7 @@ export function createGame(opts) {
   const cleanChar = s => (typeof s === 'string' && CHARS.includes(s) ? s : '');
   // the bots wear their own figures, never one a player can pick (bot: true in CHARS of avatar.js): a bot is told at a glance
   const BOT_CHARS = ['mask', 'bw'];
+  const GUARD_CHAR = 'guard', MUSKET_GUN = { ...WEAPONS[MUSKET.w], ...MUSKET }, wepOf = (p, w) => (p && p.musket && w === MUSKET.w ? MUSKET_GUN : WEAPONS[w]);   // the guard of the fortress (garrison.mjs)
   const botChar = () => BOT_CHARS[Math.random() * BOT_CHARS.length | 0];
   // the Tab scoreboard reads more than the score: the round's damage and accuracy, the ping of a human (a bot has none),
   // and who is on their feet — so the held table shows the live round, not only the kills
@@ -415,14 +423,14 @@ export function createGame(opts) {
   // on its rim, as far from the fight as it goes; null when there is no candidate
   function spawnPick(p, cands, fieldR) {
     if (!cands.length) return null;
-    const foes = [...players.values()].filter(q => q.alive && q !== p && (!p || !ally(p, q))), me = !!p && !p.bot, far = Math.min(SPAWN.far, (fieldR || Infinity) / 2);
+    const duty = !!p?.bot?.guard, foes = [...players.values()].filter(q => q.alive && q !== p && (!p || !ally(p, q)) && !(duty && q.bot?.guard)), me = !!p && !p.bot, city = HUBS && !!p?.bot, far = Math.min(SPAWN.far, (fieldR || Infinity) / 2);
     const rated = cands.map(([x, z, bonus]) => {
       let dmin = Infinity, close = false; const eyes = [];
       for (const q of foes) {
         const d = Math.hypot(q.x - x, q.z - z), withHuman = me || !q.bot;
         if (d < dmin) dmin = d;
-        if (d < (withHuman ? SPAWN.human : SPAWN.gap)) close = true;
-        if (withHuman && d < SPAWN.seen) eyes.push(q);
+        if (d < (withHuman ? city ? SPAWN_CITY.human : SPAWN.human : SPAWN.gap)) close = true;
+        if (withHuman && d < (city ? SPAWN_CITY.seen : SPAWN.seen)) eyes.push(q);
       }
       return { x, z, eyes, close, s: (close ? -1000 : 0) + Math.min(dmin, far) + (bonus || 0) + Math.random() * SPAWN.jitter };
     }).sort((a, b) => b.s - a.s);
@@ -444,13 +452,39 @@ export function createGame(opts) {
     return [x, z, Math.atan2(A.cx - x, A.cz - z) + Math.PI];   // facing the middle of the arena
   }
   // where a bot appears in the open city (and anybody the game itself puts back on his feet): a walkable spot of the
-  // field, the best of SPAWN.tries by spawnPick
+  // field, the best of SPAWN.tries by spawnPick. A bot of a district: by one of its places (a filling station, a car
+  // service, a shop, a stop), in no closed yard it could not leave, and rather not where the people come up
+  const crowded = (x, z) => PLACES.some(q => Math.abs(q[2] - x) < SPAWN_CITY.place && Math.abs(q[3] - z) < SPAWN_CITY.place && Math.hypot(q[2] - x, q[3] - z) < SPAWN_CITY.place);
   function areaPoint(p = null) {
-    const A = (p && p.bot && p.bot.hub) || area, cands = [];   // a bot of a district appears within it
-    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (A.r - 20), x = A.cx + Math.cos(a) * r, z = A.cz + Math.sin(a) * r; if (world.walkable(x, z) && (!p?.bot?.hub || !world.waterAt?.(x, z))) cands.push([x, z, 0]); }
+    const hub = p && p.bot && p.bot.hub, A = hub || area, cands = [], spots = hub?.spots || [], sum = spots.reduce((a, s) => a + s.w, 0);
+    if (hub && hub === FORT && p.bot.guard) { const G = p.bot.guard, s = G.k === 'post' ? world.garrison.posts[G.i] : world.garrison.beat[Math.floor(G.i * world.garrison.beat.length / 4) % world.garrison.beat.length]; cands.push([s.x, s.z, 120]); }   // on his post, if nobody is by to see him appear
+    for (let k = 0; k < SPAWN.tries; k++) {
+      const a = Math.random() * 6.283; let x, z;
+      if (sum && k < SPAWN.tries * 0.75) { let u = Math.random() * sum, i = 0; while (i < spots.length - 1 && (u -= spots[i].w) > 0) i++; const s = spots[i], r = 5 + Math.random() * s.r; x = s.x + Math.cos(a) * r; z = s.z + Math.sin(a) * r; }
+      else { const r = Math.sqrt(Math.random()) * (A.r - 20); x = A.cx + Math.cos(a) * r; z = A.cz + Math.sin(a) * r; }
+      if (world.walkable(x, z) && (!hub || !world.waterAt?.(x, z)) && (!hub || brain.roomy(x, z, A, true))) cands.push([x, z, hub ? (sum && k < SPAWN.tries * 0.75 ? 40 : 0) - (crowded(x, z) ? 80 : 0) : 0]);
+    }
     const best = spawnPick(p, cands, A.r);
     return best ? [best[0], best[1], Math.random() * 6.283] : [...walkSpot(A.cx, A.cz), 0];
   }
+  // the duty of a bot in the guard of the fortress, null: there are guards enough. Who has one keeps it past his death
+  const guardShare = n => Math.min(GUARD.max, Math.round(n * GUARD.share));   // of a population of n
+  function dutyFor(p) {
+    if (!FORT) return null;
+    const bots = [...players.values()].filter(q => q.bot && q !== p), on = bots.map(q => q.bot.guard).filter(Boolean);
+    if (on.length >= guardShare(Math.max(botTarget, bots.length + 1))) return null;   // of the population asked for, not of the bots left: players do not thin the guard out
+    if (p.bot.guard) return { k: p.bot.guard.k, i: p.bot.guard.i };
+    const free = DUTIES.find(d => !on.some(G => G.k === d.k && G.i === d.i)); return free ? { ...free } : null;
+  }
+  // the soldier of the guard and his musket, nothing else; a bot whose duty is over is one of the others again
+  function armGuard(p) {
+    const on = !!p.bot.guard, was = p.char; if (on === !!p.musket) { if (on) load(); return; }
+    p.musket = on; p.char = on ? GUARD_CHAR : botChar();
+    if (on) { p.bot.gun = p.bot.role; p.bot.role = p.wep = MUSKET.w; load(); } else { p.bot.role = p.wep = p.bot.gun; newKit(p); }
+    if (was !== p.char && p.joined) boardDue = true;
+    function load() { p.loadout = [MUSKET.w, 3]; p.pack.fill(null); p.attach.fill(null); p.mag.fill(0); p.reserve.fill(0); p.mag[MUSKET.w] = MUSKET.mag; p.reserve[MUSKET.w] = MUSKET.rounds; p.nades = p.smokes = p.napalms = 0; }
+  }
+  let boardDue = false;
   // the district of a bot that appears (HUBS): the one with the fewest bots against its share of all of them; a tie
   // goes to chance. Each death draws anew, so a district emptied by a fight is filled again first
   function hubFor(p) {
@@ -463,18 +497,18 @@ export function createGame(opts) {
   // a human who appears (where he chose, by a teammate, at a base): the idle bots round him are sent elsewhere — the
   // bots were there before him. Only a
   // bot out of any fight (no target, no threat and no hit for a few seconds) that no other human stands near enough to
-  // watch it go; the pilgrims of the race and the sides of the siege keep their places, and the storm keeps everybody's
+  // watch it go; the guard of the fortress, the pilgrims of the race and the sides of the siege keep their places, and the storm keeps everybody's
   function clearAround(p) {
     if (stormFight() || siegeFight()) return;
     const t = now();
     for (const b of players.values()) {
       const k = b.bot;
-      if (!k || !b.alive || k.pilgrim || b.siege || ally(p, b) || Math.hypot(b.x - p.x, b.z - p.z) >= SPAWN.clear) continue;
+      if (!k || !b.alive || k.pilgrim || k.guard || b.siege || ally(p, b) || Math.hypot(b.x - p.x, b.z - p.z) >= (HUBS && !fieldArena() ? SPAWN_CITY.clear : SPAWN.clear)) continue;
       if (k.target || t - k.threatAt < 4000 || t - k.hurtAt < 4000) continue;
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
       b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = b.shown.length = 0; b.path.clear();
-      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
+      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false; k.rest = null; k.goal = null;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
   }
@@ -497,12 +531,13 @@ export function createGame(opts) {
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
-    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
+    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) { p.bot.guard = dutyFor(p); p.bot.hub = p.bot.guard ? FORT : hubFor(p); } [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
     p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
+    if (p.bot && HUBS) armGuard(p);
     if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
   // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs, 3 arms; from = where it came from): the hit and
@@ -529,7 +564,7 @@ export function createGame(opts) {
     }
     if (v.markUntil) { v.markUntil = 0; all({ t: 'unmark', id: v.id }); }   // the cargo mark dies with its carrier
     if (p !== v) { p.kills++; earn(p, (v.bot ? ECON.botKill : ECON.kill) + (head ? ECON.head : 0), 'kill'); if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
-    const killed = { t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3) }, way = { dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) };
+    const killed = { t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, mus: p.musket && w === MUSKET.w ? 1 : undefined, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3) }, way = { dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) };
     if (opts.dac && bd) for (const q of players.values()) send(q, q === p || q === v ? { ...killed, ...way } : killed);   // the way from the body to the shooter is for the two of them; the others' pages lay the body along bd
     else all({ ...killed, ...way });
     sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
@@ -864,12 +899,12 @@ export function createGame(opts) {
      reloadDone: when the next rounds are in the gun (0: no reload on). */
   function beginReload(p, wi, t0) {
     dropReload(p, wi, t0);
-    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= magMost(wi, p.mag[wi])) return false;
+    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= (p.musket ? MUSKET.mag : magMost(wi, p.mag[wi]))) return false;
     if (p.conn && !held(p, wi)) return false;   // a human reloads only an equipped gun
     if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
     if (p.reserve[wi] <= 0) return false;
-    p.reloadDone = t0 + reloadMs(wi, p.mag[wi]) * reloadMul(p); p.reloadW = wi;
-    const m = { t: 'rl', id: p.id, w: wi, dry: p.mag[wi] ? undefined : 1 };   // who stands near and sees him hears the magazine
+    p.reloadDone = t0 + (p.musket ? MUSKET.reloadMs : reloadMs(wi, p.mag[wi])) * reloadMul(p); p.reloadW = wi;
+    const m = { t: 'rl', id: p.id, w: wi, mus: p.musket ? 1 : undefined, dry: p.mag[wi] ? undefined : 1 };   // who stands near and sees him hears the magazine
     for (const q of players.values()) if (q.conn && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < RELOAD_HEAR && (!opts.dac || q.dac?.seen.has(p.id) || ally(p, q))) send(q, m);
     return true;
   }
@@ -880,7 +915,7 @@ export function createGame(opts) {
       if (p.reserve[wi] > 0 && p.mag[wi] < WEAPONS[wi].mag) { p.mag[wi]++; p.reserve[wi]--; }
       p.reloadDone = p.mag[wi] < WEAPONS[wi].mag && p.reserve[wi] > 0 ? p.reloadDone + FEED[wi].each * reloadMul(p) : 0;
     } else {
-      const k = Math.min(magMost(wi, p.mag[wi]) - p.mag[wi], p.reserve[wi]);
+      const k = Math.min((p.musket ? MUSKET.mag : magMost(wi, p.mag[wi])) - p.mag[wi], p.reserve[wi]);
       p.mag[wi] += k; p.reserve[wi] -= k; p.reloadDone = 0;
     }
     if (p.conn && !p.reloadDone) invMsg(p);
@@ -948,7 +983,7 @@ export function createGame(opts) {
     for (const b of [...bullets.values()]) {
       const shooter = players.get(b.by);
       if (!shooter) { bullets.delete(b.bid); b.shot.pending--; touched.add(b.shot); continue; }   // the shooter left: the bullet dies with him
-      const W = WEAPONS[b.w];
+      const W = wepOf(shooter, b.w);
       let t = b.last, dist = b.dist, gone = false;
       while (t < to - 1e-4 && !gone) {   // the 1e-4 ms slack eats the float residual of the last substep, so it is not mistaken for the wall
         const nt = Math.min(to, t + 1000 / 60), seg = flightSeg(b, dist, (nt - t) / 1000), rawReach = Math.min(seg, b.max - dist);
@@ -1055,7 +1090,7 @@ export function createGame(opts) {
   // nadeLag: the same for the grenades in the air — the page flies its copy without the delay the bodies are drawn with,
   // so it is seen a round trip in the past. drawn: lagMs is the moment his page named (lookBack)
   function shoot(p, wi, rays, lagMs, stops = null, { nadeLag = 0, drawn = false } = {}) {   // stops: per ray, a car or a trunk the shooter's page met (metres from the eye, 0 none)
-    const W = WEAPONS[wi], t0 = now(); if (!Array.isArray(rays) || !rays.length || !p.alive) return;
+    const W = wepOf(p, wi), t0 = now(); if (!Array.isArray(rays) || !rays.length || !p.alive) return;
     if (MATCH && roundOver) return;   // the guns are cold after the storm, until the next match
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
@@ -1114,11 +1149,11 @@ export function createGame(opts) {
     }
     if (!out.length) return;
     p.st.shots++; if (p.prof) p.prof.add('shots');
-    const msg = { t: 'shot', id: p.id, w: wi, o: eye, rays: out };
+    const mus = p.musket ? 1 : undefined, msg = { t: 'shot', id: p.id, w: wi, mus, o: eye, rays: out };
     if (!opts.dac) all(msg);
     else {
       // Keep directional audio for hidden shooters without reporting exact origins.
-      const sound = { t: 'shot', id: 0, w: wi, o: eye.map(x => Math.round(x / 12) * 12), rays: [] };
+      const sound = { t: 'shot', id: 0, w: wi, mus, o: eye.map(x => Math.round(x / 12) * 12), rays: [] };
       for (const q of players.values()) if (q.conn) {
         if (q === p || q.dac.seen.has(p.id) || ally(p, q)) send(q, msg);
         else if (Math.hypot(q.x-p.x, q.z-p.z) < 610) send(q, sound);
@@ -1311,7 +1346,7 @@ export function createGame(opts) {
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
   // a players' car at (x, z) for a bot's step (radius 0.45 m, its feet below the roof): it walks round, as a player is pushed out (src/game/veh-col.js vehPush)
   const carAt = (x, z, p) => { for (const c of cars.values()) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && pushOut(c, x, z, 0.45, p ? p.y - (p.eye || 1.7) : null)) return true; return false; };
-  const brain = createBrain({ players, now, world, carAt, cars, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const brain = createBrain({ get slice() { return opts.sliceMs ?? (stormFight() ? 10 : 4); }, wepOf, players, now, world, carAt, cars, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0, botTarget = 0;   // population to fill with bots when there are fewer humans
   function addBot(level) {
     if (players.size >= BOT_MAX) return null;
@@ -1321,7 +1356,10 @@ export function createGame(opts) {
     if (siegeFight()) { const c = siegeCounts(); p.siege = c.a <= c.d ? 'a' : 'd'; siegeTeleport(p); }   // a bot added mid-siege joins the smaller side at once
     sendBoard(); all({ t: 'chat', text: p.name + ' в игре' }); return p;
   }
-  function detachBot(b = [...players.values()].reverse().find(p => p.bot)) {
+  // who gives his place up: the last bot come that is not of the guard. A player who joins never takes a guard's place
+  // (with nobody else left he comes on top of them); the admin who asks for fewer bots gets the guard too, last of all
+  const spareBot = () => [...players.values()].reverse().find(p => p.bot && !p.bot.guard), lastBot = () => spareBot() || [...players.values()].reverse().find(p => p.bot);
+  function detachBot(b = lastBot()) {
     if (!b || !b.bot || !players.delete(b.id)) return false;
     for (const q of players.values()) { q.dac?.seen.delete(b.id); q.dac?.los.delete(b.id); }
     all({ t: 'left', id: b.id });
@@ -1337,7 +1375,8 @@ export function createGame(opts) {
   }
   function setBotTarget(n) {
     botTarget = Math.min(BOT_MAX, n);
-    while (players.size > botTarget && detachBot()) {}
+    const guards = () => [...players.values()].filter(p => p.bot && p.bot.guard);
+    while (players.size > botTarget && detachBot(guards().length > guardShare(botTarget) ? guards().at(-1) : lastBot())) {}   // the guard grows smaller with the population asked for
     fillBots();
     sendBoard();
     return players.size - humans().length;
@@ -1449,7 +1488,7 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           if (p.dac && who) history?.connect(p, m.key, serverId);
-          if (players.size >= botTarget) detachBot();
+          if (players.size >= botTarget) detachBot(spareBot() || null);
           p.wire = m.net === 1; p.flow = snapFlow(p.wire); p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
@@ -1817,8 +1856,8 @@ export function createGame(opts) {
     if (cargo) cargoGone(t, 'end');   // the crate steps aside: the bells are the fight now
     holy = { id: holySeq++, t0: t, until: t + HOLY.durMs, lastStep: t, lastBeat: t, holdSide: null, holdStart: 0,
       points: HOLY.temples.map((tp, i) => ({ i, x: tp.x, z: tp.z, gy: world.ground(tp.x, tp.z), owner: null, name: '', prog: 0, progSide: null, ringAt: 0 })) };
-    // the pilgrims: a share of the bots goes to the hill, the rest keep the city
-    const bots = [...players.values()].filter(p => p.bot && !p.siege);
+    // the pilgrims: a share of the bots goes to the hill, the rest keep the city, the guard its fortress
+    const bots = [...players.values()].filter(p => p.bot && !p.bot.guard && !p.siege);
     for (let i = bots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bots[i], bots[j]] = [bots[j], bots[i]]; }
     const nPil = Math.round(bots.length * HOLY.hill.pilgrims);
     bots.forEach((p, i) => { if (i < nPil) p.bot.pilgrim = holy.id; });
@@ -2191,7 +2230,25 @@ export function createGame(opts) {
   clock(tickNades, 1000 / 30);
   clock(() => { const up = broken.tick(); if (up.length) all({ t: 'fence', up }); }, 5000);
   clock(() => advanceBullets(now()), 1000 / 30);   // the bullets in the air fly on the same clock
-  function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) { brain.think(p, dt); if (p.alive) p.path.add(now(), [p.x, p.y, p.z, p.yaw, p.pitch || 0, p.eye]); } }
+  // far: nobody near enough to meet the bot and nothing on its mind (BOT_FAR)
+  function farBot(p, t) {
+    const k = p.bot;
+    if (k.target || k.alert || k.kx || k.kz || k.vy || t - k.hurtAt < 4000 || (k.heard && t - k.heard.at < 3000) || p.siege || k.pilgrim || nearCargo(p)) return false;
+    if (t - (k.farAt || 0) >= BOT_FAR.look) { k.farAt = t; k.far = true; for (const q of players.values()) if (!q.bot && q.joined && Math.hypot(q.x - p.x, q.z - p.z) < BOT_FAR.away) { k.far = false; break; } }
+    return k.far;
+  }
+  let botTick = 0;
+  function stepBots(dt) {
+    const t = now(), calm = HUBS && !stormFight() && !siegeFight(); botTick++;
+    if (HUBS) brain.warm(FIELDS, opts.warmMs ?? 2);
+    if (boardDue) { boardDue = false; sendBoard(); }   // somebody took up a duty or left it: he looks another
+    for (const p of [...players.values()]) if (p.bot) {
+      const k = p.bot; k.owed = (k.owed || 0) + dt; k.idle = !!calm && farBot(p, t);
+      if (k.idle && (botTick + p.id) % BOT_FAR.every) continue;
+      const d = Math.min(0.25, k.owed); k.owed = 0;
+      brain.think(p, d); if (p.alive) p.path.add(t, [p.x, p.y, p.z, p.yaw, p.pitch || 0, p.eye]);
+    }
+  }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
     for (const c of cars.values()) { if (c.driver || c.fill) fillStep(c, t, dt); if (c.driver || c.fix) repairStep(c, t, dt); wearStep(c, t); }
@@ -2265,6 +2322,7 @@ export function createGame(opts) {
     dronesState: () => raid.pub(),   // the public picture of the raid
     stepBullets: () => advanceBullets(now()), stepNades,   // the tests drive the flight by their own clock
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
+    warmBots: ms => !!HUBS && brain.warm(FIELDS, ms),   // the ground of the districts judged ahead: true while there is more
     stepBots,   // and the bots' think by the test clock, for the fall test
     stepBorder: () => border.step(now()),   // the marksman of the quarantine post, by the test clock
     stepRegen: () => stepRegen(now()),   // the health that comes back by itself, by the test clock

@@ -15,9 +15,11 @@ function reloadCues(w, dry) {
 // 'rl' tells us a reload began, never the number of rounds left. Only the first
 // insertion is known for a tube/drum. Do not book future clicks on the audio thread:
 // the shooter can switch, fire, go out of sight or die before the next stage.
-function hearReload(w, dry, start, duration = reloadMs(w, dry ? 0 : 1)) {
-  return { w, start, duration, cues: reloadCues(w, dry), next: 0 };
+function hearReload(w, dry, start, duration = reloadMs(w, dry ? 0 : 1), cues = reloadCues(w, dry)) {
+  return { w, start, duration, cues, next: 0 };
 }
+// a musket (the guard of the fortress): the cartridge out of its box, three strokes of the ramrod, the lock cocked
+const MUSKET_CUES = [[0.08, 'cover'], [0.4, 'slide'], [0.5, 'slide'], [0.6, 'slide'], [0.93, 'bolt']];
 function reloadStage(event, now, weapon) {
   if (event.w !== weapon) {
     // The last snapshot can predate the reload message. Allow one update before
@@ -93,4 +95,4 @@ function motionCue(s, p, jumpHeld) {
   return cue;
 }
 
-export { hearReload, motionCue, passEnvelope, reloadCues, reloadStage, strideGear };
+export { MUSKET_CUES, hearReload, motionCue, passEnvelope, reloadCues, reloadStage, strideGear };

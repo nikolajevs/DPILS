@@ -37,11 +37,11 @@ import { makeSeated } from './seated.js';
    The weapons in hand are ready models too (models/fp_shotgun.glb, fp_sniper.glb, fp_pistol.glb, fp_mg.glb — CC BY 4.0, from Sketchfab, credits in models/README.md): metres, the muzzle along +z, the top along +y, the grip at the origin.
    The AK (null in MODEL.guns) is the rifle of the arms of viewmodel.js. Every gun is held in both hands: see heldGun and hold below. */
 const MODEL = {
-  guns: [null, 'models/fp_shotgun.glb', 'models/fp_sniper.glb', 'models/fp_pistol.glb', 'models/fp_mg.glb', 'models/fp_m4.glb', 'models/fp_scar.glb', 'models/fp_ar15.glb', 'models/fp_rg6.glb'], gunLen: [1, 1, 1, 1.5, 1, 1, 1, 1, 1], gunYaw: [0, 0, 0, 0, 0, 0, 0, 0, 0], gunM: [false, true, true, true, true, true, true, true, true], headScale: 1,   // one gun model for each weapon of the game; the fp_* guns are already in metres and point along +z (gunM), the pistol is a little bigger in the hand
+  guns: [null, 'models/fp_shotgun.glb', 'models/fp_sniper.glb', 'models/fp_pistol.glb', 'models/fp_mg.glb', 'models/fp_m4.glb', 'models/fp_scar.glb', 'models/fp_ar15.glb', 'models/fp_rg6.glb', 'models/fp_musket.glb'], gunLen: [1, 1, 1, 1.5, 1, 1, 1, 1, 1, 1], gunYaw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunM: [false, true, true, true, true, true, true, true, true, true], headScale: 1,   // one gun model for each weapon of the game; the fp_* guns are already in metres and point along +z (gunM), the pistol is a little bigger in the hand
   // a gun whose file lies tilted: where its bore and its left side point in the file. The Makarov came off its display
   // stand rolled by 35° and its barrel 30° down and aside (tools/fp-weapons.mjs did not level it): it is turned once on
   // loading, about its grip, so that every clone has the muzzle along +z and the top along +y (axes of its faces)
-  gunAxes: [null, null, null, { bore: [0.289, -0.408, 0.866], left: [0.8165, 0.5774, 0] }, null, null, null, null, null],
+  gunAxes: [null, null, null, { bore: [0.289, -0.408, 0.866], left: [0.8165, 0.5774, 0] }, null, null, null, null, null, null],
   clips: { idle: 'Idle', crouch: 'Crouch', jump: 'Jump', death: 'Death', hold: 'Carry' },   // hold: the pose of the arms with a rifle; the step clips are in STEP_SET
   arms: ['ShoulderL', 'UpperArmL', 'LowerArmL', 'FistL', 'ShoulderR', 'UpperArmR', 'LowerArmR', 'FistR'], hand: 'FistR', head: 'Head',
 };
@@ -61,6 +61,9 @@ const CHARS = {
   // the bots only: not in the game panel nor in the lobby (CHAR_KEYS), the server puts them on its bots (server/game.mjs)
   bw: { file: 'models/Bundeswehr.glb', name: 'Солдат бундесвера', height: 1.8, turn: Math.PI, bot: true },
   mask: { file: 'models/Mask.glb', name: 'Боец в маске', height: 1.78, turn: Math.PI, bot: true },
+  // the guard of the fortress (server/garrison.mjs). height: with his shako, so that his head is where the others' is. gun: what he holds whatever the number of the gun
+  // in the messages; late: only where a server has such a guard
+  guard: { file: 'models/Guard.glb', name: 'Солдат гарнизона', height: 1.87, turn: Math.PI, bot: true, late: true, gun: 9 },
 };
 const ALL_CHARS = Object.keys(CHARS), CHAR_KEYS = ALL_CHARS.filter(k => !CHARS[k].bot);   // all the figures; those a player can pick
 const parseChar = s => (typeof s === 'string' && CHARS[s] ? s : '');
@@ -309,7 +312,7 @@ const STEP_SET = {
 };
 const RATE = [0.6, 1.9];   // the step clips play at most this much slower or faster than their own speed
 const SIDES = ['F', 'L', 'R', 'B'], UF = { F: 1, B: -1, L: 0, R: 0 }, UR = { F: 0, B: 0, L: -1, R: 1 };   // the directions in the frame of the figure: forward, to its right
-const RECOIL = [1, 2.2, 2.6, 0.7, 0.8];   // the kick of a shot by weapon (rifle, shotgun, sniper, pistol, machine gun)
+const RECOIL = [1, 2.2, 2.6, 0.7, 0.8]; RECOIL[9] = 2.8;   // the kick of a shot by weapon (rifle, shotgun, sniper, pistol, machine gun; the musket)
 const JUMP_V = 6.4;   // the take-off speed of a jump (player.js JUMP.v): the flight runs from it to −JUMP_V
 const LEGS_TWIST = 0.8, LEGS_MAX = 1.3;   // the legs step round after the aim past ~45°; the body never twists more than ~75°
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / ((b - a) || 1))); return t * t * (3 - 2 * t); };
@@ -546,15 +549,17 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
-  const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), guns = MODEL.guns.map((f, i) => (every || !i ? makeGun(i, fight) : null));
-  const flash = makeFlash(); let gun = guns[0];
+  const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), own = cc.gun ?? -1;   // own: the one gun of a figure that never has another (the guard's musket)
+  const guns = MODEL.guns.map((f, i) => (every ? own < 0 || i === own : i === Math.max(0, own)) ? makeGun(i, fight) : null);
+  const flash = makeFlash(); let gun = guns[Math.max(0, own)];
   let shown = 0;   // the far model that stands there: far, or 1 for the shadow of a whole figure (asShade)
   const kit = scopeKit(guns, () => gun, fight, () => shown), farGun = () => { if (gun.userData.far) gun.userData.far(shown); };
   if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); bones.hang(mount); }
   mount.quaternion.setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), Math.PI * 2 / 3);   // the axes of the fist: x forward, z up; the gun's muzzle is z, its top y
   const wear = (g, on) => { whenSeen(g).visible = on; if (g.userData.both) inner.add(g); else { mount.add(g); bones.show(mount); } };
-  guns.forEach((g, i) => { if (g) wear(g, i === 0); });
+  guns.forEach((g, i) => { if (g) wear(g, g === gun); });
   function setGun(i) {
+    if (own >= 0) i = own;
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
     guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
