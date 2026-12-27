@@ -291,8 +291,9 @@ function townTop({ T, ring, id }, B, G, roof) {
   if (!roof.wings) return;
   const { o, R, W: at } = roof.wings, r = T.roof, info = (kind, wear = 0) => [kind * 32 + Math.round(wear * 31), 255, 0], E = townSides(T, ring);
   const yAt = roof.hAt || ((x, z) => { let d = Infinity; for (const e of E) { const s = Math.max(0, Math.min(e.L, (x - e.x1) * e.tx + (z - e.z1) * e.tz)); d = Math.min(d, Math.hypot(x - e.x1 - e.tx * s, z - e.z1 - e.tz * s)); } return Math.min(roof.y, roof.e + d * roof.tp); }), rise1 = roof.slope || roof.tp, foot = roof.hAt ? T.H : roof.e;
-  const quad = (P, n, c, i, uv) => { const v = P.map((p, k) => B.vert(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[k][0], uv[k][1], i[0], i[1], i[2])), [a, b, q] = P, X = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], Y = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], up = (X[1] * Y[2] - X[2] * Y[1]) * n[0] + (X[2] * Y[0] - X[0] * Y[2]) * n[1] + (X[0] * Y[1] - X[1] * Y[0]) * n[2] >= 0;
-    for (let k = 1; k + 1 < v.length; k++) if (up) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]); };
+  const quad = (P, n, c, i, uv) => { const v = P.map((p, k) => B.vert(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[k][0], uv[k][1], i[0], i[1], i[2])), a = P[0]; let turn = 0;   // which way it goes round, by all its triangles: the first may be a mere line
+    for (let k = 1; k + 1 < v.length; k++) { const b = P[k], q = P[k + 1], X = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], Y = [q[0] - a[0], q[1] - a[1], q[2] - a[2]]; turn += (X[1] * Y[2] - X[2] * Y[1]) * n[0] + (X[2] * Y[0] - X[0] * Y[2]) * n[1] + (X[0] * Y[1] - X[1] * Y[0]) * n[2]; }
+    for (let k = 1; k + 1 < v.length; k++) if (turn >= 0) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]); };
   const block = (x, z, a, b, y0, y1, c, i, top = true) => {
     const P = (u, v, y) => [x + o.ux * u * a - o.uz * v * b, y, z + o.uz * u * a + o.ux * v * b];
     for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = u ? [P(u, -1, y0), P(u, 1, y0), P(u, 1, y1), P(u, -1, y1)] : [P(-1, v, y0), P(1, v, y0), P(1, v, y1), P(-1, v, y1)], w = u ? b : a; quad(q, [o.ux * u - o.uz * v, 0, o.uz * u + o.ux * v], c, i, [[-w, y0], [w, y0], [w, y1], [-w, y1]]); }

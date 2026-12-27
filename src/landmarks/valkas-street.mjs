@@ -70,7 +70,7 @@ const CLEAR = [AXIS, [[188.6, -512.3], [311.6, -645.3]], [[226.3, -458.2], [409.
    TABLES: a row from s to s, d of its middle. TENTS: [s, d, half its side, colour], UMBRELLAS: [s, d, the radius, colour] */
 const TABLE = { half: 1.35, deep: 0.42, h: 0.82, gap: 0.5 };
 const TABLES = [[1471.5, 1506.5, -9.6], [1517.5, 1550, -9.6], [1572, 1589.5, -9.4], [1601.5, 1640, -9.6]];
-const TENTS = [[1543.5, -11.6, 1.45, '#3f9a8a'], [1602, -11.6, 1.5, '#5fae9c'], [1610.5, -12.6, 1.5, '#2f8f92'], [1653, -11.4, 1.6, '#e0b92f']];
+const TENTS = [[1543.5, -11.6, 1.45, '#3f9a8a'], [1602, -11.6, 1.5, '#5fae9c'], [1610.5, -13.9, 1.4, '#2f8f92'], [1653, -11.4, 1.6, '#e0b92f']];
 const UMBRELLAS = [[1478.4, -9.6, 1.4, '#d9713a'], [1493, -9.6, 1.25, '#c9ccc8'], [1520.6, -9.6, 1.4, '#d8803f'], [1531, -9.6, 1.2, '#9aa9b8'], [1573.4, -9.4, 1.3, '#d9bf38'], [1577.8, -9.4, 1.25, '#d8b530'], [1608, -9.6, 1.3, '#3d4650'], [1615.6, -9.6, 1.25, '#6d86ad'], [1621.6, -9.6, 1.2, '#d9c53c'], [1625.2, -9.6, 1.2, '#cfae34']];
 // the tables of a row, [the middle s, d]
 const tables = () => TABLES.flatMap(([a, b, d]) => { const L = 2 * TABLE.half + TABLE.gap, n = Math.floor((b - a + TABLE.gap) / L); return Array.from({ length: n }, (_, i) => [a + TABLE.half + i * L, d]); });
