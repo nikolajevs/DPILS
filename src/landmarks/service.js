@@ -9,6 +9,7 @@ import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { openShop, record } from './fuel.js';
 import { fuelMaterial } from './fuel-material.js';
 import { Pen, level } from './fuel-mesh.js';
+import { depoInside } from './depo-plan.mjs';
 import { FLAGS, LOOKS, P } from './service-looks.js';
 import { hall, stand } from './service-parts.js';
 import { SERVICE_DROP, serviceWorld, services } from './service-plan.mjs';
@@ -25,6 +26,7 @@ import { spwFlag } from './speedway.js';
 const serviceDrops = id => SERVICE_DROP.has(id);
 let PLOTS = null;   // where no tree grows and no car is parked
 function serviceNoTree(x, z) {
+  if (depoInside(x, z)) return true;   // the store Depo and its yard (depo-plan.mjs)
   PLOTS ||= services().flatMap(T => [T.plot, ...T.halls.map(p => offsetRing(Float32Array.from(p.outer), 1.8))]).map(r => ({ r, bb: bbox(r) }));
   for (const P of PLOTS) if (x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3] && pip(x, z, P.r)) return true; return false;
 }
