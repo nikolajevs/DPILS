@@ -42,7 +42,7 @@ import { padStrips, rampStrips } from '../fortress/ramps.mjs';
 
 /* What the infill of a kind does: stops, or is punched at a cost of the budget (m); opaque: it hides what is behind.
    mat: what a hit throws up on the page (impacts.js): concrete dust, brick dust, sparks, splinters. The kinds not
-   here (mesh, chain, weld, bars, pickets, rail) let a bullet and a look through. */
+   here (mesh, chain, weld, bars, pickets, rail, frame) let a bullet and a look through. */
 const INFILL = {
   panel: { stop: true, mat: 'conc' }, slab: { stop: true, mat: 'conc' }, euro: { stop: true, mat: 'conc' }, concrete: { stop: true, mat: 'conc' },
   plaster: { stop: true, mat: 'conc' }, block: { stop: true, mat: 'conc' }, stone: { stop: true, mat: 'conc' }, brick: { stop: true, mat: 'brick' },
@@ -52,7 +52,7 @@ const masonryMat = m => m === 'brick' ? 'brick' : 'conc';   // a pier or a plint
 /* How a fence of a kind takes a grenade: m the sound of the touch on the page (src/game/sfx.js nadeBounce), g how it
    gives (server/physics.mjs FENCE_TOUCH): 0 solid, 1 a wire mesh, 2 the leaves of a hedge. */
 const NADE_MAT = { panel: 'conc', slab: 'conc', euro: 'conc', concrete: 'conc', plaster: 'conc', block: 'conc', stone: 'conc', brick: 'brick',
-  steel: 'metal', sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
+  steel: 'metal', sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', frame: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
 const nadeOf = kind => { const m = NADE_MAT[kind] || 'metal'; return { g: m === 'mesh' ? 1 : m === 'hedge' ? 2 : 0, m }; };
 const LINTEL = 1;   // m: a line that begins higher is walked under (a fence's own gap over the ground, some centimetres, lets no grenade through)
 const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn as a plane (the sheet, the mesh, the boards)
@@ -60,7 +60,7 @@ const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn
 // the infill of a kind of fences.js: its foot (as src/landmarks/fences.js look)
 const PRIVATE_FOOT = { bars: 0.11, euro: -0.05, sheet: 0.06, weld: 0.06 };
 // industry.js: metres between the posts of a kind
-const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5, slab: 3, plaster: 4, stone: 3, boards: 2.5, pickets: 2.5, slats: 2.5, rail: 2.5, euro: 2, block: 3 };
+const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5, slab: 3, plaster: 4, stone: 3, boards: 2.5, pickets: 2.5, slats: 2.5, rail: 2.5, euro: 2, block: 3, frame: 2.4 };
 const CELL = 8;   // metres: the grid the lines and the piers are kept in
 
 /* The grey walls (class 12) that src/world/streets.js draws: lines of citydata.js L ([cls, name, deltas, flags]) not
@@ -150,9 +150,9 @@ function fenceIndex(data, ground) {
       const n = Math.max(1, Math.round(len / (SPAN[kind] || 2.5)));
       line(ax, az, bx, bz, inf, foot, h, plinth, 0, kind, bayEnergy(kind, pr || pl) ? n : 0);
       if (!pr) continue;
-      const M = masonryMat(pr[0]);
-      for (let j = 0; j < n; j++) pier(ax + (bx - ax) * j / n, az + (bz - az) * j / n, 0.19, h + 0.12, M);
-      if (i + 4 >= p.length) pier(bx, bz, 0.19, h + 0.12, M);
+      const M = masonryMat(pr[0]), r = pr[2] || 0.19;
+      for (let j = 0; j < n; j++) pier(ax + (bx - ax) * j / n, az + (bz - az) * j / n, r, h + 0.12, M);
+      if (i + 4 >= p.length) pier(bx, bz, r, h + 0.12, M);
     }
   }
   for (const g of (Y?.workGates || []).concat((Y?.schoolGates || []).map(q => q.slice(0, 8)), Y?.cityGates || [])) {

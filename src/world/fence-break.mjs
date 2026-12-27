@@ -18,7 +18,7 @@ import { strikePole } from './pole-fall.mjs';
 const FENCE_KINDS = {
   pickets: { e: 6.5, mat: 'wood', cut: ['u', 5] }, slats: { e: 9, mat: 'wood', cut: ['v', 5] }, boards: { e: 11, mat: 'wood', cut: ['u', 6] },
   chain: { e: 10, mat: 'mesh' }, mesh: { e: 12, mat: 'mesh' }, weld: { e: 16, mat: 'metal' }, sheet: { e: 14, mat: 'metal', cut: ['u', 2] },
-  bars: { e: 60, mat: 'metal' }, rail: { e: 30, mat: 'metal' }, euro: { e: 35, mat: 'conc', cut: ['v', 4] },
+  bars: { e: 60, mat: 'metal' }, rail: { e: 30, mat: 'metal' }, frame: { e: 22, mat: 'metal' }, euro: { e: 35, mat: 'conc', cut: ['v', 4] },
 };
 const GATE_E = 1.3;   // a leaf of a gate: its frame and hinges take more than a bay of the same infill
 /* the energy that breaks a bay of the kind; 0: it does not break. solid: it stands between masonry piers or on a plinth;
