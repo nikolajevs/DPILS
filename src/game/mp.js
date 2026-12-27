@@ -27,7 +27,7 @@ import { onAway, onBack } from '../core/away.js';
 import { speaker, wakeSound } from './speaker.js';
 import { hideOver, showLost, showOver } from '../ui/over-panel.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
-import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
+import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, invOpen, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
@@ -47,7 +47,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, hide, reduceMotion } from '../core/env.js';
-import { hearReload, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
+import { hearReload, motionCue, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
 import { hitCue, kitSound, gameLimiter, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
@@ -924,6 +924,7 @@ function aimPunch(cam) {
 }
 function punchReset() {
   gear.running = 0; gear.loaded = false;
+  motion = {}; packOpen = false; mapOpen = false; rungAcc = wasUp = 0;
   punch.p = punch.y = punch.r = 0; recoil.p = recoil.y = recoil.inP = recoil.inY = 0; recoil.lastP = null; MP.supp = 0; MP.heat = 0; hold.air = 1; hold.gasp = hold.tired = 0; slowed.at = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
 // the flinch of a body that took a hit: a sharp jolt in 45 ms, then a springy decay (mp.js puts it on the group, avatar.js on the bones)
 function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a < 0 || a > 0.42) return 0; return a < 0.045 ? a / 0.045 : Math.exp(-(a - 0.045) * 8.5); }
@@ -1179,9 +1180,12 @@ function nadeCancel(thrown) {
   hideNadePreview(); el('nadeUi').hidden = true; nadeMenu();
   if (!thrown && vm && !MP.dead) vm.equip();
 }
+// Explicit return to the belt only. Death, loss of focus and a completed
+// throw all clear the same state without a second gesture.
+function stowNade() { kit('stow'); nadeCancel(); }
 const nadeCold = () => MP.dead || !MP.ws || MP.ws.readyState !== 1 || (MP.match && MP.match.phase === 'over');   // the grenades are cold after the storm too
 function nadeKey() {
-  if (NAIM.on) { nadeCancel(); return; }
+  if (NAIM.on) { stowNade(); return; }
   if (nadeCold()) return;
   const k = nadeNext();
   if (nadeCount(k) <= 0) { feed('Гранат нет — ищите их на карте', 'sys'); kit('empty'); return; }
@@ -1190,7 +1194,7 @@ function nadeKey() {
 function nadePrep(kind = 'nade') {
   const now = performance.now();
   if (nadeCold() || P.swim || P.vault || !rideAim()) return;   // afloat the hands swim; climbing over they hold on; the driver's are on the wheel
-  if (NAIM.on) { if (NAIM.kind === kind) nadeCancel(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
+  if (NAIM.on) { if (NAIM.kind === kind) stowNade(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
   if (nadeCount(kind) <= 0) { feed(kind === 'smoke' ? 'Дымовых гранат нет — ищите их на карте' : kind === 'napalm' ? 'Напалма нет — ищите его на карте' : 'Гранат нет — ищите их на карте', 'sys'); kit('empty'); return; }
   if (now - MP.lastNade < 900) return;
   NAIM.on = true; NAIM.kind = kind; NAIM.charging = false; NAIM.power = 0; NAIM.full = false; NAIM.at = now; NTHROW.at = 0;
@@ -1753,21 +1757,27 @@ canvas.addEventListener('wheel', e => {
   if (MP.scope && MP.attach[MP.weapon] === 'optic' && !MP.reloadAt) {   // scoped through the 8×: the wheel changes the magnification (4×–8×), not the weapon
     e.preventDefault();
     const mag = Math.max(OPTIC_MIN, Math.min(OPTIC_MAX, MP.opticMag + (e.deltaY < 0 ? 1 : -1)));
-    if (mag !== MP.opticMag) { MP.opticMag = SET.opticMag = mag; save(); }   // remembered: the next aim comes up with it (Настройки → Оптика)
+    if (mag !== MP.opticMag) { kit(mag > MP.opticMag ? 'zoomIn' : 'zoomOut'); MP.opticMag = SET.opticMag = mag; save(); }   // remembered: the next aim comes up with it (Настройки → Оптика)
     return;
   }
   const s = Math.max(0, MP.loadout.indexOf(MP.weapon)); switchWeapon(MP.loadout[(s + (e.deltaY > 0 ? 1 : MP.loadout.length - 1)) % MP.loadout.length]);
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2 && !P.swim && rideAim()) { if (NAIM.on) { nadeCancel(); return; } if (aimMode() && !MP.dead) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sights of the gun in hand — its own or the mounted one (gunplay.mjs sightOf); held, or a click in and a click out (Настройки → Оптика). Pressed during a reload it brings them up when the gun is ready. The RG-6: the arc of its round (glAimTick)
+  if (MP.on && e.button === 2 && !P.swim && rideAim()) { if (NAIM.on) { stowNade(); return; } if (aimMode() && !MP.dead) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sights of the gun in hand — its own or the mounted one (gunplay.mjs sightOf); held, or a click in and a click out (Настройки → Оптика). Pressed during a reload it brings them up when the gun is ready. The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
     else specNext(1);
     return;
   }
-  if (NAIM.on) { if (STATE.locked || STATE.touch) { NAIM.charging = true; NAIM.t0 = performance.now(); NAIM.power = 0; NAIM.full = false; } return; }   // the held left button (or the ОГОНЬ button of a phone) gathers the throw instead of firing
+  if (NAIM.on) {   // the held left button (or the ОГОНЬ button of a phone) gathers the throw instead of firing
+    if (STATE.locked || STATE.touch) {
+      if (!NAIM.charging) kit('windUp');
+      NAIM.charging = true; NAIM.t0 = performance.now(); NAIM.power = 0; NAIM.full = false;
+    }
+    return;
+  }
   MP.firing = true; if (!(STATE.locked || STATE.touch) && !MP.dead) return; fire(performance.now());
 });
 window.addEventListener('mouseup', e => {
@@ -1962,6 +1972,12 @@ function mpTick(dt) {
   if ((MP.fpsT = (MP.fpsT || 0) - dt) <= 0) { MP.fpsT = 1; updatePanel(); }
   el('mpReloadFill').style.width = (MP.reloadAt ? Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * 100 : 0).toFixed(1) + '%';   // the reload bar under the rounds, every frame (the crosshair ring keeps its own)
   invTick(now);   // the reload bar of the inventory panel, if it is open
+  if (!MP.dead && MP.started) {
+    // Watch the panels themselves, including taps, Escape and the close buttons.
+    const pack = invOpen(), map = !big.hidden;
+    if (packOpen !== pack) { packOpen = pack; kit(pack ? 'unzip' : 'zip'); }
+    if (mapOpen !== map) { mapOpen = map; kit(map ? 'unfold' : 'fold'); }
+  }
   if (!el('mpBurn').hidden && now - MP.burnAt > 700) el('mpBurn').hidden = true;   // the orange edge of the burn fades once out of the fire
   el('mpSlots').classList.toggle('show', now < slotsT);   // the belt of weapons: shown by a switch or the wheel, hidden once the choice settles
   const nv = nadeView(now);   // the arms with the grenade, or null
@@ -1969,7 +1985,8 @@ function mpTick(dt) {
   // (the wheel changes it, 4×–8×); the red dot holds ~1.5× and Shift gives it a brief extra peek (~3×) that fades back.
   { const mode = aimMode(), G = GUN[MP.weapon], red = mode === 'dot', far = !!mode && farSight(mode), long = mode === 'scope';
     const want = MP.scope && mode && !MP.dead && !MP.reloadAt && now >= MP.drawT ? 1 : 0;
-    if (want && MP.zoom === 0) kit('shoulder');
+    if (want && MP.zoom === 0 && dt > 0) kit('shoulder');
+    if (!want && MP.zoom === 1 && dt > 0 && !MP.dead && !MP.reloadAt && !nv && !P.swim && armed() && now >= MP.drawT) kit('lower');
     MP.zoom = want ? Math.min(1, MP.zoom + dt * 1000 / G.raise) : Math.max(0, MP.zoom - dt * 1000 / (G.raise * 0.75));   // a heavy gun comes up slower (gunplay.mjs raise)
     const dotAim = red && want === 1;
     if (!dotAim) MP.dotBoostAt = 0;
@@ -1991,7 +2008,7 @@ function mpTick(dt) {
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!armed() && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // a passenger looks at the car from outside: no sight, no grenade there
   if (!driving()) ownSteps(dt);
-  else { gear.running = 0; gear.loaded = false; }
+  else { gear.running = 0; gear.loaded = false; motion = null; }
   carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
@@ -2118,9 +2135,14 @@ function footstep(vol, pan, low, at, run = false, d = 0, behind = false) {   // 
 }
 // your own steps (one per two metres walking, three running; crouching is silent) and the thud of a landing
 const gear = { running: 0, loaded: false };
-let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0, swimIdle = 0, swimSaid = false, ownVault = null;
+let motion = {}, packOpen = false, mapOpen = false;
+let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0, swimIdle = 0, swimSaid = false;
 function ownSteps(dt) {
   if (MP.dead) { ownX = P.x; ownZ = P.z; wasUp = 0; return; }
+  if (!motion) motion = {};
+  const grab = P.lad && P.lad !== motion.lad;
+  const cue = motionCue(motion, P, keys.has(SET.keys.jump));
+  if (cue) kit(cue);
   const travel = Math.hypot(P.x - ownX, P.z - ownZ);
   if (P.lad || P.swim || P.vault || P.crouch || travel > 2) { gear.running = 0; gear.loaded = false; }
   else if (P.up <= 0.02 && dt > 0) {
@@ -2128,12 +2150,13 @@ function ownSteps(dt) {
     if (gesture) kit(gesture);
   }
   if (P.lad) {   // on a fire ladder: a ring of a rung every 0.6 m climbed (every other rung), none while going over the parapet
+    if (grab) { ownY = P.y; rungAcc = 0; }
     const dy = Math.abs(P.y - ownY); ownY = P.y; ownX = P.x; ownZ = P.z; wasUp = 0;
     if (!P.mantle && (rungAcc += dy) >= 0.6) { rungAcc = 0; try { ac(); rungSound(actx, actx.master, 0.09); } catch (e) {} }
     return;
   }
   if (P.vault) {   // over or onto an obstacle (player.js vaultTry): the hands on it, the feet down with a thud after
-    if (P.vault !== ownVault) { ownVault = P.vault; footstep(0.09, 0, true); }
+    // motionCue times the grip and the pull over the top.
     ownX = P.x; ownZ = P.z; ownY = P.y; wasUp = Math.max(wasUp, 0.3); return;
   }
   ownY = P.y;

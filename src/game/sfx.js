@@ -153,6 +153,7 @@ Object.assign(ACT, {
   cover: [['c', 0.0, 0.5, 2300, [[1300, 1, 0.02]]], ['s', 0.03, 0.3, 1300, 0.7, 0.03, 0.1], ['c', 0.15, 1, 1100, [[520, 1, 0.06], [1250, 0.6, 0.04], [2300, 0.3, 0.025]]]],
   belt: ACT.belt,
   dry: [['c', 0.004, 1, 3100, [[2300, 1, 0.014], [4700, 0.4, 0.008]]], ['c', 0.03, 0.25, 1500, [[900, 1, 0.012]]]],
+  pad: [['c', 0.006, 0.8, 460, [[190, 1, 0.052], [375, 0.6, 0.021]]], ['s', 0.009, 0.36, 650, 0.75, 0.013, 0.095]],
   draw: [['s', 0.0, 0.55, 700, 0.6, 0.06, 0.2], ['c', 0.12, 0.35, 1600, [[880, 1, 0.025], [2100, 0.4, 0.015]]], ['c', 0.2, 0.22, 2400, [[1500, 1, 0.016]]]],
 });
 const ACT_VOL = { ak: 0.1, pump: 0.18, svd: 0.1, cycle: 0.09, belt: 0.12, buffer: 0.08, buffer2: 0.065, piston: 0.1, drum: 0.25 };
@@ -390,15 +391,86 @@ function brush(ctx, out, gain, length, pan, delay, hz) {
   s.start(t, buf.duration * (0.21 + Math.random() * 0.44)); s.stop(t + length);
 }
 
+// The map and the pack both rustle. Paper buckles in irregular clusters along
+// two creases. The slider crosses evenly spaced teeth, accelerating in the middle.
+// Render each pattern once, then vary its speed and layer fresh cloth underneath.
+const folds = new Map();
+function foldSound(ctx, out, kind) {
+  const paper = kind === 'fold' || kind === 'unfold', open = kind === 'unfold' || kind === 'unzip';
+  const length = paper ? (open ? 0.32 : 0.24) : (open ? 0.255 : 0.195);
+  let buf = folds.get(kind);
+  if (!buf) {
+    const sr = ctx.sampleRate;
+    buf = ctx.createBuffer(1, Math.ceil((length + 0.1) * sr), sr);
+    const samples = buf.getChannelData(0);
+    if (paper) {
+      for (const k of [0, 0.52]) {
+        const t = length * k, bright = open === (k > 0);
+        band(samples, sr, t, 0.18, bright ? 970 : 530, 0.85, 0.64, 0.025);
+        for (let i = 0; i < 24; i++) {
+          const x = Math.random(), f = (bright ? 3200 : 1850) * (0.65 + Math.random());
+          band(samples, sr, t + length * x * 0.48, 0.008 + Math.random() * 0.023, f, 1.1, 0.1 + 0.32 * (1 - x), 0.0007);
+        }
+      }
+    } else {
+      for (let i = 0; i < 38; i++) {
+        const x = (i + Math.random() * 0.25) / 38, k = Math.sin(Math.PI * x);
+        const t = length * (x + 0.064 * Math.sin(2 * Math.PI * x));
+        band(samples, sr, t, 0.013, 1200 + 1750 * (open ? x : 1 - x), 1.9, 0.28 + 0.55 * k, 0.00035);
+      }
+    }
+    folds.set(kind, buf);
+  }
+  pl(ctx, out, buf, { vol: paper ? 0.39 : 0.32, rate: 0.94 + Math.random() * 0.12, pan: open ? -0.15 : 0.13 });
+}
+
 // Local inventory/gesture sounds. The latch, zip and ring occupy slightly different
 // positions on the player. No world echo or remote event for a private interaction.
 function kitSound(ctx, out, kind) {
   const cloth = (gain, length, side, hz, delay = 0) => brush(ctx, out, gain, length, side, delay, hz);
   const touch = (family, vol, rate, lp, delay, pan = 0, cut = 0.085) => {
-    const clip = BUF.get(pick(FAM['debris-' + family])) || actBuf(ctx, 'dry');
+    const clip = BUF.get(pick(FAM['debris-' + family])) || actBuf(ctx, family === 'soft' ? 'pad' : 'dry');
     pl(ctx, out, clip, { vol, rate: rate * (0.945 + Math.random() * 0.11), lp, delay, pan, cut, attack: 0.0007 });
   };
   switch (kind) {
+    case 'unfold': case 'fold':
+      foldSound(ctx, out, kind); cloth(0.115, 0.17, kind === 'unfold' ? 0.25 : -0.2, 1950, 0.045); break;
+    case 'unzip': case 'zip': {
+      const open = kind === 'unzip';
+      foldSound(ctx, out, kind); cloth(0.14, 0.23, -0.13, 930);
+      touch('metal', 0.075, open ? 1.71 : 1.24, 4300, open ? 0 : 0.195, -0.2, 0.064);
+      if (!open) touch('soft', 0.072, 0.76, 860, 0.22, -0.11, 0.12);
+      break;
+    }
+    case 'crouch': cloth(0.19, 0.21, -0.16, 980); touch('soft', 0.065, 0.67, 730, 0.114, 0.09, 0.12); break;
+    case 'stand': cloth(0.23, 0.165, 0.13, 1680); cloth(0.16, 0.15, -0.1, 2250, 0.067);
+      touch('soft', 0.047, 1.07, 1270, 0.024, -0.09); break;
+    case 'jump': case 'wetJump':
+      if (kind === 'wetJump') waterSound(ctx, out, 0.31, 0, -0.09, false, 0.36);
+      else touch('soft', 0.135, 0.82, 1250, 0, -0.08, 0.12);
+      cloth(0.19, 0.185, 0.11, 1810, 0.021); touch('metal', 0.051, 1.14, 3300, 0.094, -0.16); break;
+    case 'brace':   // two palms arrive slightly apart
+      touch('soft', 0.138, 1.18, 1940, 0, -0.32); touch('soft', 0.103, 0.89, 1430, 0.053, 0.29);
+      cloth(0.185, 0.22, -0.14, 1490, 0.032); break;
+    case 'haul': cloth(0.24, 0.29, -0.22, 850); cloth(0.14, 0.21, 0.19, 2170, 0.074);
+      touch('soft', 0.109, 0.78, 960, 0.14, 0.12, 0.13); break;
+    case 'rail': touch('metal', 0.126, 0.88, 3350, 0, -0.26, 0.145); cloth(0.145, 0.15, -0.2, 1430);
+      touch('metal', 0.074, 1.18, 2150, 0.082, 0.28, 0.11); break;
+    case 'pushOff': cloth(0.16, 0.2, 0.21, 1990); touch('metal', 0.12, 0.83, 4800, 0.026, -0.18, 0.18); break;
+    case 'submerge': waterSound(ctx, out, 0.2, 0, 0, false, 1); cloth(0.115, 0.18, 0.14, 780); break;
+    case 'drain':
+      waterSound(ctx, out, 0.28, 0, -0.1);
+      cloth(0.19, 0.23, 0.17, 1430);
+      for (let i = 0; i < 5; i++) noisePlay(ctx, out, { type: 'bandpass', freq: 2100 + Math.random() * 2400,
+        q: 3, vol: 0.135 - i * 0.019, dur: 0.041, attack: 0.002, delay: 0.11 + 0.017 * i * i + Math.random() * 0.04, pan: i % 2 ? 0.25 : -0.25 });
+      break;
+    case 'lower': cloth(0.126, 0.165, 0.17, 890); touch('soft', 0.078, 0.9, 1190, 0.088, 0.09); break;
+    case 'zoomIn': case 'zoomOut':
+      pl(ctx, out, actBuf(ctx, 'dry'), { vol: 0.125, rate: kind === 'zoomIn' ? 1.28 : 0.94, lp: 5450, pan: -0.07, cut: 0.044 });
+      cloth(0.084, 0.059, -0.13, 1860); break;
+    case 'windUp': cloth(0.25, 0.25, 0.27, 1540); cloth(0.12, 0.135, -0.2, 890, 0.04); break;
+    case 'stow': cloth(0.175, 0.22, -0.2, 1070); touch('soft', 0.102, 0.9, 870, 0.122, -0.19);
+      touch('metal', 0.062, 1.53, 3400, 0.149, -0.19); break;
     case 'sling': cloth(0.105, 0.23, -0.22, 1250); touch('metal', 0.047, 1.54, 3900, 0.13, 0.17); break;
     case 'settle': cloth(0.08, 0.19, 0.21, 740); touch('soft', 0.083, 0.72, 610, 0.061);
       touch('metal', 0.033, 1.24, 3050, 0.129, 0.14); break;
