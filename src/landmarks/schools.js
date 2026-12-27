@@ -4,13 +4,13 @@ import { LMB } from './core.js';
 import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { lmFlag } from './university.js';
-import { schGrounds } from './school-grounds.js';
+import { fillPoly, groundMesh, schGrounds } from './school-grounds.js';
 import { lmMiera57 } from './miera57.js';
-import { band, flatRoof, roofFace, tileOf, vband } from '../buildings/walls.js';
+import { band, flatPlain, flatRoof, roofFace, tileOf, vband } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
-import { ROAD, inBuilding } from '../world/data.js';
+import { BLD, M_ASPH, M_MARK, M_PAVE, ROAD, inBuilding } from '../world/data.js';
 import { mkCanvas, toTex } from '../render/textures.js';
-import { box, polyA } from '../core/geometry.js';
+import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
 
@@ -42,8 +42,9 @@ const SPEC = {
   w899622290: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS 11. PAMATSKOLA' },                                   // 11. pamatskola, Arhitektu iela 10
   r11094370: { kit: 'soviet', wall: 'sil', tint: '#efe2c6', accent: 'frame', sign: 'DAUGAVPILS CENTRA VIDUSSKOLA', signCol: 'white' },   // Kandavas iela 17
   w129143927: { kit: 'soviet', wall: 'ren', col: '#e9e8e3', accent: 'squares', cols: ['#e8d9a6', '#c9dce6', '#e7c7b6', '#cfe0c4', '#e3cfe0'], ends: '#e39a45', canopy: '#a63a2c', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA', signCol: 'steel' },   // 18. novembra iela 197V (13. school)
-  w129150675: { kit: 'soviet', wall: 'ren', col: '#f1f0ec', accent: 'stripes', cols: ['#f0c84a', '#ec8a3a', '#7fb35a', '#5f9fd0'], ends: '#f0c84a', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA' },   // Valkas iela 4
-  w129143933: { kit: 'soviet', wall: 'ren', col: '#f1f0ec', accent: 'stripes', cols: ['#ec8a3a', '#f0c84a', '#7fb35a'], ends: '#ec8a3a' },          // Valkas iela 4A
+  w129150675: { kit: 'iespeju', wall: 'ren', col: '#eeefed', ends: '#d8d8d4', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA' },                                // Valkas iela 4
+  w129143933: { kit: 'iespeju', wall: 'ren', col: '#eeefed', ends: '#d8d8d4', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA' },                                // Valkas iela 4A
+  w1182508786: { kit: 'manege', height: 8.8, floors: 2 },                                                                                // Valkas iela 4B
   r1748920: { kit: 'soviet', wall: 'ren', col: '#f3f2ee', accent: 'piers', cols: ['#d9a9a4'], columns: '#a8352f', sign: 'Daugavpils Valstspilsētas vidusskola', signCol: 'red', serif: true },   // Tautas iela 11 (10. school)
   w628599772: { kit: 'stalin', col: '#b9b2a2', trim: '#d8d3c6', roofCol: '#8b8f92', sign: 'DAUGAVPILS DRAUDZĪGĀ AICINĀJUMA VIDUSSKOLA' },             // Valmieras iela 5 (17. school)
   w186641203: { kit: 'hist', wall: 'brick', trim: '#9b4630', win: 'arch', winCol: 'brown', cornice: '#8e4330', roofCol: '#4d4f52', sign: null },      // Polish gymnasium, Varšavas iela 2
@@ -90,14 +91,17 @@ function inner(r) {
 /* Called by buildBuildings for every building: a part of a school building is kept for lmSchools, which draws its
    walls; its roof is drawn now with the city's roof textures (flat behind a parapet, pitched ones as the generic
    generator draws them). */
-function schClaim(id, rec, rings, outer, bb) {
+function schClaim(id, rec, rings, outer, bb, bid) {
   if (!sbInit) sbPrepare();
   for (const b of SB) {
     if (bb[2] < b.bb[0] || bb[0] > b.bb[2] || bb[3] < b.bb[1] || bb[1] > b.bb[3]) continue;
     const p = inner(outer); if (!pip(p[0], p[1], b.ring)) continue;
-    const h = rec[1] / 10, floors = Math.max(1, rec[5]), pitched = rec[4] >= 16 && b.spec.kit !== 'soviet';
+    const h = b.spec.height || rec[1] / 10, floors = b.spec.floors || Math.max(1, rec[5]), pitched = rec[4] >= 16 && !['soviet', 'iespeju', 'manege'].includes(b.spec.kit);
     const part = { id, rings, outer, bb, h, floors, pitched, gbc: STATE.GBC, b };
-    b.parts.push(part); schRoof(part, rec); return true;
+    b.parts.push(part);
+    if (b.spec.kit === 'manege') BLD[bid].top = h;
+    else schRoof(part, rec);
+    return true;
   }
   return false;
 }
@@ -145,6 +149,9 @@ function schAtlas() {
     ['clsT', 2.6, 1.9, () => win(2.6, 1.9, 0.07, [0.34, 0.32, 0.34], [[0.3], [0.3], [0.3]], '#f2f2ef', 1)],
     ['stair', 1.2, 1.5, () => win(1.2, 1.5, 0.07, [0.5, 0.5], [[0.35], [0.35]], '#f2f2ef', 0)],
     ['gym', 3.0, 1.5, () => win(3.0, 1.5, 0.08, [0.25, 0.25, 0.25, 0.25], [[0.5], [0.5], [0.5], [0.5]], '#e9e9e4', 0)],
+    ['manege', 3.2, 4.4, () => win(3.2, 4.4, 0.055, [0.25, 0.25, 0.25, 0.25], [[0.16], [0.16], [0.16], [0.16]], '#edf1f0', 1)],
+    ['schoolTall', 1.75, 2.35, () => win(1.75, 2.35, 0.06, [0.48, 0.52], [[0.33], [0.33]], '#f0f1ee', 1)],
+    ['service', 1.45, 1.15, () => win(1.45, 1.15, 0.06, [0.46, 0.54], [[0.55], [0.55]], '#edf0ed', 0)],
     ['histB', 1.3, 2.3, () => win(1.3, 2.3, 0.08, [0.5, 0.5], [[0.28], [0.28]], '#5b3b26', 0)],                       // wooden casements with a transom
     ['histW', 1.3, 2.3, () => win(1.3, 2.3, 0.08, [0.5, 0.5], [[0.28], [0.28]], '#efede6', 0)],
     ['door', 2.0, 2.5, () => { win(2.0, 2.5, 0.09, [0.5, 0.5], [[0.22], [0.22]], '#7d8389', 0); R(0.93, 1.25, 0.04, 0.3, '#c9cdd1', 'metal'); R(1.03, 1.25, 0.04, 0.3, '#c9cdd1', 'metal'); }],
@@ -262,6 +269,177 @@ function schSoviet(K, b, e, main) {
   if (!e.pitched) { const q = offsetRing(e.outer, -0.25); vband(G, q, h, top, sh(ST.col, 0.8), -1); schRoofCap(G, e, h, top); }
 }
 
+/* Valkas 4 is the renovated five-storey Iespēju school: restrained light render, floor bands, tall paired windows,
+   fine panel joints and a few small colour panels. The older broad stripes made this particular facade read like a
+   generic school block, so its bays follow the photograph instead. */
+function schIespeju(K, b, e) {
+  const G = K.plain, sp = b.spec, h = e.h, floors = e.floors, base = 0.62, fh = (h - base) / floors, top = h + 0.52;
+  const ST = { tex: 1, col: hb(sp.col || '#eeefed') }, PL = { tex: 1, col: hb('#c4c4bf') }, WHITE = hb('#f5f4f0');
+  const accents = ['#d99a45', '#d2b84f', '#7da37c', '#78a8b7'].map(hb), bay = 4.1;
+  e.rings.forEach((r, ri) => {
+    const n = r.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], F = lmWF(P, Q), L = F.L; if (L < 0.3) continue;
+      const mx = (P[0] + Q[0]) / 2, mz = (P[1] + Q[1]) / 2;
+      if (inBuilding(mx + F.nx * 0.7, mz + F.nz * 0.7)) { lmWall(K, P, Q, 0, top, [], ST); continue; }
+      const end = L < 10, nb = end ? 0 : Math.max(1, Math.round(L / bay)), bw = nb ? L / nb : L, ops = [];
+      if (end) {
+        for (let f = 0; f < floors; f++) { const y0 = base + f * fh + 0.58, y1 = Math.min(base + (f + 1) * fh - 0.35, y0 + 1.85);
+          if (y1 > y0 + 0.3 && L > 2.5) ops.push({ s0: L / 2 - 0.62, s1: L / 2 + 0.62, y0, y1, d: 0.16, tile: SCHT.stair, det: KS.det, lit: lit(0.13), sill: WHITE }); }
+      } else {
+        for (let f = 0; f < floors; f++) {
+          const yf = base + f * fh, wh = Math.min(2.42, fh - 0.82), y0 = yf + (fh - wh) * 0.48;
+          for (let k = 0; k < nb; k++) {
+            const s = (k + 0.5) * bw, ww = Math.min(1.72, bw - 1.15);
+            ops.push({ s0: s - ww / 2, s1: s + ww / 2, y0, y1: y0 + wh, d: 0.19, tile: SCHT.schoolTall, det: KS.det, lit: lit(0.12), sill: WHITE });
+            // a short, saturated infill next to selected windows; the wall keeps its quieter white rhythm
+            if ((k + ri) % 5 === 2 && (f === 1 || f === floors - 2)) {
+              const a = s + ww / 2 + 0.14, c = Math.min(s + bw / 2 - 0.18, a + 0.62), ya = y0 + 0.36, yc = Math.min(y0 + 1.48, yf + fh - 0.18);
+              if (c > a + 0.24 && yc > ya + 0.3) lmBoxW(G, F, a, c, ya, yc, -0.045, 0, accents[(k + f + ri) % accents.length]);
+            }
+          }
+          if (f) lmBoxW(G, F, 0, L, yf - 0.07, yf + 0.09, -0.10, 0, WHITE);
+        }
+      }
+      const orangeEnd = end && i === 0, edgeST = end ? { tex: 1, col: hb(orangeEnd ? '#e77e2c' : sp.ends || '#d8d8d4') } : ST;
+      lmWall(K, P, Q, 0, base, [], PL);
+      lmWall(K, P, Q, base, h, ops, edgeST);
+      lmWall(K, P, Q, h, top, [], ST);
+      if (orangeEnd && L > 7.5) {
+        lmBoxW(G, F, L * 0.18, L * 0.72, 0.88, Math.min(3.55, h - 0.45), -0.07, 0, hb('#76966d'));
+        lmBoxW(G, F, 0, L, h - 0.72, h - 0.48, -0.09, 0, hb('#dca850'));
+      }
+      if (!end) {
+        // fine vertical panel joints at the bay edges and a slim pale sill beneath each window
+        for (let k = 0; k <= nb; k++) { const s = k * bw; lmBoxW(G, F, s - 0.035, s + 0.035, base, h, -0.025, 0, hb('#d9dad6'), false); }
+      }
+    }
+  });
+  if (!e.pitched) { const q = offsetRing(e.outer, -0.25); vband(G, q, h, top, sh(ST.col, 0.78), -1); schRoofCap(G, e, h, top); }
+}
+
+/* The hall at Valkas 4B is a long flat-roof athletics volume, with tall glazing and a lower service entrance on the
+   courtyard side. Its OSM outline includes the irregular end that holds the entrance wing. */
+function schManege(K, b, e) {
+  const G = K.plain, h = e.h, top = h + 0.48, ST = { tex: 1, col: hb('#eceeec') }, PL = { tex: 1, col: hb('#b9b9b4') }, orange = hb('#e77e2c');
+  const MAIN = [908.2, -160.3, 953.7, -207.7, 968.9, -193.2, 920, -142.2];
+  [MAIN].forEach((r, ri) => {
+    const n = r.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], F = lmWF(P, Q), L = F.L; if (L < 0.3) continue;
+      const mx = (P[0] + Q[0]) / 2, mz = (P[1] + Q[1]) / 2;
+      if (inBuilding(mx + F.nx * 0.7, mz + F.nz * 0.7)) { lmWall(K, P, Q, 0, top, [], ST); continue; }
+      const end = L < 25, nb = end ? Math.max(2, Math.round(L / 4.6)) : Math.max(1, Math.round(L / 3.6)), bw = L / nb, ops = [];
+      const orangeEnd = i === 1;
+      if (!end) {
+        for (let k = 0; k < nb; k++) { const s = (k + 0.5) * bw;
+          ops.push({ s0: s - Math.min(1.6, bw * 0.44), s1: s + Math.min(1.6, bw * 0.44), y0: 2.25, y1: h - 0.78, d: 0.22, tile: SCHT.manege, det: KS.det, lit: lit(0.12), sill: hb('#f7f6f1') });
+        }
+      } else if (!orangeEnd) {
+        for (let k = 0; k < nb; k++) { const s = (k + 0.5) * bw;
+          ops.push({ s0: s - Math.min(1.35, bw * 0.38), s1: s + Math.min(1.35, bw * 0.38), y0: 4.15, y1: h - 0.8, d: 0.18, tile: SCHT.schoolTall, det: KS.det, lit: lit(0.1), sill: hb('#f5f4ef') });
+        }
+      }
+      const endST = orangeEnd ? { tex: 1, col: orange } : ST;
+      if (i === 3) { // the low service wing shares this short end; only the upper hall wall remains exposed
+        lmWall(K, P, Q, 3.5, h - 0.5, ops, endST);
+        lmWall(K, P, Q, h - 0.5, top, [], ST);
+        continue;
+      }
+      lmWall(K, P, Q, 0, 0.7, [], PL);
+      lmWall(K, P, Q, 0.7, h - 0.5, ops, endST);
+      lmWall(K, P, Q, h - 0.5, top, [], ST);
+      if (!end) {
+        // white aluminium mullions, the dark sill band and small colour panels in the upper cladding
+        lmBoxW(G, F, 0, L, 1.92, 2.12, -0.12, 0, hb('#51575a'));
+        for (let k = 0; k <= nb; k++) { const s = k * bw; lmBoxW(G, F, s - 0.06, s + 0.06, 2.0, h - 0.46, -0.11, 0, hb('#f0f1ed'), false); }
+        for (let k = 1; k < nb; k += 5) { const s = (k + 0.5) * bw, c = [hb('#d99a45'), hb('#89a979'), hb('#73a8ba')][(k + ri) % 3]; lmBoxW(G, F, s - 0.36, s + 0.36, h - 0.48, h - 0.12, -0.13, 0, c); }
+      }
+    }
+  });
+  flatPlain(G, [MAIN], h, hb('#5b5e5e'), false);
+  const q = offsetRing(MAIN, -0.26); vband(G, q, h, top, hb('#505659'), -1); band(G, MAIN, q, top, hb('#303538'), false);
+  schManegeAnnex(K);
+  schManegeVent(K, e);
+}
+
+function schManegeAnnex(K) {
+  const G = K.plain, roofY = 3.5, wall = { tex: 1, col: hb('#eceeea') }, plinth = { tex: 1, col: hb('#bcbcb7') };
+  // The short outlined wing shares its long edge with the hall. It stays at one storey, like the service facade in the photo.
+  const WING = [920, -142.2, 913.6, -148.4, 907.7, -142.3, 904, -145.8, 913.3, -155.4, 908.2, -160.3], doorS = 2.15;
+  let F = null;
+  for (let i = 0; i < WING.length / 2; i++) {
+    const j = (i + 1) % (WING.length / 2), P = [WING[2 * i], WING[2 * i + 1]], Q = [WING[2 * j], WING[2 * j + 1]], E = lmWF(P, Q);
+    if (i === 5) continue; // the joined wall is inside the tall hall
+    const ops = [];
+    if (i === 3) {
+      F = E;
+      ops.push({ s0: doorS - 0.72, s1: doorS + 0.72, y0: 0.12, y1: 2.72, d: 0.14, tile: SCHT.door, det: KS.det, lit: lit(0.2) });
+      for (const s of [5.0, 7.45, 9.9]) ops.push({ s0: s - 0.72, s1: s + 0.72, y0: 1.28, y1: 2.42, d: 0.14, tile: SCHT.service, det: KS.det, sill: hb('#f4f4ef') });
+    }
+    lmWall(K, P, Q, 0, 0.48, [], plinth);
+    lmWall(K, P, Q, 0.48, roofY - 0.15, ops, wall);
+    lmWall(K, P, Q, roofY - 0.15, roofY, [], { tex: 1, col: hb('#c8c9c5') });
+    if (i === 3) {
+      for (const s of [5.0, 7.45, 9.9]) for (let k = 0; k <= 4; k++) { const x = s - 0.58 + k * 0.29; lmBar(G, F.at(x, 1.26, -0.1), F.at(x, 2.45, -0.1), 0.035, hb('#9ca2a4')); }
+      for (const y of [1.34, 2.36]) lmBar(G, F.at(4.26, y, -0.1), F.at(10.64, y, -0.1), 0.035, hb('#9ca2a4'));
+    }
+  }
+  flatPlain(G, [WING], roofY, hb('#55595a'), false);
+  vband(G, WING, roofY - 0.16, roofY + 0.05, hb('#34393b'));
+  if (!F) return;
+
+  // Accessible concrete ramp, landing and stainless handrails.
+  const half = 1.12, P0 = F.at(doorS - half, 0.13, -0.15), P1 = F.at(doorS + half, 0.13, -0.15), P2 = F.at(doorS + half, 0.04, -5.8), P3 = F.at(doorS - half, 0.04, -5.8);
+  polyA(G, [P0, P1, P2, P3], hb('#b8b8b3'), 0, 1, 0);
+  for (const s of [doorS - half, doorS + half]) {
+    lmBar(G, F.at(s, 0.04, -5.8), F.at(s, 0.92, -5.8), 0.07, hb('#8d9496'));
+    lmBar(G, F.at(s, 0.92, -5.8), F.at(s, 1.02, -0.35), 0.07, hb('#aeb3b5'));
+    lmBar(G, F.at(s, 1.02, -0.35), F.at(s, 0.2, -0.35), 0.07, hb('#aeb3b5'));
+  }
+  schManegeYard(K, F, 0.25, F.L - 0.25, 0);
+}
+
+function schManegeVent(K, e) {
+  const G = K.plain, target = [961.1, -200.5]; let best = null, bd = 1e9;
+  // The equipment is on the orange end beside the forecourt shown in the reference image.
+  for (const r of e.rings) { const n = r.length >> 1;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], F = lmWF(P, Q); if (F.L < 15 || F.L > 28) continue;
+      const m = F.at(F.L / 2, 0, 0), d = Math.hypot(m[0] - target[0], m[2] - target[1]); if (d < bd) { bd = d; best = { F, P, Q }; }
+    }
+  }
+  if (!best) return;
+  const { F } = best, pad = new GB(false), flat = (s, d) => { const p = F.at(s, 0, -d); return [p[0], p[2]]; }, corners = [flat(2.5, 0.25), flat(F.L - 2.5, 0.25), flat(F.L - 2.5, 4.7), flat(2.5, 4.7)], ring = [];
+  for (const p of corners) ring.push(p[0], p[1]); fillPoly(pad, [ring], hb('#696b6b')); groundMesh(pad, M_ASPH, -32.58);
+  const steel = hb('#c0c5c6'), dark = hb('#6d7476'), units = [F.L * 0.42, F.L * 0.61];
+  for (const s of units) {
+    // sheet-metal casing, feet, and six horizontal louvres on the outward face
+    lmBoxW(G, F, s - 1.18, s + 1.18, 0.34, 1.74, -1.35, -0.25, hb('#c5c9ca'));
+    for (const edge of [-0.88, 0.88]) lmBoxW(G, F, s + edge - 0.06, s + edge + 0.06, 0.26, 1.78, -1.43, -1.30, dark, false);
+    for (let k = 0; k < 6; k++) lmBar(G, F.at(s - 0.82, 0.55 + k * 0.18, -1.43), F.at(s + 0.82, 0.55 + k * 0.18, -1.43), 0.045, dark);
+    for (const dx of [-0.82, 0.82]) lmBoxW(G, F, s + dx - 0.11, s + dx + 0.11, 0.04, 0.34, -1.2, -0.4, dark);
+  }
+  // round exhaust stack with collars and a short elbow fixed back to the orange wall
+  const ductS = F.L * 0.16, dp = F.at(ductS, 0, -0.82);
+  lmLathe(G, dp[0], dp[2], 0.25, [[0.42, 0], [0.46, 0.08], [0.46, 6.25], [0.52, 6.32], [0.52, 6.5], [0.38, 6.56], [0.38, 6.78]], 20, steel);
+  lmBar(G, F.at(ductS - 1.2, 5.15, -0.18), F.at(ductS - 0.35, 5.15, -0.82), 0.42, steel);
+  for (const y of [1.1, 3.0, 4.8]) lmBar(G, F.at(ductS - 0.63, y, -0.22), F.at(ductS - 0.63, y, -0.76), 0.11, dark);
+}
+
+function schManegeYard(K, F, s0, s1, faceDepth) {
+  // courtyard-side paving, a modest asphalt parking apron and worn white bay lines, all tied to the annex orientation
+  const paved = new GB(false), asphalt = new GB(false), marks = new GB(false), P = (s, d) => { const p = F.at(s, 0, -d); return [p[0], p[2]]; };
+  const ring = (a, b, c, d) => { const ps = [P(a, b), P(c, b), P(c, d), P(a, d)], r = []; for (const p of ps) r.push(p[0], p[1]); return r; };
+  fillPoly(paved, [ring(s0 - 1.2, 0.05, s1 + 1.2, 3.25)], hb('#a9a8a2'));
+  fillPoly(asphalt, [ring(s0 - 2.2, 3.25, s1 + 2.2, faceDepth + 11.0)], hb('#5e5f60'));
+  const line = (a, b, c, d, w = 0.075) => { const A = P(a, b), B = P(c, d), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * w / 2, nz = dx / L * w / 2, q = [A[0] + nx, A[1] + nz, B[0] + nx, B[1] + nz, B[0] - nx, B[1] - nz, A[0] - nx, A[1] - nz]; fillPoly(marks, [q], hb('#e5e4de')); };
+  const row0 = faceDepth + 3.5, row1 = faceDepth + 9.0, bays = Math.max(3, Math.min(5, Math.floor((s1 - s0) / 2.65)));
+  line(s0 - 1.7, row0, s1 + 1.7, row0); line(s0 - 1.7, row1, s1 + 1.7, row1);
+  for (let k = 0; k <= bays; k++) { const s = s0 - 1.7 + (s1 - s0 + 3.4) * k / bays; line(s, row0, s, row1); }
+  groundMesh(paved, M_PAVE, -32.6); groundMesh(asphalt, M_ASPH, -32.55); groundMesh(marks, M_MARK, -32.4);
+  const a = F.at(s0 - 2.2, 0.08, -(faceDepth + 11.0)), b = F.at(s1 + 2.2, 0.08, -(faceDepth + 11.0)); lmBar(K.plain, a, b, 0.14, hb('#aaa9a4'));
+}
+
 /* The flat roof of a school reads as a bare grey slab from the street: the parapet has no flashing and the roof no
    plant. A galvanised coping cap with a drip edge finishes the parapet, and a stair bulkhead with vent stacks stands
    on the larger roofs — the maintained look of the renovated schools (13. / Iespēju, 2021). Heights are relative to
@@ -357,6 +535,15 @@ function schPorch(K, b, m) {
   lmBoxW(G, F, s - w2 - 0.6, s + w2 + 0.6, H - 0.2, H + 0.35, -D - 1.4, 0, CAN);                    // roof and canopy
   for (const t of [-1, 1]) lmBar(G, F.at(s + t * (w2 + 0.3), 0, -D - 1.1), F.at(s + t * (w2 + 0.3), H - 0.2, -D - 1.1), 0.14, FR);
   for (let k = 0; k < 3; k++) lmBoxW(G, F, s - 1.6 - k * 0.3, s + 1.6 + k * 0.3, -0.15, 0.15 - k * 0.1, -D - 1.6 - k * 0.32, -D - 1.3 - k * 0.32, hb('#a5a29b'));   // steps
+  if (sp.kit === 'iespeju') {
+    // a low accessible ramp and slim stainless rails beside the broad entry steps
+    const side = s + w2 + 0.8, A = F.at(side, 0.12, -D - 1.8), B = F.at(side + 1.35, 0.04, -D - 6.2), Cc = F.at(side + 2.7, 0.04, -D - 6.2), Dd = F.at(side + 1.35, 0.12, -D - 1.8);
+    polyA(G, [A, B, Cc, Dd], hb('#b9b9b4'), 0, 1, 0);
+    for (const q of [side + 0.1, side + 2.6]) {
+      lmBar(G, F.at(q, 0.08, -D - 6.1), F.at(q - 0.92, 0.94, -D - 6.1), 0.065, FR);
+      lmBar(G, F.at(q - 0.92, 0.94, -D - 6.1), F.at(q - 1.75, 0.94, -D - 1.9), 0.065, FR);
+    }
+  }
   if (sp.sign !== null) {
     const sg = schSignOf(b); if (sg) { if (!sp.signCol) sg.col = 'white';   // light letters on the dark fascia unless the photograph says otherwise
       signOn(F, s, H - 0.1, 0.42, m.w + 1.0, sg, -D - 1.42); }
@@ -396,8 +583,13 @@ function lmSchools(K, litPatch) {
   for (const b of SB) {
     if (!b.parts.length) continue;
     if (b.spec.kit === 'miera57') { STATE.GBC = b.parts[0].gbc; lmMiera57(K, b, litPatch); STATE.GBC = null; continue; }
-    const main = b.spec.kit === 'soviet' ? chooseMain(b) : null; b.main = main;
-    for (const e of b.parts) { STATE.GBC = e.gbc; if (b.spec.kit === 'soviet') schSoviet(K, b, e, main); else schHist(K, b, e); }
+    const hasPorch = b.spec.kit === 'soviet' || b.spec.kit === 'iespeju', main = hasPorch ? chooseMain(b) : null; b.main = main;
+    for (const e of b.parts) { STATE.GBC = e.gbc;
+      if (b.spec.kit === 'manege') schManege(K, b, e);
+      else if (b.spec.kit === 'iespeju') schIespeju(K, b, e);
+      else if (b.spec.kit === 'soviet') schSoviet(K, b, e, main);
+      else schHist(K, b, e);
+    }
     if (main) { STATE.GBC = main.e.gbc; schPorch(K, b, main); }
     else if (b.spec.sign) {   // the older buildings: the name on the wall nearest a street, over the middle of it
       let best = null, bd = 1e9;
