@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Chatbox | chatbox/occlusion-63b | Акустическая тень препятствий | src/game/occlusion.mjs, tools/occlusion-test.mjs |
 
 ## Автономный цикл улучшений
 
