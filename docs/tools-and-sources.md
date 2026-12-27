@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Chatbox | chatbox/soundstage-63b | Звук боя, шаги, окружение, сведение и проверка | src/game/{mp,sfx,ambience}.js, src/game/sound-*.mjs, sounds/, tools/sound-*-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
@@ -213,6 +214,7 @@ node tools/lks92.js city -1487 1263
 
   | Место | Снимков | Годы | Панорамы |
   |---|---|---|---|
+| Chatbox | chatbox/soundstage-63b | Звук боя, шаги, окружение, сведение и проверка | src/game/{mp,sfx,ambience}.js, src/game/sound-*.mjs, sounds/, tools/sound-*-test.mjs, docs/game.md |
   | Центр крепости | ~3 000 | 2019–2025, больше всего 2020 и 2024 | нет |
   | Rīgas iela | ~2 100 | 2016, 2019–2025 | 53 |
   | Церковная горка | ~1 500 | 2019–2021 | нет |
