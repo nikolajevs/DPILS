@@ -54,8 +54,9 @@ function cutMeshes(parts) {
 
 /* The grid of squares over the city, NX × NZ of them, cut until it lies on the ground: in bands of its rows side by side,
    which then tell each other the sides they split on the lines between them, and are put together again, each point on
-   those lines once (as many bands with any number of helpers: the order of the points hangs on it, and the ground of a
-   phone and of a computer are one file, tools/ready.mjs) → a function that gives the promise of { flat, tris, dip }. closer: where it lies closer (subTrisJob) */
+   those lines once → a function that gives the promise of { flat, tris, dip }. closer: where it lies closer (subTrisJob).
+   As many bands with any number of helpers: the order of the points hangs on it, and one file holds the ground of a phone
+   and of a computer (tools/ready.mjs) */
 const BANDS = 8;
 function cutGrid(NX, NZ, tol, closer = null) {
   const X = i => -HX + i * 2 * HX / NX, Z = j => -HY + j * 2 * HY / NZ;

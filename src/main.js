@@ -175,7 +175,7 @@ const step = (key, text, share = 1, reported = false) => {
        phone the longest programs of all, of the houses and the streets, before the first of them stands. */
     const samples = () => (TOOL.lean ? [] : modelSamples()), ask = roots => askShaders(before, loading.frame, roots), shaders = () => ask([scene, ...samples()]);
     shaders(); models.then(() => ask(samples()));
-    ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
+    if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
     did('шейдеры'); await planHalls(); did('планы магазинов');
     await step('ground', 'Заливаю Даугаву и озёра…'); if (groundLast) groundLaid = await cutGround(); await buildGround(); did('земля');
     await TOOL.ready?.('ground', groundLaid, () => pack(groundOut())); askAtlases(); shaders();   // ready: tools/ready.mjs
@@ -207,7 +207,7 @@ const step = (key, text, share = 1, reported = false) => {
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
     buildGrass();   // the blades around the eye (src/world/grass.js)
-    askPack();   // the programs of packCity below
+    if (TOUCH) askPack();   // the programs of packCity below
     openOcclusion(); shaders();   // from now on the houses hide what is behind them (src/render/occlusion.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);

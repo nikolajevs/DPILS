@@ -26,7 +26,7 @@ const GRIDS = { ROAD, COL, CARROAD, STREAM, TRAMGRID, BRSEG };
 const POINT = fineOf('position');
 const parts = { walls: wallsReady, slabs: slabsReady, small: smallReady, tracks: tracksReady, signals: signalsReady, sheets: sheetsReady, wear: wearReady };
 const names = () => known('cutComp', cutComp);   // the functions the walks keep that have no maker of their own
-/* A phone that built the streets itself: their points put on the grid of the file (snap), so that both ways give the same
+/* A page that built the streets itself: their points put on the grid of the file (snap), so that both ways give the same
    city to the bit */
 function streetsSettle() {
   const on = a => snap(a, POINT), at = x => Math.round(x * POINT) / POINT + 0;

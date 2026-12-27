@@ -10,7 +10,7 @@ import { columns, triangles } from '../core/ready-pack.mjs';
    made: { heights: { T, q, det }, base, areas: [one for each of AREAS] }; the grid and an area: { flat, tris, dip, rim }
    (src/world/ground-work.mjs). The file holds all the points of the areas in one array, and so their triangles and dips. */
 const Q = 1024, MOST = 0xffffffff;
-/* What a phone cuts itself is put on the grid of the file: points to 1 / 1024 m, a dip up to the next one, so that both ways
+/* What a page cuts itself is put on the grid of the file: points to 1 / 1024 m, a dip up to the next one, so that both ways
    give the same city to the bit (src/core/ready.js snap) */
 const on = a => Float32Array.from(a, x => Math.round(x * Q) / Q + 0), down = d => d && Float32Array.from(d, (x, i) => (i & 1 ? Math.ceil(x * Q) / Q : x));
 const settled = c => c && { flat: on(c.flat), tris: c.tris, dip: down(c.dip), rim: c.rim ? { ...settled(c.rim), t: on(c.rim.t) } : null };

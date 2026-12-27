@@ -11,7 +11,6 @@ import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, terrainH, waterLevel } from './terrain.js';
 import { cutGrid, cutMeshes, giveGround, sagOf } from './ground-jobs.js';
 import { settled } from './ground-ready.js';
-import { TOUCH } from '../render/device.js';
 import { DEEP, TOP_CLEAR, surfaceIndex } from './ground-work.mjs';
 import { groundCover, shownOf } from './ground-cover.mjs';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
@@ -282,7 +281,7 @@ async function terrainDepth(dip) {
 }
 /* The land use of the city read, and the ground cut to the relief, started as soon as the heights are final
    (terrainInit): the helpers beside the page cut it (src/world/ground-jobs.js) while the page builds what does not
-   stand on it (src/main.js), buildGround takes it over. made: a phone has it cut already (src/world/ground-ready.js); kept: what
+   stand on it (src/main.js), buildGround takes it over. made: it came cut already (src/world/ground-ready.js); kept: what
    is to go into that file */
 const BX = Math.ceil(2 * HX / 400), BZ = Math.ceil(2 * HY / 400);
 let baseCut = null, areaCut = null;

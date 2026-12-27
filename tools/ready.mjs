@@ -138,6 +138,7 @@ async function make(out) {
     // the first page: a phone, whose files these are; the other three beside it
     const built = [visit(0, false, (part, bytes) => { const name = `ready-${part}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.bin`; files[name] = bytes; file[part](bytes); say(`${name}, ${(bytes.length / 1e6).toFixed(1)} MB`); }),
       visit(1, false, async (part, bytes) => { if (!bytes.equals(await made[part])) other.push(part); })], laid = [visit(0, true), visit(1, true)], other = [];
+    for (const v of [...built, ...laid]) v.catch(() => {});   // awaited below, one after another
     // a counter that ran differently by chance does not do so twice: a second look before a refusal
     const same = async desk => {
       const A = await built[desk]; if (!all(A, 'built')) throw new Error(`the page of ${WHO[desk]} did not build the parts`);

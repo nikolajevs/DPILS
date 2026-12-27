@@ -12,11 +12,11 @@ import { paintRoofs } from './roof-atlas.mjs';
 import { toTex } from './textures.js';
 
 /* ---------- the atlases of the facades, the standard blocks and the roofs ----------
-   Painted anew at every visit (facade-atlas.mjs, series-atlas.mjs, roof-atlas.mjs). A computer paints them at the start of
-   the build. On a phone it took seconds of the page, so there a helper beside the page paints them (src/core/helpers.js):
-   the materials get their textures empty, and the pixels come while the city is built. Nothing draws the city before its
-   pictures are packed (packCity, src/main.js), so atlasesHere() waits for them only there, and that step sends them to the
-   video card one after another: till then they lie in the page, and the card has no copy of them.
+   Painted anew at every visit (facade-atlas.mjs, series-atlas.mjs, roof-atlas.mjs). It took seconds of the page, so a
+   helper beside the page paints them (src/core/helpers.js): the materials get their textures empty, and the pixels come
+   while the city is built. Nothing draws the city before the last steps of the load, so atlasesHere() waits for them only
+   there (src/main.js). Till then they lie in the page, and the video card has no copy of them: a phone sends them to it one
+   after another as it packs them (packCity), a computer with its first frame.
    Where there is no helper, or it cannot paint, the page does the same work.
 
    tools/ready.mjs compares two loads of the page variable by variable: there the page paints, whichever came first. */
@@ -33,7 +33,7 @@ function arrayOf(w, h, n) {
 }
 const filled = (t, px) => { t.image.data = px; t.needsUpdate = true; };
 
-/* The facades take the longest: a phone asks for them at once. The others wait till the ground lies, for which the page waits. */
+/* The facades take the longest: they are asked for at once. The others wait till the ground lies, for which the page waits. */
 function askFacades() { if (BESIDE) { first = numbers({ atlas: 'facades' }); first.catch(() => {}); } }
 function askAtlases() { for (const go of later) coming(go()); later = []; }
 // → atlas: the array of textures (colour, mask, PBR, normals); panes, wins: the glass and the openings of its cells

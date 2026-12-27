@@ -4,16 +4,16 @@ import { readyAt, refuse } from './ready-at.js';
 import { columns, restore, triangles } from './ready-pack.mjs';
 
 /* ---------- parts of the city that come finished ----------
-   A phone built the whole city by itself at every visit. A part can come finished instead: tools/ready.mjs opens the page
+   The page built the whole city by itself at every visit. A part can come finished instead: tools/ready.mjs opens the page
    it has just built as a phone would, lets it build the part, and writes what the part left behind into a file beside the
    code of the page (assets/ready-<part>-<hash>.bin, src/core/ready-pack.mjs); its address stands in index.html
-   (<meta name="ready-streets">). A phone asks for the file at the start, a helper unpacks it while the page paints the
+   (<meta name="ready-streets">). The page asks for the file at the start, a helper unpacks it while the page paints the
    facades, and at its turn the part is laid from it. The same modules lay it either way, so there is one code for
    the materials, the order in the scene and the flags of the meshes.
 
    Whatever goes wrong — no address, no file, a slow network (WAIT), an old browser — the page builds the part as before.
-   A computer always does. Parts so far: the heights and the ground (src/world/ground-ready.js), the streets
-   (src/world/streets-ready.js). */
+   One file does for a phone and for a computer: nothing in it may hang on the device (tools/ready.mjs builds it as both).
+   Parts so far: the heights and the ground (src/world/ground-ready.js), the streets (src/world/streets-ready.js). */
 const WAIT = { ground: 25000, streets: 15000 }, GOT = {};   // ms: how long the turn of a part waits for its file; about what the phone needs to build it
 // → is it on its way?
 function askReady(part, names) {
@@ -29,8 +29,8 @@ async function takeReady(part, lay) {
 }
 
 /* The floats of a geometry of such a part lie on a grid, so that the file holds them exactly and is small: positions to
-   1 / 1024 of a metre, metres along a line and the like to 1 / 4096. Whoever builds one on a phone snaps it, and a city
-   built by the phone is the same as a finished one to the bit. A computer keeps its own numbers. */
+   1 / 1024 of a metre, metres along a line and the like to 1 / 4096. Whoever builds one snaps it, and a city built by
+   the page is the same as a finished one to the bit. */
 const FINE = { position: 1024 }, fineOf = name => FINE[name] || 4096;
 function snap(a, q) { for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * q) / q + 0; return a; }   // + 0: no −0
 function snapGeo(g) { for (const k in g.attributes) { const a = g.attributes[k].array; if (a instanceof Float32Array) snap(a, fineOf(k)); } return g; }
