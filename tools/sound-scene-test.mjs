@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { blastAt, canopy, landscape, rainfall, shadow } from '../src/game/sound-scene.mjs';
+
+const forest = (...points) => canopy(0, 0, (x, z, r, fn) => {
+  assert.deepEqual([x, z, r], [0, 0, 34]);
+  for (const [px, pz] of points) fn(px, pz);
+});
+const bare = forest([34, 0], [100, 1]), trees = forest([10, 0], [2, 5], [12, 4], [4, -6]);
+assert.equal(bare.trees, 0);
+assert.equal(bare.perch, null);
+assert.ok(trees.trees > 0.5 && trees.trees < 1 && trees.tx > 0);
+assert.deepEqual(trees.perch, [10, 0]);
+const park = { ...trees, open: 1, bld: 0, road: 0, water: 0 };
+const day = landscape(park, 0, 0.6, 0), dusk = landscape(park, 1, 0.6, 0), night = landscape(park, 2, 0.6, 0);
+assert.ok(day.bird > dusk.bird && dusk.bird > night.bird);
+assert.equal(night.bird, 0);
+assert.ok(night.leaves < day.leaves && night.courtyard < day.courtyard);
+const field = landscape({ ...park, ...bare }, 0, 0.6, 0);
+assert.equal(field.bird, 0);
+assert.equal(field.leaves, 0);
+assert.equal(field.river, 0);
+assert.ok(landscape({ ...park, water: 1 }, 0, 0.6, 0).river > 0);
+assert.ok(landscape({ ...park, road: 1 }, 0, 0.6, 0).bird < day.bird);
+const storm = { x: 10, z: 5, r: 30 };
+assert.deepEqual([36, 40, 44].map(x => rainfall(x, 5, storm)), [0, 0.5, 1]);
+assert.equal(rainfall(99, 99, null), 0);
+const rain = landscape(park, 0, 0.6, 1);
+assert.ok(rain.rain > day.rain && rain.bird < day.bird * 0.1);
+
+assert.equal(shadow(16000, 450, 0), 16000);
+assert.ok(shadow(16000, 450, 0.01) > 15000);
+assert.ok(shadow(16000, 450, 0.45) > shadow(16000, 450, 0.8));
+assert.equal(shadow(16000, 450, 1), 450);
+assert.equal(shadow(380, 450, 0.6), 380);
+const close = blastAt(2, 1, 0, false), wall = blastAt(2, 1, 1, false);
+assert.ok(close.shock > wall.shock && close.level > wall.level);
+assert.equal(blastAt(Math.hypot(2, 15), 1, 0, false).shock, 0);
+assert.equal(blastAt(6.5, 1, 0, true).shock, 0);
+assert.equal(blastAt(301, 1, 0, false).level, 0);
+console.log('Canopy, day/night, river, storm, acoustic shadow and blast OK');

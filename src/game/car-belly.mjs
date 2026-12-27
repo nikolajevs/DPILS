@@ -46,12 +46,12 @@ export function bellyTouch(c, g) {
 }
 
 /* how the touch sounds: sp — how fast the metal goes over the stone (m/s), hard — stone or asphalt, not earth. Pressed
-   harder it is louder, dragged faster louder, higher and brighter; in the cabin it comes through the floor, without its
-   highs */
-export const scrapeOf = (deep, sp, hard, cabin) => ({
+   harder it is louder, dragged faster louder, higher and brighter; seal — how closed the cabin round the listener is
+   (vehicle-audio.mjs, 0: outside): there it comes through the floor, without its highs */
+export const scrapeOf = (deep, sp, hard, seal = 0) => ({
   vol: (hard ? 0.7 : 0.45) * Math.min(1, 0.35 + deep / 0.06) * Math.sqrt(Math.min(1, sp / 7)),
   rate: (hard ? 0.74 : 0.6) + Math.min(0.5, sp / 26),
-  lp: Math.min(cabin ? 3200 : 12000, hard ? 1500 + 800 * sp : 500 + 60 * sp),
+  lp: Math.min(12000 - 8800 * seal, hard ? 1500 + 800 * sp : 500 + 60 * sp),
 });
 const HEARD = 70, SLOWEST = 0.25, AGAIN = 0.35;   // m; m/s; s without a touch after which the next one is a new blow
 
@@ -78,7 +78,7 @@ export function bellyFx(c, g, paved) {
     sp = Math.hypot(c.v || 0, (c.vl || 0) + (c.r || 0) * T.x);   // the turning drags the nose and the tail sideways
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), x = c.x + fx * T.x - fz * T.z, z = c.z + fz * T.x + fx * T.z;
     const own = hooks.own(c), s = own ? { d: 0, pan: 0 } : hooks.spot(x, T.y, z), far = Math.max(0, 1 - s.d / HEARD) ** 2;
-    const hard = T.step || paved(x, z, T.y) > 0, q = scrapeOf(T.deep, sp, hard, own && hooks.cabin(c));
+    const hard = T.step || paved(x, z, T.y) > 0, q = scrapeOf(T.deep, sp, hard, own ? hooks.seal(c) : 0);
     if (t - n.t > AGAIN && sp > 0.8 && far > 0) hooks.thud(Math.min(0.45, 0.06 + 0.02 * sp + 2 * T.deep) * far, Math.min(3000, 500 + 180 * sp) / (1 + s.d * 0.05), s.pan);
     n.t = t;
     const name = hard ? 'hard' : 'soft', l = n[name] ??= hooks.loop(ctx, hard ? 'car-scrape' : 'car-gravel', n.f), o = n[hard ? 'soft' : 'hard'];
