@@ -9,6 +9,7 @@
    the grenades and the bots then all open it, in the page and on the server. */
 
 import { rampHoles } from '../fortress/ramps.mjs';
+import { passHouse, townPass } from '../fortress/town-houses.mjs';
 
 /* Miera iela 143 (drawn by src/buildings/miera.js): the frame of the house — u along the long side
    (0.684 · east − 0.7295 · south), v across it towards the south-east, origin (905, −247) — and the two bridges over
@@ -71,6 +72,7 @@ function ocOf(outer) {
 function passageHolesOf(id, outer) {
   if (mieraOf(outer)) return mieraHoles();
   if (ocOf(outer)) return [ocWalkHole()];
+  const T = passHouse(outer); if (T) return [new Float32Array(townPass(T, outer, MIERA_MOUTH).P.flat())];   // a described house with a driveway through it (18. novembra iela 193V)
   return rampHoles(outer);   // the ramps of the artillery arsenal: their steps and terraces are those of src/fortress/ramps.mjs
 }
 

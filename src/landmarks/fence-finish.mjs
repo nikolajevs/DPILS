@@ -42,7 +42,19 @@ const BLOCK = ['#cbbfa9', '#b3a28c', '#b0644c', '#d6d2c8'];   // split-face bloc
 // the height of the infill: the least and the spread
 const HEIGHT = { sheet: [1.72, 0.14], boards: [1.62, 0.2], bars: [1.42, 0.2], pickets: [1.25, 0.2], slats: [1.45, 0.18], euro: [1.55, 0.3], chain: [1.45, 0.12], weld: [1.53, 0.2] };
 
+/* The fences of Valkas iela the pictures show (Mapillary 2020–2024), by the house: [kind, h, colour, pier, plinth]; a pier stands
+   at every post */
+const TAN = ['brick', '#cfa76a'], RED = ['brick', '#a0503a'], FIELD = [0.4, 'plain', '#8f8a82'];
+const SEEN = new Map(Object.entries({
+  14328: ['sheet', 1.86, '#2f4a38', RED], 14775: ['boards', 1.6, '#8a7f70'], 13582: ['chain', 1.5, '#a8adad'], 3771: ['pickets', 1.5, '#5a4030', TAN, [0.3, ...TAN]], 3772: ['slats', 1.6, '#9a958c'],
+  6857: ['sheet', 1.86, '#4a3428'], 3778: ['pickets', 1.35, '#3f3a36', null, [0.25, 'conc', null]], 3776: ['boards', 1.6, '#857a6c'], 3777: ['boards', 1.55, '#9a958c'], 3775: ['sheet', 1.86, '#43302a'],
+  13345: ['pickets', 1.5, '#2f4a38', RED, FIELD], 1760: ['boards', 1.6, '#5a4030', TAN, FIELD], 1769: ['boards', 1.6, '#5e4433'], 1753: ['sheet', 1.8, '#4a3428'], 1746: ['sheet', 1.8, '#2f5a3d'],
+  15389: ['pickets', 1.5, '#5a4030', ['block', '#b3a28c']], 1684: ['sheet', 1.8, '#1f5a48'], 1704: ['sheet', 1.7, '#1f5a48', ['block', '#e6e4dc'], [0.45, 'block', '#e6e4dc']], 5561: ['boards', 1.7, '#4a3428'],
+  1669: ['sheet', 1.8, '#2f5a3d'], 1619: ['sheet', 1.8, '#8e3030', RED], 1019: ['bars', 1.6, '#2b2b2b'], 1631: ['sheet', 1.8, '#2f6a45'], 1606: ['sheet', 1.8, '#2f6a45'],
+}).map(([id, [kind, h, colour, pier = null, plinth = null]]) => [+id, { kind, h, colour, post: /^(sheet|bars|chain)$/.test(kind) ? 'steel' : 'wood', pier, every: !!pier, plinth, leaf: [kind === 'chain' ? 'sheet' : kind, kind === 'chain' ? '#5b3b2a' : colour] }]));
+
 function finish(id) {
+  if (SEEN.has(id)) return SEEN.get(id);
   let w = rnd(id, 1) * TOTAL, kind = KINDS[0][0];
   for (const [k, n] of KINDS) { if (w < n) { kind = k; break; } w -= n; }
   const [h0, dh] = HEIGHT[kind], colour = pick(PAINT[kind], id, 2), r = rnd(id, 7);

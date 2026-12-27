@@ -137,7 +137,7 @@ function groundWork(S, patches) {
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
       const x0 = Math.min(ax, bx, cx), z0 = Math.min(az, bz, cz), x1 = Math.max(ax, bx, cx), z1 = Math.max(az, bz, cz);
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
-      // Also keep the paving and islands clear at roundabouts, as before.
+      // Also keep the paving and islands clear at roundabouts, as before, and the walks and the sand of Valkas iela.
       if (surf && (asph || nearRing(x0, z0, x1, z1))) clearSurface(surf, vlow, ax, az, ya, bx, bz, yb, cx, cz, yc);
       // A street can straddle a fine patch. Only skip the coarse grid adjustment after clearing the base outside it.
       if (inPatch(x0, z0, x1, z1)) continue;

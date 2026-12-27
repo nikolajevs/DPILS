@@ -12,7 +12,10 @@ import { fortPhoto } from './textures.js';
    metre, z the colour under the render (uPatch), + 64 for a house of a street, painted anew: an even coat, + 128 where bricks show there. The render is the colour of the house over
    the tone, the streaks and the patches of fort_plaster.webp (tools/gen-fort-textures.py), the brick and the stone are
    photographs. */
-const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (arsenal-walls.js)
+const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7, siding: 8, silic: 9, ribs: 10, timber: 11 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (arsenal-walls.js)
+/* From 8 on: variants of a kind, told by the bit 128 of aInfo.z: siding, timber: boards that lie (of vinyl, of painted planks), silic: white silicate brick in the colour
+   of the wall, ribs: profiled steel sheet */
+const VARIANT = { 8: 5, 9: 3, 10: 4, 11: 5 };
 const PATCH = Array.from({ length: 48 }, () => new THREE.Vector3(0.36, 0.33, 0.28));   // linear; filled by town.js patchOf
 const VERT = s => { s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vTu; varying vec4 vPane; varying vec3 vTi; varying vec3 vTc; varying vec3 vBrkP;\n' +
   s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTu = aUv; vPane = vec4(aUv, abs(aUv)); vTi = aInfo; vTc = pow(aTint, vec3(2.2));').replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT); };
@@ -62,9 +65,16 @@ function townWall() {
         col *= mix(mix(vec3(0.60, 0.585, 0.53), vec3(0.86, 0.85, 0.83), coat), vec3(1.0), smoothstep(-0.05, 0.85, p.y + 0.7 * (b.g - 0.4)));   // splashed by the rain
         col *= mix(mix(0.84, 0.95, coat), 1.0, smoothstep(0.0, 0.7, up + 0.5 * (a.g - 0.5)));
       } else if (kind < 2.5) { col *= texture2D(tAs, p / vec2(4.0, 2.0)).rgb * vec3(3.5, 3.8, 4.25); brick = -1.0; }
-      else if (kind < 3.5) { col *= texture2D(tBr, p / 3.0).rgb * vec3(2.42, 6.15, 9.3) * mix(0.86, 1.1, texture2D(tPl, p / 17.0).b); col *= mix(0.7, 1.0, smoothstep(0.0, 0.8, p.y)); brick = 1.0; }
+      else if (kind < 3.5 && pal > 127.5) {   // silicate brick
+        float l = dot(texture2D(tBr, p / 3.0).rgb * vec3(2.42, 6.15, 9.3), vec3(0.34)), g = texture2D(tPl, p / 9.0).b;
+        col *= mix(1.0, l, 0.42) * mix(0.9, 1.06, g) * mix(vec3(0.8, 0.78, 0.74), vec3(1.0), smoothstep(-0.1, 0.7, p.y + 0.4 * (a.g - 0.5))); brick = 0.6;
+      } else if (kind < 3.5) { col *= texture2D(tBr, p / 3.0).rgb * vec3(2.42, 6.15, 9.3) * mix(0.86, 1.1, texture2D(tPl, p / 17.0).b); col *= mix(0.7, 1.0, smoothstep(0.0, 0.8, p.y)); brick = 1.0; }
+      else if (kind < 4.5 && pal > 127.5) { float k = fract(p.x / 0.25); col *= (0.94 + 0.12 * a.r) * (1.0 - 0.26 * (1.0 - smoothstep(0.1, 0.24, abs(k - 0.5))) * (1.0 - smoothstep(0.03, 0.14, fw))); }   // profiled sheet
       else if (kind < 4.5) col *= pal > 63.5 ? 0.92 + 0.16 * a.r : 0.82 + 0.36 * a.r;
-      else { float k = fract(p.x / 0.17); col *= (0.7 + 0.5 * a.r) * (0.85 + 0.3 * fract(floor(p.x / 0.17) * 0.618)) * (1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.07 + fw * 6.0, min(k, 1.0 - k)))); }
+      else if (pal > 127.5) {   // boards that lie, each over the one below: smooth siding, or painted planks where they are worn
+        float n = floor(p.y / 0.19), k = fract(p.y / 0.19), old = smoothstep(0.1, 0.3, wear), h = fract(sin(n * 12.9898 + floor(p.x / 4.3 + fract(n * 0.37)) * 7.7) * 437.58);
+        col *= mix(0.97 + 0.06 * a.r, (0.72 + 0.5 * a.r) * (0.88 + 0.24 * h), old) * (1.0 - mix(0.3, 0.5, old) * smoothstep(0.86 - fw * 3.0, 0.97, k) * (1.0 - smoothstep(0.015, 0.05, fw))) * mix(0.86, 1.0, smoothstep(0.0, 0.6, p.y));
+      } else { float k = fract(p.x / 0.17); col *= (0.7 + 0.5 * a.r) * (0.85 + 0.3 * fract(floor(p.x / 0.17) * 0.618)) * (1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.07 + fw * 6.0, min(k, 1.0 - k)))); }
       diffuseColor.rgb = col;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
@@ -158,4 +168,4 @@ function townSign(text) {
   });
 }
 
-export { KIND, PATCH, SHUT, townGlass, townSign, townWall };
+export { KIND, PATCH, SHUT, VARIANT, townGlass, townSign, townWall };

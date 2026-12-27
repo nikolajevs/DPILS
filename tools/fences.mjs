@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /* Front gardens of low-rise houses. Run with tools/warm.mjs in this checkout, like tools/bridge-test.mjs.
    Use the built city's actual sidewalks, collision grid, car parks and tree trunks. The game server reads
-   the same runs as the page, without building any of that scenery. */
+   the same runs as the page, without building any of that scenery.
+   --front: only the houses on the streets with `front` in src/world/street-tags.js (Valkas iela and the sand beside it), the
+   others stay as the file has them. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 
-async function frontGardens(check) {
+async function frontGardens(check, front) {
   const { CITY: C } = window;
   const { SegGrid } = await import('/src/core/geometry.js');
   const { area2, bbox, dec, pip } = await import('/src/core/util.js');
   const { AREAS, COL, LINES, buildingAt, inBuilding, onRoad, wetTree } = await import('/src/world/data.js');
-  const { streetTags } = await import('/src/world/street-tags.js');
+  const { tagsOf } = await import('/src/world/roundabouts.js');
   const { walkH } = await import('/src/world/walkgrid.js');
   const { terrainH } = await import('/src/world/terrain.js');
   const { treeTiles } = await import('/src/world/trees.js');
@@ -24,14 +26,17 @@ async function frontGardens(check) {
   const { fortIn } = await import('/src/fortress/index.js');
 
   // The streets with sidewalks: primary to residential, named or not. The fence line sits on the verge
-  // beyond the carriageway half (l.hw of src/world/streets.js) and the sidewalk, or the gravel shoulder of
-  // a country road. Darba iela already has its own modelled frontages.
-  const streets = new SegGrid(40), obstacles = new SegGrid(12), rows = new Map();
-  for (const { cls, name, pts, bridge, ring, hw, rural, lanes4 } of LINES) {
-    if (cls > 3 || bridge || ring || !hw || C.names[name] === 'Darba iela') continue;
-    const walk = streetTags(pts)?.walk;   // Miera iela: a verge before the walk
+  // beyond the carriageway half (halfOf of src/world/streets.js: LINES keep only the width of their class) and the
+  // sidewalk, or the gravel shoulder of a country road. Darba iela already has its own modelled frontages.
+  const streets = new SegGrid(40), obstacles = new SegGrid(12), rows = new Map(), fenceLine = new Map();
+  for (const { cls, name, pts, bridge, ring, w } of LINES) {
+    if (cls > 3 || bridge || ring || C.names[name] === 'Darba iela') continue;
+    const tags = tagsOf(pts), walk = tags?.walk, rural = tags?.rural, lanes4 = tags?.lanes >= 4, hw = tags?.hw && !tags.oneway ? tags.hw : w / 2;   // Miera iela: a verge before the walk
     const offset = (lanes4 ? Math.max(hw, 6.5) : hw) + (walk ? walk.verge + 2 * walk.hw : rural ? 1.2 : 2.7) + 0.85;
-    for (let i = 0; i + 3 < pts.length; i += 2) streets.add(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], name, offset);
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      if (tags?.front) fenceLine.set(streets.s.length, tags.front);   // Valkas iela: the line of the fences read off the pictures
+      streets.add(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], name, offset);
+    }
   }
   for (const { list } of treeTiles.values()) for (let i = 0; i < list.length; i += 6)
     obstacles.add(list[i], list[i + 1], list[i], list[i + 1], 0.6, 0);
@@ -59,11 +64,11 @@ async function frontGardens(check) {
     streets.near(x, z, dist, (i, d) => { if (d < dist) { k = i * 6; dist = d; } });
     if (k < 0) continue;
     const ax = road[k], az = road[k + 1], dx = road[k + 2] - ax, dz = road[k + 3] - az;
-    const len = Math.hypot(dx, dz), offset = road[k + 5];
+    const len = Math.hypot(dx, dz);
     if (len < 10) continue;
     const tx = dx / len, tz = dz / len, u = (x - ax) * tx + (z - az) * tz;
     if (u < 0 || u > len) continue;
-    const side = Math.sign((z - az) * tx - (x - ax) * tz), nx = -tz * side, nz = tx * side;
+    const side = Math.sign((z - az) * tx - (x - ax) * tz), nx = -tz * side, nz = tx * side, offset = fenceLine.get(k)?.[side > 0 ? 0 : 1] ?? road[k + 5];
     let left = Infinity, right = -Infinity, front = Infinity;
     for (let i = 0; i < r.length; i += 2) {
       const px = r[i] - ax, pz = r[i + 1] - az, s = px * tx + pz * tz;
@@ -73,7 +78,7 @@ async function frontGardens(check) {
     // A face far in front of the line would stand on the sidewalk: the nearest street is the wrong one.
     if (front < offset - 4 || right - left > 22) continue;
     const key = k + side;
-    if (!rows.has(key)) rows.set(key, { ax, az, tx, tz, nx, nz, len, offset, name: C.names[road[k + 4]] || '-', houses: [] });
+    if (!rows.has(key)) rows.set(key, { ax, az, tx, tz, nx, nz, len, offset, name: C.names[road[k + 4]] || '-', houses: [], hand: fenceLine.has(k) });
     rows.get(key).houses.push({ id, u, left, right, r, line: front < offset + 1.8 });
   }
 
@@ -271,6 +276,7 @@ async function frontGardens(check) {
     }
   }
   const entries = [], gateWays = [];
+  const hand = [...rows.values()].filter(r => r.hand).flatMap(r => r.houses.map(h => h.id));   // the houses of the streets with `front`
   if (check) {
     const { wallTop } = await import('/src/buildings/roofs.js');
     const fenceAt = (px, pz) => {
@@ -286,6 +292,7 @@ async function frontGardens(check) {
     const passes = (px, pz, r) => { let ok = true; COL.near(px, pz, r + 0.5, (i, d) => { if (d < r + COL.s[i * 6 + 4]) ok = false; }); return ok; };
     // Sample the rounded runs against the live player/car collision grid, including both ends.
     for (const [id, x, z, u, v, side, flags] of lines) {
+      if (front && !hand.includes(id)) continue;
       const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
       if (side === GATE) {
         // Every leaf collides, and the way through stays open: the open gate for a car, the open wicket on foot.
@@ -320,16 +327,23 @@ async function frontGardens(check) {
       }
     }
   }
-  return { lines, counts, fronts, entries, gateWays, gates, open };
+  return { lines, counts, fronts, entries, gateWays, gates, open, hand };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
-const check = process.argv.includes('--check');
-const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ')' });
+const check = process.argv.includes('--check'), front = process.argv.includes('--front');
+const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ',' + front + ')' });
 const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
 const { lines, counts, fronts, gates, open } = result;
 const file = new URL('../fences.js', import.meta.url);
+if (front) {   // the other houses keep what the file has
+  const w = {}, hand = new Set(result.hand); new Function('window', readFileSync(file, 'utf8'))(w);
+  const own = lines.filter(l => hand.has(l[0])), was = w.FENCES.filter(l => hand.has(l[0]));
+  if (check && JSON.stringify(own) !== JSON.stringify(was)) throw Error('Rebuild fences.js --front');
+  lines.splice(0, Infinity, ...(check ? w.FENCES : [...w.FENCES.filter(l => !hand.has(l[0])), ...own]));
+  for (const k of ['gateWays', 'entries']) result[k] = result[k].filter(l => hand.has(l[0]));
+}
 const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance; 3 a gate between neighbours with flags 1 open, 2 wicket at x1). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
 if (check) {
   if (readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== data) throw Error('Rebuild fences.js');

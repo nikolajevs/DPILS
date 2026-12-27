@@ -5,8 +5,9 @@ import { roofFace } from '../buildings/walls.js';
 import { scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { rest } from '../core/pause.js';
-import { KIND, PATCH, SHUT, townGlass, townWall } from './town-material.js';
-import { TOWN_DEEP, barsOf, panesOf, townSides } from './town-houses.mjs';
+import { KIND, PATCH, SHUT, VARIANT, townGlass, townWall } from './town-material.js';
+import { TOWN_DEEP, barsOf, panesOf, townPass, townSides } from './town-houses.mjs';
+import { cotDormer, cotRoof, cotTrim } from './town-cottage.js';
 import { rowEnds, rowRoof, shopFrame, signMesh, streetExtra, streetTrim, zigzag } from './town-street.js';
 
 /* ---------- the houses inside the fortress and on Rīgas iela, drawn from their descriptions (town-houses.mjs) ----------
@@ -40,6 +41,7 @@ const MAT = { slate: 1, seam: 2, tile: 3, felt: 5 };
 /* Draws the roof into b (the roofs of the tile, heights over the level of the house) and tells its shape for the walk
    (roofSet): slopes from the walls up to its top */
 function townRoof(b, T, ring, seed) {
+  if (T.cot) return cotRoof(b, T, ring, seed, wings(ring));   // a private house on its own plot
   const r = T.roof, ov = r.k === 'flat' ? 0.1 : T.cornice.p + 0.1, c = hb(r.c || '#85847e'), mat = MAT[r.m] ?? 1, w = r.k === 'flat' || mat === 5 && T.street ? null : wings(ring), sides = townSides(T, ring), ends = T.street ? [] : null;
   if (!w) return T.street ? rowRoof(b, T, ring, sides, mat, seed) : null;
   let most = 0; for (const [u0, u1, v0, v1] of w.R) most = Math.max(most, Math.min(u1 - u0, v1 - v0) / 2);
@@ -81,7 +83,10 @@ const tame = c => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return c.m
 class Wall {
   constructor(B, G, e, off, m0, m1, H) { Object.assign(this, { B, G, e, off, m0, m1, H }); }
   // colour: [r, g, b], its kind and wear
-  look(c, kind = 0, wear = 0, pal = 0) { return { c: tame(c), i: [kind * 32 + Math.round(Math.min(1, wear) * 31), Math.min(255, Math.round(this.H * 10)), pal] }; }
+  look(c, kind = 0, wear = 0, pal = 0) {
+    if (kind > 7) { [kind, pal] = [VARIANT[kind], pal & 127 | 128]; } else if (kind > 2 && kind < 6) pal &= 127;   // a variant of a kind (town-material.js)
+    return { c: tame(c), i: [kind * 32 + Math.round(Math.min(1, wear) * 31), Math.min(255, Math.round(this.H * 10)), pal] };
+  }
   // a face of three or four points [s, d, y]; n its normal in the same frame
   face(P, n, k, f = 1) {
     const { e, B, off } = this, N = [e.tx * n[0] + e.nx * n[1], n[2], e.tz * n[0] + e.nz * n[1]], c = f === 1 ? k.c : sh(k.c, f), flat = Math.abs(n[2]) > 0.75, Q = [];
@@ -162,13 +167,13 @@ const ZINC = hb('#7f8486'), IRON = hb('#2c2b2a'), CONC = hb('#8d8a84'), DOOR = '
 function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
   const E = townSides(T, ring), n = E.length, pal = patchOf(T), wear = T.wear ?? 0.2, base = { h: 0, p: 0.05, c: '#7c766d', k: 'plain', ...T.base }, win = { p: 2, c: '#d8d4c8', ...T.win }, lit = T.lit ?? 0.3;
   const kindOf = k => (k === 'rust' ? KIND.scored : k === 'plain' ? KIND.render : KIND[k] ?? KIND.render);
-  let off = (id * 7.31) % 50;
+  let off = (id * 7.31) % 50; const pass = townPass(T, ring);
   for (let i = 0; i < n; i++) {
     const e = E[i], p = E[(i + n - 1) % n], q = E[(i + 1) % n], side = e.side || {}; if (e.L < 0.05) continue;
     const turn = (a, b) => { const cr = a.tx * b.tz - a.tz * b.tx, dt = a.tx * b.tx + a.tz * b.tz; return Math.max(-2, Math.min(2, cr / (1 + dt + 1e-6))); };
     const row = T.street ? [p.side?.party === 1, q.side?.party === 1] : null;   // the party walls of a house in a row: its mouldings end there
     const W = new Wall(B, G, e, off, row && row[0] ? 0 : turn(p, e), row && row[1] ? 0 : turn(e, q), T.H), at = u => e.at ? e.at(u) : e.L - u; off += e.L; W.row = row;
-    const wall = W.look(hb(side.wall || T.wall), T.brick || side.brick ? KIND.brick : KIND.render, side.wear ?? wear, pal), trimC = c => W.look(hb(c || side.trimC || T.trimC || T.cornice.c), KIND.render, wear * 0.45, pal & 127);
+    const wall = W.look(hb(side.wall || T.wall), T.k ? kindOf(T.k) : T.brick || side.brick ? KIND.brick : KIND.render, side.wear ?? wear, pal), trimC = c => W.look(hb(c || side.trimC || T.trimC || T.cornice.c), KIND.render, wear * 0.45, pal & 127);
     const bs = { ...base, ...side.base }, baseL = W.look(hb(bs.c), kindOf(bs.k), wear * (T.street ? 0.3 : 0.8), pal);
     let foot = 0; for (let k = 0; k <= Math.ceil(e.L / 5); k++) { const s = e.L * k / Math.ceil(e.L / 5); foot = Math.min(foot, terrainH(e.x1 + e.tx * s, e.z1 + e.tz * s) - gb); } foot -= 0.35;
     if (side.party === 1) { W.rect(0, e.L, foot, T.H, 0, wall); continue; }
@@ -181,6 +186,15 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
       if (o.s - o.hw < 0.05 || o.s + o.hw > e.L - 0.05) continue;
       if (o.ring) { const [w, y0, y1, fill] = o.ring, hw = w / 2, N = { s: o.s, hw, y0, y1, ys: Math.max(y0, y1 - hw), sh: 'round', k: 'niche', tc: o.tc, fill, key: (o.trim || []).includes('akey') }; if (!niches.some(m => Math.abs(m.s - N.s) < 0.5 && Math.abs(m.y0 - N.y0) < 0.5)) niches.push(N); }
       holes.push(o);
+    }
+    if (pass) {   // the driveway through the house: open in the walls it crosses, its own walls and ceiling
+      const [a, b] = [0, 1].map(k => { const p = pass.P[k], q = pass.P[3 - k], dx = q[0] - p[0], dz = q[1] - p[1], den = dx * e.nx + dz * e.nz; if (Math.abs(den) < 0.5 * pass.D) return NaN; const t = ((e.x1 - p[0]) * e.nx + (e.z1 - p[1]) * e.nz) / den; return (p[0] + dx * t - e.x1) * e.tx + (p[1] + dz * t - e.z1) * e.tz; });
+      const s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(e.L, Math.max(a, b));   // the outline may break in the middle of it
+      if (s1 - s0 > 0.05) {
+        const k = W.look(hb('#8d8880'), KIND.render, wear, pal), D = pass.D / 2, h = pass.h; holes.push({ k: 'pass', s: (s0 + s1) / 2, hw: (s1 - s0) / 2, y0: -9, y1: h, ys: h, sh: 'rect' });   // each of the two walls draws the half of it nearer to it
+        for (const [s, q] of [[s0, 1], [s1, -1]]) if (s > 0 && s < e.L) W.face([[s, bs.p, foot], [s, -D, foot], [s, -D, h], [s, bs.p, h]], [q, 0, 0], k, 0.8);
+        W.face([[s0, bs.p, h], [s1, bs.p, h], [s1, -D, h], [s0, -D, h]], [0, 0, -1], k, 0.6);
+      }
     }
     for (const h of holes) h.niche = niches.find(m => Math.abs(m.s - h.s) < m.hw && h.y0 >= m.y0 - 0.05 && (h.y0 + h.y1) / 2 < m.y1) || null;
     const cuts = [...niches, ...holes.filter(h => !h.niche)];
@@ -195,7 +209,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     }
     // the wall in its zones: the ground floor and the top storey may have colours of their own, a front may change its colour half-way
     const y00 = bh > foot + 0.1 ? bh : foot, gz = side.yard ? null : T.gf, tz = T.top, cut = side.split ? at(side.split[0]) : 0, tone = (c, k, w = 1) => (c ? W.look(hb(c), kindOf(k), (side.wear ?? wear) * w, pal) : null);
-    const zones = [[cut, e.L, wall, tone(side.split?.[3] || side.gf || gz?.c, gz?.k, 0.4)]]; if (cut > 0) zones.push([0, cut, tone(side.split[1], T.brick && 'brick') || wall, tone(side.split[2] || side.gf || gz?.c, gz?.k, 0.4)]);
+    const zones = [[cut, e.L, wall, tone(side.split?.[3] || side.gf || gz?.c, gz?.k, 0.4)]]; if (cut > 0) zones.push([0, cut, tone(side.split[1], side.split[4] || T.brick && 'brick') || wall, tone(side.split[2] || side.gf || gz?.c, gz?.k, 0.4)]);
     const high = tz && tone(tz.c), lookAt = (s, y) => { const p = paints.find(p => Math.abs(s - p.s) < p.hw && y > p.y0 && y < p.y1); if (p) return p.look; const z = zones.find(z => s >= z[0]) || zones[0]; return gz && y < gz.h ? z[3] : high && y > tz.h ? high : z[2]; };
     const flush = [...cuts, ...paints.filter(p => !p.out)];
     for (const [s0, s1, w, g] of zones) { const y1 = gz ? Math.max(y00, gz.h) : y00, y2 = high ? tz.h : top; if (y1 > y00) W.plane(s0, s1, y00, y1, 0, flush, g); W.plane(s0, s1, y1, y2, 0, flush, w); if (y2 < top) W.plane(s0, s1, y2, top, 0, flush, high); }
@@ -205,6 +219,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     const NICHE = -0.13, rim = d => (d.y0 < bh ? bs.p : 0);
     for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), m.fill ? W.look(hb(m.fill), KIND.render, wear * 0.7, pal) : wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); if (m.key) W.wedge(m.s, m.y1 - 0.12, 0.2, 0.31, 1.02, 0, 0.15, trimC(m.tc)); }
     for (const h of holes) {
+      if (h.k === 'pass') continue;
       const clad = h.niche ? null : paintAt(h), d0 = h.niche ? NICHE : clad ? clad.out : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche && !clad, face = lookAt(h.s, (h.y0 + h.y1) / 2);
       const side1 = (k, d1) => { if (pl) { W.reveal(h, bs.p, d1, baseL, h.y0, Math.min(bh, h.y1)); if (h.y1 > bh) W.reveal(h, 0, d1, k, bh, h.y1, false); } else W.reveal(h, d0, d1, k); };
       if (h.k === 'blind') { const D = d0 - (h.d || 0.1); side1(face, D); W.plane(h.s - h.hw, h.s + h.hw, h.y0, h.y1, D, [], h.fill ? W.look(hb(h.fill), 0, wear, pal) : face); }
@@ -270,12 +285,15 @@ function extra(W, x, at, { foot, wall, T, wear, pal, bs }) {
   }
 }
 // chimneys and dormers, on the slopes of the roof
-function townTop({ T, ring, id }, B, roof) {
-  if (!roof) return; if (roof.ends) rowEnds(B, roof, T, patchOf(T)); if (!roof.wings) return;
+function townTop({ T, ring, id }, B, G, roof) {
+  if (!roof) return; if (roof.ends) rowEnds(B, roof, T, patchOf(T));
+  if (roof.cot) cotTrim(T, roof, e => new Wall(B, G, e, 0, 0, 0, T.H), (W, c, k) => W.look(hb(c), KIND[k] ?? KIND.render, T.wear ?? 0.2, patchOf(T)), id);
+  if (!roof.wings) return;
   const { o, R, W: at } = roof.wings, r = T.roof, info = (kind, wear = 0) => [kind * 32 + Math.round(wear * 31), 255, 0], E = townSides(T, ring);
-  const yAt = (x, z) => { let d = Infinity; for (const e of E) { const s = Math.max(0, Math.min(e.L, (x - e.x1) * e.tx + (z - e.z1) * e.tz)); d = Math.min(d, Math.hypot(x - e.x1 - e.tx * s, z - e.z1 - e.tz * s)); } return Math.min(roof.y, roof.e + d * roof.tp); };
-  const quad = (P, n, c, i, uv) => { const v = P.map((p, k) => B.vert(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[k][0], uv[k][1], i[0], i[1], i[2])), [a, b, q] = P, X = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], Y = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], up = (X[1] * Y[2] - X[2] * Y[1]) * n[0] + (X[2] * Y[0] - X[0] * Y[2]) * n[1] + (X[0] * Y[1] - X[1] * Y[0]) * n[2] >= 0;
-    for (let k = 1; k + 1 < v.length; k++) if (up) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]); };
+  const yAt = roof.hAt || ((x, z) => { let d = Infinity; for (const e of E) { const s = Math.max(0, Math.min(e.L, (x - e.x1) * e.tx + (z - e.z1) * e.tz)); d = Math.min(d, Math.hypot(x - e.x1 - e.tx * s, z - e.z1 - e.tz * s)); } return Math.min(roof.y, roof.e + d * roof.tp); }), rise1 = roof.slope || roof.tp, foot = roof.hAt ? T.H : roof.e;
+  const quad = (P, n, c, i, uv) => { const v = P.map((p, k) => B.vert(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[k][0], uv[k][1], i[0], i[1], i[2])), a = P[0]; let turn = 0;   // which way it goes round, by all its triangles: the first may be a mere line
+    for (let k = 1; k + 1 < v.length; k++) { const b = P[k], q = P[k + 1], X = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], Y = [q[0] - a[0], q[1] - a[1], q[2] - a[2]]; turn += (X[1] * Y[2] - X[2] * Y[1]) * n[0] + (X[2] * Y[0] - X[0] * Y[2]) * n[1] + (X[0] * Y[1] - X[1] * Y[0]) * n[2]; }
+    for (let k = 1; k + 1 < v.length; k++) if (turn >= 0) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]); };
   const block = (x, z, a, b, y0, y1, c, i, top = true) => {
     const P = (u, v, y) => [x + o.ux * u * a - o.uz * v * b, y, z + o.uz * u * a + o.ux * v * b];
     for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = u ? [P(u, -1, y0), P(u, 1, y0), P(u, 1, y1), P(u, -1, y1)] : [P(-1, v, y0), P(1, v, y0), P(1, v, y1), P(-1, v, y1)], w = u ? b : a; quad(q, [o.ux * u - o.uz * v, 0, o.uz * u + o.ux * v], c, i, [[-w, y0], [w, y0], [w, y1], [-w, y1]]); }
@@ -287,9 +305,10 @@ function townTop({ T, ring, id }, B, roof) {
     const along = u1 - u0 >= v1 - v0, len = along ? u1 - u0 : v1 - v0, wid = along ? v1 - v0 : u1 - u0, m = Math.floor((len - wid * 0.8) / 15); if (wid < 7) return;
     for (let j = 0; j < m; j++) { const t = (j + 0.5) / m * (len - wid * 0.8) - (len - wid * 0.8) / 2 + (rnd(id, 310 + k * 9 + j) - 0.5) * 4, q = (rnd(id, 330 + k * 9 + j) < 0.5 ? -1 : 1) * 0.9, [x, z] = along ? at((u0 + u1) / 2 + t, (v0 + v1) / 2 + q) : at((u0 + u1) / 2 + q, (v0 + v1) / 2 + t); chim(x, z, 0.7 + 0.6 * rnd(id, 350 + k * 9 + j), 0.62, 1.5, rnd(id, 370 + k * 9 + j) < 0.35 ? '#b9b1a2' : 'brick'); }
   });
-  for (const [x, z, kind, w = 1.7] of r.dorm || []) {
+  for (const [x, z, kind, w = 1.7, wc] of r.dorm || []) {
     let e = null, bd = 9; for (const q of E) { const d = Math.abs((x - q.x1) * q.nx + (z - q.z1) * q.nz), s = (x - q.x1) * q.tx + (z - q.z1) * q.tz; if (s > 0 && s < q.L && d < bd) { bd = d; e = { q, s }; } } if (!e) continue;
-    const { q, s } = e, d0 = 1.1, y0 = roof.e + d0 * roof.tp, hw = w / 2, P = (a, d, y) => [q.x1 + q.tx * (s + a) - q.nx * d, y, q.z1 + q.tz * (s + a) - q.nz * d], c = hb(r.c || '#85847e'), rise = kind === 'round' ? hw : hw * 0.75, back = (rise + 0.4) / roof.tp, wood = hb('#4d4238'), M = 10;
+    const { q, s } = e, d0 = 1.1, y0 = foot + d0 * rise1, hw = w / 2, P = (a, d, y) => [q.x1 + q.tx * (s + a) - q.nx * d, y, q.z1 + q.tz * (s + a) - q.nz * d], c = hb(r.c || '#85847e'), rise = kind === 'round' ? hw : hw * 0.75, back = (rise + 0.4) / rise1, wood = hb('#4d4238'), M = 10;
+    if (kind === 'box') { cotDormer(q, s, w, { hAt: yAt, top: roof.y, wall: hb(wc || T.wall), kind: info(wc ? KIND.boards : KIND[T.k] ?? KIND.render), roof: c, plain: info(KIND.plain) }, quad); continue; }
     const prof = Array.from({ length: kind === 'round' ? M + 1 : 3 }, (_, k) => { if (kind !== 'round') return [(k - 1) * hw, k === 1 ? rise : 0]; const a = Math.PI * k / M; return [-Math.cos(a) * hw, Math.sin(a) * rise]; });
     quad([P(-hw, d0, y0 - 0.1), P(hw, d0, y0 - 0.1), P(hw, d0, y0 + 0.35), P(-hw, d0, y0 + 0.35)], [q.nx, 0, q.nz], wood, info(KIND.boards), [[0, 0], [w, 0], [w, 0.4], [0, 0.4]]);
     for (let k = 0; k + 1 < prof.length; k++) { const [a, h0] = prof[k], [b, h1] = prof[k + 1], l = Math.hypot(b - a, h1 - h0), nn = [-(h1 - h0) / l, (b - a) / l];
@@ -310,7 +329,7 @@ async function townWalls() {
     STATE.GBC = (x, y, z) => { const q = Math.round(x * 500) * 1e7 + Math.round(z * 500); let t = memo.get(q); if (t === undefined) memo.set(q, t = gb - terrainH(x, z)); return t; };
     try { draw(); } finally { STATE.GBC = was; }
   };
-  for (const h of HOUSES) { await rest(); const c = at(h.ring[0], h.ring[1]); over(h.gb, () => { townWalls1(h, c[0], c[1], h.roof); townTop(h, c[0], h.roof); }); STAT.houses++; }
+  for (const h of HOUSES) { await rest(); const c = at(h.ring[0], h.ring[1]); over(h.gb, () => { townWalls1(h, c[0], c[1], h.roof); townTop(h, c[0], c[1], h.roof); }); STAT.houses++; }
   for (const o of OTHERS) { await rest(); const c = at(o.x, o.z); over(o.gb, () => o.draw(c[0], c[1])); }
   for (const c of cells.values()) c.forEach((b, i) => { STAT.tris += b.ni / 3; const m = b.mesh(M[i]); if (!m) return; m.name = i ? 'town-glass' : 'town-wall'; m.castShadow = !i; m.receiveShadow = true; scene.add(m); });
   const s = signMesh(); if (s) scene.add(s);

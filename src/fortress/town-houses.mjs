@@ -1,6 +1,6 @@
-/* ---------- the houses inside the fortress and those of Rīgas and Parādes iela, as they stand ----------
+/* ---------- the houses inside the fortress and those of Rīgas, Parādes and Valkas iela, as they stand ----------
    The barracks, the officers' houses and the stores between the ramparts are not drawn by the facade atlas of the city but
-   from a description of each (town-data.mjs; those of the streets: src/landmarks/rigas-data.mjs, parades-data.mjs), read off street photographs unrolled into straight pictures of the walls:
+   from a description of each (town-data.mjs; those of the streets: src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs), read off street photographs unrolled into straight pictures of the walls:
    where every window and door is, how high, the cornice, the base, the colours. This module is shared by the page, the
    game server and the tests: it says which record of the data a description belongs to and where on the walls its
    openings are; src/buildings/houses.mjs cuts the same windows and doors into the plan of the inside, src/fortress/town.js
@@ -14,9 +14,10 @@
 import { TOWN } from './town-data.mjs';
 import { RIGAS } from '../landmarks/rigas-data.mjs';
 import { PARADES } from '../landmarks/parades-data.mjs';
+import { VALKAS } from '../landmarks/valkas-data.mjs';
 
 // a record is known by the first corner of its outline (at), and by its first side too where two houses begin at one corner
-const BY = new Map([...TOWN, ...RIGAS, ...PARADES].map(T => [T.at.join(), T]));
+const BY = new Map([...TOWN, ...RIGAS, ...PARADES, ...VALKAS].map(T => [T.at.join(), T]));
 const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(r[0] + ',' + r[1]) || BY.get(r.slice(0, 4).join()) || null : null; };
 // the record as described: a rendered house of its real height, never a shed nor a hall of the industry
 function townRecord(rec) {
@@ -56,10 +57,21 @@ function townSides(T, ring) {
   for (const e of E) { e.open.sort((a, b) => a.s - b.s); e.bays.sort((a, b) => a[0] - b[0]); }
   return E;
 }
+/* A driveway through a described house (pass: [from u, to u, height] on its first side): straight across to the opposite wall. Its four corners,
+   out metres past both faces, the first two on the first side from left to right; null without one */
+function townPass(T, ring, out = 0) {
+  if (!T || !T.pass) return null; const [xl, zl, xr, zr] = T.sides[0], L = Math.hypot(xr - xl, zr - zl), dx = (xr - xl) / L, dz = (zr - zl) / L, [a, b] = T.pass;
+  let D = 0; for (let i = 0; i < ring.length; i += 2) D = Math.max(D, Math.abs((ring[i] - xl) * dz - (ring[i + 1] - zl) * dx));
+  const cx = ring.reduce((s, v, i) => (i % 2 ? s : s + v), 0) / (ring.length / 2), cz = ring.reduce((s, v, i) => (i % 2 ? s + v : s), 0) / (ring.length / 2), g = (cx - xl) * dz - (cz - zl) * dx > 0 ? 1 : -1, nx = dz * g, nz = -dx * g;   // into the house
+  const P = (u, d) => [xl + dx * u + nx * d, zl + dz * u + nz * d]; return { P: [P(a, -out), P(b, -out), P(b, D + out), P(a, D + out)], D, h: T.pass[2] };
+}
+const PASSES = [...BY.values()].filter(T => T.pass);
+// the described house with a driveway whose outline is ring
+const passHouse = ring => PASSES.find(T => { for (let i = 0; i < ring.length; i += 2) if (Math.abs(ring[i] * 10 - T.at[0]) < 1.5 && Math.abs(ring[i + 1] * 10 - T.at[1]) < 1.5) return true; return false; }) || null;
 // the sashes a window has across, as the panes near the eye and the broken ones count them (house-windows.js, glass.js)
 const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || o.shop && Math.round(o.hw / 0.8) || (2 * o.hw < 0.8 ? 1 : 2 * o.hw > 2.6 ? 3 : (T.win && T.win.p) || 2)));
 // a thin bar across the lower sashes, as the old windows of two sashes have it; 2: the glass of a shop front alone, its frame is drawn with the wall
 const barsOf = (T, o) => (o.shop ? 2 : (o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
 const TOWN_DEEP = 0.2;   // how far the sashes stand back from the face of the wall
 
-export { PARADES, RIGAS, TOWN, TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides };
+export { PARADES, RIGAS, TOWN, VALKAS, TOWN_DEEP, barsOf, panesOf, passHouse, townOf, townPass, townRecord, townSides };

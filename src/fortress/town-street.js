@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GB } from '../core/geometry.js';
 import { area2, edgeN, hb, obb } from '../core/util.js';
 import { flatRoof, roofFace } from '../buildings/walls.js';
+import { shutters } from './town-cottage.js';
 import { KIND, SHUT, townSign } from './town-material.js';
 
 /* ---------- what a house in a street has besides a house of the fortress (src/fortress/town.js) ----------
@@ -33,7 +34,8 @@ function streetTrim(W, h, t, d, k) {
   } else if (t === 'portico') {   // a pilaster on each side of a door, a beam and a shelf
     for (const q of [-1, 1]) { const a = s + q * (hw + 0.24); W.box(a - 0.17, a + 0.17, d, d + 0.16, Math.max(0, y0 - 0.1), y1 + 0.14, k, 'flr'); W.box(a - 0.22, a + 0.22, d, d + 0.21, y1, y1 + 0.14, k, 'flrb'); }
     W.box(s - hw - 0.44, s + hw + 0.44, d, d + 0.18, y1 + 0.14, y1 + 0.42, k, 'flrb'); W.box(s - hw - 0.54, s + hw + 0.54, d, d + 0.32, y1 + 0.42, y1 + 0.54, k);
-  } else return false;
+  } else if (t === 'shut') shutters(W, h, d);
+  else return false;
   return true;
 }
 // the frame of a shop front, standing out of the glass of the plane d: its rails and the posts between the n panes

@@ -170,6 +170,25 @@ const TAGS = [
   [1291002484, -1581.6, 1227.7, -1755.6, 1333.8, { noWalk: true, kerb: true, lamps: 1, hw: 3.8 }],   // cars park on the north side
   [1291002485, -1755.6, 1333.8, -1803.4, 1362.1, { noWalk: true, kerb: true, lamps: 1 }],
   [23747957, -1803.4, 1362.1, -1997, 1530.5, { noWalk: true, kerb: true, lamps: 1 }],
+  /* Valkas iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): a yard road between kerbs, then bare sand
+     between the fences up to Auces iela (surface=unpaved), the asphalt laid anew to Smilšu iela, the street of the tram, the wide
+     road past the market. Its walks lie behind a verge (the mapped footways, src/landmarks/valkas-street.mjs), only along the
+     works by the railway at the kerb (sidewalk=right). front: how far from the middle the fences of the houses stand, on the
+     right of the way and on its left (tools/fences.mjs). The lamps stand on the side away from the tram */
+  [911409165, 163.2, -793.4, 276.3, -684.1, { noWalk: true, kerb: true, hw: 3.2, lamps: -1, front: [9.6, 10.6] }],
+  [911409166, 276.3, -684.1, 419.2, -543.2, { rural: true, gravel: true, hw: 2.9, front: [8.7, 11.6] }],
+  [0, 188.6, -512.3, 311.6, -645.3, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],   // Aglonas, Neretas and Aizputes iela, which end in it: sand too
+  [107431476, 226.3, -458.2, 409.6, -656.6, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],
+  [107423191, 402.5, -559.7, -8, -133, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],
+  [25999083, 419.2, -543.2, 673.8, -303.8, { noWalk: true, kerb: true, hw: 3.4, centre: true, lamps: -1, front: [9.4, 11.2] }],
+  [40338941, 851.9, -136.8, 673.8, -303.8, { noWalk: true, kerb: true, hw: 3.4, lamps: 1, front: [8.1, 13.4] }],
+  [128079932, 1056.5, 59.2, 851.9, -136.8, { noWalk: true, kerb: true, hw: 3.4, lamps: 1, front: [8.1, 13.4] }],
+  [1577563496, 1073.1, 75, 1056.5, 59.2, { noWalk: true, kerb: true, hw: 3.4, lamps: 1 }],
+  [950219282, 1135.3, 139.3, 1073.1, 75, { noWalk: true, kerb: true, hw: 3.4, lamps: 1 }],
+  [128079930, 1135.3, 139.3, 1389.6, 347.5, { noWalk: true, kerb: true, hw: 4.9, lamps: -1 }],
+  [1081536195, 1507.2, 511.8, 1389.6, 347.5, { noWalk: true, kerb: true, hw: 4.2, lamps: 1 }],
+  [1573155220, 1553.7, 575.5, 1507.2, 511.8, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
+  [1081536196, 1642.7, 693.8, 1553.7, 575.5, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
      tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the
@@ -213,6 +232,13 @@ const CROSSINGS_PAR = [
   [-1604.2, 1230.1], [-1602.6, 1244.9], [-1663.7, 1282.3], [-1687.7, 1308.1], [-1778.5, 1347.4], [-1807, 1356], [-1807.8, 1364.5], [-1913.1, 1427.3],
   [-1985.4, 1529.8], [-1985.2, 1543.8],
 ].map(p => [...p, true]);
+// Valkas iela, the same way (OSM nodes, December 2026): the zebras, then the crossings with no markings
+const CROSSINGS_VAL = [
+  [666, -310.5], [667.4, -297], [680.5, -311.3], [682.1, -298.7], [842.8, -145.9], [944.3, -50.3], [1011, 15.1], [1126.2, 126.5], [1147.9, 157.8], [1213.1, 209.6],
+  [1302.7, 279.1], [1377.2, 337], [1381.3, 356.2], [1403.1, 361.4],
+].map(p => [...p, true]).concat([
+  [484.1, -484.3], [494.8, -473.8], [579.7, -381.3], [592.2, -394.1], [756.4, -211.4], [808.1, -188.1], [856.4, -142], [844, -128], [929.2, -46.5], [1012.1, 32.9],
+].map(p => [...p, false]));
 const near = (x, z, a, b) => Math.abs(x - a) < 1.5 && Math.abs(z - b) < 1.5;
 // the tags of the street line pts (flat x, z pairs), or null
 function streetTags(pts) {
@@ -221,4 +247,4 @@ function streetTags(pts) {
   return null;
 }
 
-export { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR, SIGNALS, streetTags };
+export { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL, SIGNALS, streetTags };
