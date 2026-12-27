@@ -10,7 +10,7 @@ import { LIGHT_BASE, LIGHT_FS, lightMesh, strips } from './holy-light.js';
 export const firstNote = i => i * 0.22;
 export const lastNote = i => 1.3 + i * 0.16;
 const BLOOM = lastNote(3);
-const smooth = THREE.MathUtils.smoothstep;
+const smooth = (from, to, t) => THREE.MathUtils.smoothstep(t, from, to);
 
 // A travelling halo, seen edge-on from across town and as a rose window from the streets below.
 const HALO_VS = LIGHT_BASE + `
@@ -70,7 +70,7 @@ void main() {
     lift = 11.0+fract(i*0.491)*78.0;
   }
   float age = uTime-delay;
-  float t = max(0.0, age-(tail ? position.y*(0.62+0.35*g) : 0.0));
+  float t = max(0.0, age-(tail ? position.y*(0.92+0.46*g) : 0.0));
   float twist = (mod(i,2.0)-0.5)*0.49;
   a += twist*t;
   vec3 radial = vec3(cos(a),0.0,sin(a));
@@ -78,7 +78,7 @@ void main() {
   float y = 6.0 + t*(lift-21.0*t);
   vec3 p = radial*r + vec3(0.0,y,0.0);
   float life = smoothstep(0.0,0.14,t)*(1.0-smoothstep(2.1,3.58+0.49*f,age))*smoothstep(-50.0,2.0,y);
-  float size = 0.54+0.64*f;
+  float size = 0.66+0.76*f;
   if (sun) {
     p = vec3(0.0,6.0,0.0);
     size = 72.0;
@@ -172,14 +172,13 @@ export function victoryLights(points, center, color, start) {
       for (const pt of points) {
         const { vis, i } = pt;
         const beat = age - firstNote(i);
-        const power = reduceMotion ? end.power : 1 - smooth(0.62, 1.84, beat);
-        if (!power && !vis.group.visible) continue;
+        const power = reduceMotion ? end.power : 1 - smooth(0.72, 2.44, beat);
+        if (!power) { vis.group.visible = false; continue; }
         vis.wave = reduceMotion ? 0 : Math.max(0, beat * 0.55);
         vis.burst = Math.max(0, 1 - Math.abs(beat));
         vis.col.copy(color);
         const d = Math.hypot(pt.x - player.x, pt.z - player.z);
         vis.column.tick(dt, d, 10, vis, null, true, power);
-        if (!power) vis.group.visible = false;
       }
       center.tick(dt, points, color, 1, 4, end);
       return true;

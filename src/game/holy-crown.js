@@ -204,7 +204,8 @@ varying vec3 vRay;
 void main() {
   float s = vRay.x, k = vRay.y;
   float lead = uHead-s;
-  float fade = smoothstep(-0.02,0.025,lead);
+  float lit = max(uGather, smoothstep(-0.02,0.025,lead));
+  float fade = lit;
   float wave = glow(lead*11.0);
   float tail = fract(uTime*0.66 - s*1.65 + 0.07);
   float flow = glow((tail-0.12) * (tail < 0.12 ? 43.0 : 7.0));
@@ -227,7 +228,7 @@ void main() {
     if (k < 3.5) fade *= wave*smoothstep(-0.08,0.0,uHead);
     else if (k < 4.5) fade *= smoothstep(0.92,1.02,uHead)*(0.53+flow);
     else {
-      fade *= smoothstep(-0.02,0.025,lead)*sin(s*TAU*0.5);
+      fade *= lit*sin(s*TAU*0.5);
       fade *= k < 6.5 ? 1.2 : 0.63+0.37*sin(vRay.z*53.0+uTime*4.2);
     }
   }
