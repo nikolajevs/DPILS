@@ -23,6 +23,7 @@ import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
+import { garrisonOf } from './garrison.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { lmW } from '../src/landmarks/frame.mjs';
@@ -34,6 +35,7 @@ import { vkSolids } from '../src/landmarks/valkas-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
+import { beyond, borderWorld } from '../src/landmarks/border-plan.mjs';
 import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -53,7 +55,7 @@ function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 2; i < r.l
 // a ring of the data: deltas in decimetres → absolute metres (src/core/util.js dec)
 function dec(a) { const o = new Float32Array(a.length); let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o[i] = x / 10; o[i + 1] = z / 10; } return o; }
 
-const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
+const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('=', s.indexOf('window.' + k)) + 1).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
 // Also used by the clearance tests, without the terrain and navigation grids.
 export function loadBuildingPlans() {
   const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
@@ -101,7 +103,8 @@ function fortressGround(gates, LAND, site, zero) {
   return { ground, over, top: (x, z) => over(x, z) ? Math.max(ground(x, z), exact(x, z, 1e3)) : ground(x, z), stops: fortStops(), ways: gateWays(), solid: inGateHouse };
 }
 
-export function loadWorld() {
+// pageWalls false: without the walls only the page has (tools/page-walls.mjs, which finds them)
+export function loadWorld({ pageWalls = true } = {}) {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes, shops } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
   const file = b => { const bb = b.bb; B.push(b); for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); } return b; };
@@ -157,7 +160,7 @@ export function loadWorld() {
   // the filling stations (src/landmarks/fuel-plan.mjs) as the page builds them: the plates of the canopies, the shops, the
   // pumps and the columns; their numbers come after those of the data
   // the car services (src/landmarks/service-plan.mjs) the same way
-  const fuel = fuelWorld(site), repair = serviceWorld(site), depo = depoWorld(site), ks = ksWorld(site), addB = b => {
+  const fuel = fuelWorld(site), repair = serviceWorld(site), depo = depoWorld(site), ks = ksWorld(site), post = borderWorld(site), addB = b => {
     B.push(b); const bb = b.bb ||= bboxOf(b.ring);
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
     return b;
@@ -165,8 +168,8 @@ export function loadWorld() {
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
   const beside = [...homes.values()].flatMap(p => (p.solids || []).map(o => ({ ...o, f: p.f })));   // the colonnades and the bell tower beside a landmark
   for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
-  for (const p of ks.plates) addB({ ...p, holes: null, canopy: true });
-  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
+  for (const p of [...ks.plates, ...post.plates]) addB({ ...p, holes: null, canopy: true });
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
@@ -304,11 +307,15 @@ export function loadWorld() {
   // walks round them, as a player is stopped by them (src/landmarks/parks.js, olympic-center.js)
   for (const [ax, az, bx, bz] of parkWalls(PK)) yard.add(ax, az, bx, bz, PARK_WALL.half, 0);
   fences.add(...OC_RAIL, 0, 0);
+  // the walls that only the models of the page put up: porches, shelters of the stops, landmarks, rails of the junction
+  // (page-walls.json, written by tools/page-walls.mjs). They stand in the way of the bots, not of the bullets
+  const ofPage = new SegGrid(20);
+  if (pageWalls) { const P = JSON.parse(read('server/page-walls.json')); for (let k = 0; k < P.length; k += 5) { const w = P.slice(k, k + 5).map(v => v / 100); yard.add(...w, 0); if (Math.hypot(w[2] - w[0], w[3] - w[1]) > 0.3) ofPage.add(...w, 0); } }
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
   for (const o of beside) if (o.round) { const [x, z] = lmW(o.f, o.round[0], o.round[1]); yard.add(x, z, x, z, o.round[2], 0); } else for (let i = 0, n = o.ring.length; i < n; i += 2) yard.add(o.ring[i], o.ring[i + 1], o.ring[(i + 2) % n], o.ring[(i + 3) % n], 0, 0);
-  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI, the quarantine post
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
@@ -334,11 +341,65 @@ export function loadWorld() {
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
   // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), and Parādes iela west of Teātra iela: the map of the water decides there
   const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
-  function walkable(x, z) {
+  /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
+     the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
+  const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);
+  function nearSolid(x, z) {
+    const i = Math.floor(x / 4), j = Math.floor(z / 4), k = (i + NS / 2) * NS + j + NS / 2; if (i < -NS / 2 || i >= NS / 2 || j < -NS / 2 || j >= NS / 2) return true;
+    if (nearHouse[k]) return nearHouse[k] === 1;
+    const x0 = i * 4 - BODY, z0 = j * 4 - BODY, x1 = x0 + 4 + 2 * BODY, z1 = z0 + 4 + 2 * BODY; let hit = false;
+    for (const [a, c] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (const b of grid.get(cell(a, c)) || []) if (!(b.base > 0) && b.bb[0] <= x1 && b.bb[2] >= x0 && b.bb[1] <= z1 && b.bb[3] >= z0) { hit = true; break; }
+    nearHouse[k] = hit ? 1 : 2; return hit;
+  }
+  const walkable = (x, z) => openAt(x, z) && !(nearSolid(x, z) && AROUND.some(([dx, dz]) => buildingAt(x + dx, z + dz)));
+  /* the way of a body, BODY wide to each side, along a straight line: does a wall, a fence, a tree or a house stand in it.
+     The segments are measured against the whole line at once: point by point the same took ten times as long, and the bots
+     ask at every step. In the fortress and by the tunnel, where a height or a ramp decides, it goes point by point */
+  const gap2 = (x, z, x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz; let t = l ? ((x - x0) * dx + (z - z0) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const a = x0 + dx * t - x, c = z0 + dz * t - z; return a * a + c * c; };
+  function met(G, x0, z0, x1, z1, r, wide) {   // wide: the segments have a half width of their own, up to 2 m with r
+    const m = wide ? 2 : r, S = G.s, c = G.cell, ax = Math.min(x0, x1) - m, bx = Math.max(x0, x1) + m, az = Math.min(z0, z1) - m, bz = Math.max(z0, z1) + m;
+    for (let i = Math.floor(ax / c), i1 = Math.floor(bx / c); i <= i1; i++) for (let j = Math.floor(az / c), j1 = Math.floor(bz / c); j <= j1; j++) {
+      const l = G.m.get((i + 2000) * 4096 + j + 2000); if (!l) continue;
+      for (const id of l) {
+        const o = id * 6, sx = S[o], sz = S[o + 1], ex = S[o + 2], ez = S[o + 3]; if ((sx < ax && ex < ax) || (sx > bx && ex > bx) || (sz < az && ez < az) || (sz > bz && ez > bz)) continue;
+        const k = r + (wide ? S[o + 4] : 0), q = k * k;
+        if (gap2(sx, sz, x0, z0, x1, z1) < q) return true;
+        if ((sx !== ex || sz !== ez) && (gap2(ex, ez, x0, z0, x1, z1) < q || gap2(x0, z0, sx, sz, ex, ez) < q || gap2(x1, z1, sx, sz, ex, ez) < q || segX(x0, z0, x1, z1, sx, sz, ex, ez))) return true;
+      }
+    }
+    return false;
+  }
+  function clearLine(x0, z0, x1, z1) {
+    const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (L < 1e-6) return walkable(x1, z1);
+    if (L > 16) return clearLine(x0, z0, mx, mz) && clearLine(mx, mz, x1, z1);
+    if (inFort(mx, mz, L) || nearTunnel(x0, z0) || nearTunnel(x1, z1)) {
+      for (let n = Math.ceil(L / 0.5), i = 0; i <= n; i++) if (!walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+      return !wallCross(x0, z0, x1, z1);
+    }
+    if (met(fences, x0, z0, x1, z1, 0.55, false) || met(hallSegs, x0, z0, x1, z1, BODY, false) || met(yard, x0, z0, x1, z1, 0.45, true)) return false;
+    const ux = (x1 - x0) / L * BODY, uz = (z1 - z0) / L * BODY;
+    for (let n = Math.ceil(L / 0.2), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
+    return true;
+  }
+  /* does the straight line of a body's middle go through a wall: a house, the wall of a hall (wallCross), a fence. For the
+     steps walkable cannot judge: from a place too near to a wall, and through a door */
+  function wallCut(x0, z0, x1, z1) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.2), S = fences.s; let hit = false;
+    for (let i = 1; i <= n; i++) if (buildingAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return true;
+    for (let k = 0, m = Math.max(1, Math.ceil(L / 12)); k < m && !hit; k++) { const t = (k + 0.5) / m; fences.near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, L / m / 2, i => { hit ||= segX(x0, z0, x1, z1, S[6 * i], S[6 * i + 1], S[6 * i + 2], S[6 * i + 3]); }); }
+    ofPage.near((x0 + x1) / 2, (z0 + z1) / 2, L / 2, i => { const P = ofPage.s; hit ||= segX(x0, z0, x1, z1, P[6 * i], P[6 * i + 1], P[6 * i + 2], P[6 * i + 3]); });
+    return hit || wallCross(x0, z0, x1, z1);
+  }
+  // land with no house on it: what a point has to be before the walls, the fences and the trees round it are asked
+  function landAt(x, z) {
+    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine post a marksman shoots (border.mjs): no way, no spawn, no loot there
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
-    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
-    else if (!phys.walkable(x, z) && (buildingAt(x, z) || !lowLand.some(([a, b]) => Math.hypot(x - a, z - b) < 90) || waterAt(x, z))) return false;
+    if (inFort(x, z, 260)) return !(buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null);
+    return phys.walkable(x, z) || !buildingAt(x, z) && !waterAt(x, z) && lowLand.some(([a, b]) => Math.hypot(x - a, z - b) < 90);
+  }
+  function openAt(x, z) {
+    if (!landAt(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
@@ -375,13 +436,24 @@ export function loadWorld() {
     }
     return rooms = { upstairs, warehouses };
   }
+  /* the places of the city there is something to go to, for the bots (game.mjs, bots.mjs): the filling stations, the car
+     services, the shops, the landmarks one can walk into, the stops of the buses and the trams. k: which, r: how far
+     round it one stands, w: how much it draws */
+  const doorOf = p => { const d = p.doors[0]; return d ? [d.x + d.nx * 4, d.z + d.nz * 4] : [p.outer[0], p.outer[1]]; }, spots = [], TR = glob('transit.js', 'TRANSIT');
+  const spotAt = (k, [x, z], r, weight) => { if (!spots.some(s => s.k === k && Math.hypot(s.x - x, s.z - z) < 25)) spots.push({ k, x, z, r, w: weight }); };
+  for (const st of fuel.stations) spotAt('fuel', st.S.at, 26, 5);
+  for (const T of repair.services) if (T.halls[0]) spotAt('service', doorOf(T.halls[0]), 26, 5);
+  for (const p of shops.values()) spotAt('shop', doorOf(p), 24, 3);
+  for (const p of homes.values()) if (p.hand && p.doors.length) spotAt('landmark', doorOf(p), 24, 3);
+  for (const s of TR?.stops || []) spotAt('stop', [s[1] / 10, s[2] / 10], 14, 1);
+  const garrison = garrisonOf(gates, { walkable, waterAt }, [...[298, 121.5].map(deg => ({ x: GARDEN[0] + 62 * Math.cos(deg * Math.PI / 180), z: GARDEN[1] + 62 * Math.sin(deg * Math.PI / 180) })), ...spots], (x, z) => inFort(x, z, -60));   // the guard of the fortress: its posts and its rounds
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, landAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
-  city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), fences: F, city }; };
+  city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;
 }
