@@ -3,7 +3,7 @@
     python tools/car-sounds.py <folder with the recordings> [ffmpeg]
 
 The folder holds the Freesound previews named <sound id>.mp3 (cdn.freesound.org/previews/...-hq.mp3): 71739, 251662,
-346299, 346300, 151624, 433585, 383794, 452647, 488901 (CC0); thud2.wav of "Metal Impact Sounds" (opengameart.org, CC0); and two Wikimedia
+346299, 346300, 151624, 433585, 166118, 392050, 452647, 453366 (CC0); thud2.wav of "Metal Impact Sounds" (opengameart.org, CC0); and two Wikimedia
 Commons files named by their YouTube ids (CC BY 3.0): tcyqi7VrwOs.opus ("BMW M5 E39 - engine and exhaust sound") and
 lFomO9-3vdM.opus ("BMW M5 E60 - engine and exhaust sound"). ffmpeg: the path of the program (pip install
 imageio-ffmpeg gives one), by default `ffmpeg` from PATH. Needs numpy and scipy.
@@ -101,6 +101,32 @@ def strung(parts, xfade=0.06, even=0.8):
     return y
 
 
+def level(x):
+    return x / np.sqrt(np.mean(x * x))
+
+
+def strokes(fid, spans, even, secs=3.75, xfade=0.06):
+    """secs of the strokes (spans, s) of a recording, one after another; too short, they run on backwards"""
+    x, X, n = hp(fs(fid), 45), int(xfade * SR), int(secs * SR)
+    x = strung([x[int(a * SR):int(b * SR)] for a, b in spans], even=even)
+    k = np.linspace(0, np.pi / 2, X)
+    while len(x) < n:
+        y = x[::-1]
+        x = np.concatenate([x[:-X], x[-X:] * np.cos(k) + y[:X] * np.sin(k), y[X:]])
+    return level(x[:n])
+
+
+def catches(rng, n, lo, hi, floor, decay):
+    """the level of metal that catches and lets go, lo to hi times a second: a leap up, then a fall over decay s to floor"""
+    g, i = np.zeros(n), 0
+    while i < n:
+        L, a = int(SR / rng.uniform(lo, hi)), rng.uniform(0.55, 1)
+        t = np.arange(min(L, n - i)) / SR
+        g[i:i + L] = a * np.exp(-t / decay) * np.minimum(1, t / 0.004)
+        i += L
+    return floor + (1 - floor) * g
+
+
 def idle(x, t0, secs, rpm, xfade=0.08, rms_db=-17):
     """an engine idling at rpm, from t0 of x, as a loop about secs long: a whole number of its cycles, the end where the
     level of the firing best matches the start (within half a cycle), closed by a cross-fade, written twice"""
@@ -193,14 +219,18 @@ save('car-squeal', loop(hp(fs(71739), 300), 3.2, 5.0))
 # the gravel: "Tires on Gravel Road 2" (OBXJohn, 251662) — the wheel of a trailer on a gravel path a couple of feet from
 # the microphone; the tractor's rumble below 140 Hz cut away
 save('car-gravel', loop(hp(fs(251662), 140), 2.0, 6.0, even=0.6))
-# the floor of a car over a kerb: two layers. The sheet's own scrape, "Metal Scraping on Concrete" (383794): its seven
-# strokes without the pauses between them. The hollow body over it, an oil drum dragged over concrete (kyles, 452647) and
-# "Metal scrape on concrete" (Rvgerxini, 488901), each once forward and once backward: a longer stretch without a repeat
-cut = lambda x, a, b: x[int(a * SR):int(b * SR)]
-x, d, m = hp(fs(383794), 45), cut(hp(fs(452647), 45), 1.15, 2.32), cut(hp(fs(488901), 45), 0.18, 0.8)
-x = strung([cut(x, a, b) for a, b in ((3.62, 4.38), (6.74, 7.34), (11.0, 11.4), (4.78, 5.36), (9.12, 9.82), (8.0, 8.48), (12.22, 12.64))])
-d = strung([d, m, d[::-1], m[::-1], d])
-save('car-scrape', loop(x + 0.8 * d[:len(x)], 0, 3.2, even=0.3))
+# the floor of a car over a kerb (the owner chose it by ear of six): four layers. The weight: metal on concrete ("Metal &
+# concrete", 166118) and the hollow of an oil drum dragged over concrete (kyles, 452647); torn iron: pieces of sheet metal
+# dragged over a workshop floor (kyles, 453366); a little screech: metal over stone (Alexbuk, 392050). The iron, and the
+# rest less, catches and lets go: many small catches a second, stronger and weaker by turns
+weight, drum = strokes(166118, [(2.35, 4.05)], 0.4), strokes(452647, [(1.15, 2.32)], 0.3)
+iron = strokes(453366, [(3.3, 4.1), (4.6, 5.6), (8.2, 8.8), (12.5, 13.05), (15.3, 16.3)], 0.1)
+screech = strokes(392050, [(5.3, 7.0), (10.3, 11.9)], 0.4)
+rng = np.random.default_rng(7)
+rng.bit_generator.advance(116)   # the place in the random numbers where the chosen take began
+j = catches(rng, len(iron), 9, 26, 0.25, 0.05) * (0.45 + 0.55 * catches(rng, len(iron), 2.5, 5, 0.1, 0.2))
+x = level(0.45 * weight + 0.6 * drum * (0.4 + 0.6 * j) + 2.1 * iron * j + 0.6 * screech * (0.3 + 0.7 * j))
+save('car-scrape', loop(np.tanh(0.4 * x), 0, 3.2, even=0, rms_db=-18.3))
 # the crash: "Car Crash_EXT" and "Car Crash_INT" (PauliusI, 346299 and 346300) — a real Peugeot 406 into a Ford Ka,
 # from outside (the others) and from inside (the driver)
 x = fs(346299); save('car-crash', shot(x, onset(x, 3.0, 4.6), 2.6, 0.6))
