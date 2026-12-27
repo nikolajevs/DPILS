@@ -9,6 +9,8 @@ function soundOcclusion(ox, oy, oz, x, y, z, buildingAt, groundH, headroom) {
   // last 1.8 m finely enough for the 12 cm partitions, even for distant sources.
   const end = Math.min(1.8, d / 2 - 0.12), mid = d - 0.24 - 2 * end;
   const ne = Math.ceil(end / 0.115), nm = Math.min(64, Math.ceil(mid / 0.115));
+  const spread = t => Math.min(0.78, 0.55 * Math.min(t, d - t));
+  let ceiling;
   function trace(side) {
     let depth = 0, inside = false;
     for (let section = 0; section < 3; section++) {
@@ -20,7 +22,7 @@ function soundOcclusion(ox, oy, oz, x, y, z, buildingAt, groundH, headroom) {
         const t = start + (i + 0.5) * step, f = t / d;
         // Two paths just to either side and above the direct one let some of the
         // sound around a jamb or over a low wall. Both meet at the ends.
-        const width = side ? Math.min(0.78, 0.55 * Math.min(t, d - t)) : 0;
+        const width = side ? spread(t) : 0;
         const px = ox + f * dx + side * width * rx, pz = oz + f * dz + side * width * rz;
         const py = oy + f * dy + width * 0.55 * flat / d, ground = groundH(px, pz, py);
         const b = py < ground ? null : buildingAt(px, pz, py);
@@ -37,17 +39,19 @@ function soundOcclusion(ox, oy, oz, x, y, z, buildingAt, groundH, headroom) {
         inside = true;
       }
     }
+    // A thin floor may fall between samples on a steep ray. Project the ceiling
+    // over the lower end onto each path, rechecking there for a stair opening.
+    if (depth < 0.76 && Math.abs(dy) > 0.5) {
+      ceiling ??= dy > 0 ? headroom(ox, oz, oy - 0.31) : headroom(x, z, y - 0.31);
+      const f = (ceiling + 0.02 - oy) / dy, t = f * d;
+      if (t > 0.12 && t < d - 0.12) {
+        const r = side * spread(t);
+        if (buildingAt(ox + dx * f + r * rx, oz + dz * f + r * rz, ceiling + 0.02)?.slab) return side ? 1 : 0.76;
+      }
+    }
     return depth;
   }
-
-  let direct = trace(0);
-  // A thin floor may fall between samples on a steep ray. Project the ceiling over
-  // the lower end onto that ray and recheck there, so open stairwells stay open.
-  if (direct < 0.76 && Math.abs(dy) > 0.5) {
-    const h = dy > 0 ? headroom(ox, oz, oy - 0.31) : headroom(x, z, y - 0.31);
-    const f = (h + 0.02 - oy) / dy;
-    if (f > 0 && f < 1 && buildingAt(ox + dx * f, oz + dz * f, h + 0.02)?.slab) direct = 0.76;
-  }
+  const direct = trace(0);
   return direct ? direct * (0.5 + 0.25 * (trace(-1) + trace(1))) : 0;
 }
 
