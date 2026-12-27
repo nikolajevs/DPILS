@@ -2,6 +2,20 @@
    running car, or change camera. The engine stays running, only the mix changes. */
 const unit = x => Math.max(0, Math.min(1, x));
 
+// Each voice tracks its own range: the horn reaches much farther than the motor.
+// Snapshots arrive in steps. Smooth the closing speed, reject jumps after a long frame,
+// and forget the last range when the listener climbs aboard (distance = null).
+export function doppler(voice, distance, dt) {
+  const prev = voice.distance;
+  voice.distance = distance;
+  if (distance == null || prev == null || !(dt > 0) || dt > 0.3) voice.radial = 0;
+  else {
+    const speed = Math.max(-60, Math.min(60, (distance - prev) / dt));
+    voice.radial += (speed - voice.radial) * (1 - Math.exp(-14 * dt));
+  }
+  return 343 / (343 + voice.radial);
+}
+
 // A crack leaves the window in place. Let the road and wind in as the pane falls out
 // (car-glass.js); leave some of the body's insulation even with the windows gone.
 export function cabinSeal(c, inside) {
@@ -91,7 +105,7 @@ export function roadNoise(ctx, bus) {
       valve ??= layer('bandpass', 1.45);
     }
     compressor?.(0.14 * boost * throttle * (1 - 0.5 * seal), 940 + 2070 * boost, 1, t);
-    valve?.(0.17 * boost * (1 - throttle) * (1 - 0.45 * seal), 790 + 2140 * boost, 0.84, t, 0.026);
+    valve?.(0.2 * Math.max(0, boost - throttle) * (1 - 0.45 * seal), 790 + 2140 * boost, 0.84, t, 0.026);
   }
   function stop() {
     const t = ctx.currentTime;

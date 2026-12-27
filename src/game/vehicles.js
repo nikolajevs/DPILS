@@ -45,7 +45,7 @@ import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
-import { cabinSeal, roadNoise, tyreMix } from './vehicle-audio.mjs';
+import { cabinSeal, doppler, roadNoise, tyreMix } from './vehicle-audio.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { onBridge } from '../fortress/works.mjs';
 
@@ -547,30 +547,35 @@ function carView() {
 const HORN = { car_vaz2107: [405, 490], car_gaz24: [350, 440], car_uaz469: [330, 415], car_outlander: [470] }, HORN_D = [420, 525], HORN_R = 200, HORN_MS = 6000;
 function carHorn(on) {
   const c = CAR.horn || CAR.me; if (!c || on === !!CAR.horn || (on && drowned(c))) return;
-  CAR.horn = on ? c : null; if (on) hornOn(c, true); else hornOff(c);
+  CAR.horn = on ? c : null; if (on) hornOn(c); else hornOff(c);
   H.send({ t: 'horn', on: on ? 1 : 0 });
 }
-function hornOn(c, own) {
+function hornOn(c) {
   hornOff(c); const A = H.audio(); if (!A) return;
   try {
     const ctx = A.ctx, t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), body = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(), osc = [];
-    g.gain.setValueAtTime(0, t); f.type = 'lowpass'; f.frequency.value = own ? 3200 : 2600; body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = 1.2; body.gain.value = 9;
+    g.gain.setValueAtTime(0, t); f.type = 'lowpass'; f.frequency.value = 2600; body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = 1.2; body.gain.value = 9;
     for (const hz of HORN[c.kind] || HORN_D) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.05); o.connect(body); o.start(t); osc.push(o); }   // the membrane runs up to its note
-    body.connect(f); f.connect(g); g.connect(pan); pan.connect(A.out); c.horn = { g, f, pan, osc, ctx, at: performance.now(), own }; hornStep(c);
+    body.connect(f); f.connect(g); g.connect(pan); pan.connect(A.out); c.horn = { g, f, pan, osc, ctx, at: performance.now() }; hornStep(c);
   } catch (e) { c.horn = null; }
 }
 // each frame: as loud as it is far; let go by itself if its end was lost
-function hornStep(c) {
+function hornStep(c, dt) {
   const h = c.horn; if (!h) return; if (performance.now() - h.at > HORN_MS) { if (CAR.horn === c) carHorn(false); else hornOff(c); return; }
-  const s = h.own ? { d: 0, pan: 0 } : H.spot(c.x, 1, c.z), t = h.ctx.currentTime, k = Math.max(0, 1 - s.d / HORN_R);
-  h.g.gain.setTargetAtTime(0.16 / h.osc.length ** 0.5 * k * k * (h.own ? 0.8 : 1), t, 0.012); h.pan.pan.setTargetAtTime(s.pan, t, 0.03); if (!h.own) h.f.frequency.setTargetAtTime(700 + 2200 * k * k, t, 0.05);
+  const local = c === CAR.me || c === CAR.ride, seal = cabinSeal(c, local && CAR.view && !CAR_SPEC[c.kind].saddle);
+  const s = local ? { d: 0, pan: 0 } : H.spot(c.x, c.y + 0.8, c.z), t = h.ctx.currentTime, k = Math.max(0, 1 - s.d / HORN_R);
+  h.g.gain.setTargetAtTime(0.16 / Math.sqrt(h.osc.length) * k * k * (local ? 0.8 - 0.17 * seal : 1), t, 0.012);
+  h.pan.pan.setTargetAtTime(s.pan, t, 0.03);
+  h.f.frequency.setTargetAtTime((700 + 2200 * k * k) * (1 - 0.53 * seal), t, 0.05);
+  const cents = 1200 * Math.log2(doppler(h, local ? null : s.d, dt));
+  for (const o of h.osc) o.detune.setTargetAtTime(cents, t, 0.035);
 }
 function hornOff(c) {
   const h = c.horn; if (!h) return; c.horn = null; const t = h.ctx.currentTime, end = Math.max(t, t + 0.14 - (performance.now() - h.at) / 1000);   // the shortest tap still sounds
   try { h.g.gain.setTargetAtTime(0, end, 0.02); for (const o of h.osc) o.stop(end + 0.15); } catch (e) {}
 }
 // 'horn' of the server: another driver's
-function carHorned(m) { const c = cars.get(m.id); if (!c || c === CAR.me) return; if (m.on) hornOn(c, c === CAR.ride); else hornOff(c); }
+function carHorned(m) { const c = cars.get(m.id); if (!c || c === CAR.me) return; if (m.on) hornOn(c); else hornOff(c); }
 
 function carDsc() {
   if (!CAR.me) return;
@@ -1030,7 +1035,7 @@ function recMix(e, Z, rpm, load, on, cut, dop, t) {
   }
   return Math.min(1, cov);
 }
-const ENG_VOL = 1.25;   // the engine's level: the «семёрка» at half its revs and half gas as loud as the old oscillators were (K-weighted)
+const ENG_VOL = 0.86;   // leave room for the contact patches, wind and combat even at full load
 let noise = null;
 function noiseBuf(ctx) {
   if (!noise) { const n = ctx.sampleRate * 0.35 | 0; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.16)); }
@@ -1386,7 +1391,7 @@ function carTick(dt) {
   const eye = camera.position, sharp = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));   // the pixels a metre takes a metre away (mp.js)
   if (CAR.horn && CAR.horn !== CAR.me) carHorn(false);   // he has left the wheel
   for (const c of cars.values()) {
-    if (c.horn) hornStep(c);
+    if (c.horn) hornStep(c, dt);
     const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
     if (c !== CAR.me) {
       if ((c.driver || c.coast) && !c.shove && c.buf.length) {
@@ -1425,13 +1430,11 @@ function carTick(dt) {
           c.eng = engineMake(false, c);
           const ago = (now - (c.startAt || -1e9)) / 1000;
           if (c.eng && ago < 1.5) c.eng.start = c.eng.ctx.currentTime + 0.75 - ago;   // he just got in: the door, then the starter
-          c.sd = s.d; c.vr = 0; c.pv = c.v; c.acc = 0;
+          c.pv = c.v; c.acc = 0;
         }
         const k = Math.min(1, dt * 3), acc = dt > 0 ? (c.v - c.pv) / dt : 0; c.pv = c.v; c.acc += (acc - c.acc) * k;
-        const vr = dt > 0 ? (s.d - c.sd) / dt : 0; c.sd = s.d;
-        c.vr = c === CAR.ride ? 0 : c.vr + (THREE.MathUtils.clamp(vr, -60, 60) - c.vr) * (1 - Math.exp(-dt * 14));
         const load = c.brakeSlip ? 0 : Math.abs(c.v) < 0.5 && !c.slip ? 0 : Math.max(0, Math.min(1, 0.2 + c.acc * Math.sign(c.v || 1) / 2.5 + (c.slip || 0)));
-        engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, 343 / (343 + c.vr));
+        if (c.eng) engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, doppler(c.eng, c === CAR.ride ? null : s.d, dt));
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
