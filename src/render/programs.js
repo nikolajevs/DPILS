@@ -20,7 +20,7 @@ import { SLICE } from '../core/pause.js';
    report(f): the share of the programs that are ready; limit: the most it waits (ms), whatever is left is then
    finished by its first draw. */
 const touched = new WeakSet();
-const STAT = { busy: 0, slow: [], early: 0, all: 0, left: 0, wait: 0 };   // how many programs were done by the end of the build, how many there were at the first frame, how many requests had not had their turn by then; how long the page stood still over its questions, ms (the panel of F3)
+const STAT = { early: 0, all: 0, left: 0, wait: 0 };   // how many programs were done by the end of the build, how many there were at the first frame, how many requests had not had their turn by then; how long the page stood still over its questions, ms (the panel of F3)
 /* Chrome on Android has no such extension (a third of a percent of its visitors do: web3dsurvey.com, December 2026), and
    three counts every program there as ready at once. So nothing was asked for while the city was built, the process of
    the video card had nothing to do for two minutes, and then the page stood still for 75 s while it compiled all 230
@@ -30,16 +30,16 @@ const STAT = { busy: 0, slow: [], early: 0, all: 0, left: 0, wait: 0 };   // how
    settle(target): a fence behind the programs asked for since the last call; what stands before a passed one is done.
    A finished program still has to be put together at the first question about it, and the page stood still for that,
    30 ms for each of 273 on the same phone. validateProgram asks for the same and never waits, so it goes before the fence.
-   How long each took, as near as a page that looks once a frame can tell, is kept for the report of the phone (STAT.busy
-   the whole line, STAT.slow [name, ms] each): what was uploaded to the video card in the meantime stood in the same line. */
+   How long each took, as near as a page that looks once a frame can tell, is kept for the report of the phone (SHADER_LOG,
+   by its name left out of the comparison of tools/ready.mjs): what was uploaded to the video card in the meantime stood in the same line. */
 const beside = target => target.extensions.has('KHR_parallel_shader_compile');
 const asked = new WeakSet(), linked = new WeakSet(), fences = new WeakMap();   // fences: renderer → [{ sync, list }], the oldest first
 const nameOf = p => { const k = p.cacheKey.split(',').pop(); return /^[\w|-]{2,40}$/.test(k) ? k.replace(/\|.*/, '') : p.name || p.type; };
-let lastDone = 0;
+const SHADER_LOG = { last: 0, busy: 0, list: [] };   // when the last one was seen done, how long the line was busy, [name, ms] of each
 function timed(passed) {
   if (!passed.length) return;
-  const t = performance.now(), ms = t - Math.max(lastDone, passed[0].at), names = passed.flatMap(f => f.names); lastDone = t; STAT.busy += ms;
-  for (const n of names) STAT.slow.push([n, ms / names.length]);
+  const t = performance.now(), ms = t - Math.max(SHADER_LOG.last, passed[0].at), names = passed.flatMap(f => f.names); SHADER_LOG.last = t; SHADER_LOG.busy += ms;
+  for (const n of names) SHADER_LOG.list.push([n, ms / names.length]);
 }
 function settle(target, extra = '') {   // extra: what else has been asked for, no program of three
   const gl = target.getContext(), lost = gl.isContextLost(); let q = fences.get(target); if (!q) fences.set(target, q = []);
@@ -240,4 +240,4 @@ async function finishFirstDraw(nextFrame) {
 // asked for by hand (src/render/pack-city.js): only noted in the line, for the report
 function noteAsked(name) { if (!beside(renderer)) settle(renderer, name); }
 
-export { STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, noteAsked, whenDone, whenReady };
+export { SHADER_LOG, STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, noteAsked, whenDone, whenReady };
