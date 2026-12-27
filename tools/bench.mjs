@@ -24,7 +24,7 @@
      POST /__bench/spikes?ms=16       body: JS run in the page (a walk) while its processor is watched: every stretch of work longer
                                       than ms, and what it was spent on
      GET  /__bench/firsts               with FIRSTS=1: what the card drew for the first time after the load
-     POST /__bench/play[?trace]       body: the steps of a player (see play below): the frames that came late in each; the trace
+     POST /__bench/play[?trace]       body: the steps of a player (see play below; a car too): the frames that came late in each; the trace
                                       of it at /__bench/lasttrace
      POST /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto), body: JS run
                                       meanwhile; &reload: from the moment a page loaded anew joins the fight; &hops=x,z,yaw;x,z,yaw: the player put
@@ -222,10 +222,17 @@ async function play(steps, traced) {
     if (what === 'mark') await page.evaluate(m => { window.__late.mark = m; performance.mark('STEP ' + m); }, v);
     else if (what === 'wait') await page.waitForTimeout(v); else if (what === 'key') await page.keyboard.press(v);
     else if (what === 'down') await page.mouse.down(); else if (what === 'up') await page.mouse.up(); else if (what === 'wheel') await page.mouse.wheel(0, v);
-    else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
+    else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'hold') await page.keyboard.down(v); else if (what === 'release') await page.keyboard.up(v); else if (what === 'car') await car(...v);
+    else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
   const out = await page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; }); safe = true; near = 0;
   if (traced) lastTrace = await browser.stopTracing(); return out;
+}
+// a car of this kind brought to (x, z) with its nose on the course yaw (degrees), the player at the driver's door: KeyE is the next step
+async function car(kind, x, z, yaw) {
+  const p = me(), a = -yaw * Math.PI / 180, own = game.cars.get(p.id); if (own) own.x += 5000;   // the last one is far now, or the server gives no other
+  await at({ x: x - Math.cos(a) * 1.7, z: z + Math.sin(a) * 1.7, yaw }); p.car = kind; await page.waitForTimeout(150);
+  await page.evaluate(([x, z, yaw]) => { const C = window.__city; C.MP.ws.send(JSON.stringify({ t: 'park', x, y: C.walkLift(x, z), z, yaw, pitch: 0, roll: 0 })); }, [x, z, a]);
 }
 // code: run in the page meanwhile; anew: the page loaded again and the fight joined with the trace running, for what happens in the first minute only
 async function trace(ms, code, anew, hops) {
