@@ -334,4 +334,3 @@ https://data.gov.lv/dati/api/3/action/package_search?q=…
 - **Теги OSM по отдельным путям** ([src/world/street-tags.js](../src/world/street-tags.js)): полосы, загородные участки, односторонние съезды в одну полосу.
 
 
-| Codex | codex/full-auth-redesign | Полный редизайн входа и регистрации | index.html, src/style.css |
