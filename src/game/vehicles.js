@@ -594,7 +594,9 @@ function carDsc() {
   if (!CAR.me) return;
   CAR.dsc = !CAR.dsc; try { localStorage.setItem('dpils.carDsc', CAR.dsc ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('cardrift', !CAR.dsc);
-  say(CAR.dsc ? 'DSC включена — машина держит дорогу' : 'DSC выключена — дрифт: газ и руль');
+  if (CAR.dsc) say('DSC включена — машина держит дорогу');
+  else say(TOUCH ? 'Дрифт — ведите джойстик по диагонали вперёд'
+    : 'Дрифт — держите ' + keyName(SET.keys.forward) + ' и поворачивайте ' + keyName(SET.keys.left) + ' / ' + keyName(SET.keys.right));
 }
 /* R: a car lying over is turned onto its wheels at once; one that has stood STUCK seconds under the gas (wedged between
    walls, hung on a ledge) is moved to the nearest free place, a street first. Not a way to travel: a car that can drive is not moved */
@@ -878,8 +880,11 @@ function carDrive(dt) {
   const now = performance.now();
   readyDents(c);
   turnedLook(now);
-  const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
-  const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
+  // The round stick normally gives only 71% gas and steering on the diagonal. In drift, let the forward
+  // diagonal reach both end stops together, keeping the distance from the centre for fine control.
+  const scale = !CAR.dsc && touch.mz > 0 ? Math.hypot(touch.mx, touch.mz) / Math.max(Math.abs(touch.mx), touch.mz) : 1;
+  const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz * scale;
+  const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx * scale;
   const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc };
   if ((c.sub || 0) > AQUA.stall) { input.thr = 0; input.hand = false; }   // the water over the intake: the engine is dead
   if (CAR.free) setFree(c);
