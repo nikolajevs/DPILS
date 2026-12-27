@@ -48,9 +48,9 @@ function countMemory(gl) {
   wrap('texImage3D', (t, l, fmt, w, h, d) => level(t, l, pixels(fmt, w, h, d)));
   wrap('compressedTexImage2D', (t, l, fmt, w, h) => level(t, l, pixels(fmt, w, h)));
   wrap('compressedTexImage3D', (t, l, fmt, w, h, d) => level(t, l, pixels(fmt, w, h, d)));
-  wrap('generateMipmap', t => {   // of a texture given by texImage2D: a third over its first level (texStorage counted them)
+  wrap('generateMipmap', t => {   // of a texture given by texImage2D: a third over its first level (texStorage counted them); whole bytes, or the sum would depend on the order the pictures come in (tools/ready.mjs compares it between two pages)
     const m = had.get(boundTex(t)); if (!(m instanceof Map)) return;
-    for (const [k, v] of [...m]) if (k % 32 === 0) { const third = v / 3; M.tex += third - (m.get(k + 1) || 0); m.set(k + 1, third); }
+    for (const [k, v] of [...m]) if (k % 32 === 0) { const third = Math.round(v / 3); M.tex += third - (m.get(k + 1) || 0); m.set(k + 1, third); }
   });
   wrap('renderbufferStorage', (t, fmt, w, h) => whole(gl.getParameter(gl.RENDERBUFFER_BINDING), 'tex', pixels(fmt, w, h)));
   wrap('renderbufferStorageMultisample', (t, n, fmt, w, h) => whole(gl.getParameter(gl.RENDERBUFFER_BINDING), 'tex', pixels(fmt, w, h) * Math.max(1, n)));
