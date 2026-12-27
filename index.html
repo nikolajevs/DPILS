@@ -209,25 +209,47 @@
   </div>
 </div>
 <div class="auth" id="auth" hidden>
-  <div class="panel card auth-card">
-    <div class="eyebrow">DVINSKOPS · онлайн-бой</div>
-    <h1 id="authTitle">Вход</h1>
-    <div class="auth-tabs">
-      <button class="auth-tab on" id="authTabLogin" type="button" aria-pressed="true">Вход</button>
-      <button class="auth-tab" id="authTabReg" type="button" aria-pressed="false">Регистрация</button>
-    </div>
-    <p class="hint" id="authHint">Аккаунт обязателен для игры: войдите или создайте его.</p>
-    <form class="auth-form" id="authForm" onsubmit="return false">
-      <label>Ник<input id="authName" maxlength="16" autocomplete="username" spellcheck="false"></label>
-      <label>Пароль<input id="authPass" type="password" maxlength="128" autocomplete="current-password"></label>
-      <label id="authPass2Row" hidden>Повторите пароль<input id="authPass2" type="password" maxlength="128" autocomplete="new-password"></label>
-      <div class="auth-msg" id="authMsg" role="status"></div>
-      <button class="go" id="authGo" type="submit">Войти</button>
-    </form>
-    <div class="sec-btns auth-btns" id="authBtns">
-      <button class="btn" id="authClose" type="button">Закрыть</button>
-    </div>
-    <p class="hint">Аккаунт создаётся на игровом сервере этой страницы. Пароль хранится там только как необратимый хеш. Без аккаунта игра не начнётся.</p>
+  <div class="auth-shell">
+    <aside class="auth-brand" aria-label="О проекте DvinskOps">
+      <div class="auth-brand-top"><span class="auth-monogram" aria-hidden="true">D</span><span>DVINSKOPS</span><i>ONLINE</i></div>
+      <div class="auth-brand-message">
+        <div class="auth-kicker"><span></span> ГОРОДСКОЙ ОНЛАЙН-ШУТЕР</div>
+        <h2>Двинск.<br><em>Твоя история.</em></h2>
+        <p>Знакомые улицы. Живой город.<br>Собери команду и выходи на карту.</p>
+      </div>
+      <div class="auth-city-art" aria-hidden="true">
+        <div class="auth-art-grid"></div>
+        <svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMax meet">
+          <path class="auth-art-river" d="M0 228 C100 210 132 259 225 238 S350 215 420 237 S548 252 640 218 V300 H0Z"/>
+          <path class="auth-art-ground" d="M0 255 L85 255 85 194 147 194 147 224 188 224 188 163 252 163 252 246 292 246 292 181 340 181 340 145 401 145 401 243 432 243 432 191 497 191 497 239 528 239 528 168 592 168 592 224 640 224 V300 H0Z"/>
+          <path class="auth-art-window" d="M103 211v14m26-14v14m80-42v21m25-21v21m83 9v20m24-20v20m90-31v20m25-20v20m88-41v17m24-17v17"/>
+          <path class="auth-art-line" d="M36 266h565M72 278h430"/>
+        </svg>
+        <div class="auth-city-label"><span>55°52′ N&nbsp; 26°31′ E</span><b>ДАУГАВПИЛС · ЛАТВИЯ</b></div>
+      </div>
+      <div class="auth-brand-foot"><span>ИГРАЙ НА СВОИХ УЛИЦАХ</span><span>LV / 55.87 · 26.52</span></div>
+    </aside>
+    <main class="auth-main">
+      <div class="panel card auth-card">
+        <div class="auth-card-head"><div class="eyebrow">DVINSKOPS <span>·</span> ОНЛАЙН-БОЙ</div><div class="auth-live"><i></i> ЕДИНЫЙ АККАУНТ</div></div>
+        <h1 id="authTitle">Вход</h1>
+        <p class="hint auth-intro" id="authHint">Аккаунт обязателен для игры: войдите или создайте его.</p>
+        <div class="auth-tabs" role="group" aria-label="Выберите действие">
+          <button class="auth-tab on" id="authTabLogin" type="button" aria-pressed="true">Вход</button>
+          <button class="auth-tab" id="authTabReg" type="button" aria-pressed="false">Регистрация</button>
+        </div>
+        <form class="auth-form" id="authForm" onsubmit="return false">
+          <label for="authName"><span>НИК ИГРОКА</span><input id="authName" maxlength="16" autocomplete="username" spellcheck="false" placeholder="Например, DvinskFox" required></label>
+          <label for="authPass"><span>ПАРОЛЬ</span><input id="authPass" type="password" maxlength="128" autocomplete="current-password" placeholder="Введите пароль" required></label>
+          <label id="authPass2Row" for="authPass2" hidden><span>ПОВТОРИТЕ ПАРОЛЬ</span><input id="authPass2" type="password" maxlength="128" autocomplete="new-password" placeholder="Ещё раз для проверки"></label>
+          <div class="auth-msg" id="authMsg" role="status" aria-live="polite"></div>
+          <button class="go" id="authGo" type="submit">Войти</button>
+        </form>
+        <div class="sec-btns auth-btns" id="authBtns"><button class="btn" id="authClose" type="button">← Назад</button></div>
+        <p class="hint auth-privacy">Аккаунт создаётся на сервере этой игры. Пароль хранится только в виде необратимого хеша.</p>
+      </div>
+      <div class="auth-main-foot"><span>ГОРОД ОТКРЫТ. ВЫБИРАЙ СТОРОНУ.</span><span>DVINSKOPS / 2026</span></div>
+    </main>
   </div>
 </div>
 <dialog class="mp-settings ops-modal" id="mpSet" lang="ru" aria-labelledby="setTitle" hidden>
