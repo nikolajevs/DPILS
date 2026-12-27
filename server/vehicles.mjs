@@ -370,11 +370,15 @@ const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 2, CAR_E = 0.2;   // CAR_E: the bounc
    DSC.lat times their own grip, the brakes of single wheels turn the car the way it is steered (yaw: how hard it is
    brought to the turn asked for, 1/s; cap: the strongest pull, rad/s²), a tail past `hold` rad is caught, in a
    full bend at speed the engine pulls no harder than `pull` (m/s²), every car has the ABS. Off — the drift: the front tyres hold (front) better than the rear ones
-   (rear), the gas breaks the rear wheels loose, the UAZ drives its rear axle alone; the steering key asks for the angle of the
+   (rear), the gas breaks the rear wheels loose, four-wheel drive favours the rear; the steering key asks for the angle of the
    slide (S.beta × (angle + gas·angleK)) and the car is brought to it (beta 1/s, yaw, cap), so the slide is held, narrowed and
    swung over by the keys and the car does not spin round; push keeps the speed of the slide up (m/s² along its way) */
 export const DSC = { lat: 1.12, yaw: 5, cap: 5, hold: 0.09, pull: 0 };
-export const DRIFT = { front: 1.3, rear: 1.0, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
+export const DRIFT = { front: 1.3, rear: 1.0, bite: 0.16, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
+/* Below 10 m/s the driver can hold a tight circle on the gas: more angle and quicker changes of side.
+   Fade back to the road drift over the next 4 m/s. Pace is where the help against tyre scrub starts easing off.
+   Use speed along the path throughout: the speed down the nose alone falls by half in a deep slide. */
+const DONUT = { full: 10, fade: 4, pace: 6.7, angle: 0.12, beta: 0.8 };
 /* what the engine burns: BURN.work — litres for a joule of its work (0.38 l for a kilowatt-hour), BURN.idle — litres a
    second at its idle revs, more as they rise; both HASTE times over (server/petrol.mjs says why) */
 const HASTE = 6, BURN = { work: 0.38 / 3.6e6 * HASTE, idle: 0.9 / 3600 * HASTE };
@@ -814,9 +818,13 @@ export function driveStep(c, inp, dt, env) {
   c.calm = Math.min(9, (c.calm ?? 9) + dt);
   const frontLoad = c.loads[0] + c.loads[1];
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
-  const u0 = c.v;
+  const u0 = c.v, speed = Math.hypot(u0, c.vl);
+  const dry = W.dead || (c.fuel != null && c.fuel <= 0);
+  const slow = clamp((DONUT.full + DONUT.fade - speed) / DONUT.fade, 0, 1);
+  const donut = !dsc && !dry && u0 >= 0 && c.gear >= 0
+    ? slow * slow * (3 - 2 * slow) * clamp((Math.abs(c.key) - 0.35) / 0.35, 0, 1) * clamp((thr - 0.1) / 0.4, 0, 1) : 0;
   // Self-align the front wheels progressively as the front axle slips (below highway speed, or in a slide). Releasing the steering unwinds a slide.
-  const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
+  const frontAngle = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) : 0, bf = frontAngle * clamp((u0 - 1.5) / 2.5, 0, 1);
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
   const sMax = Math.atan(1 / (1 / Math.tan(S.steer * W.lock) + u0 * u0 / (L * GT * frontMu * lat[0] * 1.15)));
   const hs = clamp((Math.abs(u0) - HS0) / HSW, 0, 1);
@@ -824,9 +832,13 @@ export function driveStep(c, inp, dt, env) {
   const sl = clamp((dsc ? tail - 0.12 : Math.abs(bf) - 0.05 - SLT * hs) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
   const key = W.aside ? clamp(c.key + W.aside, -1, 1) : c.key;   // bent steering, a flat tyre: the car goes aside by itself
   const gripSteer = (key * sMax + bf * (0.85 - 0.35 * Math.abs(key))) * (1 - hs) + key * (sMax + AH) * hs;
-  const slideSteer = bf + key * Math.max(sMax, 0.16);
+  const slideSteer = bf + key * Math.max(sMax, DRIFT.bite);
   const lim = S.steer + (S.lock - S.steer) * sl;
-  const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
+  const roadSteer = gripSteer + (slideSteer - gripSteer) * sl;
+  // Follow the front axle all the way into countersteer. Turning in, cap the extra lock: a tyre across its
+  // path scrubs off the launch. At 0.16 rad of slip it still has nearly its peak side grip.
+  const circleSteer = key * DRIFT.bite + (bf * key < 0 ? frontAngle : clamp(bf, -DRIFT.bite, DRIFT.bite));
+  const want = clamp(roadSteer + (circleSteer - roadSteer) * donut, -lim, lim);
   const steerStep = ((sMax + AH * hs) * (8 - 2 * Math.abs(str)) + 3 * sl) * dt;
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
@@ -871,7 +883,7 @@ export function driveStep(c, inp, dt, env) {
   else if (rimRpm < S.idle) c.clutch = Math.max(0, c.clutch - dt / 0.15);
   /* the petrol (c.fuel, litres; none given — it does not end). The last half litre does not reach the pump all the time: the
      engine stutters. With the tank dry it is dead, and the gas turns the starter in the first gear: the car crawls */
-  const dry = W.dead || (c.fuel != null && c.fuel <= 0), gasp = !dry && (W.cut || (c.fuel < 0.5 && Math.sin(c.fuel * 260) > 0.2));   // a dead engine is as good as a dry tank
+  const gasp = !dry && (W.cut || (c.fuel < 0.5 && Math.sin(c.fuel * 260) > 0.2));
   c.miss = gasp;
   let work = 0;
   const Je = 0.3 * (gr / S.gears[0]) ** 2;
@@ -908,17 +920,17 @@ export function driveStep(c, inp, dt, env) {
   const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? EB * gr * (0.45 + 0.55 * Math.min(1, gearRpm(S, u0, c.gear) / S.red)) * clamp((gearRpm(S, u0, c.gear) - S.idle) / 600, 0, 1) : 0;
   const swing = 34 - 12 * S.slack, quiet = 2 * (0.85 - 0.5 * S.slack) * swing;   // the driveline: how quick it winds up and how soon it is quiet
   const four = S.drive === '4wd', slideAsk = !dsc && Math.abs(c.key) > 0.35 && thr > 0.35;
-  const frontShare = four ? (dsc ? 0.5 : slideAsk ? 0.06 : 0.32) : 0;
+  const frontShare = four ? (dsc ? 0.5 : slideAsk ? 0.06 * (1 - donut) : 0.32) : 0;
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
   const grip = [0, 0, 0, 0];
   const hadFootBrake = !!c.brakeRim;
   const t2 = S.track / 2, rearF = [0, 0], rearK = [0, 0], rearS = [0, 0];   // the driven wheels apart: pull, its stiffness, the smoke
-  const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
+  const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(speed * dt / 0.25))), h = dt / n;
   let sumU = 0, sumL = 0, slip = 0, spinV = c.v, rearSlip = null;
   const rearSpin = [0, 0];
   let esc = 0;
   for (let i = 0; i < n; i++) {
-    const u = c.v, vl = c.vl, r = c.r, rolls = clamp(Math.hypot(u, vl) - 1, 0, 1);
+    const u = c.v, vl = c.vl, r = c.r, way = Math.hypot(u, vl), rolls = clamp(way - 1, 0, 1);
     let Fu = 0, Fl = 0;
     rearSlip = null;
     c.brakePedal += clamp(brakeDemand - c.brakePedal, -12 * h, 7 * h);
@@ -991,7 +1003,10 @@ export function driveStep(c, inp, dt, env) {
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
         // With DSC on the wheels are never let past it; off, the gas spins them up in a turn, in a slide and pulling away.
         const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * clamp((9 - u) / 4, 0, 1));
-        const wsMax = KP * V * (gripSlip + 4.5 * holdSlide), band = 0.25 * wsMax;
+        // Allow the rims to spin up from rest and keep pulling as the rear swings out. A limit based on V alone
+        // cut the torque just when sideways slip took most of the rear tyres' grip.
+        const spin = donut * (3 + 0.6 * Math.abs(rl)) * clamp((DONUT.full - way) / (DONUT.full - DONUT.pace), 0, 1);
+        const wsMax = KP * V * (gripSlip + 4.5 * holdSlide) + spin, band = 0.25 * wsMax;
         /* each wheel of the axle on its own patch of road: the inner one goes slower in a turn (u ∓ t2·r). The
            differential's spin e (0: each wheel rolls its own path) adds to the left wheel's spin and takes from the
            right one's; each pulls against its own slip with its own grip */
@@ -1062,20 +1077,25 @@ export function driveStep(c, inp, dt, env) {
       /* the electronics turn the body (DSC, DRIFT): the turn rT wanted of it — with DSC on, the bend the steering asks for,
          as tight as the tyres hold, and the tail back behind the nose; off, the way the car goes turning (path) and the
          slide brought to the angle the keys ask for. As strong as the wheels are loaded; a pulled handbrake is let do its work */
-      const way = Math.hypot(u, vl);
       if (u > 0.5 && way > 3 && !hand) {
-        const bt = Math.atan2(vl, u), br = Math.atan2(rl, u), load = Math.min(1, (loads[0] + loads[1] + loads[2] + loads[3]) / GT) * clamp((way - 3) / 4, 0, 1);
+        const bt = Math.atan2(vl, u), br = Math.atan2(rl, u), load = Math.min(1, (loads[0] + loads[1] + loads[2] + loads[3]) / GT) * clamp((way - 3) / (4 - 2 * donut), 0, 1);
         if (dsc) {
           const over = Math.sign(br) * Math.max(0, Math.abs(br) - DSC.hold), tight = Math.min(Math.tan(S.steer) / L, 0.9 * GT * frontMu * lat[0] / (u * u));
           const rT = u * key * tight + 5 * over;
           c.r += load * clamp(DSC.yaw * (rT - r), -DSC.cap, DSC.cap) * h;
           esc = Math.max(esc, load * clamp((Math.abs(br) - DSC.hold - 0.03) / 0.08, 0, 1));
         } else {
-          const slide = clamp((Math.abs(br) - 0.09) / 0.12, 0, 1), path = (u * Fl - vl * Fu) / (way * way);
-          const want = -c.key * S.beta * (DRIFT.angle + DRIFT.angleK * Math.max(0, thr)), rT = path + DRIFT.beta * (bt - want);
+          // A powered tight turn can start the slide. Build up the angle as the car gets moving.
+          const slide = Math.max(donut, clamp((Math.abs(br) - 0.09) / 0.12, 0, 1)), path = (u * Fl - vl * Fu) / (way * way);
+          const want = -c.key * S.beta * (DRIFT.angle + DRIFT.angleK * Math.max(0, thr) + DONUT.angle * donut) * clamp((way - 3) / 3, 0, 1);
+          const rT = path + (DRIFT.beta + DONUT.beta * donut) * (bt - want);
           c.r += slide * load * clamp(DRIFT.yaw * (rT - r), -DRIFT.cap, DRIFT.cap) * h;
-          const push = DRIFT.push * slide * load * Math.max(0, thr) * clamp((S.maxV * 0.6 - way) / 5, 0, 1) * h;   // the slide keeps its speed under the gas
-          c.v += push * u / way; c.vl += push * vl / way;
+          if (wheel && thr > 0 && !dry && !gasp && !c.shiftT) {
+            // Replace speed lost to scrub, easing off as the circle opens so successive loops stay tight.
+            const help = DRIFT.push + donut * clamp((DONUT.pace - way) * 2, -DRIFT.push, DRIFT.push);
+            const push = Math.min(Fr, help * W.pull * massK) * slide * load * thr * clamp((S.maxV * 0.6 - way) / 5, 0, 1) * h;
+            c.v += push * u / way; c.vl += push * vl / way;
+          }
         }
       }
       if (wheel) {

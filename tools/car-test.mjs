@@ -242,6 +242,54 @@ console.log('DSC and the drift:');
   const gentle = at('car_e60', 20); go(gentle, { thr: 0.3, dsc: false }, 3); ok(Math.abs(gentle.yaw) < 0.01 && Math.abs(gentle.vl) < 0.05, 'without DSC the car still goes straight with the wheel centred');
   let lamp = 0; const k = at('car_e60', 20); go(k, { thr: 1, str: 1, hand: true }, 0.5); go(k, { thr: 1, str: 1 }, 1, q => { lamp = Math.max(lamp, q.esc); });
   ok(lamp > 0.5 && Math.abs(slipOf(k)) < DSC.hold + 0.1, 'after a flick of the handbrake DSC catches the tail and lights its lamp', f2(lamp) + ', ' + f2(slipOf(k)) + ' rad');
+
+  // Start a donut from rest. Measure the actual loop: a car spinning on the spot or spiralling out
+  // of the car park can have the right slip angle too. Then link both sides of a figure eight.
+  for (const kind of CAR_KINDS) {
+    const c = Object.assign(car(kind), { crew: 1 }), left = { dsc: false, thr: 1, str: 1 };
+    const beta = CAR_SPEC[kind].beta;
+    go(c, left, 4);
+    const { x, z, yaw } = c;
+    let diameter = 0, minAngle = Infinity, maxAngle = 0, minSpeed = Infinity;
+    for (let frame = 0; frame < 8 * 60 && c.yaw - yaw < 2 * Math.PI; frame++) {
+      driveStep(c, left, 1 / 60, flat);
+      diameter = Math.max(diameter, Math.hypot(c.x - x, c.z - z));
+      minAngle = Math.min(minAngle, -slipOf(c)); maxAngle = Math.max(maxAngle, -slipOf(c));
+      minSpeed = Math.min(minSpeed, Math.hypot(c.v, c.vl));
+    }
+    const gap = Math.hypot(c.x - x, c.z - z);
+    ok(c.yaw - yaw >= 2 * Math.PI && gap < 0.6 && diameter > 6 && diameter < 18 && minSpeed > 5 &&
+      minAngle > 0.8 * beta && maxAngle < 1.1 * beta && maxAngle - minAngle < 0.07,
+      kind + ' holds a tight, closed donut from a standing start',
+      'diameter / gap / min speed / angle range ' + [diameter, gap, minSpeed, minAngle, maxAngle].map(f2).join(' / '));
+
+    let linked = true, peak = 0;
+    for (const str of [-1, 1, -1, 1]) {
+      go(c, { ...left, str }, 4, (k, t) => {
+        peak = Math.max(peak, Math.hypot(k.v, k.vl));
+        if (k.v < 1 || (t >= 1.25 && -str * slipOf(k) < 0.65 * beta)) linked = false;
+      });
+    }
+    go(c, { ...left, str: 0 }, 1.2);
+    ok(linked && peak < 11 && Math.abs(slipOf(c)) < 0.07 && c.v > 7,
+      kind + ' switches sides under power without running wide and drives out on release',
+      'peak / exit angle / exit speed ' + [peak, slipOf(c), c.v].map(f2).join(' / '));
+  }
+
+  // The same timed steering inputs should bring a figure eight back to its starting line on uneven asphalt.
+  for (const fps of [30, 60, 120]) {
+    const c = { ...car('car_e60'), crew: 1 }, lot = { ...flat, bumps: true };
+    const turn = (str, seconds) => {
+      for (let i = 0; i < Math.round(seconds * fps); i++) driveStep(c, { dsc: false, thr: 1, str }, 1 / fps, lot);
+    };
+    turn(1, 5.25);
+    const { x, z, yaw } = c;
+    turn(-1, 4.35); const right = c.yaw;
+    turn(1, 4.35);
+    const gap = Math.hypot(c.x - x, c.z - z);
+    ok(yaw - right > 5.5 && c.yaw - right > 5.5 && Math.abs(yaw - c.yaw) < 0.1 && gap < 1.5,
+      'the E60 closes a figure eight at ' + fps + ' fps', f2(gap) + ' m, ' + f2(yaw - c.yaw) + ' rad off');
+  }
 }
 
 /* ---------- over on the side: the walls, the slopes, the place to stand up ---------- */
