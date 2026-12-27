@@ -29,6 +29,7 @@ import { lmW } from '../src/landmarks/frame.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { lotWalls, rgSolids } from '../src/landmarks/rigas-street.mjs';
+import { at as paradesAt } from '../src/landmarks/parades-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
@@ -329,8 +330,8 @@ export function loadWorld() {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress): the map of the water decides there
-  const lowLand = [...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), and Parādes iela west of Teātra iela: the map of the water decides there
+  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   function walkable(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero

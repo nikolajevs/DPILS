@@ -184,6 +184,9 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     }
     for (const h of holes) h.niche = niches.find(m => Math.abs(m.s - h.s) < m.hw && h.y0 >= m.y0 - 0.05 && (h.y0 + h.y1) / 2 < m.y1) || null;
     const cuts = [...niches, ...holes.filter(h => !h.niche)];
+    // parts of the wall in another colour, some standing out of it: each is cut out of the wall and drawn on its own plane
+    const paints = (side.paint || []).map(([a, b, lo, hi, c, out = 0, kind = 'render']) => { const p = at(a), q = at(b); return { s: (p + q) / 2, hw: Math.abs(p - q) / 2, y0: lo < 0 ? -9 : lo, y1: hi, ys: hi, sh: 'rect', out, look: W.look(hb(c), kindOf(kind), wear * 0.5, pal) }; });
+    const paintAt = h => paints.find(p => Math.abs(h.s - p.s) < p.hw && h.y0 > p.y0 - 0.02 && h.y1 < p.y1 + 0.02);
     // the base, the wall over it, the gable
     const top = side.H || T.H, bh = Math.min(bs.h, top);
     if (bh > foot + 0.1) {
@@ -193,14 +196,16 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     // the wall in its zones: the ground floor and the top storey may have colours of their own, a front may change its colour half-way
     const y00 = bh > foot + 0.1 ? bh : foot, gz = side.yard ? null : T.gf, tz = T.top, cut = side.split ? at(side.split[0]) : 0, tone = (c, k, w = 1) => (c ? W.look(hb(c), kindOf(k), (side.wear ?? wear) * w, pal) : null);
     const zones = [[cut, e.L, wall, tone(side.split?.[3] || side.gf || gz?.c, gz?.k, 0.4)]]; if (cut > 0) zones.push([0, cut, tone(side.split[1], T.brick && 'brick') || wall, tone(side.split[2] || side.gf || gz?.c, gz?.k, 0.4)]);
-    const high = tz && tone(tz.c), lookAt = (s, y) => { const z = zones.find(z => s >= z[0]) || zones[0]; return gz && y < gz.h ? z[3] : high && y > tz.h ? high : z[2]; };
-    for (const [s0, s1, w, g] of zones) { const y1 = gz ? Math.max(y00, gz.h) : y00, y2 = high ? tz.h : top; if (y1 > y00) W.plane(s0, s1, y00, y1, 0, cuts, g); W.plane(s0, s1, y1, y2, 0, cuts, w); if (y2 < top) W.plane(s0, s1, y2, top, 0, cuts, high); }
+    const high = tz && tone(tz.c), lookAt = (s, y) => { const p = paints.find(p => Math.abs(s - p.s) < p.hw && y > p.y0 && y < p.y1); if (p) return p.look; const z = zones.find(z => s >= z[0]) || zones[0]; return gz && y < gz.h ? z[3] : high && y > tz.h ? high : z[2]; };
+    const flush = [...cuts, ...paints.filter(p => !p.out)];
+    for (const [s0, s1, w, g] of zones) { const y1 = gz ? Math.max(y00, gz.h) : y00, y2 = high ? tz.h : top; if (y1 > y00) W.plane(s0, s1, y00, y1, 0, flush, g); W.plane(s0, s1, y1, y2, 0, flush, w); if (y2 < top) W.plane(s0, s1, y2, top, 0, flush, high); }
+    for (const p of paints) { const lo = Math.max(p.y0, foot), l = p.s - p.hw, r = p.s + p.hw; W.plane(l, r, lo, p.y1, p.out, cuts, p.look); if (p.out) W.box(l, r, 0, p.out, lo, p.y1, p.look, 'lrtb'); }
     if (side.gable && roof) W.face([[0, 0, T.H], [e.L, 0, T.H], [e.L / 2, 0, T.H + (e.L / 2) * roof.tp + roof.ov * roof.tp]], [0, 1, 0], wall);
     // the niches of the arches, then each opening on its plane
     const NICHE = -0.13, rim = d => (d.y0 < bh ? bs.p : 0);
     for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), m.fill ? W.look(hb(m.fill), KIND.render, wear * 0.7, pal) : wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); if (m.key) W.wedge(m.s, m.y1 - 0.12, 0.2, 0.31, 1.02, 0, 0.15, trimC(m.tc)); }
     for (const h of holes) {
-      const d0 = h.niche ? NICHE : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche, face = lookAt(h.s, (h.y0 + h.y1) / 2);
+      const clad = h.niche ? null : paintAt(h), d0 = h.niche ? NICHE : clad ? clad.out : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche && !clad, face = lookAt(h.s, (h.y0 + h.y1) / 2);
       const side1 = (k, d1) => { if (pl) { W.reveal(h, bs.p, d1, baseL, h.y0, Math.min(bh, h.y1)); if (h.y1 > bh) W.reveal(h, 0, d1, k, bh, h.y1, false); } else W.reveal(h, d0, d1, k); };
       if (h.k === 'blind') { const D = d0 - (h.d || 0.1); side1(face, D); W.plane(h.s - h.hw, h.s + h.hw, h.y0, h.y1, D, [], h.fill ? W.look(hb(h.fill), 0, wear, pal) : face); }
       else if (h.k === 'board') { side1(face, d0 - 0.12); W.shut(h, d0 - 0.12, SHUT.boards, hb(h.c || '#7d6f5d'), o); }
