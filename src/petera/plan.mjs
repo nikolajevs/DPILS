@@ -1,5 +1,6 @@
 import { bboxOf } from '../buildings/warehouses.mjs';
 import { boxRing, edges, holds, slopeY, voidHouse } from '../landmarks/void-kit.mjs';
+import { SOLIDS } from './square-plan.mjs';
 
 /* ---------- the church of St Peter in Chains: the plan (Rīgas iela 39; Alexander Staubert, 1845–48; rebuilt by the
    engineer V. Kozlovskis for the priest Ādams Vizulis, 1924–34, after St Peter's in Rome) ----------
@@ -140,7 +141,7 @@ const QUAD = { u: -16, v: 10.45, r: 14.5 }, HALF = 0.42, COL_Y = [YARD - 0.1, 7.
 const arcAt = (s, a, d = 0) => [QUAD.u + (QUAD.r + d) * Math.cos(a), s * (QUAD.v + (QUAD.r + d) * Math.sin(a))];
 const COLONNADE = SD.flatMap(s => [10, 22.5, 35, 47.5, 60, 72.5, 85].map(a => [...arcAt(s, a * Math.PI / 180), s, a]));   // [u, v, side, degrees]
 const BELL = { u: -5.68, v: 23.54, h: 1.65, y: [YARD - 0.15, 5.3, 10.5] };   // the tower: its middle, half its side; the foot, the string course, the cornice
-const SOLID = [...COLONNADE.map(([u, v]) => ({ ring: world(boxRing(u - 0.32, u + 0.32, v - 0.32, v + 0.32)), y: COL_Y[1], round: [u, v, 0.4] })), { ring: world(boxRing(BELL.u - BELL.h, BELL.u + BELL.h, BELL.v - BELL.h, BELL.v + BELL.h)), y: BELL.y[2] }];
+const SOLID = [...COLONNADE.map(([u, v]) => ({ ring: world(boxRing(u - 0.32, u + 0.32, v - 0.32, v + 0.32)), y: COL_Y[1], round: [u, v, 0.4] })), { ring: world(boxRing(BELL.u - BELL.h, BELL.u + BELL.h, BELL.v - BELL.h, BELL.v + BELL.h)), y: BELL.y[2] }, ...SOLIDS];
 
 /* ---------- the plan as the city takes it (src/landmarks/hand-plans.mjs) ---------- */
 const outer = world(OUTER), low = d => d.y0 < CH + 0.1, gap = (u, v, w, out) => rec({ ax: 'u', lo: u - 0.05, hi: u + 0.05, c: v, w, y0: 0, y1: 0, out });

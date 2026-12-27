@@ -4,6 +4,7 @@ import { LMWHITE, lmW } from '../landmarks/core.js';
 import { LMT } from '../landmarks/tiles.js';
 import { addLight } from '../world/lamp-light.js';
 import { levelled } from '../world/terrain.js';
+import { ABC } from './letters.js';
 import { AR, AX, BACK, BELL, COLONNADE, COL_Y, CU, CW, DEEP, DOME_R, DRUM_R, END, F, FL, FRONT, HALF, OUTER, P0, PIERS, PORCH, PV, QUAD, SAC, SIDE, SU, TERRACE, W, WALL, YARD, arcAt, edges, lerp, ridge, treads, wins } from './plan.mjs';
 import { peteraBeside } from './house.js';
 import { Ink, TAU, headPts, moulding, panel, place, reveal, roundWall, sheet, trim, wall } from './shapes.js';
@@ -174,7 +175,6 @@ function steps(P) { for (const t of treads) { const us = t.ring.map(p => p[0]), 
 
 /* the lily of the town over its name between two waves, on the gable of the house by the gate (its other walls:
    src/landmarks/rigas-data.mjs). In the frame of the church it stands at v = −25.22, from u = −18.4 (its left end) to −31.2 */
-const ABC = { D: [[[0, 0], [0, 1], [0.35, 1], [0.62, 0.7], [0.62, 0.3], [0.35, 0], [0, 0]]], A: [[[0, 0], [0.33, 1], [0.66, 0]], [[0.14, 0.34], [0.52, 0.34]]], U: [[[0, 1], [0, 0.28], [0.15, 0.03], [0.45, 0.03], [0.6, 0.28], [0.6, 1]]], G: [[[0.62, 0.8], [0.42, 1], [0.2, 1], [0, 0.72], [0, 0.28], [0.2, 0], [0.42, 0], [0.62, 0.2], [0.62, 0.46], [0.36, 0.46]]], V: [[[0, 1], [0.32, 0], [0.64, 1]]], P: [[[0, 0], [0, 1], [0.38, 1], [0.58, 0.84], [0.58, 0.62], [0.38, 0.46], [0, 0.46]]], I: [[[0, 0], [0, 1]]], L: [[[0, 1], [0, 0], [0.48, 0]]], S: [[[0.58, 0.84], [0.4, 1], [0.18, 1], [0.02, 0.82], [0.1, 0.6], [0.5, 0.42], [0.58, 0.22], [0.42, 0], [0.18, 0], [0, 0.16]]] };
 function lily(P) {
   const BLUE = hb('#1d2c63'), PALE = hb('#8f9cc4'), T = [[0, 0], [1, 0], [1, 1], [0, 1]], V = -25.4, y0 = 5.75, at = (s, y, d = 0) => [-24.35 - s, V - d, y0 + y], leaf = (pts, k, d) => { for (let i = 1; i + 1 < pts.length; i++) P.face([at(...pts[0], d), at(...pts[i], d), at(...pts[i + 1], d)], [0, -1, 0], T.slice(0, 3), k); };
   for (const [g, k, d] of [[1, PALE, 0], [0.82, BLUE, 0.02]]) {
