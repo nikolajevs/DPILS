@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BODY as LOOKS, SHEER } from './car-looks.mjs';
 import { HX, HY, hide, reduceMotion } from '../core/env.js';
 import { LITE, TOUCH } from '../render/device.js';
 import { CAR_SPEED, POST, U, camera, renderer, scene } from '../render/renderer.js';
@@ -36,7 +37,7 @@ import { makeCarContact, placeCarContact } from './car-contact.js';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { breakdownInit, engineDead, flats, repairing, tellWear, tornTyres, wearFx, wearMsg, wearSync, wearTick } from './breakdown.js';
-import { beamOff, carLights, disposeCarLights } from './car-lights.js';
+import { beamOff, carLights, disposeCarLights, lensSample } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
@@ -97,20 +98,20 @@ const crew = new Map();   // the id of a player in a car, at the wheel or not â†
 
 /* ---------- the models (models/car_*.glb, tools/car.mjs): loaded once a car of that kind is on the field ---------- */
 const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
-// Only the material features of the GLBs are needed by renderer.compile. Keep the models themselves
+// Only the material features of the GLBs are needed by renderer.compile (car-looks.mjs). Keep the models themselves
 // on demand: the server tells us which cars are on the field only after the player joins.
 export function carSample() {
   const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture(), tint = new THREE.PlaneGeometry();
   tint.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 3, true));   // shadeBody
-  const metal = { metalnessMap: map, roughnessMap: map }, normalMap = new THREE.Texture(); if (packing()) normalMap.format = normalFormat();   // a packed one is another program (src/render/pack.js)
-  for (const maps of [{ map }, { map, ...metal }, { map, normalMap }, { map, ...metal, normalMap }, { map, emissiveMap: map }]) {
-    for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
-      const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide, vertexColors: !transparent });
-      g.add(new THREE.Mesh(transparent ? geo : tint, carBody(onePass(worldSpace(m)))));
-      if (transparent) g.add(glassSample(geo, m));
-    }
+  const map1 = new THREE.Texture(), normalMap = new THREE.Texture(); map1.channel = 1; if (packing()) normalMap.format = normalFormat();   // a packed one is another program (src/render/pack.js)
+  tint.setAttribute('uv1', tint.attributes.uv);
+  const says = { map: { map }, map1: { map: map1 }, mr: { metalnessMap: map, roughnessMap: map }, mr1: { metalnessMap: map1, roughnessMap: map1 }, nrm: { normalMap }, ao: { aoMap: map }, em: { emissiveMap: map }, one: { side: THREE.FrontSide } };
+  for (const [looks, transparent] of [[LOOKS, false], [SHEER, true]]) for (const look of looks) {
+    const m = new THREE.MeshStandardMaterial(Object.assign({ transparent, side: THREE.DoubleSide, vertexColors: !transparent }, ...look.split(' ').map(k => says[k])));
+    g.add(new THREE.Mesh(transparent ? geo : tint, carBody(onePass(worldSpace(m)))));
+    if (transparent) g.add(glassSample(geo, m));
   }
-  g.add(makeCarContact(CAR_SPEC[CARS[0].key])); const far = farCarSample(); if (far) g.add(far);
+  g.add(makeCarContact(CAR_SPEC[CARS[0].key])); g.add(lensSample()); const far = farCarSample(); if (far) g.add(far);
   return g;
 }
 const tpl = new Map();
@@ -120,6 +121,10 @@ function loader() {
     const L = modelTextures(new GLTFLoader(), { looks: LITE, once: true }); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js), packed ones where the card can (pack.js); looks: the far models read them (car-far.js)
   }));
 }
+/* The car of the garage stands by its owner from the first second of a fight: its file, the packing of its ten pictures and their
+   way to the video card fell into that second. A computer fetches the kind of the last fight while the player is in the lobby. */
+const LAST_KIND = 'dpils.carKind';
+export function carSoon() { try { const k = localStorage.getItem(LAST_KIND); if (isCarKind(k)) model(k); } catch (e) { /* at the join then */ } }
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
     g.scene.traverse(o => { if (o.isMesh) { carBody(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
@@ -244,7 +249,8 @@ function place(c) {
 function carHello(m) {
   carClear();
   CAR.kind = isCarKind(m.car) ? m.car : '';
-  if (CAR.kind) model(CAR.kind);   // fetched while the player is still at the spawn
+  if (CAR.kind) model(CAR.kind);   // fetched while the player is still at the spawn, if the lobby has not yet (carSoon)
+  try { localStorage.setItem(LAST_KIND, CAR.kind); } catch (e) { /* asked for at the next join then */ }
   for (const a of m.cars || []) carMsg(a);
 }
 // who sits in the passengers' seats: the own player is put into his, or let out of it

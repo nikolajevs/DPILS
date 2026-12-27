@@ -61,17 +61,20 @@ function lensGeometry(spec, front) {
 
 function lens(c, spec, front) {
   const geometry = front ? (spec.headGeo ??= lensGeometry(spec, true)) : (spec.tailGeo ??= lensGeometry(spec, false));
-  const color = front ? warm.clone().lerp(cool, spec.cool || 0) : red;
-  const material = worldSpace(new THREE.MeshBasicMaterial({
+  const m = new THREE.Mesh(geometry, lensMaterial(front ? warm.clone().lerp(cool, spec.cool || 0) : red));
+  m.renderOrder = 5; c.g.add(m);
+  return m;
+}
+function lensMaterial(color) {
+  return worldSpace(new THREE.MeshBasicMaterial({
     vertexColors: true, color, depthWrite: false, transparent: true,
     // Preserve the destination alpha: the contact shadow pass reads it as the surface's shadow weight.
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   }));
-  const m = new THREE.Mesh(geometry, material);
-  m.renderOrder = 5; c.g.add(m);
-  return m;
 }
+// a lit lens for the warm-up of the shaders (vehicles.js carSample), kept for good: the lamps of a car go with it, and the program with the last of them
+export const lensSample = () => new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), lensMaterial(red));
 
 export function disposeCarLights(c) {
   if (!c.lamps) return;

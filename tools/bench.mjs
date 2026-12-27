@@ -151,13 +151,13 @@ if (process.env.COLD) await page.addInitScript(salt => {
    of the card with everything waiting. GET /__bench/firsts: [the second of the page, the program, its vertices, the pictures] of each
    such first since the page was ready (or since the last reading) */
 if (process.env.FIRSTS) await page.addInitScript(() => {
-  const G = WebGL2RenderingContext.prototype, src = new WeakMap(), of = new WeakMap(), names = new WeakMap(), ids = new WeakMap(), cheap = new Set(), seen = new Set(), out = window.__firsts = []; let gl = null, prog = null, vao = null, fb = null, n = 0;
+  const G = WebGL2RenderingContext.prototype, src = new WeakMap(), of = new WeakMap(), names = new WeakMap(), ids = new WeakMap(), cheap = new Set(), seen = new Set(), out = window.__firsts = []; let gl = null, owner = null, prog = null, vao = null, fb = null, n = 0;
   const id = o => { if (!o) return 0; let k = ids.get(o); if (!k) ids.set(o, k = ++n); return k; }, wrap = (o, f, pre) => { const was = o[f]; o[f] = function (...a) { pre.call(this, a); return was.apply(this, a); }; };
   wrap(G, 'shaderSource', a => src.set(a[0], a[1])); wrap(G, 'attachShader', a => { const l = of.get(a[0]) || []; l.push(a[1]); of.set(a[0], l); });
-  wrap(G, 'useProgram', a => { prog = a[0]; }); wrap(G, 'bindVertexArray', a => { vao = a[0]; }); wrap(G, 'bindFramebuffer', a => { if (a[0] !== 0x8ca8) fb = a[1]; });
+  wrap(G, 'useProgram', function (a) { prog = a[0]; owner = this; }); wrap(G, 'bindVertexArray', a => { vao = a[0]; }); wrap(G, 'bindFramebuffer', a => { if (a[0] !== 0x8ca8) fb = a[1]; });
   const nameOf = p => { let k = names.get(p); if (!k) { const v = (of.get(p) || []).map(s => src.get(s) || '').join('\n'), g = r => (v.match(r) || [])[1] || ''; k = `${g(/SHADER_TYPE (\w+)/)} ${g(/SHADER_NAME (\S+)/)} ${[...new Set([...v.matchAll(/^#define (USE_\w+|DEPTH_PACKING \d+|NO_\w+|ALPHATEST|DOUBLE_SIDED|FLIP_SIDED)/gm)].map(m => m[1].replace('USE_', '')))].join(' ')} · ${[...v.matchAll(/^\s*(?:uniform|attribute|in) \w+(?: \w+)? (u[A-Z]\w+|a[A-Z]\w+)/gm)].map(m => m[1]).slice(-8).join(' ')}`; names.set(p, k); } return k; };
   const note = c => {
-    if (!prog || c.canvas?.id !== 'view' && c.canvas?.width < 300) return; const q = id(prog) + '/' + id(vao) + '/' + id(fb); if (cheap.has(q)) return; cheap.add(q); gl = c;
+    if (!prog || owner !== c || c.canvas?.id !== 'view' && c.canvas?.width < 300) return; const q = id(prog) + '/' + id(vao) + '/' + id(fb); if (cheap.has(q)) return; cheap.add(q); gl = c;
     const at = [], m = c.getProgramParameter(prog, 0x8b89) || 0; for (let i = 0; i < m; i++) { const a = c.getActiveAttrib(prog, i); if (!a || a.name.startsWith('gl_')) continue; const l = c.getAttribLocation(prog, a.name), on = c.getVertexAttrib(l, 0x8622); at.push(a.name + ':' + (on ? [c.getVertexAttrib(l, 0x8623), c.getVertexAttrib(l, 0x8625).toString(16), c.getVertexAttrib(l, 0x886a) ? 'n' : '', c.getVertexAttrib(l, 0x88fe) ? 'i' : ''].join('') : '-')); }
     let to = 'screen'; if (fb) { to = ''; for (let i = 0; i < 4; i++) { const t = c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8cd0); if (t) to += [c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8211), c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8212)].map(x => x.toString(16)).join('x') + ' '; } to ||= 'depth'; }
     const key = id(prog) + '|' + at.sort().join(' ') + '|' + to; if (seen.has(key)) return; seen.add(key); if (window.__city) out.push([+(performance.now() / 1000).toFixed(2), window.__city.STATE.warmView ? 'covered' : window.__city.STATE.mp ? 'fight' : 'lobby', nameOf(prog), at.join(' '), to]);
@@ -216,7 +216,7 @@ async function spikes(code, least) {
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
 async function play(steps, traced) {
-  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8'] });
+  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
   await page.evaluate(() => { const L = window.__late = { mark: '', list: [], on: true, seen: {} }; let last = 0; const step = now => { const d = now - last; if (last) { const s = L.seen[L.mark] ||= { frames: 0, longest: 0 }; s.frames++; s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([L.mark, Math.round(d), Math.round(window.__city.PERF.last), window.__city.renderer.info.programs.length]); performance.mark('LATE ' + L.mark + ' ' + Math.round(d)); } } last = now; if (L.on) requestAnimationFrame(step); }; requestAnimationFrame(step); });
   for (const [what, v] of steps) {
     if (what === 'mark') await page.evaluate(m => { window.__late.mark = m; performance.mark('STEP ' + m); }, v);
