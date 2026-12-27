@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Chatbox | chatbox/soundstage-63b | Звук боя, шаги, окружение, сведение и проверка | src/game/{mp,sfx,ambience,impacts}.js, src/game/sound-*.mjs, sounds/, tools/sound-*-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
