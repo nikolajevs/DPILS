@@ -1,7 +1,9 @@
 /* The houses of Rīgas iela, from the station to the railway, measured on street photographs (Mapillary, only looked at) unrolled
    into straight pictures of the fronts: to 20–40 cm along and up; the walls to the yards are invented (plain windows every
    three metres). The form of a description: src/fortress/town-houses.mjs, with what a street house has besides:
-     street  a house in a row: its roof ends at the party walls (src/fortress/town.js streetTop)
+     street  a house in a row: its roof ends at the party walls (src/fortress/town.js townRoof). Its heights are over the level
+             the house stands at, the ground at its highest corner; the pavement is mostly lower, so a threshold or the top of a
+             base can be under 0 (the steps to the floor are inside the door)
      gf      the ground floor up to h in its own colour and kind of render; top: the wall over h in its own
      K       shop: the glass of a shop front, no transom; glass: a glazed door
      sides   party: the wall to the next house, bare; yard: a wall to the yard, no string courses; split: [u, the colour of the
