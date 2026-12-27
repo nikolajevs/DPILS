@@ -1,8 +1,7 @@
 import { SET, onChange } from './settings.js';
 import { speaker, wakeSound } from './speaker.js';
 import { ROAD, buildingAt, waterAt } from '../world/data.js';
-import { TTILE } from '../core/env.js';
-import { tileKey, treeTiles } from '../world/trees.js';
+import { trunksNear } from './solids.js';
 import { canopy, landscape, rainfall } from './sound-scene.mjs';
 import { timeI } from '../render/lighting.js';
 import { bearing, neighbourhood, transitNear } from './acoustics.mjs';
@@ -72,7 +71,7 @@ function ambReport() {
   g.cancelScheduledValues(n); g.setTargetAtTime(0.52, n, 0.022); g.setTargetAtTime(1, n + 0.19, 0.48);
 }
 function probe(x, z) {
-  return { ...neighbourhood(x, z, buildingAt, waterAt, ROAD), ...canopy(x, z, treeTiles, tileKey, TTILE), day: timeI < 2 };
+  return { ...neighbourhood(x, z, buildingAt, waterAt, ROAD), ...canopy(x, z, trunksNear), day: timeI < 2 };
 }
 // Each loop has a circular crossfade baked into it. Add it when it has decoded
 // and is audible, and stop it once it has faded away. Keep the synthetic wind

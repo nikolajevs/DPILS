@@ -41,6 +41,8 @@ import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
 import { showRadio, showSpeakers } from './voice-hud.js';
 import { hushButton, hushNet, hushed, onHush } from './hush.js';
+import { blastAt } from './sound-scene.mjs';
+import { soundOcclusion } from './occlusion.mjs';
 import { ambQuiet, ambReport, ambRoom, ambStart, ambTick } from './ambience.js';
 import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
@@ -464,14 +466,30 @@ const EV = new THREE.Vector3(), EQ = new THREE.Quaternion(), ER = new THREE.Vect
 let actx = null;
 function ac() {   // the audio context of the game sounds, with one volume knob (the settings)
   if (!actx) {
-    actx = new (window.AudioContext || window.webkitAudioContext)(); actx.master = actx.createGain(); actx.master.gain.value = SET.vol;
-    const lim = gameLimiter(actx, speaker(actx));
-    actx.dull = actx.createBiquadFilter(); actx.dull.type = 'lowpass'; actx.dull.frequency.value = 20000; actx.dull.Q.value = 0.7;   // open; a blast close by shuts it for a few seconds (deafen)
-    actx.master.connect(actx.dull); actx.dull.connect(lim); actx.lim = lim;
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    actx.volume = actx.createGain(); actx.volume.gain.value = SET.vol;
+    actx.lim = gameLimiter(actx, speaker(actx));
+    actx.volume.connect(actx.lim);
+    newScene();
   }
   wakeSound(actx); return actx;
 }
-onChange(() => { if (actx) actx.master.gain.value = SET.vol; if (voice) voice.setVolume(SET.voiceVol); });
+// A fresh input on re-entry keeps already scheduled distant reports and tails
+// in the old match. The volume knob also controls ringing, past the ear filter.
+function newScene() {
+  actx.master = actx.createGain();
+  actx.dull = actx.createBiquadFilter(); actx.dull.type = 'lowpass'; actx.dull.frequency.value = 20000; actx.dull.Q.value = -3;
+  actx.master.connect(actx.dull); actx.dull.connect(actx.volume);
+}
+function silenceScene() {
+  if (!actx) return;
+  const old = actx.dull, fader = actx.master;
+  fader.gain.setTargetAtTime(0, actx.currentTime, 0.012);
+  setTimeout(() => old.disconnect(), 150);
+  if (ringing) { ringing.stop(); ringing = null; }
+  newScene();
+}
+onChange(() => { if (actx) actx.volume.gain.value = SET.vol; if (voice) voice.setVolume(SET.voiceVol); });
 stormAudio.thunder = (vol, d, pan) => thunderSound(ac(), actx.master, vol, d, pan);   // the storm speaks through the game's own audio: one context, one volume knob
 stormAudio.zap = vol => stormZap(ac(), actx.master, vol);
 stormAudio.arc = (vol, pan) => arcCrackle(ac(), actx.master, vol, pan);
@@ -494,14 +512,22 @@ carInit({   // the cars of the garage (vehicles.js): the socket, the living play
   bodies: () => [...remotes.values()].filter(r => r.group.visible).map(r => ({ id: r.id, x: r.group.position.x, y: r.group.position.y, z: r.group.position.z })),
 });
 // a blast close by (k: 1 at the heart, 0 at the edge): after its bang the world goes dull and the ears ring, the closer the longer
+let ringing = null;
 function deafen(k, delay) {
+  if (k < 0.045) return;
   try {
     ac(); const now = actx.currentTime, t0 = now + delay + 0.07, f = actx.dull.frequency;
     f.cancelScheduledValues(now); f.setValueAtTime(f.value, now);
     f.setTargetAtTime(250 + 2200 * (1 - k), t0, 0.015); f.setTargetAtTime(20000, t0 + 0.4 + 1.4 * k, 0.5 + 1.1 * k);
-    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 3300 + Math.random() * 1000;
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.045 * k * SET.vol, t0 + 0.08); g.gain.setTargetAtTime(0, t0 + 0.3, 0.45 + 0.9 * k);
-    o.connect(g); g.connect(actx.lim); o.start(t0); o.stop(t0 + 7);   // the ring is past the dull ears: it is in them
+    if (ringing) ringing.stop();
+    const o = actx.createOscillator(), g = actx.createGain();
+    const pitch = 3050 + Math.random() * 480;
+    o.frequency.setValueAtTime(pitch, t0); o.frequency.exponentialRampToValueAtTime(pitch * 0.96, t0 + 1.7);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.017 * k, t0 + 0.095);
+    g.gain.setTargetAtTime(0, t0 + 0.23, 0.28 + 0.53 * k);
+    o.connect(g); g.connect(actx.volume); o.start(t0); o.stop(t0 + 5);
+    const voice = ringing = { stop() { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, actx.currentTime, 0.008); o.stop(actx.currentTime + 0.06); } };
+    o.onended = () => { if (ringing === voice) ringing = null; };
   } catch (e) {}
 }
 function bang(vol, low) {
@@ -548,7 +574,11 @@ function zoneSoundTick(now0 = false) {
   }
 }
 function stopZoneSounds() { for (const h of zoneSnd.values()) h.stop(); zoneSnd.clear(); }
-function spot(x, y, z) { SV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const d = SV.length(); return { d, pan: d > 0.5 ? 0.85 * SV.x / Math.max(0.5, Math.hypot(SV.x, SV.z)) : 0 }; }
+function spot(x, y, z) {
+  SV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+  const d = SV.length(), r = Math.max(0.5, Math.hypot(SV.x, SV.z));
+  return { d, pan: 0.85 * SV.x / r, rear: Math.max(0, SV.z / r) };
+}
 // the houses round the ear, for the echo of the shots (sfx.js setRoom): eight rays at the height of the head find the
 // facades (and the hills) a shot slaps back from, one up a roof overhead. Four times a second, from wherever the camera is
 let roomAt = 0;
@@ -563,11 +593,9 @@ function roomTick(now) {
   const roof = headroom(o[0], o[2], o[1] - 0.35) < o[1] + 30 || wallPath(o, [0, 1, 0], 30) < 30;
   try { ambRoom(setRoom(actx, actx.master, walls, roof)); } catch (err) {}
 }
-// a house (or a hill) between the ear and a sound d m away at x, y, z: 1, else 0 — the shot comes dull, round the corner
-function occluded(x, y, z, d) {
-  if (d < 4) return 0;
-  const e = camera.matrixWorld.elements, o = [e[12], e[13], e[14]], k = 1 / Math.max(1e-6, Math.hypot(x - o[0], y - o[1], z - o[2]));
-  return wallPath(o, [(x - o[0]) * k, (y - o[1]) * k, (z - o[2]) * k], d - 1.5) < d - 2 ? 1 : 0;
+function occluded(x, y, z) {
+  const e = camera.matrixWorld.elements;
+  return soundOcclusion(e[12], e[13], e[14], x, y, z, buildingAt, groundH, headroom);
 }
 // the volumes of the shots, in the order of WEAPONS: measured (K-weighted loudness of the first 400 ms of your own shot,
 // sfx.js shotSound, before the limiter) to stand against the AK as the guns do — the СВД 2.5 dB and the shotgun 2 dB over
@@ -609,7 +637,7 @@ function otherShot(m, rs) {
   if (s.d < 60 && m.rays && m.rays[0]) { const d = m.rays[0]; near.x = from[0] + d[0] * 0.9; near.y = from[1] - 0.15 + d[1] * 0.9; near.z = from[2] + d[2] * 0.9; near.t = 0; near.pow = 0.8 * (1 - s.d / 60); }   // its flash lights the street
   if (s.d < hear) {
     if (s.d < 32) ambReport();
-    let real = false; try { real = shotSound(ac(), actx.master, m.w, (SHOT_VOL[m.w] ?? 0.5) * (1 - s.d / hear) * 25 / (25 + s.d), s.d, s.pan, occluded(...from, s.d)); } catch (e) {}
+    let real = false; try { real = shotSound(ac(), actx.master, m.w, (SHOT_VOL[m.w] ?? 0.5) * (1 - s.d / hear) * 25 / (25 + s.d), s.d, s.pan, occluded(...from), s.rear); } catch (e) {}
     if (!real) bang((m.w === 2 ? 0.7 : m.w === 1 ? 0.5 : (wf.vol ?? FEEL.vol) * 0.85) * (1 - s.d / hear), true);
   }
   let heard = 0, close = 9, at = null;
@@ -688,7 +716,7 @@ function glShot(m) {
   if (s.d < hear) {
     if (s.d < 32) ambReport();
     const v = (1 - s.d / hear) * 25 / (25 + s.d);
-    let real = false; try { real = shotSound(ac(), actx.master, 8, SHOT_VOL[8] * v, s.d, s.pan, occluded(...p, s.d)); } catch (e) {}
+    let real = false; try { real = shotSound(ac(), actx.master, 8, SHOT_VOL[8] * v, s.d, s.pan, occluded(...p), s.rear); } catch (e) {}
     if (!real) { bang(WEAPONS[8].vol * 0.85 * (1 - s.d / hear), true); tone(120, 45, 0.18, 0.3 * v, 'sine', s.d / 340); }
   }
 }
@@ -838,7 +866,7 @@ function otherReload(r, p, now) {
   const { d, pan } = spot(p.x, p.y, p.z);
   if (d >= 22) return;
   const v = 0.5 * (1 - d / 24) ** 1.5;
-  hand(stage, v, event.w, d, pan, !!occluded(p.x, p.y, p.z, d));
+  hand(stage, v, event.w, d, pan, occluded(p.x, p.y, p.z));
 }
 // where in the reload clip of the arms the hands are (0…1; the old magazine out at 0.21, the new one in at 0.5, the bolt
 // at 0.58–0.8). A quick change hurries past the bolt; a tube takes the hand from the belt to the port again for each round
@@ -1082,7 +1110,7 @@ function leaveGame(again) {
   for (const id of [...remotes.keys()]) dropRemote(id);
   carClear();   // the cars of the fight (vehicles.js)
   marks.clear(); cargoSelf(0);
-  clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); ambQuiet();
+  clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); clearDrones(); ambQuiet(); silenceScene();
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
@@ -1103,15 +1131,22 @@ let bannerT = 0;
 // a blast where the server says (a grenade's 'boom', a drone's 'dboom'): the fireball and the smoke, the bang, the windows
 // round it, the white of the flash and the deafness close by; K scales the reach (the RG-6's round 0.75, a drone 1.15 and by its kind)
 function blastFx(m, K) {
-  const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = Math.min(1.2, (1 - dd / hear) * K); let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
-  if (dd < 48) ambReport();
-  if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); return; }   // under water: no flash, a dull thump
+  const surf = boomNade(m), s = spot(m.x, m.y, m.z), dd = Math.hypot(m.x - P.x, m.z - P.z);
+  if (s.d < 300) {
+    const occ = occluded(m.x, m.y, m.z);
+    const { level, shock } = blastAt(s.d, K, occ, m.w != null);
+    let real = false;
+    try { real = boomSound(ac(), actx.master, 1.1 * level, s.d, s.pan, surf, occ); } catch (e) {}
+    if (!real) { bang(1.1 * level, true); tone(80, 35, 0.6, 0.5 * level, 'sine'); }
+    if (s.d < 48) ambReport();
+    if (!MP.dead) deafen(shock, s.d / 340);
+  }
+  if (m.w != null) return;
   glassBlast(m.x, m.y, m.z, K < 1 ? 6 : 9 * K); carGlassBlast(m.x, m.y, m.z, 7 * K);   // the windows round it go (glass.js)
   if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
     const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
     el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
   }
-  if (dd < 11 * K && !MP.dead) deafen(1 - dd / (11 * K), dd / 340);
 }
 function banner(text, cls) { const b = el('mpBanner'); b.textContent = text; b.className = 'mp-banner ' + (cls || ''); b.hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, 3200); }
 /* The next place is chosen before it is asked for — in the lobby, and while the player lies dead — so that its houses,
@@ -1963,7 +1998,7 @@ function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380);
 function mpTick(dt) {
   if (!MP.on) return;
   const now = performance.now(), t = NET.view(now);   // t: the moment of the fight on the screen, by the server's clock
-  if (voice) voice.update(); ambTick(dt, camera.matrixWorld.elements, TX.solid); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
+  if (voice) voice.update(); ambTick(dt, camera.matrixWorld.elements, TX.solid, stormOn() ? stormState.disp : null); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
   reloadTick(now); recoilTick(dt, now); swayTick(dt); MP.supp = Math.max(0, MP.supp - dt / 2.4);
   P.steady = MP.scope && !MP.dead && !MP.reloadAt && !!aimMode();   // the sights are coming up or at the eye: no sprint (player.js step)
   { const dim = $('mpSupp'), k = MP.supp > 0.04 && !MP.dead ? MP.supp : 0; if (dim.hidden === k > 0) dim.hidden = !k; if (k) dim.style.opacity = (0.85 * k).toFixed(2); }
@@ -2121,12 +2156,12 @@ function stepAt(at) {
   if (b) return floorSurface(b.wh, at.x, at.y, at.z);
   return hardGround(at.x, at.z) ? 'concrete' : 'grass';
 }
-function footstep(vol, pan, low, at, run = false, d = 0, behind = false) {   // at: whose step, for the broken glass under it (glass.js)
+function footstep(vol, pan, low, at, run = false, d = 0, behind = 0, rear = 0) {   // at: whose step, for the broken glass under it (glass.js)
   try {
     ac();
-    const glass = at ? glassUnder(at.x, at.y, at.z) : 0; if (glass > 0) glassSound(actx, actx.master, 'step', vol * (2.5 + 3.5 * glass), 0, pan);
+    const glass = at ? glassUnder(at.x, at.y, at.z) : 0; if (glass > 0) glassSound(actx, actx.master, 'step', vol * (2.5 + 3.5 * glass), d, pan, behind);
     const surf = stepAt(at);
-    if (stepSound(actx, actx.master, surf, vol * 2, pan, low, run, d, behind)) return;   // Kenney, then the fallback below
+    if (stepSound(actx, actx.master, surf, vol * 2, pan, low, run, d, behind, rear)) return;
     if (!noise) { const n = Math.floor(actx.sampleRate * 0.09); noise = actx.createBuffer(1, n, actx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
     const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), p = actx.createStereoPanner();
     s.buffer = noise; s.playbackRate.value = (low ? 0.55 : 0.85) + Math.random() * 0.3; f.type = 'lowpass'; f.frequency.value = (behind ? 430 : surf === 'grass' ? 850 : 2300) * (0.85 + Math.random() * 0.3) * (low ? 0.6 : 1); g.gain.value = vol; p.pan.value = Math.max(-1, Math.min(1, pan));
@@ -2188,13 +2223,17 @@ function remoteSteps(r, p, now) {
   r.vy = (r.vy || 0) + (vy - (r.vy || 0)) * k; r.air = Math.abs(r.vy) > 2;
   r.climb = warp ? null : ladderOn(p.x, p.z, feet);   // on a fire ladder: no flight, a ring of the rungs every 0.6 m
   if (r.climb) { r.air = false; r.cy = (r.cy || 0) + Math.abs(feet - (r.ly ?? feet)); r.ly = feet; r.sy = p.y;
-    if (r.cy >= 0.6) { r.cy = 0; const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz, feet - P.y); if (d < 35) { try { ac(); rungSound(actx, actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (Math.hypot(dx, dz) || 1)); } catch (e) {} } }
+    if (r.cy >= 0.6) {
+      r.cy = 0;
+      const { d, pan } = spot(p.x, feet, p.z);
+      if (d < 35) try { rungSound(ac(), actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, pan, occluded(p.x, p.y, p.z)); } catch (e) {}
+    }
     return; }
   r.ly = feet;
   // in the water: the others' strokes and sloshes instead of their steps, a splash where one comes down into it
   const inW = !warp && wet(p.x, p.z) && feet < WB.surf - 0.15, wd = inW ? WB.surf - feet : 0, wasIn = r.inW; r.inW = inW;
   if (inW) {
-    const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz), right = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (d || 1);
+    const { d, pan: right } = spot(p.x, WB.surf, p.z);
     if (!wasIn && wasIn !== undefined && r.vy < -3 && d < 60) { try { ac(); splashSound(actx, actx.master, Math.min(1, 0.35 - r.vy / 16) * Math.pow(1 - d / 60, 2), d, right); } catch (e) {} }
     r.sy = p.y; r.stride += moved; const swim = wd > SWIM.sub - 0.1;
     if (moved / secs > 20 || r.stride < (swim ? 1.6 : 2.1)) return; r.stride = 0;
@@ -2203,14 +2242,12 @@ function remoteSteps(r, p, now) {
   }
   if (moved / secs > 20 || moved < 0.002 || (p.h || 1.7) < 1.5 || Math.abs(p.y - (r.sy ?? p.y)) > 0.15) { r.sy = p.y; return; }   // a jump, a crouch, a teleport or standing still: no steps
   r.sy = p.y; const run = moved / secs > 8; r.stride += moved; if (r.stride < (run ? 3 : 2.1)) return; r.stride = 0;   // the run threshold sits between the jog (6) and the sprint (11)
-  const dx = p.x - P.x, dz = p.z - P.z, dy = p.y - P.y, d = Math.hypot(dx, dy, dz); if (d > 40) return;
-  const right = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (d || 1);
-  // Follow the line between the two storeys, keeping material independent of obstruction.
-  if (r.losT == null || now - r.losT > 350) {
+  const { d, pan, rear } = spot(p.x, p.y, p.z); if (d > 40) return;
+  if (r.losT == null || now - r.losT > 240) {
     r.losT = now;
-    r.muffled = d > 1 && freePath([P.x, P.y, P.z], [dx / d, dy / d, dz / d], d) < d - 0.5;
+    r.muffled = occluded(p.x, feet + 0.24, p.z);
   }
-  footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (r.muffled ? 0.4 : 1), right, false, p, run, d, r.muffled);
+  footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (1 - 0.6 * r.muffled), pan, false, p, run, d, r.muffled, rear);
 }
 // the markers over the players, as shooters do it: a green chevron over a teammate (through walls, up to 250 m), a red one
 // over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m

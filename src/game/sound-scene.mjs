@@ -2,24 +2,18 @@
 // Return the centre of the canopy and an actual perch, weighted towards the ear.
 // No world scan, no dependence on the draw distance or the selected tree LOD.
 const unit = v => Math.min(1, Math.max(0, v));
-function canopy(x, z, tiles, key, size) {
+function canopy(x, z, trunksNear) {
   const r = 34;
   let weight = 0, tx = 0, tz = 0, perch = null, best = Infinity;
-  for (let i = Math.floor((x - r) / size); i <= Math.floor((x + r) / size); i++) {
-    for (let j = Math.floor((z - r) / size); j <= Math.floor((z + r) / size); j++) {
-      const coords = tiles.get(key(i, j))?.w?.xz;
-      if (!coords) continue;
-      for (let k = 0; k < coords.length; k += 2) {
-        const dx = coords[k] - x, dz = coords[k + 1] - z, d2 = dx * dx + dz * dz;
-        if (d2 >= r * r) continue;
-        const w = (1 - d2 / (r * r)) ** 3;
-        weight += w; tx += dx * w; tz += dz * w;
-        // A bird on a tree a few metres away stays put when passing under it.
-        const score = Math.abs(d2 - 100);
-        if (score < best) { best = score; perch = [coords[k], coords[k + 1]]; }
-      }
-    }
-  }
+  trunksNear(x, z, r, (px, pz) => {
+    const dx = px - x, dz = pz - z, d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return;
+    const w = (1 - d2 / (r * r)) ** 3;
+    weight += w; tx += dx * w; tz += dz * w;
+    // A bird on a tree a few metres away stays put when passing under it.
+    const score = Math.abs(d2 - 100);
+    if (score < best) { best = score; perch = [px, pz]; }
+  });
   return { trees: 1 - Math.exp(-weight / 3), tx: tx / (weight || 1), tz: tz / (weight || 1), perch };
 }
 
