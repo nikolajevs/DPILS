@@ -815,6 +815,8 @@ export function driveStep(c, inp, dt, env) {
   const frontLoad = c.loads[0] + c.loads[1];
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
   const u0 = c.v;
+  const slow = !dsc && u0 >= 0 && c.gear >= 0 && !hand ? clamp((16 - Math.hypot(u0, c.vl)) / 5, 0, 1) : 0;
+  const tight = slow * clamp((Math.abs(c.key) - 0.35) / 0.45, 0, 1) * clamp((thr - 0.25) / 0.55, 0, 1);
   // Self-align the front wheels progressively as the front axle slips (below highway speed, or in a slide). Releasing the steering unwinds a slide.
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
@@ -826,7 +828,9 @@ export function driveStep(c, inp, dt, env) {
   const gripSteer = (key * sMax + bf * (0.85 - 0.35 * Math.abs(key))) * (1 - hs) + key * (sMax + AH) * hs;
   const slideSteer = bf + key * Math.max(sMax, 0.16);
   const lim = S.steer + (S.lock - S.steer) * sl;
-  const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
+  const roadSteer = gripSteer + (slideSteer - gripSteer) * sl;
+  const tightSteer = key * 0.16 + (bf * key < 0 ? Math.atan2(c.vl + c.r * a, u0) : Math.min(Math.abs(bf), 0.16) * key);
+  const want = clamp(roadSteer + (tightSteer - roadSteer) * tight, -lim, lim);
   const steerStep = ((sMax + AH * hs) * (8 - 2 * Math.abs(str)) + 3 * sl) * dt;
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
@@ -991,7 +995,7 @@ export function driveStep(c, inp, dt, env) {
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
         // With DSC on the wheels are never let past it; off, the gas spins them up in a turn, in a slide and pulling away.
         const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * clamp((9 - u) / 4, 0, 1));
-        const wsMax = KP * V * (gripSlip + 4.5 * holdSlide), band = 0.25 * wsMax;
+        const wsMax = KP * V * (gripSlip + 4.5 * holdSlide) + tight * (3 + 0.6 * Math.abs(rl)) * clamp((11 - Math.hypot(u, vl)) / 4, 0, 1), band = 0.25 * wsMax;
         /* each wheel of the axle on its own patch of road: the inner one goes slower in a turn (u ∓ t2·r). The
            differential's spin e (0: each wheel rolls its own path) adds to the left wheel's spin and takes from the
            right one's; each pulls against its own slip with its own grip */
@@ -1071,10 +1075,11 @@ export function driveStep(c, inp, dt, env) {
           c.r += load * clamp(DSC.yaw * (rT - r), -DSC.cap, DSC.cap) * h;
           esc = Math.max(esc, load * clamp((Math.abs(br) - DSC.hold - 0.03) / 0.08, 0, 1));
         } else {
-          const slide = clamp((Math.abs(br) - 0.09) / 0.12, 0, 1), path = (u * Fl - vl * Fu) / (way * way);
-          const want = -c.key * S.beta * (DRIFT.angle + DRIFT.angleK * Math.max(0, thr)), rT = path + DRIFT.beta * (bt - want);
+          const slide = Math.max(tight, clamp((Math.abs(br) - 0.09) / 0.12, 0, 1)), path = (u * Fl - vl * Fu) / (way * way);
+          const want = -c.key * S.beta * (DRIFT.angle + DRIFT.angleK * Math.max(0, thr) + 0.16 * tight), rT = path + (DRIFT.beta + 0.8 * tight) * (bt - want);
           c.r += slide * load * clamp(DRIFT.yaw * (rT - r), -DRIFT.cap, DRIFT.cap) * h;
-          const push = DRIFT.push * slide * load * Math.max(0, thr) * clamp((S.maxV * 0.6 - way) / 5, 0, 1) * h;   // the slide keeps its speed under the gas
+          const boost = DRIFT.push + tight * clamp((6.8 - way) * 2.2, -DRIFT.push, 3);
+          const push = boost * slide * load * Math.max(0, thr) * clamp((S.maxV * 0.6 - way) / 5, 0, 1) * h;   // the slide keeps its speed under the gas
           c.v += push * u / way; c.vl += push * vl / way;
         }
       }
