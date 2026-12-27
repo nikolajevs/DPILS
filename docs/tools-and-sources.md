@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `codex/drift-control-01a2b8e4` | Управление в дрифте, вход, перекладка и выход из заноса | `server/vehicles.mjs`, `src/game/vehicles.js`, `tools/car-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
