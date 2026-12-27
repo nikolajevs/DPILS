@@ -391,7 +391,7 @@ async function startDepth() {
   scene.updateMatrixWorld(true);
   scene.traverse(o => {
     const mt = o.material; if (!o.isMesh || !(o.renderOrder > -50 && o.renderOrder < -29.5) || o.renderOrder === -40 || !o.geometry.index || !mt || Array.isArray(mt) || mt.colorWrite === false || mt.transparent || mt === M_MARK) return;   // the markings lie on the asphalt and the sidewalks, which have lowered the grid under them
-    const e = o.matrixWorld.elements; list.push({ pos: o.geometry.attributes.position.array, index: o.geometry.index.array, ox: e[12], oy: e[13], oz: e[14], asph: mt === M_ASPH });
+    const e = o.matrixWorld.elements; list.push({ pos: o.geometry.attributes.position.array, index: o.geometry.index.array, ox: e[12], oy: e[13], oz: e[14], asph: mt === M_ASPH || o.userData.clear === true });   // clear: a paved street that lies on the ground itself, as the asphalt does (Rīgas iela)
   });
   sagging = sagOf(list, baseSurf && BASESUB, RING_AREAS); baseSurf = null;
 }

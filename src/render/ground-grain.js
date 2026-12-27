@@ -74,7 +74,13 @@ vec4 earthGrain(vec2 p, vec2 dx, vec2 dy) {
      0  the rounded stones of the old town (Rīgas iela by the park): courses 16 cm wide along the walk, 14–22 cm long
      1  the 20 × 10 cm brick in courses along the walk (Saules iela, Vienības laukums)
      2  the same brick in herringbone (Saules iela)
-     3  slabs of 35 cm in courses (the walks of the pedestrian Rīgas iela)
+     3  slabs of 35 cm in courses
+     4  red clinker of 27 × 13.5 cm, some bricks plum, some grey, here and there a whole patch of plum (the red band of Rīgas iela)
+     5  slabs of 30 × 27 cm, one in seven darker (the walks of the pedestrian Rīgas iela)
+     6  old cobbles in courses of 18 cm, 23–37 cm long: red, grey, blue and buff (the patches under its trees)
+     7  large pale slabs of 60 × 30 cm (Rīgas iela by "Solo")
+     8  no stones: iron, a drain, a lid
+     9  round field stones of 13–17 cm with wide joints (beside the carriageway of Rīgas iela by the park)
    A stone has a tone, a tint and a lean of its own, now and then it is a darker one; its face is the washed concrete
    of the array, shifted from stone to stone, its arris is worn off, sand lies in the joint and moss grows in it (moss).
    The joints are filtered by the pixel: sharp near the eye, a quieter net farther on, and in the end their share of the
@@ -83,19 +89,30 @@ vec4 earthGrain(vec2 p, vec2 dx, vec2 dy) {
 const PAVERS_GLSL = `
 vec3 pavers(inout vec3 c, vec2 q, float kind, vec2 dx, vec2 dy, float moss) {
   vec2 fw = abs(dx) + abs(dy) + 1e-5, id, r, hs; float R = 0.003, jw = 0.0021;
-  if (kind < 0.5) {
-    float row = floor(q.y / 0.16), x = q.x / 0.18 + 7.0 * h12(vec2(row, 3.0)), i = floor(x), a = i + 0.5 * h12(vec2(i, row)) - 0.25, b = i + 0.75 + 0.5 * h12(vec2(i + 1.0, row));
+  if (kind > 7.5 && kind < 8.5) return vec3(0.0, 0.0, 1.0);
+  if (kind < 0.5 || (kind > 5.5 && kind < 6.5) || kind > 8.5) {
+    vec2 m = kind < 0.5 ? vec2(0.18, 0.16) : kind < 6.5 ? vec2(0.3, 0.18) : vec2(0.17, 0.15);
+    float row = floor(q.y / m.y), x = q.x / m.x + 7.0 * h12(vec2(row, 3.0)), i = floor(x), a = i + 0.5 * h12(vec2(i, row)) - 0.25, b = i + 0.75 + 0.5 * h12(vec2(i + 1.0, row));
     if (x < a) { i -= 1.0; b = a; a = i + 0.5 * h12(vec2(i, row)) - 0.25; } else if (x > b) { i += 1.0; a = b; b = i + 0.75 + 0.5 * h12(vec2(i + 1.0, row)); }
-    id = vec2(i, row); r = vec2((x - 0.5 * (a + b)) * 0.18, (fract(q.y / 0.16) - 0.5) * 0.16); hs = vec2((b - a) * 0.09, 0.08); R = 0.02; jw = 0.0036;
+    id = vec2(i, row); r = vec2((x - 0.5 * (a + b)) * m.x, (fract(q.y / m.y) - 0.5) * m.y); hs = 0.5 * vec2((b - a) * m.x, m.y); R = 0.02; jw = 0.0036;
+    if (kind > 8.5) { R = 0.062; jw = 0.011; }
   } else if (kind > 1.5 && kind < 2.5) {
     vec2 u = q * 10.0, k = floor(u); float t = mod(k.x - k.y, 4.0); bool lies = t < 1.5;
     vec2 s = lies ? vec2(2.0, 1.0) : vec2(1.0, 2.0); id = k - (lies ? vec2(step(0.5, t), 0.0) : vec2(0.0, step(t, 2.5))); r = (u - id - 0.5 * s) * 0.1; hs = s * 0.05;
   } else {
-    vec2 s = kind < 1.5 ? vec2(0.2, 0.1) : vec2(0.35); vec2 u = q / s; u.x += 0.5 * mod(floor(u.y), 2.0); id = floor(u); r = (u - id - 0.5) * s; hs = 0.5 * s;
+    vec2 s = kind < 1.5 ? vec2(0.2, 0.1) : kind < 3.5 ? vec2(0.35) : kind < 4.5 ? vec2(0.27, 0.135) : kind < 5.5 ? vec2(0.3, 0.27) : vec2(0.6, 0.3); vec2 u = q / s; u.x += 0.5 * mod(floor(u.y), 2.0); id = floor(u); r = (u - id - 0.5) * s; hs = 0.5 * s;
   }
   vec2 g = hs - abs(r), z = fw / (2.0 * hs); float wide = max(fw.x, fw.y), h1 = h12(id + 3.1), h2 = h12(id * 1.7 + 11.0), h3 = h12(id * 2.3 + 5.7);
   float each = 1.0 / (1.0 + dot(z, z)), arris = 1.0 - smoothstep(0.004, 0.022, wide), near = 1.0 - smoothstep(0.004, 0.016, pixelOf(dx, dy));
   vec3 s = c * mix(1.0, 0.86 + 0.28 * h1, each) * (1.0 + vec3(0.09, 0.0, -0.1) * (h2 - 0.5) * each) * (1.0 - 0.2 * step(0.92, h3) * each);
+  if (kind > 3.5) {   // the colours of the mixed ones
+    vec3 w = vec3(1.0);
+    if (kind < 4.5) w = h3 > 0.94 || (h1 > 0.25 && h12(floor(id / vec2(4.0, 9.0)) + 0.7) > 0.93) ? vec3(0.74, 0.62, 0.74) : h2 < 0.09 ? vec3(0.66, 0.86, 1.02) : vec3(1.03, 0.98, 0.96);
+    else if (kind < 5.5) w = vec3(h3 > 0.86 ? 0.86 : 1.02);
+    else if (kind > 8.5) w = h1 < 0.3 ? vec3(1.08, 0.94, 0.88) : h1 < 0.6 ? vec3(0.84, 0.88, 0.93) : h1 < 0.8 ? vec3(1.16, 1.1, 1.0) : vec3(0.76, 0.75, 0.76);
+    else if (kind < 6.5) w = h1 < 0.36 ? vec3(1.12, 0.86, 0.78) : h1 < 0.64 ? vec3(0.8, 0.88, 0.97) : h1 < 0.82 ? vec3(1.22, 1.1, 0.96) : vec3(0.76, 0.72, 0.74);
+    s *= mix(vec3(1.0), w, each);
+  }
   vec2 n = (vec2(h2, h3) - 0.5) * 0.07 * each; float grey = 1.0;
   if (near > 0.0) {
     vec4 t = grainOf(textureGrad(uGrain, vec3((q + vec2(h1, h2) * 1.1) / 1.1, ${LAYER.concrete}.0), dx / 1.1, dy / 1.1));
