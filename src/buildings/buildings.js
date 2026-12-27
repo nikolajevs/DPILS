@@ -8,7 +8,6 @@ import { townHouse, townRoof } from '../fortress/town.js';
 import { fuelDrops } from '../landmarks/fuel.js';
 import { serviceDrops } from '../landmarks/service.js';
 import { spwDrops } from '../landmarks/speedway.js';
-import { LM_OWNED } from '../landmarks/rigas.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
@@ -173,13 +172,13 @@ function building(id, late = null) {
       if (fort) { BLD[bid].shut = false; if (hall?.hand) openHalls(hall, BLD[bid]); else lmHall(); return; }   // a magazine: solid for the bullets and on the map, its walls for the body are those of the model; an arsenal: open (src/fortress/halls.js)
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
       // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
-      if (hall?.landmark) { openLandmark(hall, BLD[bid]); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks, its walk and its inside by its plan (src/landmarks/hand-plans.mjs)
+      if (hall?.landmark) { openLandmark(hall, BLD[bid]); return; }   // drawn by buildLandmarks, its walk and its inside by its plan (src/landmarks/hand-plans.mjs)
       if (hall) hallCollision(hall);
       else if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
       c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
       // a store (shops-plan.mjs) whose walls a landmark draws: open, its inside is drawn by shop-draw.js
       const shop = () => { if (!hall?.shop) { lmHall(); return; } openShop(hall, BLD[bid], gb, hallFa, SHOPS); roofSet(bid, { k: 0, y: hall.h - 0.45, wt: hall.h }, gb, c0, c1, rings); };
-      if (lmOwns(outer, bb)) { shop(); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks
+      if (lmOwns(outer, bb)) { shop(); return; }   // drawn by buildLandmarks
       if (schClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a school: its roof is drawn now, its walls by lmSchools
       if (shopClaim(id, rec, rings, outer, bb)) { shop(); return; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     }
@@ -188,7 +187,7 @@ function building(id, late = null) {
     // small building but a hollow one or a church; a standard block draws its own as before (serBuild into T)
     const whole = small && !hall && !(style >= 8 && style <= 11), G = late ? (whole ? late.set : SINKS) : whole ? SINKS : small ? T.d : T.m, D = late ? late.set : SINKS, K = late ? late.K : NOPEN, N = late ? late.N : NOPEN;
     let near = false;   // whether it has parts for near-parts.js
-    const town = late ? null : townOf(rec);   // a house inside the fortress: its walls as described are built with the fortress (src/fortress/town.js)
+    const town = late ? null : townOf(rec);   // a house inside the fortress or on Rīgas iela: its walls as described are built with the fortress (src/fortress/town.js)
     if (town) {
       if (hall) { for (const w of hall.wins) w.tint = hb(town.win?.c || '#d8d4c8'); drawHouse(hall, G, gb, BLD[bid], hallFa, seed); if (hall.doors?.some(d => d.shop)) drawTenantShop(hall, gb, hallFa); }
       const roof = townRoof(G.roof, town, outer, seed);
