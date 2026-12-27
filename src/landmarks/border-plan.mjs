@@ -51,10 +51,10 @@ const THINGS = [
   ...[-2.5, 0, 2.5].map(d => ['stack', 34 + d, 0, 1.2, 0.3, 1.7]), ...both(s => [6, 8.45, 10.9].map(v => ['stack', 34, s * v, 0.3, 1.2, 1.7])),
 ];
 
-// the wire fence along the line, without the road and the footpath: pieces [x, z, x, z] of no more than STEP metres
+// the wire fence along the line, without the road, the footpath and the big board between them: pieces [x, z, x, z] of no more than STEP metres
 const FENCE_H = 2.1, STEP = 3;
 function fencePieces() {
-  const runs = [[[EDGE + 12, Z0], LINE[0], LINE[1], LINE[2], bdAt(0, WALKWAY[0] - WALKWAY[1])], [bdAt(0, WALKWAY[0] + WALKWAY[1]), bdAt(0, -12.7)], [bdAt(0, -8.5), bdAt(0, -8.1)], [bdAt(0, 8.1), LINE[3], LINE[4], LINE[5], [EDGE + 12, Z1]]], out = [];
+  const runs = [[[EDGE + 12, Z0], LINE[0], LINE[1], LINE[2], bdAt(0, WALKWAY[0] - WALKWAY[1])], [bdAt(0, 8.1), LINE[3], LINE[4], LINE[5], [EDGE + 12, Z1]]], out = [];
   for (const r of runs) for (let i = 1; i < r.length; i++) {
     const [ax, az] = r[i - 1], [bx, bz] = r[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / STEP)), P = k => [ax + (bx - ax) * k / n, az + (bz - az) * k / n];
     for (let k = 0; k < n; k++) out.push([...P(k), ...P(k + 1)]);

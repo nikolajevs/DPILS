@@ -19,7 +19,7 @@ const EDGE_FOG = `float edgeFog(vec3 r, float L) {
   float z = cameraPosition.z + r.z * (t0 + min(l, 40.0) * 0.5), a = r.y / ${f(HIGH)}, q = clamp(a * l, -6.0, 60.0);
   float w = 1.0 - smoothstep(${f(HALF - FADE)}, ${f(HALF)}, abs(z - ${f(MID)})); if (w <= 0.0) return 0.0;
   float B = exp(-clamp((cameraPosition.y + r.y * t0 - ${f(LAND)}) / ${f(HIGH)}, -0.5, 40.0)), E = exp(-q), s;
-  if (abs(q) < 0.05) s = l * (d * (1.0 - 0.5 * q) + g * l * (0.5 - q / 3.0)); else { a = q / l; s = d * (1.0 - E) / a + g * (1.0 - E * (1.0 + q)) / (a * a); }
+  if (abs(q) < 0.05) s = l * (d * (1.0 - 0.5 * q) + g * l * (0.5 - q / 3.0)); else s = d * (1.0 - E) / a + g * (1.0 - E * (1.0 + q)) / (a * a);
   return ${f(K)} * w * smoothstep(${f(NEAR)}, ${f(FULL)}, cameraPosition.x) * B * max(s, 0.0);
 }`;
 

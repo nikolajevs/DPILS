@@ -64,7 +64,7 @@ const DRAW = {
   mast(o) {
     const [x, z] = [o.cx, o.cz], q = Math.sign(o.v); lmLathe(G, x, z, 0, [[0.16, 0], [0.12, 0.4], [0.06, o.ht]], 8, STEEL); put(o.u, o.v, 0.45, 0.45, 0, 0.35, CONC); bar([o.u - 0.8, o.ht - 0.1, o.v], [o.u + 0.8, o.ht - 0.1, o.v], 0.09, STEEL);
     for (const d of [-0.65, 0, 0.65]) { put(o.u + d, o.v - q * 0.12, 0.22, 0.09, o.ht - 0.38, o.ht - 0.04, DARK); lamp(o.u + d, o.ht - 0.35, o.v - q * 0.23); }
-    addLight(...P3(o.u, o.ht - 0.3, o.v - q * 0.3), 0, Math.atan2(-q * BD_V[1], -q * BD_V[0]));
+    for (const d of [-0.6, 0.6]) addLight(...P3(o.u + d, o.ht - 0.35, o.v - q * 0.3), 0, Math.atan2(-q * BD_V[1], -q * BD_V[0]));
   },
   flag(o) {
     lmLathe(G, o.cx, o.cz, 0, [[0.055, 0], [0.03, o.ht], [0.05, o.ht + 0.02], [0, o.ht + 0.08]], 7, WHITE);
@@ -181,7 +181,7 @@ function paint() {
 
 /* ---- what moves: the booms, the marksman, the searchlight ---- */
 const LIVE = { booms: [], man: null, light: null, beam: null, spot: null, glass: null, W: null, aim: 0, up: 0, at: null };
-const own = (fn, mat, name) => { const g = new GB(false), was = G; G = g; fn(); G = was; const m = g.mesh(mat); m.name = name; m.castShadow = m.receiveShadow = m.userData.moves = true; return m; };
+const own = (fn, mat, name) => { const g = new GB(false), was = G; G = g; fn(); G = was; const m = g.mesh(mat); m.name = name; m.castShadow = m.receiveShadow = m.userData.moves = true; m.frustumCulled = false; return m; };
 function moving(W, mat) {
   LIVE.W = W;
   // an arm in its own frame: along +x from its hinge, the lamps on it
@@ -189,17 +189,20 @@ function moving(W, mat) {
     const L = BOOM.post - BOOM.v[0], m = own(() => { for (let k = 0; k < 8; k++) box(G, L * (k + 0.5) / 8, 0, 1, 0, L / 16, 0.035, -0.06, 0.06, k % 2 ? WHITE : RED); box(G, -0.55, 0, 1, 0, 0.3, 0.1, -0.16, 0.16, DARK); }, mat, 'boom');
     const [x, z] = b.b; m.position.set(x, b.y - 0.06, z); m.rotation.order = 'YZX'; m.rotation.y = Math.atan2(b.s * BD_V[1], -b.s * BD_V[0]); scene.add(m); m.position.y -= terrainH(x, z); LIVE.booms.push({ m, s: b.s, open: 0 });
   }
-  // the marksman behind the boards, a rifle on their edge; he looks along +x
-  const { x, z, foot } = W.tower, y = TOWER.floor, man = own(() => {
+  // the marksman on a step behind the boards, on the side of the city, a rifle on their edge; he looks along +x
+  const { x, z, foot } = W.tower, y = TOWER.floor + 0.22, man = own(() => {
     const COAT = hb('#4c5138'), SKIN = hb('#b98d6e'); box(G, -0.05, 0, 1, 0, 0.13, 0.22, y, y + 0.95, sh(COAT, 0.85)); box(G, 0, 0, 1, 0, 0.15, 0.25, y + 0.9, y + 1.42, COAT); box(G, 0.05, 0, 1, 0, 0.1, 0.09, y + 1.42, y + 1.66, SKIN); box(G, 0.03, 0, 1, 0, 0.15, 0.13, y + 1.58, y + 1.76, sh(COAT, 0.8)); box(G, 0.12, 0, 1, 0, 0.05, 0.14, y + 1.6, y + 1.63, sh(COAT, 0.7));
     for (const s of [-1, 1]) lmBar(G, [0.02, y + 1.32, s * 0.27], [0.45, y + 1.3, s * 0.03], 0.12, COAT); lmBar(G, [0.1, y + 1.4, 0], [1.3, y + 1.42, 0], 0.045, DARK); lmBar(G, [0.05, y + 1.32, 0], [0.4, y + 1.38, 0], 0.09, hb('#3a2c20')); lmBar(G, [0.32, y + 1.5, 0], [0.66, y + 1.5, 0], 0.06, DARK);
-  }, mat, 'marksman'); man.position.set(x, foot - terrainH(x, z), z); man.rotation.y = Math.atan2(BD_U[1], -BD_U[0]); scene.add(man); LIVE.man = man;
+  }, mat, 'marksman'); { const mx = x - BD_U[0] * 0.85, mz = z - BD_U[1] * 0.85; man.position.set(mx, foot - terrainH(mx, mz), mz); } man.rotation.y = Math.atan2(BD_U[1], -BD_U[0]); scene.add(man); LIVE.man = man;
   // the searchlight on the roof: a drum, a beam, a spot on the ground
   const hx = x, hy = foot + TOWER.roof + 1.05, hz = z, head = own(() => { box(G, 0, 0, 1, 0, 0.3, 0.26, -0.26, 0.26, DARK); box(G, 0.31, 0, 1, 0, 0.012, 0.22, -0.22, 0.22, WHITE); }, mat, 'searchlight'); head.position.set(hx, hy - terrainH(hx, hz), hz); head.rotation.order = 'YZX'; scene.add(head); LIVE.light = head;
-  const glow = (frag, blend) => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, blending: blend, side: THREE.DoubleSide, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `uniform float k; varying vec2 vUv; void main() { ${frag} gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a * k, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
-  const cone = new THREE.CylinderGeometry(1, 0.02, 1, 24, 1, true); cone.translate(0, 0.5, 0); cone.rotateZ(-Math.PI / 2);   // from the lamp along +x
-  LIVE.beam = new THREE.Mesh(cone, glow('float a = pow(1.0 - vUv.y, 1.6) * 0.16;', THREE.AdditiveBlending)); LIVE.beam.position.set(hx, hy, hz); LIVE.beam.rotation.order = 'YZX';
-  const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2); LIVE.spot = new THREE.Mesh(disc, glow('float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r * r), 1.5) * 0.55;', THREE.AdditiveBlending));
+  // light added to what is behind it: soft where the cone turns its side to the eye
+  const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; varying float vN; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = dot(normalize(normalMatrix * normal), normalize(p.xyz)); gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform float k; varying vec2 vUv; varying float vN; void main() { ${frag} gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a * k, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+  const cone = new THREE.CylinderGeometry(1, 0.03, 1, 32, 1, true); cone.translate(0, 0.5, 0); cone.rotateZ(-Math.PI / 2);   // from the lamp along +x
+  LIVE.beam = new THREE.Mesh(cone, glow('float a = pow(1.0 - vUv.y, 1.8) * 0.12 * smoothstep(0.0, 0.7, abs(vN));')); LIVE.beam.position.set(hx, hy, hz); LIVE.beam.rotation.order = 'YZX';
+  const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2); LIVE.spot = new THREE.Mesh(disc, glow('float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r * r), 1.5) * 0.24;'));
   for (const m of [LIVE.beam, LIVE.spot]) { m.renderOrder = 30; m.userData.moves = true; m.visible = m.frustumCulled = false; scene.add(m); }
 }
 /* Whom the marksman looks at: [x, y, z], or null — then the searchlight goes to and fro over the road by itself */

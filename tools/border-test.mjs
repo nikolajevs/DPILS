@@ -25,7 +25,7 @@ const free = (u, v, r) => boxes.every(o => Math.abs(u - o.u) > o.a + r || Math.a
   ok(foot === true, 'the footpath is free', foot);
   ok([-6, 6].every(s => free(0, s * 0.96, 0.45)), 'between the boom and the block a man goes through');
   const seg = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3); return Array.from({ length: n + 1 }, (_, i) => [ax + (bx - ax) * i / n, az + (bz - az) * i / n]); };
-  ok(fencePieces().every(p => seg(...p).every(q => { const [u, v] = bdUV(...q); return Math.abs(u) > 3 || Math.abs(v) > 7.9 && Math.abs(v + 14.4) > 1.2; })), 'the fence is open over the road and the footpath');
+  ok(fencePieces().every(p => seg(...p).every(q => { const [u, v] = bdUV(...q); return Math.abs(u) > 3 || v > 8 || v < -15.6; })), 'the fence is open over the road and the footpath');
   const inHouse = q => { const b = world.buildingAt(...q); return b && !b.prop && !b.canopy; };
   ok(!fencePieces().some(p => seg(...p).some(inHouse)) && !boxes.some(o => inHouse(bdAt(o.u, o.v))), 'nothing of it stands in a house');
   const T = forest(), bad = T.filter(([x, z]) => { const [u, v] = bdUV(x, z); return beyond(x, z) < 1 && beyond(x, z) > -Infinity || Math.abs(v) < 9 && u > -110 && u < 140 || Math.abs(v + 14.4) < 2.5 && u > -20 && u < 140; });
@@ -52,7 +52,7 @@ const free = (u, v, r) => boxes.every(o => Math.abs(u - o.u) > o.a + r || Math.a
   put(6, 2); run(BORDER.gapMs + 1000); ok(got('shot').length >= 3 && p.hp === 100 - 2 * BORDER.dmg, 'who comes back at once is not warned anew', p.hp);
   run(BORDER.gapMs + 200); const k = got('kill')[0]; ok(!p.alive && k?.w === W_SNIPER && k.killer === k.victim && p.kills === 0, 'the third hit kills, by nobody', JSON.stringify(k));
   ok(got('border').at(-1).on === false, 'and the warning is over');
-  g.spawn(p); put(40, -130); out.length = 0; p.protectUntil = clock + 20000; run(BORDER.warnMs + 6000); ok(!got('shot').length, 'nobody is shot under the protection of the spawn'); p.protectUntil = 0;
+  g.spawn(p); put(80, -130); out.length = 0; p.protectUntil = clock + 20000; run(BORDER.warnMs + 6000); ok(!got('shot').length, 'nobody is shot under the protection of the spawn'); p.protectUntil = 0;
   run(400); const s = got('shot')[0]; ok(s && Math.hypot(...bdUV(s.o[0], s.o[2])) > 60, 'deep in the wood the shot comes out of the fog', JSON.stringify(s?.o)); g.stop();
 }
 console.log(fail ? `border-test: ${fail} failed` : 'border-test: all passed'); process.exit(fail ? 1 : 0);
