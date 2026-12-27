@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { std } from '../render/materials.js';
 import { loadInto, mkCanvas } from '../render/textures.js';
-import { U, renderer, terrUniforms } from '../render/renderer.js';
+import { POST, U, renderer, terrUniforms } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { BAKED } from '../render/world-space.js';
 import { THICK } from './tree-models.js';
@@ -20,6 +20,10 @@ const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Ve
    share of the pixels each, one saw through the tree. There the picture comes in behind the model over the first half of the
    band (to MID), and the model goes over the second. */
 const IN = [0.75, 0.86, 0.88], MID = (IN[2] + 1) / 2;
+/* The crowns are drawn twice, the shape and then the colour (src/render/order.js). The leaves of an oak lie five and ten deep:
+   on an RTX 3050 the spruces of the square at 1920 × 912 took 4.0 ms of a frame of 15, and 1.4 this way (2026-12-27). A phone
+   and the built-in graphics (LITE) count the corners dearer than the points: once there. Nor the pictures of the far trees: a quad each, they gained nothing. */
+const TWICE = POST && !LITE, SHAPE_PARS = TWICE ? 'uniform float uShape;\n' : '', SHAPE_STOP = TWICE ? '\n        if (uShape > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, diffuseColor.a); return; }' : '';
 const SKYWARD = 1.2;   // how far the light of the sky and the ground takes a leaf to be turned up
 // (GLSL) the leaves let the light through: under a crown it is the sky that lights them, not only the ground
 const SKYLIT = `geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)} * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -110,9 +114,9 @@ function treeMaterials(leaf) {
   const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') }, uBarkBroad: { value: barkTex('textures/bark_broad.webp') } };
   matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }, 'tree', s => {   // both sides: the boughs of the spruce (strip)
     Object.assign(s.uniforms, bark);
-    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
+    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uShape = U.shape; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', PUFF.replace(/NORMAL/g, 'vNormal').replace('OFFSET', 'tO').replace('SIZE', 'tC')) + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
-    s.fragmentShader = '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = SHAPE_PARS + '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
         vec4 lt = leafTex(vCard); float isLeaf = step(0.5, vCard.z);
         if (isLeaf > 0.5) {
@@ -132,7 +136,7 @@ function treeMaterials(leaf) {
           }
           barkCut = h; barkSp = sp;
         }
-        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;   // after the reads: they take their mip levels from the pixels beside
+        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;   // after the reads: they take their mip levels from the pixels beside${SHAPE_STOP}
         `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (barkSp > 0.5) roughnessFactor = barkSp < 1.5 ? mix(0.95, 0.55, smoothstep(0.45, 0.8, barkCut)) : mix(1.0, 0.86, barkCut);   // the birch's white bark has a dull sheen, its lenticels and the rough bark none
         `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -150,7 +154,7 @@ function treeMaterials(leaf) {
         }
         #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
   });
-  matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true;   // its shader moves the crowns: src/render/culling.js
+  matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true; matTree.userData.twice = TWICE;   // its shader moves the crowns: src/render/culling.js
   matTreeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   matTreeDepth.onBeforeCompile = s => { terrUniforms(s);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time;

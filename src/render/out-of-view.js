@@ -1,6 +1,7 @@
 import { camera } from './renderer.js';
 import { frustumOf } from './culling.js';
 import { GFX } from './lighting.js';
+import { moverReach } from './lamp-shadows.js';
 import { OCC, hiddenBox } from './occlusion.js';
 
 /* ---------- what moves and shows nowhere ----------
@@ -11,11 +12,14 @@ import { OCC, hiddenBox } from './occlusion.js';
    src/render/post.js), and a fighter who does not show takes a new pose five times a second only (src/game/avatar.js).
    userData.round: metres round a point userData.rise (1) metres over its place; userData.tall: its top over its place, when
    that is lower than the ball; userData.placed: its matrices are read by others (the hits on a car) and stay right.
-   Without shadows and mirrors only: what does not show may still throw its shadow into the view, or stand in the glass. */
-const P = new Float64Array(24); let on = false;
+   Where there are shadows and mirrors, only what is farther than any shadow of a mover reaches (moverReach,
+   src/render/lamp-shadows.js; the glass ends nearer): what does not show may still throw its shadow into the view, or stand in
+   the glass. In the open city that is most of the 63 bots all the same: a computer walked 7463 nodes a frame for the 83 movers
+   of the whole city, to draw a dozen of them (2026-12-27). */
+const P = new Float64Array(24); let on = false, near = 0, ex = 0, ez = 0;   // near: what stands closer to the eye (ex, ez) is never left out
 // before the city is drawn: the view of this frame
 function look() {
-  on = !GFX.shadow && !GFX.mirror; if (!on) return;
+  on = true; ex = camera.position.x; ez = camera.position.z; near = GFX.shadow || GFX.mirror ? moverReach() : 0;
   camera.updateWorldMatrix(false, false); const f = frustumOf(camera).planes;
   for (let i = 0; i < 6; i++) { const n = f[i].normal; P[4 * i] = n.x; P[4 * i + 1] = n.y; P[4 * i + 2] = n.z; P[4 * i + 3] = f[i].constant; }
 }
@@ -29,6 +33,11 @@ function outside(x, y, z, r) {
 const kept = new WeakMap();
 function unseen(o) {
   const u = o.userData, r = u.round; if (r === undefined || !on) return false;
+  const { x, z } = o.position; return !(near && Math.hypot(x - ex, z - ez) < near + r) && offScreen(o);
+}
+// the same of a thing near enough to throw a shadow into the view: its matrices are worked out for the shadow, but three does not look through it for things to draw
+function offScreen(o) {
+  const u = o.userData, r = u.round; if (r === undefined || !on) return false;
   const { x, y, z } = o.position, rise = u.rise ?? 1; if (outside(x, y + rise, z, r)) return true;
   if (!OCC.on) return false;
   let k = kept.get(o); if (!k) kept.set(o, k = { stamp: -1, x: 0, y: 0, z: 0, hid: false });
@@ -36,4 +45,4 @@ function unseen(o) {
   return k.hid;
 }
 
-export { look, unseen };
+export { look, offScreen, unseen };

@@ -26,7 +26,7 @@ function before(P, ix, j, [x, y, z]) {
 }
 const triples = ix => { const o = []; for (let j = 0; j < ix.length; j += 3) o.push(ix[j] + ' ' + ix[j + 1] + ' ' + ix[j + 2]); return o; };
 
-let all = 0, front = 0, drawn = 0;
+let all = 0, front = 0, drawn = 0, wide = 0;
 for (let n = 0; n < 30; n++) {
   const [P, ix] = house(120, 6), was = triples(ix), { at, cone } = faceRuns(P, ix), now = triples(ix);
   assert.deepEqual([...now].sort(), [...was].sort(), 'the same triangles, each with its corners in their order');
@@ -36,10 +36,12 @@ for (let n = 0; n < 30; n++) {
   for (let e = 0; e < 40; e++) {
     const eye = e < 10 ? [1200 + span(-15, 15), 90 + span(0, 12), -700 + span(-15, 15)] : [1200 + span(-150, 150), 90 + span(-3, 30), -700 + span(-150, 150)];
     for (let r = 0; r + 1 < at.length; r++) {
-      const away = facesAway(cone, 9 * r, ...eye);
-      for (let j = at[r]; j < at[r + 1]; j += 3) { const d = before(P, ix, j, eye); all++; if (d > 0) front++; if (!away) drawn++; else assert.ok(d < 0.001, 'a triangle that shows its front was left out: ' + d); }
+      const away = facesAway(cone, 9 * r, ...eye), near = eye.map(() => span(-0.4, 0.4)), about = facesAway(cone, 9 * r, ...eye.map((v, k) => v + near[k]), 0.75);   // about: asked of an eye less than 0.75 m from this one (src/render/kept.js)
+      if (about) wide += (at[r + 1] - at[r]) / 3;
+      for (let j = at[r]; j < at[r + 1]; j += 3) { const d = before(P, ix, j, eye); all++; if (d > 0) front++; if (!away) drawn++; else assert.ok(d < 0.001, 'a triangle that shows its front was left out: ' + d); if (about) assert.ok(d < 0.001, 'left out for an eye near by, but it shows its front: ' + d); }
     }
   }
 }
 assert.ok(drawn < 0.75 * all, `what faces away is mostly left out: ${drawn} of ${all} drawn, ${front} show their front`);
+assert.ok(all - wide < 1.1 * drawn, `and nearly as much for all the eyes round one: ${all - wide} drawn, ${drawn} for one`);
 console.log(`facing: ok (${Math.round(100 * front / all)} % show their front, ${Math.round(100 * drawn / all)} % drawn)`);
