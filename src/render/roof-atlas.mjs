@@ -15,7 +15,7 @@ import { fbm, mkCanvas, pen, valueNoise } from './paint.mjs';
    of ROOF_GLSL (src/render/materials.js), so the shader knows each piece and shades it its own way: the 3 m repeat
    of the atlas then never shows as a grid. Drawn tile by tile, resting between them (≈ 50 ms a tile at 512 px on a
    laptop, ≈ 0.45 s in all). The built-in Intel graphics (LITE, src/render/device.js) take the 256 px of a touch screen:
-   their memory is the machine's, and the relief they do not draw either. A phone has it painted by a helper beside the page
+   their memory is the machine's, and the relief they do not draw either. A helper beside the page paints it
    (src/render/atlases.js), so nothing here needs the page.
    Tile coordinates: tu along the eave, tv up the slope, both 0…1 over the 3 m; the canvas row goes down, tv up. */
 let S = 512, MASK = S - 1, PX = 3 / S;   // the side of a tile: paintRoofs sets it

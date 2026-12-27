@@ -12,7 +12,7 @@ import { unpack } from './ready-pack.mjs';
 let ground = null, tiles = null;
 const buffers = (v, out) => { if (ArrayBuffer.isView(v)) out.add(v.buffer); else if (v && typeof v === 'object') for (const k in v) buffers(v[k], out); return out; };
 // a finished part of the city (src/core/ready.js)
-async function readyWork({ url }) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return unpack(new Uint8Array(await r.arrayBuffer())); }
+async function readyWork({ url }) { const r = await fetch(url, { priority: 'high' }); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return unpack(new Uint8Array(await r.arrayBuffer())); }
 const answer = (id, out) => self.postMessage({ id, out }, [...buffers(out, new Set())]);
 self.onmessage = ({ data: m }) => {
   if (m.ground) { ground = groundWork(m.ground, m.patches); tiles = tileWork(m.ground, m.patches); return; }

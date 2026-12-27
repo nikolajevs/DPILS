@@ -1,13 +1,13 @@
-/* The finished parts of the city for the phones (src/core/ready.js): opens the page in a headless Chrome as a phone would,
-   lets it build the part, and writes what the part left behind into a file.
+/* The finished parts of the city (src/core/ready.js): opens the page in a headless Chrome as a phone would, lets it build
+   the part, and writes what the part left behind into a file.
      node tools/ready.mjs --make ready                 # ready/ready-ground-<hash>.bin and ready-streets-<hash>.bin, made and checked
      npm run build && node tools/ready.mjs --put dist --from ready   # the files beside the code of the page, their addresses in its index.html
    Both may stand in one command. The files fit only a page of the very same code and city data; the CI
    makes them for every pull request, Deploy puts them into the page (.github/workflows).
    The check: a second page, opened beside the first, takes the parts from their files, and once the last of them lies every
    variable of every module is compared with the page that built them: nothing the build leaves may be missing (streetsOut,
-   src/world/streets-ready.js). If anything
-   differs, no file is left and the exit code is 1; a page without the file builds the city itself as before.
+   src/world/streets-ready.js). Two more pages do the same as a computer, and what a computer builds must be the very same
+   files. If anything differs, no file is left and the exit code is 1; a page without the file builds the city itself.
    For the names of the variables it looks at a build of its own that is not minified; what is in the file does not depend on that.
    Needs Chrome or Chromium (CHROME_PATH, else the usual places) and no packages: Node talks to it by itself. */
 import { spawn, spawnSync } from 'node:child_process';
@@ -122,30 +122,39 @@ async function make(out) {
     r.setHeader('content-type', TYPE[name.split('.').pop()] || 'application/octet-stream'); r.end(q.url === '/?finished' ? addressed(readFileSync(f, 'utf8'), PARTS.map(p => `ready-${p}-0.bin`)) : readFileSync(f));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${server.address().port}/`, b = await open(), say = s => console.log(`ready: ${((Date.now() - t0) / 1000).toFixed(1)} s, ${s}`);
-  // one visit: → { how: { part: 'built' or 'laid' }, mods }; on(part, bytes): what it built
-  const visit = async (n, on = () => {}) => {
+  // one visit of a phone or of a computer (desk), which takes the finished parts or builds them: → { how: { part: 'built' or 'laid' }, mods }; on(part, bytes): what it built
+  let visits = 0; const visit = async (desk, finished, on = () => {}) => {
+    const n = ++visits;
     const { targetId } = await b.send('Target.createTarget', { url: 'about:blank', newWindow: true }), { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true }), send = (m, p) => b.send(m, p, sessionId), said = [];
     b.on.set(sessionId, (m, p) => { if (m === 'Runtime.exceptionThrown') said.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text); if (m === 'Runtime.consoleAPICalled' && /error|warning/.test(p.type)) said.push(p.args.map(a => a.value ?? a.description).join(' ')); });
-    await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 851, height: 392, deviceScaleFactor: 1, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 851, height: 392, deviceScaleFactor: 1, mobile: !desk }); if (!desk) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${pageSide})(${n}, ${JSON.stringify(PARTS.at(-1))})` });
     let t; const v = new Promise((yes, no) => { const how = {}; come.set(n, r => { how[r.part] = r.how; if (r.how === 'built') on(r.part, r.bytes); if (r.part === PARTS.at(-1)) yes({ how }); }); t = setTimeout(() => no(new Error('the page did not come to the part: ' + said.join(' | ').slice(0, 900))), LIMIT); });
     const broken = new Promise((_, no) => { const look = setInterval(async () => { const { result } = await send('Runtime.evaluate', { expression: 'document.getElementById("progress")?.textContent' }).catch(() => ({ result: {} })); if (/^Ошибка|^Не удалось/.test(result.value)) no(new Error(`${result.value} ${said.join(' | ').slice(0, 900)}`)); }, 1000); v.finally(() => clearInterval(look)).catch(() => {}); });
-    await send('Page.navigate', { url: at + (n > 1 ? '?finished' : '') }); const r = await Promise.race([v, broken]).finally(() => clearTimeout(t)); r.mods = await look(send); r.said = said; await b.send('Target.closeTarget', { targetId }); return r;
+    await send('Page.navigate', { url: at + (finished ? '?finished' : '') }); const r = await Promise.race([v, broken]).finally(() => clearTimeout(t)); r.mods = await look(send); r.said = said; await b.send('Target.closeTarget', { targetId }); return r;
   };
   try {
-    const second = visit(2); second.catch(() => {});
-    const files = {}, all = (r, how) => PARTS.every(p => r.how[p] === how);
-    const A = await visit(1, (part, bytes) => { const name = `ready-${part}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.bin`; files[name] = bytes; file[part](bytes); say(`${name}, ${(bytes.length / 1e6).toFixed(1)} MB`); });
-    if (!all(A, 'built')) throw new Error('the first page did not build the parts');
+    const files = {}, all = (v, how) => PARTS.every(p => v.how[p] === how), WHO = ['a phone', 'a computer'];
+    // the first page: a phone, whose files these are; the other three beside it
+    const built = [visit(0, false, (part, bytes) => { const name = `ready-${part}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.bin`; files[name] = bytes; file[part](bytes); say(`${name}, ${(bytes.length / 1e6).toFixed(1)} MB`); }),
+      visit(1, false, async (part, bytes) => { if (!bytes.equals(await made[part])) other.push(part); })], laid = [visit(0, true), visit(1, true)], other = [];
+    for (const v of [...built, ...laid]) v.catch(() => {});   // awaited below, one after another
     // a counter that ran differently by chance does not do so twice: a second look before a refusal
-    let bad = null, B, names;
-    for (let i = 0; i < 2 && (!bad || bad.length); i++) {
-      B = await (i ? visit(3) : second); if (!all(B, 'laid')) throw new Error(`the second page did not take the files (${JSON.stringify(B.how)}): ` + B.said.join(' | ').slice(0, 600));
-      names = Object.keys({ ...A.mods, ...B.mods }); bad = (bad || names).filter(k => A.mods[k]?.[0] !== B.mods[k]?.[0] && !APART.has(plain(k)));
-      if (!i && bad.length) say(`not the same, a second look: ${bad.join(' ').slice(0, 300)}`);
-    }
-    if (bad.length) throw new Error(`variables that are not the same when the parts come from their files (src/world/ground-ready.js, streets-ready.js, APART in tools/ready.mjs):\n${bad.map(k => `  ${k}: ${A.mods[k]?.slice(1).join(' ')} → ${B.mods[k]?.slice(1).join(' ')}`).join('\n')}`);
-    mkdirSync(out, { recursive: true }); for (const f of filesIn(out)) rmSync(path.join(out, f)); for (const n in files) writeFileSync(path.join(out, n), files[n]); say(`the same city from the files: ${names.length} variables compared`);
+    const same = async desk => {
+      const A = await built[desk]; if (!all(A, 'built')) throw new Error(`the page of ${WHO[desk]} did not build the parts`);
+      let bad = null, names;
+      for (let i = 0; i < 2 && (!bad || bad.length); i++) {
+        const B = await (i ? visit(desk, true) : laid[desk]); if (!all(B, 'laid')) throw new Error(`the page of ${WHO[desk]} did not take the files (${JSON.stringify(B.how)}): ` + B.said.join(' | ').slice(0, 600));
+        names = Object.keys({ ...A.mods, ...B.mods }); bad = (bad || names).filter(k => A.mods[k]?.[0] !== B.mods[k]?.[0] && !APART.has(plain(k)));
+        if (bad.length) bad.why = bad.map(k => `  ${k}: ${A.mods[k]?.slice(1).join(' ')} → ${B.mods[k]?.slice(1).join(' ')}`).join('\n');
+        if (!i && bad.length) say(`not the same on ${WHO[desk]}, a second look: ${bad.join(' ').slice(0, 300)}`);
+      }
+      if (bad.length) throw new Error(`variables that are not the same on ${WHO[desk]} when the parts come from their files (src/world/ground-ready.js, streets-ready.js, APART in tools/ready.mjs):\n${bad.why}`);
+      say(`the same city from the files on ${WHO[desk]}: ${names.length} variables compared`);
+    };
+    await Promise.all([same(0), same(1)]);
+    if (other.length) throw new Error(`a computer builds other parts than a phone, one file cannot do for both: ${other.join(', ')} (LITE, TOUCH in what streetsOut and groundOut gather)`);
+    mkdirSync(out, { recursive: true }); for (const f of filesIn(out)) rmSync(path.join(out, f)); for (const n in files) writeFileSync(path.join(out, n), files[n]);
   } finally { await b.close(); server.close(); server.closeAllConnections(); rmSync(page, { recursive: true, force: true }); }
 }
 

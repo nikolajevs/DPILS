@@ -3,12 +3,12 @@ import { TOUCH } from '../render/device.js';
 /* ---------- helpers beside the page ----------
    The city is built on the thread of the page. The long sums of the build that need neither the scene nor the video card
    go to helpers (Web Workers, src/core/helper-worker.mjs) while the page goes on with what does not wait for them: the
-   ground cut to the relief (src/world/ground-jobs.js) and its meshes into tiles (src/render/chunks.js), the routes of the buses and trams (src/transit/transit.js), the
-   far models of the fighters (src/game/far-models.js), on a phone the atlases of the facades and the roofs
-   (src/render/atlases.js). They
-   run the same pure modules (.mjs) with the same numbers, so what they answer is what the page would work out itself;
-   and it does where there are no helpers (one processor, an old browser, a helper that failed): every ask() is refused
-   then, and whoever asked has its own way.
+   ground cut to the relief (src/world/ground-jobs.js) and its meshes into tiles (src/render/chunks.js), the routes of the
+   buses and trams (src/transit/transit.js), the far models of the fighters (src/game/far-models.js), the atlases of the
+   facades and the roofs (src/render/atlases.js); and they unpack the finished parts (src/core/ready.js). They run the
+   same pure modules (.mjs) with the same numbers, so what they answer is what the page would work out itself; and it does
+   where there are no helpers (one processor, an old browser, a helper that failed): every ask() is refused then, and
+   whoever asked has its own way.
 
    A helper has at most two pieces of work at a time: the page answers only between its own slices (src/core/pause.js),
    and one piece waiting keeps a helper busy till then.
