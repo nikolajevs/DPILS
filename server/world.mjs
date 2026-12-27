@@ -28,6 +28,7 @@ import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
+import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -151,13 +152,13 @@ export function loadWorld() {
   // the filling stations (src/landmarks/fuel-plan.mjs) as the page builds them: the plates of the canopies, the shops, the
   // pumps and the columns; their numbers come after those of the data
   // the car services (src/landmarks/service-plan.mjs) the same way
-  const fuel = fuelWorld(site), repair = serviceWorld(site), addB = b => {
+  const fuel = fuelWorld(site), repair = serviceWorld(site), depo = depoWorld(site), addB = b => {
     B.push(b); const bb = b.bb ||= bboxOf(b.ring);
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
     return b;
   };
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
-  for (const o of [...fuel.solids, ...repair.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
@@ -298,8 +299,8 @@ export function loadWorld() {
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
-  for (const o of [...fuel.solids, ...repair.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services
-  for (const [ax, az, bx, bz] of fuelFences()) yard.add(ax, az, bx, bz, 0.05, 0);
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yard of Depo
+  for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);

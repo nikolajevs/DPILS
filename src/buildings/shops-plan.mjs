@@ -14,7 +14,9 @@
    - props and zones: shop-layout.mjs. Heights over the floor. */
 import { WALL_T, area2, bboxOf, edgeDist, floorLevel, footprints, insetOk, offsetRing, pip } from './warehouses.mjs';
 import { layoutMall, layoutMarket } from './shop-layout.mjs';
+import { layoutDiy } from './shop-diy.mjs';
 import { WINS } from './shop-wins.mjs';
+import { FRAME, depoAt } from '../landmarks/depo-plan.mjs';
 
 const FRONT = { w: 4.2, h: 2.9 }, GATE = { w: 4.6, h: 3.6 }, SIDE = { w: 2.6, h: 2.6 }, CEIL = 5.2;
 /* a: the address; p: a point inside; e: the entrance, or pk: the car park the front faces; h: the height the walls are drawn
@@ -24,7 +26,7 @@ const FRONT = { w: 4.2, h: 2.9 }, GATE = { w: 4.6, h: 3.6 }, SIDE = { w: 2.6, h:
    lane by hand, more: further ways in [x, z, width]; via: the turns of the lane; core: the outline without its small steps, where
    the walls cannot be drawn in along it, or the part of the house that is hollow, where its other end stands in a hill: with
    low the floor lies on the ground inside the core and not as high as the hill; lanes: the lanes by hand, for the shopping centres with a street of shops along each
-   (kind 'mall'), lw: how wide their openings, porch: no landmark draws its entrances, they get a canopy with the name of the chain, joint: those into the part next door; anchors: which shop is where */
+   (kind 'mall'; 'diy': a builders' store, shop-diy.mjs), lw: how wide their openings, porch: no landmark draws its entrances, they get a canopy with the name of the chain, joint: those into the part next door; anchors: which shop is where */
 const STORES = [
   { a: 'Šaurā iela 31', brand: 'beta', p: [384, -1289.4], pk: [402.8, -1285], h: 4.2, glaze: 0.85, gT: 2.8 },
   { a: 'Puškina iela 14', brand: 'beta', p: [-93.6, 1068], at: [-102.5, 1069.5], h: 4.2, glaze: 0.85, gT: 2.8 },
@@ -54,6 +56,9 @@ const STORES = [
   { a: 'Ditton nams', brand: 'rimi', kind: 'mall', p: [-1400, 980], h: 9, lanes: [[[-1432, 903.5], [-1341.7, 1061.5]], [[-1321, 995], [-1386.5, 1037]]], joint: [[-1321, 995]], more: [[-1357.9, 1071.8, 2.1], [-1428.8, 966, 4.2], [-1321.6, 1047.4, 4.2]], anchors: [{ p: [-1335.5, 1006.1], trade: 'market', brand: 'rimi' }] },
   { a: 'Ditton nams, Pasāža', brand: 'ditton', kind: 'mall', p: [-1290, 960], h: 9, lanes: [[[-1232.5, 929], [-1321, 995]], [[-1283, 936], [-1254.5, 979.5]]], joint: [[-1232.5, 929], [-1321, 995]] },
   { a: 'Ditton nams, Hanza', brand: 'ditton', kind: 'mall', p: [-1210, 915], h: 9, lanes: [[[-1187, 897], [-1232.5, 929]]], joint: [[-1232.5, 929]] },
+  // the builders' store: in by the western door of the middle part and out into the yard, and from the loading bay in the west; flat: the height is measured, the cadastre's 14 m is not
+  { a: 'Stacijas iela 129K', brand: 'depo', kind: 'diy', p: [-1935, -235], h: 9.6, flat: true, ceil: 7.2, frame: FRAME, drop: [[-1845.7, -262.7], [-1917.9, -295.7]],
+    lanes: [[depoAt(101.9, -93.35), depoAt(113, -93.35), depoAt(113, 0)], [depoAt(24.1, -73.1), depoAt(24.1, 0)]], lw: [4.6, 4.6], more: [[...depoAt(150.4, -93.35), 4.2], [...depoAt(158, 0), 3]] },
 ];
 const TENANTS = [
   { a: 'Arodu iela 15', p: [-59.5, 576], e: [-52.0, 586.0], pk: [-5.8, 546.7], w: 2.6 },
@@ -160,7 +165,7 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
     // the canopies of the data a store draws itself: neither the page nor the server keeps them
     const drop = []; if (S.osm || S.drop) fp.all.forEach((b, k) => { if (k === id || !b) return; const c = mid(b.r); if (S.osm ? pip(c[0], c[1], outer) : S.drop.some(q => pip(q[0], q[1], b.r))) drop.push(k); });
     const blocked = (x, z) => { let hit = fp.other(id, x, z) && !drop.some(k => pip(x, z, fp.all[k].r)); if (!hit && obstacles) obstacles.fences.near(x, z, 0.5, () => { hit = true; }); return hit; };
-    const h = Math.max(rec ? rec[1] / 10 : 0, S.h), ceil = S.ceil || Math.min(CEIL, h - 0.5), E = edgesOf(outer), X = { outer, inner, E, doors: [], blocked }, gh = Math.min(GATE.h, ceil - 0.5), fh = Math.min(S.gT ? S.gT - 0.3 : FRONT.h, FRONT.h, ceil - 0.45);
+    const h = S.flat ? S.h : Math.max(rec ? rec[1] / 10 : 0, S.h), ceil = S.ceil || Math.min(CEIL, h - 0.5), E = edgesOf(outer), X = { outer, inner, E, doors: [], blocked }, gh = Math.min(GATE.h, ceil - 0.5), fh = Math.min(S.gT ? S.gT - 0.3 : FRONT.h, FRONT.h, ceil - 0.45);
     let lanes = [], gw = 0, sc = 0;
     const joints = (x, z) => (S.joint || []).some(j => Math.hypot(j[0] - x, j[1] - z) < 1);
     const end = (q, i, w) => { const e = nearestEdge(E, q), d = offEdge(e, q) < 3 && place(X, e, along(e, q), w || S.w || (i ? GATE.w : 5), Math.min(3.4, ceil - 0.5), { gate: true, joint: joints(q[0], q[1]) }); if (d) X.doors.push(d); return d ? [d.x, d.z] : q; };
@@ -174,11 +179,11 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
     }
     for (const [x, z, w] of S.more || []) { const e = nearestEdge(E, [x, z]), d = place(X, e, along(e, [x, z]), w || SIDE.w, Math.min(SIDE.h, ceil - 0.5), { joint: joints(x, z) }); if (d) X.doors.push(d); }
     if (!X.doors.length) return; if (S.lanes) X.doors.forEach((d, k) => { d.front = S.kind === 'mall' ? !d.joint : k === 0; });   // front: a gate the visitors go in by, a glass door
-    const F = (S.kind === 'mall' ? layoutMall : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors });
+    const F = (S.kind === 'mall' ? layoutMall : S.kind === 'diy' ? layoutDiy : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors, frame: S.frame });
     const wins = windows(S, E, X.doors[0], gw, sc, X.doors);
     // t: how thick the wall is at an opening, where the hall is drawn in from the outline or a step of it was left out
     for (const d of X.doors) d.t = thick(inner, d.x, d.z, d); for (const w of wins) { const s = (w.s0 + w.s1) / 2; w.t = thick(inner, w.x1 + w.tx * s, w.z1 + w.tz * s, w); }
-    plans.set(id, { id, shop: true, mall: S.kind === 'mall', a: S.a, brand: S.brand, outer, inner, h, ceil, doors: X.doors, wins, lanes, props: F.props, zones: F.zones, drop, osm: !!S.osm, low: !!S.low, reach: S.reach, porch: S.porch,
+    plans.set(id, { id, shop: true, mall: S.kind === 'mall', diy: S.kind === 'diy', a: S.a, brand: S.brand, outer, inner, h, ceil, doors: X.doors, wins, lanes, props: F.props, zones: F.zones, drop, osm: !!S.osm, low: !!S.low, reach: S.reach, porch: S.porch,
       navs: lanes.flatMap(l => l.slice(1).flatMap((b, i) => { const a = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), out = []; for (let s = 9; s < L - 7; s += 9) out.push({ x: a[0] + (b[0] - a[0]) * s / L, z: a[1] + (b[1] - a[1]) * s / L, nx: (b[0] - a[0]) / L, nz: (b[1] - a[1]) / L, w: 4 }); return out; })) });
   });
   return plans;

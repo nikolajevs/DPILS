@@ -131,6 +131,25 @@ const DRAW = {
     const blue = K('#1f4f94', SHOP.paint, 0.4), or = K('#e0701c', SHOP.paint, 0.4), n = ht > 2.2 ? 3 : 2, h = ht / n; for (const a of [-1, 1]) for (const b of [-1, 1]) q.box(a * (ha - 0.04) - 0.04, a * (ha - 0.04) + 0.04, b * (w - 0.04) - 0.04, b * (w - 0.04) + 0.04, 0, ht, blue, 'fblrt');
     for (let j = 0; j < n; j++) { const y = j * h + (j ? 0 : 0.02); if (j) { for (const b of [-1, 1]) q.box(-ha + 0.08, ha - 0.08, b * (w - 0.03) - 0.025, b * (w - 0.03) + 0.025, y - 0.1, y, or, 'fbtu'); q.flat(-ha + 0.08, ha - 0.08, -w + 0.05, w - 0.05, y - 0.01, 1, PINE); q.flat(-ha + 0.08, ha - 0.08, -w + 0.05, w - 0.05, y - 0.03, -1, PINE); } cartons(q, -ha + 0.12, ha - 0.12, -w + 0.06, w - 0.06, y, y + (h - 0.16) * (0.6 + 0.4 * q.r(j)), 4 + j); }
   },
+  // a high rack of a builders' store: goods one takes by hand down to 2.1 m on both its sides, wrapped pallets over them
+  high(q, { ha, hb: w, ht, c, sign }, L) {
+    const steel = paint('#3f474d', 0.45), beam = paint('#e0701c', 0.4), bays = Math.max(1, Math.round(2 * ha / 2.75)), bw = 2 * ha / bays, stock = STOCK[c % STOCK.length];
+    for (let i = 0; i <= bays; i++) for (const s of [-1, 1]) for (const b of [s * (w - 0.05), s * 0.12]) { const a = Math.max(-ha + 0.045, Math.min(ha - 0.045, -ha + i * bw)); q.box(a - 0.045, a + 0.045, b - 0.05, b + 0.05, 0, ht, steel, 'fblr'); }
+    for (const y of [2.15, 3.4, 4.55]) { for (const s of [-1, 1]) q.box(-ha, ha, s * (w - 0.05) - 0.03, s * (w - 0.05) + 0.03, y - 0.12, y, beam, 'fbtu'); q.flat(-ha, ha, -w + 0.08, w - 0.08, y - 0.02, 1, PINE); q.flat(-ha, ha, -w + 0.08, w - 0.08, y - 0.05, -1, PINE); }
+    for (let i = 0; i < bays; i++) {
+      const a0 = -ha + i * bw + 0.07, a1 = a0 + bw - 0.14;
+      if (stock.long) for (const [y0, y1] of [[0.1, 0.95], [1.05, 1.95]]) planks(q, a0 - 0.07, a1 + 0.07, -w + 0.12, w - 0.12, y0, y1 - 0.2 * q.r(i), i + y0 * 7, stock.long);
+      else if (stock.sacks) for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const a = a0 + (a1 - a0) * k / 2, b = a0 + (a1 - a0) * (k + 1) / 2 - 0.05; sacks(q, a, b, s > 0 ? 0.08 : -w + 0.06, s > 0 ? w - 0.06 : -0.08, 0.13, 1.1 + 0.8 * q.r(i * 5 + k + s), stock.sacks[Math.floor(q.r(i * 3 + k + s + 9) * stock.sacks.length)]); }
+      else for (const s of [-1, 1]) levels(0.12, 2.02, 0.475).forEach(([y0, y1], j) => { const f = s * (w - 0.1); q.box(a0, a1, s > 0 ? 0.06 : -w + 0.09, s > 0 ? w - 0.09 : -0.06, y0, y0 + 0.03, SHELF, 'fbu'); q.strip('price', q.r(j + i * 3 + s), a0, a1, y0 - 0.006, y0 + 0.036, s * (w - 0.086), s); q.goods(stock.goods[(j + (i >> 1)) % stock.goods.length], q.r(j * 17 + i * 5 + s + 2), a0, a1, y0 + 0.036, y1 - 0.01, f, s, w - 0.25, { back: 0.5 }); });
+      if (!stock.long && !stock.sacks) q.box(a0, a1, -0.02, 0.02, 0.1, 2.02, SHELF, 'fb');
+      for (const [j, y] of [2.17, 3.42, 4.57].entries()) for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {   // the pallets
+        const r = q.r(i * 31 + j * 7 + k * 3 + s + 40); if (r < 0.14) continue; const a = a0 + (a1 - a0) * k / 2 + 0.05, b = a0 + (a1 - a0) * (k + 1) / 2 - 0.06, h = (j === 2 ? 0.75 : 0.9) * (0.62 + 0.38 * q.r(i + j * 11 + k * 5 + s)), z0 = s > 0 ? 0.1 : -w + 0.08, z1 = s > 0 ? w - 0.08 : -0.1;
+        q.box(a, b, z0, z1, y, y + 0.12, PINE, 'fblr'); q.box(a + 0.02, b - 0.02, z0 + 0.02, z1 - 0.02, y + 0.12, y + 0.12 + h, WRAP[Math.floor(r * 97) % WRAP.length], 'fblrt');
+        q.box(a + 0.012, b - 0.012, z0 + 0.012, z1 - 0.012, y + 0.12 + h * 0.42, y + 0.12 + h * 0.5, CARTON[k], 'fblr');
+      }
+    }
+    if (sign && L.ceil > 6.2) for (const s of [-1, 1]) { q.end(-0.95, 0.95, 4.3, 5.2, s * (ha + 0.012), s, L.accent); const g = reg('s:' + sign), T = [[0, 0], [1, 0], [1, 1], [0, 1]]; q.end(-0.94, 0.94, 4.58, 4.92, s * (ha + 0.022), s, { c: [255, 255, 255], i: [SHOP.sign, g.i, 90] }, s < 0 ? T : [T[1], T[0], T[3], T[2]]); }
+  },
   rail(q, { ha, hb: w, ht, c }) {
     if (c === 0) { for (const s of [-1, 1]) { q.box(s * (ha - 0.03) - 0.015, s * (ha - 0.03) + 0.015, -0.015, 0.015, 0.04, ht, BLACK, 'fblrt'); q.box(s * (ha - 0.03) - 0.02, s * (ha - 0.03) + 0.02, -w + 0.02, w - 0.02, 0, 0.04, BLACK, 'fblrt'); } q.box(-ha + 0.03, ha - 0.03, -0.014, 0.014, ht - 0.05, ht - 0.022, BLACK, 'fbtu'); coats(q, -ha + 0.08, ha - 0.08, -0.2, 0.2, ht - 1.13, ht - 0.03, q.r(1)); return; }
     const back = K(c === 2 ? '#2a2f36' : '#e4ded4', SHOP.paint, 0.6), n = Math.max(1, Math.round(ha / 0.625)); q.face(-ha, ha, 0, ht, -w + 0.02, 1, back); q.box(-ha, ha, -w, w - 0.08, 0.02, 0.1, c === 2 ? BLACK : OAK, 'ftlr');
@@ -175,6 +194,13 @@ const DRAW = {
   column(q, { ha, hb: w, ht }) { q.box(-ha, ha, -w, w, 0, ht, WHITE, 'fblr'); q.box(-ha - 0.012, ha + 0.012, -w - 0.012, w + 0.012, 0, 0.9, STEEL, 'fblrt'); },
   kiosk(q, p, L) { DRAW.desk(q, p, L); }, gate() {},
 };
+// what lies in the high racks, by the number of the rack: goods on shelves, long goods, sacks; the colours of the wrapped pallets
+const STOCK = [{ goods: ['paint', 'paint', 'clean'] }, { goods: ['tool', 'tool', 'gadget'] }, { goods: ['home', 'clean', 'box'] }, { sacks: ['#d8d4c8', '#c9a23a', '#a9aeb2', '#b0573c'] }, { goods: ['gadget', 'box', 'tool'] }, { goods: ['home', 'fold', 'home'] }, { sacks: ['#4a7a44', '#6b4a32', '#b9b39f', '#2f6a5a'] }, { long: ['#c9a46c', '#d9c398', '#b98e58', '#e6e2d8'] }];
+const WRAP = ['#c9cccb', '#b9a184', '#d9d9d4', '#a88a66', '#9fb0b8', '#c2b39a', '#e2e0da'].map(c => K(c, SHOP.rough, 0));
+// a stack of boards seen from its ends and its sides
+function planks(q, a0, a1, b0, b1, y0, y1, seed, tones) { const n = Math.max(2, Math.round((b1 - b0) / 0.5)); for (let y = y0, j = 0; y < y1 - 0.05; y += 0.17, j++) for (let i = 0; i < n; i++) { const b = b0 + (b1 - b0) * i / n; q.box(a0 + 0.05 * q.r(seed + j + i), a1 - 0.05 * q.r(seed + j * 3 + i), b + 0.01, b0 + (b1 - b0) * (i + 1) / n - 0.01, y, Math.min(y1, y + 0.155), paint(tones[Math.floor(seed + i) % tones.length], 0.6, SHOP.wood), 'fblrt'); } }
+// sacks lying on a pallet, layer over layer
+function sacks(q, a0, a1, b0, b1, y0, y1, c) { q.box(a0, a1, b0, b1, 0.01, y0, PINE, 'fblr'); const k = paint(c, 0.1, SHOP.rough), k2 = paint('#eceae2', 0.1, SHOP.rough); for (let y = y0, j = 0; y < y1; y += 0.15, j++) { const e = 0.02 + 0.03 * q.r(j + a0 * 7); q.box(a0 + e, (a0 + a1) / 2 - 0.01, b0 + e, b1 - e, y, y + 0.135, k, 'fblrt'); q.box((a0 + a1) / 2 + 0.01, a1 - e, b0 + e, b1 - e, y, y + 0.135, k, 'fblrt'); for (const [b, s] of [[b1 - e + 0.002, 1], [b0 + e - 0.002, -1]]) q.face(a0 + 0.12, (a0 + a1) / 2 - 0.12, y + 0.03, y + 0.1, b, s, k2); } }
 const FRONTS = { fashion: '#17181b', shoes: '#7a4a22', tech: '#12427a', home: '#3a5a4a', toys: '#d8562a', pharmacy: '#1f8a3b', cafe: '#5a3420', books: '#6a2430', sport: '#1c3f8a', beauty: '#a83a72', pets: '#3f7a2c', phones: '#2a2f36', market: '#b0282c' };
 
 function woodShelf(q, ha, w, ht, name, step, lit, k) {

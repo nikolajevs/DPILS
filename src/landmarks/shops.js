@@ -4,6 +4,7 @@ import { LMB, LMWHITE } from './core.js';
 import { shrub } from './hedges.js';
 import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
+import { depoStore } from './depo.js';
 import { lmRegisterOutline } from './tv-tower.js';
 import { lmBench } from './heat-plant.js';
 import { band, flatPlain, flatRoof, roofFace, tileOf } from '../buildings/walls.js';
@@ -71,6 +72,8 @@ const SHOPS = [
   { id: 'n1707161675', b: 'rimi', n: 'Rimi', a: 'Cietokšņa iela 60, Ditton nams', k: 'ditton', p: [-1335.5, 1006.1], e: [-1321.6, 1047.4] },
   { id: 'n1707171536', b: 'rimi', n: 'mini Rimi', a: 'Viestura iela 10, autoosta', k: 'in', p: [-936.3, 1262.4], pk: [-928.9, 1285.5] },
   { id: 'n8365754782', b: 'rimi', n: 'Rimi', a: 'Smilšu iela 92B', k: 'box', p: [884.7, -488.5], e: [861.9, -482.1] },
+  // Depo, the builders' store: its walls, its roof and its yard are drawn by depo.js; drop: its canopies, houses of their own in the cadastre
+  { id: 'n6833072966', b: 'depo', n: 'Depo', a: 'Stacijas iela 129K', k: 'box', model: 'depo', p: [-1935, -235], drop: [[-1845.7, -262.7], [-1917.9, -295.7]] },
   // OSM shop point plus its separately mapped main door at the east end of the former PROMO trade centre.
   { id: 'n9987023862', b: 'jysk', n: 'JYSK', a: 'Stadiona iela 3G', k: 'in', model: 'jyskCentre', p: [-1401.46, 530.05], e: [-1388.02, 550.94] },
   // the former Madara market rebuilt in 2022 as a top! with tenants (photographs of the owner, etop.lv press release 30.03.2022)
@@ -96,6 +99,7 @@ const STY = {
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
   fixprice: { h: 6.2 },   // Kandavas iela 19: the whole building is drawn by magistrComplex, not storeBox
+  depo: { h: 9.6, flat: true },   // Stacijas iela 129K: depo.js; flat: the height of the lidar, not of the cadastre
   top: { h: 9.0 },   // Arodu iela 21: the whole facade is drawn by topArodu, not storeBox
   // Beta (Šaurā iela 31, photographs sent by the owner of the project): buff brick, big windows in dark frames, a sloping canopy of blue profiled
   // sheet along the front, a low hipped roof of grey metal, the name in big letters on the roof
@@ -140,7 +144,7 @@ function shopClaim(id, rec, rings, outer, bb) {
         const y = S.model === 'jyskCentre' ? JYSK_H - 0.28 : part.h - 0.45, col = S.model === 'jyskCentre' ? hb('#747a7d') : pick(ROOFPAL[5], id, 2);
         flatRoof(T.m.roof, rings, y, col, 5, seed); return true; }
       return false; }
-    part.H = Math.max(part.h, H_OF(S)); SH.own.set(S.id, part);
+    part.H = STY[S.style || S.b].flat ? H_OF(S) : Math.max(part.h, H_OF(S)); SH.own.set(S.id, part);
     const T = tileOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2), seed = Math.floor(rnd(id, 9) * 255);
     if (!(STY[S.style || S.b].pitched && hipRoof(T, outer, rings, part.H, hb(STY[S.b].pitched), seed))) flatRoof(T.m.roof, rings, part.H - 0.45, pick(ROOFPAL[5], id, 2), 5, seed);
     return true;
@@ -311,6 +315,10 @@ function shAtlas() {
     ['ribW', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#e2e5e7', 'gloss'); for (let k = 0; k < 15; k++) { R(k * 0.2, 0, 0.045, 5.6, '#b3b9be', 'gloss'); R(k * 0.2 + 0.045, 0, 0.03, 5.6, '#f5f7f8', 'gloss'); } }],
     ['ribS', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#b5babe', 'metal'); for (let k = 0; k < 15; k++) { R(k * 0.2, 0, 0.045, 5.6, '#8a9095', 'metal'); R(k * 0.2 + 0.045, 0, 0.03, 5.6, '#d0d4d7', 'metal'); } }],
     ['panR', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#c3272c', 'gloss'); for (const x of [0, 1.5]) R(x, 0, 0.03, 5.6, '#9b1d21', 'gloss'); for (const y of [0, 2.8]) R(0, y, 3, 0.03, '#9b1d21', 'gloss'); }],
+    // ---- Depo (depo.js): the laths over the ribbed steel, the words of the chain, the reds and greens that shine at night
+    ['lath', 3.0, 0.8, () => { R(0, 0, 3, 0.8, '#6f6753'); for (let k = 0; k < 20; k++) R(k * 0.15, 0, 0.09, 0.8, k % 2 ? '#b9ae92' : '#ada286'); }],
+    ['depoWords', 12.0, 1.0, () => { R(0, 0, 12, 1, '#cf222b', 'gloss', '#50080c'); text('Mājai.  Dārzam.  Remontam.', 0.1, 0.02, 11.8, 0.96, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    ['depoR', 0.4, 0.4, () => R(0, 0, 0.4, 0.4, '#dc2029', 'gloss', '#ff2a30')], ['depoG', 0.4, 0.4, () => R(0, 0, 0.4, 0.4, '#0f8a68', 'gloss', '#18a880')],
     // billboards of the bays: plain designs in the manner of the real ones (sales, fresh food, furniture, an event)
     ['ad1', 4.0, 3.0, () => { R(0, 0, 4, 3, '#e3252f', 'matte', '#801018'); text('ATLAIDES', 0.2, 0.25, 3.6, 0.8, '#ffffff', { wt: 900, glow: '#a04048' }); text('-50%', 0.3, 1.15, 3.4, 1.4, '#ffe14a', { wt: 900, glow: '#a08a30' }); }],
     ['ad2', 4.0, 3.0, () => { R(0, 0, 4, 3, '#f1efe8', 'matte', '#605e58'); R(0.2, 0.2, 1.8, 2.6, '#8a6a4c', 'matte', '#403020'); R(0.35, 1.5, 1.5, 0.9, '#c9b48e', 'matte', '#605040'); text('MĒBELES', 2.1, 0.5, 1.75, 0.55, '#1f2a44', { wt: 900, glow: '#303848' }); text('jūsu mājām', 2.1, 1.2, 1.75, 0.4, '#1f2a44', { wt: 500, glow: '#303848' }); R(2.1, 2.1, 1.7, 0.55, '#d8202c', 'matte', '#801018'); text('-30%', 2.1, 2.12, 1.7, 0.5, '#ffffff', { wt: 900, glow: '#806060' }); }],
@@ -340,6 +348,7 @@ function shAtlas() {
     CT[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH, w, h };
     x0 += pw + 6; rowH = Math.max(rowH, ph);
   }
+  if (rowY + rowH > AH) console.warn('shops: the atlas is full', rowY + rowH);
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
   return [mk(cv, true), mk(om, false), mk(gm, true)];
 }
@@ -1327,7 +1336,7 @@ function lmShops(K, litPatch) {
   LMM.shFar = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-far', s => { litPatch(s); farPatch(s); });
   KS.det = new LMB(); const far = new LMB(), all = [KS.det, ...builders(K)], was = mark(all);
   for (const S of SHOPS) {
-    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
+    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else if (S.model === 'depo') depoStore({ K, KS, CT, flat }, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
       let r = new Float32Array(S.o.flat()); if (area2(r) < 0) r = reversed(r);
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
