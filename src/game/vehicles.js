@@ -43,9 +43,11 @@ import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
 import { farCar, farCarSample, farKind } from './car-far.js';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
+import { bellyFx, bellyInit, endBelly } from './car-belly.mjs';
 import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
+import { cabinSeal, doppler, roadNoise, tyreMix } from './vehicle-audio.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { onBridge } from '../fortress/works.mjs';
 
@@ -82,7 +84,13 @@ import { onBridge } from '../fortress/works.mjs';
    off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
-function carInit(hooks) { Object.assign(H, hooks); breakdownInit(H); rollInit({ audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), ground: carGround, own: c => c === CAR.me || c === CAR.ride }); }
+function carInit(hooks) {
+  Object.assign(H, hooks); breakdownInit(H);
+  const near = { audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), own: c => c === CAR.me || c === CAR.ride };
+  rollInit({ ...near, ground: carGround });
+  bellyInit({ ...near, seal: c => cabinSeal(c, CAR.view && !CAR_SPEC[c.kind].saddle), loop: loopOf,
+    thud: (vol, lp, pan) => { const A = H.audio(); if (A) playSound(A.ctx, A.out, 'car-thud', { vol, lp, pan, rate: 0.85 + Math.random() * 0.25 }); } });
+}
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
@@ -214,7 +222,7 @@ function removeCar(id) {
   if (CAR.ride === c) leaveRide();
   disposeCarLights(c); dropDents(c); hornOff(c); if (CAR.horn === c) CAR.horn = null;
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
-  engineStop(c.eng); c.eng = null; endRoll(c); cars.delete(id); rebuildCrew();
+  engineStop(c.eng); c.eng = null; endRoll(c); endBelly(c); cars.delete(id); rebuildCrew();
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
@@ -552,30 +560,35 @@ function carView() {
 const HORN = { car_vaz2107: [405, 490], car_gaz24: [350, 440], car_uaz469: [330, 415], car_outlander: [470] }, HORN_D = [420, 525], HORN_R = 200, HORN_MS = 6000;
 function carHorn(on) {
   const c = CAR.horn || CAR.me; if (!c || on === !!CAR.horn || (on && drowned(c))) return;
-  CAR.horn = on ? c : null; if (on) hornOn(c, true); else hornOff(c);
+  CAR.horn = on ? c : null; if (on) hornOn(c); else hornOff(c);
   H.send({ t: 'horn', on: on ? 1 : 0 });
 }
-function hornOn(c, own) {
+function hornOn(c) {
   hornOff(c); const A = H.audio(); if (!A) return;
   try {
     const ctx = A.ctx, t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), body = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(), osc = [];
-    g.gain.setValueAtTime(0, t); f.type = 'lowpass'; f.frequency.value = own ? 3200 : 2600; body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = 1.2; body.gain.value = 9;
+    g.gain.setValueAtTime(0, t); f.type = 'lowpass'; f.frequency.value = 2600; body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = 1.2; body.gain.value = 9;
     for (const hz of HORN[c.kind] || HORN_D) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.05); o.connect(body); o.start(t); osc.push(o); }   // the membrane runs up to its note
-    body.connect(f); f.connect(g); g.connect(pan); pan.connect(A.out); c.horn = { g, f, pan, osc, ctx, at: performance.now(), own }; hornStep(c);
+    body.connect(f); f.connect(g); g.connect(pan); pan.connect(A.out); c.horn = { g, f, pan, osc, ctx, at: performance.now() }; hornStep(c);
   } catch (e) { c.horn = null; }
 }
 // each frame: as loud as it is far; let go by itself if its end was lost
-function hornStep(c) {
+function hornStep(c, dt) {
   const h = c.horn; if (!h) return; if (performance.now() - h.at > HORN_MS) { if (CAR.horn === c) carHorn(false); else hornOff(c); return; }
-  const s = h.own ? { d: 0, pan: 0 } : H.spot(c.x, 1, c.z), t = h.ctx.currentTime, k = Math.max(0, 1 - s.d / HORN_R);
-  h.g.gain.setTargetAtTime(0.16 / h.osc.length ** 0.5 * k * k * (h.own ? 0.8 : 1), t, 0.012); h.pan.pan.setTargetAtTime(s.pan, t, 0.03); if (!h.own) h.f.frequency.setTargetAtTime(700 + 2200 * k * k, t, 0.05);
+  const local = c === CAR.me || c === CAR.ride, seal = cabinSeal(c, local && CAR.view && !CAR_SPEC[c.kind].saddle);
+  const s = local ? { d: 0, pan: 0 } : H.spot(c.x, c.y + 0.8, c.z), t = h.ctx.currentTime, k = Math.max(0, 1 - s.d / HORN_R);
+  h.g.gain.setTargetAtTime(0.16 / Math.sqrt(h.osc.length) * k * k * (local ? 0.8 - 0.17 * seal : 1), t, 0.012);
+  h.pan.pan.setTargetAtTime(s.pan, t, 0.03);
+  h.f.frequency.setTargetAtTime((700 + 2200 * k * k) * (1 - 0.53 * seal), t, 0.05);
+  const cents = 1200 * Math.log2(doppler(h, local ? null : s.d, dt));
+  for (const o of h.osc) o.detune.setTargetAtTime(cents, t, 0.035);
 }
 function hornOff(c) {
   const h = c.horn; if (!h) return; c.horn = null; const t = h.ctx.currentTime, end = Math.max(t, t + 0.14 - (performance.now() - h.at) / 1000);   // the shortest tap still sounds
   try { h.g.gain.setTargetAtTime(0, end, 0.02); for (const o of h.osc) o.stop(end + 0.15); } catch (e) {}
 }
 // 'horn' of the server: another driver's
-function carHorned(m) { const c = cars.get(m.id); if (!c || c === CAR.me) return; if (m.on) hornOn(c, c === CAR.ride); else hornOff(c); }
+function carHorned(m) { const c = cars.get(m.id); if (!c || c === CAR.me) return; if (m.on) hornOn(c); else hornOff(c); }
 
 function carDsc() {
   if (!CAR.me) return;
@@ -977,6 +990,10 @@ function rideAim() {
 const rideSpeed = () => (CAR.ride ? CAR.ride.v : null);   // of a passenger's car: it spoils his aim (rideSpread); null — not a passenger
 const carSeatOf = id => crew.get(id) || null;   // [the car, the seat: 0 — the wheel] of a player in a car
 const carSelf = () => (CAR.me ? [CAR.me, 0] : CAR.ride ? [CAR.ride, CAR.seat] : null);   // your own
+function carSeal() {
+  const c = CAR.me || CAR.ride;
+  return c && CAR.view ? cabinSeal(c, !CAR_SPEC[c.kind].saddle) : 0;
+}
 const carOutside = () => driving() && !CAR.view;   // the view from behind the car: you see yourself in it (mirror-self.js)
 
 /* ---------- the sound: the engines, the tyres, the wind; the doors, the knocks ----------
@@ -991,9 +1008,10 @@ const carOutside = () => driving() && !CAR.view;   // the view from behind the c
    revs and leave the rest to the model. Where the browser has no AudioWorklet, three oscillators play the engine as
    before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
    gravel (car-gravel) under the wheels off it as fast as they roll and scrub, the roar of the asphalt at speed; the
-   wind past the own car. A knock: the thud of the springs, the clank of the body, a real crash heard from inside a
-   car (car-crash-in). */
-const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349,   // s: one period of each loop (tools/car-sounds.py writes it twice)
+   wind at the windows, the spray in rain, the turbo under boost and on lift (vehicle-audio.mjs).
+   A knock: the thud of the springs, the clank of the body, a real crash heard inside or outside.
+   The floor dragged over a kerb: car-belly.mjs. */
+const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-scrape': 3.2, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349,   // s: one period of each loop (tools/car-sounds.py writes it twice)
   'car-e60-on-5200': 0.59927, 'car-e60-on-6000': 0.84506, 'car-e60-on-6800': 2.43177, 'car-e60-on-7500': 2.41683, 'car-e60-on-8100': 2.41964,
   'car-e60-off-5400': 1.18125, 'car-e60-off-6200': 2.43068, 'car-e60-off-7000': 0.57537 };
 /* the recorded engines (sounds/README.md, CC BY 3.0), each loop at steady revs: [its name, its revs, its level against
@@ -1035,13 +1053,13 @@ function recMix(e, Z, rpm, load, on, cut, dop, t) {
   }
   return Math.min(1, cov);
 }
-const ENG_VOL = 1.25;   // the engine's level: the «семёрка» at half its revs and half gas as loud as the old oscillators were (K-weighted)
+const ENG_VOL = 0.86;   // leave room for the contact patches, wind and combat even at full load
 let noise = null;
 function noiseBuf(ctx) {
   if (!noise) { const n = ctx.sampleRate * 0.35 | 0; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.16)); }
   return noise;
 }
-let hiss = null;   // a second of plain noise, looped: the squeal and the wind
+let hiss = null;   // a second of plain noise for the fallback squeal
 function hissBuf(ctx) { if (!hiss) { const n = ctx.sampleRate | 0; hiss = ctx.createBuffer(1, n, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } return hiss; }
 // a recorded loop into dest, silent until its gain is raised; null while the recording has not come
 function loopOf(ctx, name, dest) {
@@ -1065,18 +1083,18 @@ function engineMake(own, c) {
     const out = p || A.out; if (p) p.connect(A.out);
     bus.connect(g); g.connect(out); eg.connect(bus);
     const mg = ctx.createGain(), cf = ctx.createBiquadFilter(); mg.connect(eg); cf.type = 'lowpass'; cf.frequency.value = 20000; cf.connect(eg);   // the model's share; the recordings' way in (dulled in the cabin)
-    const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, rec: new Map(), seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
+    const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, rec: new Map(), seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false };
     engineReady(ctx);   // the processor loads in a few milliseconds: the node is made by engineSet once it is there
-    // the tyres: the squeal, the gravel, the roar of the asphalt (noise darkened and low-passed)
-    e.sq = loopOf(ctx, 'car-squeal', bus) || hissBand(ctx, bus); e.gr = loopOf(ctx, 'car-gravel', bus);
-    const r = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain();
-    r.buffer = hissBuf(ctx); r.loop = true; r.playbackRate.value = 0.6; rf.type = 'lowpass'; rf.frequency.value = 400; rf.Q.value = 0.5; rg.gain.value = 0;
-    r.connect(rf); rf.connect(rg); rg.connect(bus); r.start(0, Math.random()); e.rd = { s: r, g: rg, f: rf };
-    if (own) {   // the wind past the own car
-      const w = ctx.createBufferSource(), wf = ctx.createBiquadFilter(), wg = ctx.createGain();
-      w.buffer = hissBuf(ctx); w.loop = true; w.playbackRate.value = 0.7; wf.type = 'lowpass'; wf.frequency.value = 500; wg.gain.value = 0;
-      w.connect(wf); wf.connect(wg); wg.connect(A.out); w.start(); e.wf = wf; e.wg = wg; e.wsrc = w;
+    // At the wheel one side can be on the verge while the other skids on the asphalt.
+    // From outside the whole car moves together. The shell shades the upper tyre noise.
+    e.tyres = ctx.createBiquadFilter(); e.tyres.type = 'lowpass'; e.tyres.frequency.value = 18000; e.tyres.connect(bus);
+    if (own && p) {
+      e.skidPan = ctx.createStereoPanner(); e.gritPan = ctx.createStereoPanner();
+      e.skidPan.connect(e.tyres); e.gritPan.connect(e.tyres);
     }
+    e.sq = loopOf(ctx, 'car-squeal', e.skidPan || e.tyres) || hissBand(ctx, e.skidPan || e.tyres);
+    e.gr = loopOf(ctx, 'car-gravel', e.gritPan || e.tyres);
+    e.road = roadNoise(ctx, bus);
     return e;
   } catch (err) { return null; }
 }
@@ -1104,7 +1122,8 @@ function revsOf(c) {
    d: the distance (the air dulls it); dop: the Doppler factor of its pitch */
 function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
   if (!e || e.gone) return;
-  const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], open = S.saddle, t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
+  const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
+  const local = e.own || c === CAR.ride, seal = cabinSeal(c, local && CAR.view && !S.saddle);
   if (!e.node && !e.osc) {
     const n = engineNode(e.ctx, e.kind, e.seed);
     if (n) { n.connect(e.mg); e.node = n; e.prm = {}; n.parameters.forEach((v, k) => { e.prm[k] = v; }); }
@@ -1126,7 +1145,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const P = e.prm, gear = e.own ? c.gear : c.revG ?? 0, top = S.gears.length - 1;
     P.rpm.setTargetAtTime(rpm * dop, t, ign ? 0.025 : 0.01); P.load.setTargetAtTime(load, t, 0.04);
     P.ign.setValueAtTime(ign, t); P.cut.setValueAtTime(cut ? 1 : 0, t); P.starter.setTargetAtTime(starter, t, starter ? 0.01 : 0.04);
-    P.cabin.setValueAtTime(e.own && CAR.view && !open ? 1 : 0, t);   // the processor glides between the two
+    P.cabin.setValueAtTime(seal, t);   // the processor glides between the two
     // the axle sings by its crown wheel's teeth, the gearbox by its mesh outside the direct gear (the reverse's straight teeth the loudest)
     P.axle.setTargetAtTime(Math.abs(c.v) / (2 * Math.PI * S.wheelR) * E.axleT * dop, t, 0.05);
     P.axleAmp.setTargetAtTime(E.axleW * Math.min(1, sp / 25) * (0.4 + 0.6 * load), t, 0.1);
@@ -1136,36 +1155,51 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const Z = REC[c.kind];
     if (Z) {   // the recordings where there are some (the starter and the catch of a start are the model's), the model the rest
       const cov = recMix(e, Z, rpm, load, ign && !starter ? caught : 0, cut, dop, t);
-      e.mg.gain.setTargetAtTime(Math.sqrt(1 - cov), t, 0.05); e.cf.frequency.setTargetAtTime(e.own && CAR.view && !open ? 900 : 20000, t, 0.1);
+      e.mg.gain.setTargetAtTime(Math.sqrt(1 - cov), t, 0.05); e.cf.frequency.setTargetAtTime(20000 * 0.045 ** seal, t, 0.07);
     }
   } else if (e.osc) {
     const o = e.osc, x = Math.min(1.05, rpm / S.red), fq = rpm * dop / 30, lim = cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
     o.o1.frequency.setTargetAtTime(fq, t, 0.03); o.o2.frequency.setTargetAtTime(fq * 0.5, t, 0.03); o.o3.frequency.setTargetAtTime(fq * 2.01, t, 0.03);
     o.g3.gain.setTargetAtTime(0.12 + 0.4 * load * x, t, 0.06);
-    o.f.frequency.setTargetAtTime(220 + x * 1500 * (0.5 + 0.5 * load), t, 0.05);
+    o.f.frequency.setTargetAtTime(220 + x * 1500 * (0.5 + 0.5 * load) * (1 - 0.45 * seal), t, 0.05);
     e.eg.gain.setTargetAtTime(ign ? 0.075 * lim * (0.5 + 0.3 * load + 0.35 * x) : 0, t, 0.05);
   }
-  // the tyres: the squeal on the asphalt, the gravel's crunch off it, the asphalt's roar; the recordings as they come
-  if (e.sq.f && soundBuf('car-squeal')) { try { e.sq.s.stop(); e.sq.g.disconnect(); } catch (err) {} e.sq = loopOf(e.ctx, 'car-squeal', e.bus); }
-  if (!e.gr) e.gr = loopOf(e.ctx, 'car-gravel', e.bus);
-  const paved = pavedShare(c), sl = Math.max(0, Math.min(1, ((c.slip || 0) - 0.12) / 0.6));
-  if (e.sq.f) { e.sq.f.frequency.setTargetAtTime(850 + 350 * sl + 90 * Math.sin(t * 9), t, 0.05); e.sq.g.gain.setTargetAtTime(0.12 * sl * sl * Math.min(1, sp / 4) * paved, t, 0.06); }
-  else { e.sq.s.playbackRate.setTargetAtTime(0.9 + 0.22 * sl + 0.004 * sp, t, 0.1); e.sq.g.gain.setTargetAtTime(0.5 * sl * sl * Math.min(1, sp / 4) * paved, t, 0.06); }
-  // the gravel's crunch off the road, a lighter rattle of the setts; the tyres' hum on the road, a hiss of spray when it is wet
-  const setts = c.setts || 0, wetK = c.wetK || 0;
-  if (e.gr) { e.gr.s.playbackRate.setTargetAtTime(0.75 + Math.min(0.6, sp / 40) + 0.35 * setts, t, 0.1); e.gr.g.gain.setTargetAtTime(0.3 * Math.min(1, sp / 15) * (0.7 + 0.6 * sl) * (1 - paved + 0.35 * setts), t, 0.08); }
-  e.rd.f.frequency.setTargetAtTime(250 + sp * 14 + 900 * wetK, t, 0.2); e.rd.g.gain.setTargetAtTime(0.25 * Math.min(1.3, (sp / 30) ** 1.5) * (0.35 + 0.65 * paved) * (1 + 0.7 * wetK) * (e.own && CAR.view && !open ? 1.3 : 1), t, 0.15);
-  if (e.wg) { e.wg.gain.setTargetAtTime(0.09 * Math.min(1, (sp / 38) ** 2), t, 0.2); e.wf.frequency.setTargetAtTime(300 + sp * 22, t, 0.2); }
+  // The driver feels the clutch take up the load again. Snapshots carry no actual shift,
+  // so never invent this transient when the estimated gear of a passing car changes.
+  if (e.own && e.changing && !c.shiftT && !c.air && !c.tumble && sp > 2) {
+    const strength = (0.045 + 0.07 * load + 0.035 * S.slack) * (0.55 + 0.45 * seal);
+    playSound(e.ctx, e.bus, 'car-thud', { vol: strength, rate: 1.35 - 0.35 * S.slack, lp: 390, cut: 0.16 });
+    playSound(e.ctx, e.bus, 'car-knock', { vol: 0.24 * strength, rate: 1.6, lp: 1600, cut: 0.055 });
+  }
+  e.changing = c.shiftT > 0;
+  pavedShare(c);
+  const mix = tyreMix(c, e.own), wet = c.wetK || 0, spin = e.own ? Math.max(0, c.ws || 0) : 0;
+  const skid = mix.skid * Math.min(1, (sp + spin) / 4) * (1 - 0.46 * wet) * (1 - 0.34 * seal);
+  if (e.skidPan) {
+    const side = Math.cos(P.yaw - c.yaw) * (0.28 + 0.36 * seal);
+    e.skidPan.pan.setTargetAtTime(side * mix.skidSide, t, 0.055); e.gritPan.pan.setTargetAtTime(side * mix.gritSide, t, 0.08);
+  }
+  e.tyres.frequency.setTargetAtTime(17000 * 0.095 ** seal, t, 0.075);
+  if (e.sq.f && soundBuf('car-squeal')) { try { e.sq.s.stop(); e.sq.g.disconnect(); } catch (err) {} e.sq = loopOf(e.ctx, 'car-squeal', e.skidPan || e.tyres); }
+  if (!e.gr) e.gr = loopOf(e.ctx, 'car-gravel', e.gritPan || e.tyres);
+  if (e.sq.f) e.sq.f.frequency.setTargetAtTime((850 + 350 * mix.skid + 90 * Math.sin(t * 9)) * dop, t, 0.05);
+  else e.sq.s.playbackRate.setTargetAtTime((0.9 + 0.22 * Math.sqrt(mix.skid) + 0.004 * sp) * dop, t, 0.08);
+  e.sq.g.gain.setTargetAtTime((e.sq.f ? 0.12 : 0.5) * skid, t, 0.045);
+  if (e.gr) {
+    e.gr.s.playbackRate.setTargetAtTime((0.7 + Math.min(0.7, sp / 37) + 0.35 * mix.stones) * dop, t, 0.09);
+    e.gr.g.gain.setTargetAtTime(0.31 * Math.min(1, (sp + spin) / 15) * (0.7 + 0.6 * (c.slip || 0)) * mix.grit, t, 0.06);
+  }
+  e.road.update(mix, sp, wet, local, seal, dop, e.own && S.turbo ? c.boost || 0 : 0, load);
   e.g.gain.setTargetAtTime(vol, t, 0.05);
   e.bus.frequency.setTargetAtTime(d ? 16000 / (1 + d * 0.06) : 18000, t, 0.1);
   if (e.p) e.p.pan.setTargetAtTime(pan, t, 0.05);
 }
-// the share of the wheels on a paved surface, looked at a few times a second
 // the share of the wheels on a paved ground (c.setts: on the setts and pavers, c.wetK: how wet), looked at every 150 ms
 function pavedShare(c) {
   const now = performance.now(); if (now - (c.pavT || 0) < 150) return c.paved ?? 1;
   c.pavT = now; const W = wheelSpots(c); let n = 0, st = 0, w = 0;
-  for (let k = 0; k < 4; k++) { const s = tyrePaved(W[k][0], W[k][1], c.wy?.[k] ?? c.y); if (s) n++; if (s === 2) st++; w += tyreWet(W[k][0], W[k][1]); }
+  c.tyreSurface ??= [];
+  for (let k = 0; k < 4; k++) { const s = tyrePaved(W[k][0], W[k][1], c.wy?.[k] ?? c.y); c.tyreSurface[k] = s; if (s) n++; if (s === 2) st++; w += tyreWet(W[k][0], W[k][1]); }
   c.setts = st / 4; c.wetK = w / 4;
   return (c.paved = n / 4);
 }
@@ -1175,8 +1209,8 @@ function engineStop(e, shut = false) {
   e.gone = true;
   const t = e.ctx.currentTime;
   try {
-    for (const l of [e.sq, e.gr, e.rd]) if (l) l.g.gain.setTargetAtTime(0, t, 0.08);
-    if (e.wg) e.wg.gain.setTargetAtTime(0, t, 0.1);
+    for (const l of [e.sq, e.gr]) if (l) l.g.gain.setTargetAtTime(0, t, 0.08);
+    e.road.stop();
     if (shut && e.node && !e.start) {
       const P = e.prm; P.ign.setValueAtTime(0, t); P.load.setValueAtTime(0, t); P.starter.setValueAtTime(0, t); P.gearAmp.setValueAtTime(0, t); P.axleAmp.setValueAtTime(0, t);
       P.rpm.cancelScheduledValues(t); P.rpm.setValueAtTime(Math.max(300, P.rpm.value), t); P.rpm.linearRampToValueAtTime(0, t + 0.75);
@@ -1187,8 +1221,7 @@ function engineStop(e, shut = false) {
   } catch (err) {}
   setTimeout(() => {
     try {
-      for (const l of [e.sq, e.gr, e.rd, ...e.rec.values()]) if (l) l.s.stop();
-      if (e.wsrc) { e.wsrc.stop(); e.wg.disconnect(); }
+      for (const l of [e.sq, e.gr, ...e.rec.values()]) if (l) l.s.stop();
       if (e.osc) for (const o of [e.osc.o1, e.osc.o2, e.osc.o3]) o.stop();
       if (e.node) { e.node.port.postMessage('end'); e.node.disconnect(); }
       e.g.disconnect();
@@ -1321,7 +1354,8 @@ function crash(k) {
   const A = H.audio(); if (!A) return;
   try {
     const ctx = A.ctx;
-    if (k > 11 && playSound(ctx, A.out, 'car-crash-in', { vol: Math.min(0.9, 0.35 + (k - 11) * 0.04), rate: 0.95 + Math.random() * 0.1 })) return;
+    const cabin = CAR.view && CAR.me && !CAR_SPEC[CAR.me.kind].saddle;
+    if (k > 11 && playSound(ctx, A.out, cabin ? 'car-crash-in' : 'car-crash', { vol: Math.min(0.9, 0.35 + (k - 11) * 0.04) * (cabin ? 1 : 0.66), rate: 0.95 + Math.random() * 0.1 })) return;
     const hard = k > 6;   // a soft one is the dull thud of the body, a hard one its clank over the thud
     const thud = playSound(ctx, A.out, 'car-thud', { vol: Math.min(0.5, 0.06 + k * 0.045) * (hard ? 0.6 : 1), rate: 0.9 + Math.random() * 0.2, lp: hard ? 0 : 900 + k * 150 });
     if (hard ? playSound(ctx, A.out, 'car-knock', { vol: Math.min(0.55, 0.05 + k * 0.035), rate: 0.92 + Math.random() * 0.16 }) : thud) return;
@@ -1375,7 +1409,7 @@ function carTick(dt) {
   const eye = camera.position, sharp = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));   // the pixels a metre takes a metre away (mp.js)
   if (CAR.horn && CAR.horn !== CAR.me) carHorn(false);   // he has left the wheel
   for (const c of cars.values()) {
-    if (c.horn) hornStep(c);
+    if (c.horn) hornStep(c, dt);
     const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
     if (c !== CAR.me) {
       if ((c.driver || c.coast) && !c.shove && c.buf.length) {
@@ -1414,18 +1448,18 @@ function carTick(dt) {
           c.eng = engineMake(false, c);
           const ago = (now - (c.startAt || -1e9)) / 1000;
           if (c.eng && ago < 1.5) c.eng.start = c.eng.ctx.currentTime + 0.75 - ago;   // he just got in: the door, then the starter
-          c.sd = s.d; c.vr = 0; c.pv = c.v; c.acc = 0;
+          c.pv = c.v; c.acc = 0;
         }
         const k = Math.min(1, dt * 3), acc = dt > 0 ? (c.v - c.pv) / dt : 0; c.pv = c.v; c.acc += (acc - c.acc) * k;
-        const vr = dt > 0 ? (s.d - c.sd) / dt : 0; c.sd = s.d; c.vr += (vr - c.vr) * Math.min(1, dt * 4);
         const load = c.brakeSlip ? 0 : Math.abs(c.v) < 0.5 && !c.slip ? 0 : Math.max(0, Math.min(1, 0.2 + c.acc * Math.sign(c.v || 1) / 2.5 + (c.slip || 0)));
-        engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, 343 / (343 + Math.max(-60, Math.min(60, c.vr))));
+        if (c.eng) engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, doppler(c.eng, c === CAR.ride ? null : s.d, dt));
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c);
     placeCarContact(c.contact, c, near);
+    if (near && c.parts) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);
@@ -1486,4 +1520,4 @@ const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carWear(m) { const c = cars.get(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside };
+export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside, carSeal };

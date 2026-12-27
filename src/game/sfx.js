@@ -1,10 +1,8 @@
 /* ---------- the recorded sounds of the game ----------
-   Two CC0 sets live in sounds/ (see sounds/README.md):
-   – MP3: the gunshots and the hits of The Free Firearm Sound Library and Freesound, cut by tools/sounds.py;
-   – OGG: the steps, the debris of a hit by the material of the surface and the explosion of a grenade, by Kenney
-     (www.kenney.nl, "Impact Sounds" and "RPG Audio", CC0). Chrome and Firefox decode OGG themselves; where a browser
-     cannot (Safari) the buffer simply stays absent and the caller plays its own synthesis, as before the recordings.
-   Every function returns false when its buffers have not come yet: mp.js then synthesises the sound itself. */
+   See sounds/README.md for sources, the packing of the banks and the seamless loops.
+   The short MP3 takes play even on browsers without OGG support. Every bank may arrive
+   independently. While loading, keep the old layers and the procedural fallbacks. */
+import { shadow } from './sound-scene.mjs';
 import { roomProfile } from './acoustics.mjs';
 import { glassTakes } from './glass-sound.mjs';
 // The compressor controls sustained fire but can miss a simultaneous blast and shot.
@@ -25,27 +23,58 @@ function gameLimiter(ctx, out) {
 }
 const GUNS = ['ak', 'sg', 'sn', 'pi', 'mg'];   // the five recorded guns (sounds/README.md); the nine in the hands are voiced out of them (VOICE)
 const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2',
-  // the cars (tools/car-sounds.py): the squeal and the gravel are loops written twice over, the rest one-shots
-  'car-squeal', 'car-gravel', 'car-crash', 'car-crash-in', 'car-knock', 'car-thud', 'car-door-open', 'car-door-close', 'car-idle-e39', 'car-idle-e60',
+  // the cars (tools/car-sounds.py): the squeal, the gravel and the scrape are loops written twice over, the rest one-shots
+  'car-squeal', 'car-gravel', 'car-scrape', 'car-crash', 'car-crash-in', 'car-knock', 'car-thud', 'car-door-open', 'car-door-close', 'car-idle-e39', 'car-idle-e60',
   ...[5200, 6000, 6800, 7500, 8100].map(r => 'car-e60-on-' + r), ...[5400, 6200, 7000].map(r => 'car-e60-off-' + r)];
 // the families of Kenney: five variants each (the explosion four, plus two low rumbles)
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
 const BUF = new Map(), PEAK = new Map();   // the decoded recordings; the moment of the loudest sample of each in its first 80 ms (s)
-/* loadSounds(ctx): all of them, at the first fight. soundsSoon(): the same as soon as the city is built, for a page that waits in the
-   lobby. The files came and were decoded, and the takes of glass were worked out (10 ms of the page's own time each), in
-   the first seconds of the first fight, with everything else that is new there (2026-12-27). No sound may play before the
-   player has touched the page, but a context that only works offline may decode; RATE: what nearly every computer plays
-   at. One that plays at another starts over with its own. */
-const RATE = 48000;
-let from = null, turn = 0;   // from: the context they are decoded for
-function soundsSoon() { if (!from) try { loadSounds(new window.OfflineAudioContext(1, 1, RATE)); } catch (e) { /* at the first fight then */ } }
+// Fixed slots, with a silent guard at the end of each take. Split once at the
+// context's sample rate, so a change of pitch can never play the next take.
+const BANKS = { boots: [14, 0.5], hardware: [8, 0.5], report: [2, 1.8], songbirds: [4, 2.5] };
+function storeSound(ctx, name, buf) {
+  if (BANKS[name]) {
+    const [count, span] = BANKS[name], rate = buf.sampleRate, n = Math.round(span * rate);
+    for (let i = 0; i < count; i++) {
+      const b = ctx.createBuffer(1, n, rate);
+      b.copyToChannel(buf.getChannelData(0).subarray(i * n, (i + 1) * n), 0);
+      storeSound(ctx, name + '-' + i, b);
+    }
+    return;
+  }
+  BUF.set(name, buf); PEAK.set(name, peakOf(buf));
+}
+// Preload and decode in the lobby without opening the audio device. When the
+// output rate changes, discard stale callbacks from the previous decoder.
+const RATE = 48000, loading = new Set();
+let rate = 0, turn = 0;
+function soundsSoon() {
+  if (!rate) try { loadSounds(new window.OfflineAudioContext(1, 1, RATE)); } catch (e) { /* at the first fight then */ }
+}
 function loadSounds(ctx) {
-  if (!ctx || from && from.sampleRate === ctx.sampleRate) return;
-  from = ctx; const me = ++turn; BUF.clear(); PEAK.clear();
-  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { if (me !== turn) return; BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
-  for (const n of NAMES) grab(n, 'mp3');
+  if (!ctx) return;
+  const fresh = ctx.sampleRate !== rate;
+  if (fresh) {
+    rate = ctx.sampleRate; turn++;
+    BUF.clear(); PEAK.clear(); ACTS.clear(); loading.clear();
+  }
+  const me = turn;
+  async function grab(name, ext) {
+    if (loading.has(name) || BUF.has(BANKS[name] ? name + '-0' : name)) return;
+    loading.add(name);
+    try {
+      const r = await fetch('sounds/' + name + '.' + ext);
+      if (!r.ok) return;
+      const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+      if (me === turn) storeSound(ctx, name, buf);
+    } catch (e) { /* offline or unsupported format, keep the fallback */ }
+    finally { if (me === turn) loading.delete(name); }
+  }
+  for (const n of ['boots', 'hardware', 'report', 'blast', ...NAMES]) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
+  for (const n of ['leaves', 'courtyard', 'river', 'rain', 'songbirds']) grab(n, 'mp3');
+  if (!fresh) return;   // only retry failed requests when returning to the same device
   // the takes of breaking glass, one at a time between other work (10 ms at most each)
   const todo = Object.entries(glassTakes).flatMap(([n, [k, make]]) => { GLASS_N.set(n.slice(6), k); return Array.from({ length: k }, (_, i) => [n + '-' + i, make]); });
   // and the clicks of the hands on a gun or a grenade
@@ -67,8 +96,9 @@ function pl(ctx, out, buf, o = {}) {
   if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; head.connect(f); head = f; }
   head.connect(g);
   let tail = g;
-  if (o.pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); g.connect(p); tail = p; }
-  tail.connect(out);
+  if (o.spatial) { position(ctx, out, g, o.pan || 0, o.rear || 0); tail = null; }
+  else if (o.pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); g.connect(p); tail = p; }
+  if (tail) tail.connect(out);
   if (o.send) echo(ctx, out, g, o.send);
   const t = ctx.currentTime + (o.delay ?? 0);
   const peak = g.gain.value;
@@ -79,7 +109,7 @@ function pl(ctx, out, buf, o = {}) {
     g.gain.setValueAtTime(peak, t + o.cut * 0.42);
     g.gain.linearRampToValueAtTime(0, t + o.cut);
   }
-  s.start(t);
+  s.start(t, o.offset || 0);
   if (o.cut) s.stop(t + o.cut);
 }
 const lpFor = d => Math.min(18000, 16000 / (1 + d * 0.06));   // the air eats the highs with distance
@@ -91,6 +121,29 @@ const biquad = (ctx, type, f, gain = 0, q = 0) => { const b = ctx.createBiquadFi
 function toOut(ctx, out, node, pan) {
   if (!pan) { node.connect(out); return; }
   const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(p); p.connect(out);
+}
+
+// Point sources at the ear. The far ear hears the report a fraction later,
+// with the high end shaded by the head. Front and back differ even dead centre.
+// Reserve the extra nodes for nearby guns and the main footfall.
+function position(ctx, out, node, pan, rear) {
+  const x = Math.min(1, Math.abs(pan));
+  node.channelCount = 1; node.channelCountMode = 'explicit';
+  let direct = node;
+  if (rear > 0.02) {
+    direct = biquad(ctx, 'highshelf', 3200, -6.5 * rear);
+    node.connect(direct);
+  }
+  if (x < 0.08) { toOut(ctx, out, direct, pan); return; }
+  const near = ctx.createGain(), far = ctx.createGain(), dt = ctx.createDelay(0.001);
+  const shadowed = biquad(ctx, 'highshelf', 2100, -6 * x);
+  const angle = (1 - 0.74 * x) * Math.PI / 4;
+  near.gain.value = Math.cos(angle); far.gain.value = Math.sin(angle);
+  dt.delayTime.value = 0.00062 * x;
+  const stereo = ctx.createChannelMerger(2), ear = pan > 0 ? 1 : 0;
+  direct.connect(near); near.connect(stereo, 0, ear);
+  direct.connect(dt); dt.connect(shadowed); shadowed.connect(far); far.connect(stereo, 0, 1 - ear);
+  stereo.connect(out);
 }
 
 /* ---------- the voices of the guns ----------
@@ -105,7 +158,7 @@ function toOut(ctx, out, node, pan) {
    thump  — the sub-bass push of the blast in your own chest: [Hz from, Hz to, s, level]; own shots only;
    far    — the family whose far recording (-far) carries the shot from afar, at farRate;
    wet    — how much of the shot the street throws back (the room bus, below), 1 if not given.
-   Near (d < 60 m) the body is heard, far (d > 160 m) the far recording, between the two cross-fade. */
+   The field microphones overlap between 25 and 120 metres. */
 const VOICE = [
   // АК-47, 7.62×39: the recorded AK, bright at its microphone, given the deep bark a 7.62 has at the shooter; the heavy
   // carrier slamming back and home, the dust cover rattling
@@ -243,13 +296,13 @@ function action(ctx, dest, w, t, d) {
 /* ---------- the echo of the street ----------
    A shot in a town is answered by its houses: the facades near the ear slap it back, each at its own delay (there and
    back, 2d / 340) and side, duller the farther; the farther houses and the yards roll it on for a second or two. The bus
-   is one per audio context: one tap per compass direction (mp.js setRoom finds the walls round the listener four times a
+   is one per match: one tap per compass direction (mp.js setRoom finds the walls round the listener four times a
    second: eight rays at the height of the head and one up), and the roll — two responses for the city and the room:
    a scatter of late slaps, then a diffuse tail whose highs die faster than its lows. The long roll swells in a street canyon,
    giving way to the short response indoors. Steps, actions and impacts send less than a shot. */
-const BUSES = new WeakMap(), WET = 0.9;
+const BUSES = new WeakMap(), WET = 0.83;
 function gunBus(ctx, out) {
-  let b = BUSES.get(ctx); if (b) return b;
+  let b = BUSES.get(out); if (b) return b;
   const inp = ctx.createGain(), hp = biquad(ctx, 'highpass', 140, 0, 0.7), taps = [];   // the walls give back little of the lowest boom
   inp.channelCount = 1; inp.channelCountMode = 'explicit';   // reflections have their own stereo directions
   inp.connect(hp);
@@ -263,7 +316,7 @@ function gunBus(ctx, out) {
     cv.normalize = false; cv.buffer = cityIR(ctx, short); gain.gain.value = short ? 0 : 0.075;
     hp.connect(cv); cv.connect(gain); gain.connect(out); return gain;
   }
-  b = { inp, taps, late: response(false), short: response(true) }; BUSES.set(ctx, b); return b;
+  b = { inp, taps, late: response(false), short: response(true) }; BUSES.set(out, b); return b;
 }
 function cityIR(ctx, short) {
   const scale = short ? 0.23 : 1;
@@ -288,6 +341,7 @@ function cityIR(ctx, short) {
 // Keep a tap on its ray. Sorting by distance made two echoes trade sides when passing a doorway.
 function setRoom(ctx, out, walls, roof = false) {
   const b = gunBus(ctx, out), n = ctx.currentTime, room = roomProfile(walls, roof);
+  b.inside = room.inside;
   const rays = [];
   walls.forEach((w, i) => { rays[w.ray ?? i] = w; });
   b.taps.forEach((tp, i) => {
@@ -306,19 +360,51 @@ function setRoom(ctx, out, walls, roof = false) {
 // a shot into the echo: its sound (pre-pan) at level lvl
 function echo(ctx, out, node, lvl) { const s = ctx.createGain(); s.gain.value = lvl * WET; node.connect(s); s.connect(gunBus(ctx, out).inp); }
 
+// Shape the pressure wave and the outdoor decay independently of the original
+// close microphones. A burst tucks the previous tail under the next attack.
+// Rate, amount, open-air tail in seconds, emphasis in Hz, dB.
+const REPORT = [
+  [0.83, 0.51, 0.90, 275, 3], [0.66, 0.63, 1.14, 147, 4], [0.78, 0.70, 1.58, 350, 2],
+  [1.32, 0.30, 0.34, 1900, 2], [0.89, 0.38, 0.67, 340, 3], [1.17, 0.64, 0.55, 1720, 3],
+  [0.94, 0.60, 0.76, 424, 3], [1.04, 0.44, 0.83, 820, 2],
+];
+function pressure(ctx, out, mix, w, t, k, near, own) {
+  const b = gunBus(ctx, out), take = BUF.get('report-' + (Math.random() < 0.5 ? 0 : 1));
+  if (!take || !REPORT[w]) return;
+  const [rate, level, length, hz, db] = REPORT[w];
+  const s = src(ctx, take, rate * k), f = biquad(ctx, 'peaking', hz, db, 0.82), g = ctx.createGain();
+  const duration = length * (1 - (b.inside || 0) * 0.87);
+  const a = near * level;
+  // Indoor reflections come from the room bus, so leave only the first impact.
+  g.gain.setValueAtTime(a, t);
+  g.gain.setTargetAtTime(0, t + 0.046, duration / 3.8);
+  s.connect(f); f.connect(g); g.connect(mix); s.start(t); s.stop(t + duration + 0.14);
+  if (!own) return;
+  if (b.last && b.last.until > t) {
+    b.last.gain.setTargetAtTime(0, t, 0.018);
+    b.last.s.stop(t + 0.095);
+  }
+  b.last = { s, gain: g.gain, until: t + duration };
+}
+
 // a shot of weapon w heard d m away from the side pan (d 0: your own), occ 0…1 — a house between it and the ear: near,
 // one of the two close recordings in the gun's voice; far, the far recording; between, both. Its echo goes into the bus.
-function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0, occ = 0) {
-  if (w === 8) return launcherSound(ctx, out, vol, d, pan, occ);
+function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0, occ = 0, rear = 0) {
+  if (w === 8) return launcherSound(ctx, out, vol, d, pan, occ, rear);
   const v = VOICE[w] || VOICE[0], own = d < 1, t = ctx.currentTime + d / 340, k = 0.975 + Math.random() * 0.05;
-  const x = Math.min(1, Math.max(0, (d - 60) / 100)), nearK = Math.cos(x * Math.PI / 2), farK = Math.sin(x * Math.PI / 2);
-  const bn = v.body + '-' + (1 + (Math.random() * 2 | 0)), body = nearK > 0.02 ? BUF.get(bn) : null, far = farK > 0.02 ? BUF.get(v.far + '-far') : null;
+  const x = Math.min(1, Math.max(0, (d - 25) / 95));
+  // Either microphone alone can carry a shot while the other is downloading.
+  const i = Math.random() < 0.5 ? 1 : 2;
+  const bn = v.body + '-' + (BUF.has(v.body + '-' + i) ? i : 3 - i);
+  const body = BUF.get(bn), far = BUF.get(v.far + '-far');
   if (!body && !far) return false;
+  const nearK = far ? Math.cos(x * Math.PI / 2) : 1, farK = body ? Math.sin(x * Math.PI / 2) : 1;
   const mix = ctx.createGain(), air = biquad(ctx, 'lowpass', lpFor(d)); mix.connect(air);
-  if (body) {
+  if (body && nearK > 0.02) {
+    pressure(ctx, out, mix, w, t, k, nearK, own);
     const s = src(ctx, body, v.rate * k); let head = s;
     for (const [type, f, gain, q] of v.eq || []) { const b = biquad(ctx, type, f, gain, q); head.connect(b); head = b; }
-    const g = ctx.createGain(); g.gain.value = nearK; head.connect(g); g.connect(mix); s.start(t);
+    const g = ctx.createGain(); g.gain.value = nearK * 0.94; head.connect(g); g.connect(mix); s.start(t);
     const cn = 'ak-' + (1 + (Math.random() * 2 | 0)), cb = v.crack && BUF.get(cn);
     if (cb) {   // the crack's peak onto the body's: wait for it, or skip into it
       const pk = (PEAK.get(bn) || 0) / (v.rate * k), lag = pk - (PEAK.get(cn) || 0) / k, t0 = t + Math.max(0, lag);
@@ -327,25 +413,26 @@ function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0, occ = 0) {
       c.connect(hp); hp.connect(cg); cg.connect(mix); c.start(t0, Math.max(0, -lag) * k, 0.2);
     }
   }
-  if (far) { const s = src(ctx, far, (v.farRate || 1) * k), lp = biquad(ctx, 'lowpass', 2600), g = ctx.createGain(); g.gain.value = farK; s.connect(lp); lp.connect(g); g.connect(mix); s.start(t); }
+  if (far && farK > 0.02) { const s = src(ctx, far, (v.farRate || 1) * k), lp = biquad(ctx, 'lowpass', 2600), g = ctx.createGain(); g.gain.value = farK; s.connect(lp); lp.connect(g); g.connect(mix); s.start(t); }
   action(ctx, mix, w, t, d);
   if (own && v.thump) thump(ctx, mix, t, v.thump);
-  return voiceOut(ctx, out, air, vol * (0.92 + Math.random() * 0.16), d, pan, occ, v.wet);
+  return voiceOut(ctx, out, air, vol * (0.92 + Math.random() * 0.16), d, pan, occ, v.wet, rear);
 }
 // the end of a shot's chain: the direct sound (dulled by a house in the way) to its side, and its echo
-function voiceOut(ctx, out, air, vol, d, pan, occ, wet = 1) {
+function voiceOut(ctx, out, air, vol, d, pan, occ, wet = 1, rear = 0) {
   const dir = ctx.createGain(); dir.gain.value = vol * (1 - 0.6 * occ);
-  if (occ > 0) { const f = biquad(ctx, 'lowpass', 450 + 2000 * (1 - occ), 0, 0.5); air.connect(f); f.connect(dir); } else air.connect(dir);
-  toOut(ctx, out, dir, pan);
+  if (occ > 0) { const f = biquad(ctx, 'lowpass', shadow(16000, 450, occ), 0, 0.5); air.connect(f); f.connect(dir); } else air.connect(dir);
+  if (d >= 1 && d < 85) position(ctx, out, dir, pan, rear);
+  else toOut(ctx, out, dir, pan);
   // Keep the indirect path behind masonry duller and weaker than in the open.
   let reflected = air;
-  if (occ > 0) { reflected = biquad(ctx, 'lowpass', 1700, 0, 0.5); air.connect(reflected); }
+  if (occ > 0) { reflected = biquad(ctx, 'lowpass', shadow(14500, 1400, occ), 0, 0.5); air.connect(reflected); }
   echo(ctx, out, reflected, vol * wet * Math.min(3, 1 + d / 70) * (1 - 0.38 * occ));
   return true;
 }
 // the RG-6 (weapon 8): no crack of a bullet but the dull 'thoomp' of a 40 mm round pushed out of a short barrel — the
 // shotgun's blast pitched far down and muffled, a low push under it, and near by the clack of the drum turning on
-function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0) {
+function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0, rear = 0) {
   const b = BUF.get('sg-' + (1 + Math.floor(Math.random() * 2))); if (!b) return false;
   const t = ctx.currentTime + d / 340, mix = ctx.createGain(), air = biquad(ctx, 'lowpass', Math.min(lpFor(d), 1100)); mix.connect(air);
   const s = src(ctx, b, 0.5 + Math.random() * 0.05), g = ctx.createGain(); g.gain.value = 0.85; s.connect(g); g.connect(mix); s.start(t);
@@ -353,26 +440,24 @@ function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0) {
   if (r) { const s2 = src(ctx, r, 1.6 + Math.random() * 0.2), lp = biquad(ctx, 'lowpass', 240), g2 = ctx.createGain(); g2.gain.value = 0.5; s2.connect(lp); lp.connect(g2); g2.connect(mix); s2.start(t); }
   action(ctx, mix, 8, t, d);
   if (d < 1) thump(ctx, mix, t, VOICE[8].thump);
-  return voiceOut(ctx, out, air, vol, d, pan, occ, VOICE[8].wet);
+  return voiceOut(ctx, out, air, vol, d, pan, occ, VOICE[8].wet, rear);
 }
 // The steel latch and action stay in lockstep with the hands. The lower knock under
 // them and the scrape of a glove give each weapon a different apparent mass.
+const HARDWARE = { magOut: 0, magIn: 1, bolt: 2, slide: 3, rack: 2, shell: 4, cover: 1, belt: 0, draw: 3 };
 const HAND_RATE = [0.92, 0.88, 0.81, 1.27, 0.74, 1.1, 0.97, 1.04, 0.72];
 function handSound(ctx, out, kind, vol = 0.5, d = 0, pan = 0, w = 0, blocked = false) {
   if (!ACT[kind] || vol < 0.01) return false;
   const rate = (HAND_RATE[w] || 1) * (0.96 + Math.random() * 0.08);
-  const local = d === 0, delay = d / 340, gain = blocked ? vol * 0.38 : vol;
-  const lp = blocked ? 720 : Math.min(lpFor(d), 9200 * rate);
+  const local = d === 0, delay = d / 340, gain = vol * (1 - 0.62 * blocked);
+  const lp = shadow(Math.min(lpFor(d), 11500 * rate), 720, blocked);
   const side = local ? (kind === 'magOut' ? -0.15 : kind === 'magIn' ? -0.09 : 0.1) : pan;
-  pl(ctx, out, actBuf(ctx, kind), { vol: gain * 0.36, pan: side, send: 0.19, lp, rate, delay });
-  if (d > 12 || blocked || kind === 'dry') return true;
-  const seats = kind === 'magIn' || kind === 'cover' || kind === 'shell';
-  if (seats || kind === 'bolt' || kind === 'rack' || kind === 'slide') {
-    const at = seats ? (kind === 'cover' ? 0.15 : 0.085) : kind === 'slide' ? 0.17 : 0.23;
-    // A very short latch transient under the moving steel, pitched for the mass of the part.
-    snd(ctx, out, seats ? 'car-door-close' : 'car-door-open',
-      { vol: gain * (seats ? 0.19 : 0.16), rate: rate * (seats ? 2.05 : 2.85), lp: seats ? 1850 : 3900,
-        delay: delay + at / rate, pan: side, cut: 0.083 });
+  const steel = BUF.get('hardware-' + HARDWARE[kind]);
+  pl(ctx, out, actBuf(ctx, kind), { vol: gain * (steel ? 0.26 : 0.36), pan: side, send: 0.19, lp, rate, delay });
+  if (d > 12 || blocked > 0.64 || kind === 'dry') return true;
+  if (steel) {
+    const at = { magIn: 0.078, bolt: 0.012, shell: 0.072, cover: 0.13, draw: 0.075 }[kind] || 0;
+    pl(ctx, out, steel, { vol: gain * (kind === 'draw' ? 0.2 : 0.48), rate, pan: side, send: 0.14, lp, delay: delay + at / rate });
   }
   if (local) brush(ctx, out, gain * 0.32, kind === 'draw' || kind === 'magOut' ? 0.25 : 0.13, side, 0, 1300);
   return true;
@@ -567,17 +652,15 @@ function hitSound(ctx, out, kind, vol = 1, d = 0, pan = 0, mat = '') {
     played = snd(ctx, out, 'hit-ground', { vol, pan, send: mat === 'road' ? 0.24 : 0.07, lp: lpFor(d), delay: d / 340, rate: 0.9 + Math.random() * 0.2 });
     if (mat === 'grass') snd(ctx, out, pick(FAM['debris-soft']), { vol: vol * 0.5, pan, lp: 1200, delay: d / 340 + 0.01, rate: 0.9 + Math.random() * 0.2 });
     else if (mat === 'road') snd(ctx, out, pick(FAM['debris-concrete']), { vol: vol * 0.35, pan, lp: lpFor(d), delay: d / 340 + 0.01, rate: 0.95 + Math.random() * 0.15 });
-  } else if (kind === 'metal') {   // a bullet into a car: the ring of sheet metal, two pitches, now and then a whine off the body
+  } else if (kind === 'metal') {   // a bullet into a car: the ring of sheet metal. Only a confirmed ricochet gets a whistle.
     const dl = d / 340;
     played = snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 1.2, pan, send: 0.3, lp: lpFor(d), delay: dl, rate: 0.85 + Math.random() * 0.4 });
     snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.7, pan, lp: lpFor(d), delay: dl + 0.035, rate: 1.2 + Math.random() * 0.5 });
     snd(ctx, out, 'hit-wall-' + (1 + Math.floor(Math.random() * 3)), { vol: vol * 0.35, pan, lp: Math.min(900, lpFor(d)), delay: dl, rate: 0.8 });
-    if (Math.random() < 0.45) snd(ctx, out, 'ricochet', { vol: vol * 0.6, pan, lp: lpFor(d), delay: dl + 0.03, rate: 0.85 + Math.random() * 0.3 });
   } else {
     played = snd(ctx, out, 'hit-wall-' + (1 + Math.floor(Math.random() * 3)), { vol, pan, send: 0.3, lp: lpFor(d), delay: d / 340, rate: 0.9 + Math.random() * 0.2 });
     const fam = FAM['debris-' + (mat || 'concrete')] || FAM['debris-concrete'];
     snd(ctx, out, pick(fam), { vol: vol * 0.55, pan, lp: lpFor(d), delay: d / 340 + 0.015, rate: 0.9 + Math.random() * 0.2 });
-    if (Math.random() < 0.18) snd(ctx, out, 'ricochet', { vol: vol * 0.5, pan, lp: lpFor(d), delay: d / 340 + 0.02, rate: 0.85 + Math.random() * 0.3 });
   }
   return played;
 }
@@ -590,25 +673,36 @@ const STEP = {
   tile:     { lp: 4600, rate: 1.08, toe: 'debris-concrete', amount: 0.33, scuff: 0.17 },
 };
 const previous = new Map();
-function nextStep(fam) {
-  const last = previous.get(fam);
-  let i = Math.floor(Math.random() * (last == null ? 5 : 4));
+function nextStep(fam, count = 5, first = 0) {
+  const last = previous.get(fam + first);
+  let i = Math.floor(Math.random() * (last == null ? count : count - 1));
   if (last != null && i >= last) i++;
-  previous.set(fam, i);
-  return BUF.get(fam + '_00' + i);
+  previous.set(fam + first, i);
+  return BUF.get(fam + (fam === 'boots' ? '-' : '_00') + (first + i));
 }
-function stepSound(ctx, out, surf = 'concrete', vol = 0.1, pan = 0, low = false, run = false, d = 0, behind = false) {
-  const heel = nextStep(FAM[surf === 'grass' ? 'step-grass' : 'step-concrete']);
-  if (!heel) return false;
-  const mat = STEP[surf] || STEP.concrete, delay = d / 340, rate = mat.rate * (0.92 + Math.random() * 0.16);
-  const lp = Math.min(behind ? 520 : lpFor(d), low ? 620 : mat.lp);
-  pl(ctx, out, heel, { vol, pan, delay, lp, attack: 0.0014, rate: rate * (low ? 0.7 : run ? 1.06 : 1), send: 0.29 });
-  if (d > 22 || behind) return true;
+let sole = 1;
+function stepSound(ctx, out, surf = 'concrete', vol = 0.1, pan = 0, low = false, run = false, d = 0, behind = 0, rear = 0) {
+  const grass = surf === 'grass', boot = nextStep('boots', 7, grass ? 7 : 0);
+  const heel = nextStep(FAM[grass ? 'step-grass' : 'step-concrete']);
+  if (!heel && !boot) return false;
+  const mat = STEP[surf] || STEP.concrete, delay = d / 340, rate = mat.rate * (0.94 + Math.random() * 0.12);
+  const lp = shadow(Math.min(lpFor(d), low ? 940 : mat.lp), 520, behind);
+  if (!d && !low) { sole *= -1; pan = sole * 0.085; }
+  // The heel carries weight, the textured sole identifies the ground. Keep the
+  // close details out of the way of a distant step behind several walls.
+  const pace = rate * (low ? 0.77 : run ? 1.08 : 1);
+  if (boot) pl(ctx, out, boot, {
+    vol: vol * (grass ? 0.66 : 0.93), pan, delay, rate: pace, rear, spatial: d > 0 && d < 26,
+    lp: shadow(Math.min(lpFor(d), low ? 1550 : mat.lp * (grass ? 3.3 : 2.4)), 530, behind),
+    send: 0.26, cut: run ? 0.276 : 0.42,
+  });
+  if (heel) pl(ctx, out, heel, { vol: vol * (boot ? (low ? 0.92 : 0.55) : 1), pan, delay, lp, attack: 0.0014, rate: pace, send: 0.21 });
+  if (d > 22 || behind > 0.45) return true;
   const roll = low ? 0.028 : (run ? 0.034 : 0.052) + Math.random() * 0.017;
   const toe = nextStep(FAM[mat.toe]);
   if (toe) pl(ctx, out, toe, { vol: vol * mat.amount, pan, delay: delay + roll, lp, attack: 0.002, rate: rate * (low ? 0.72 : 1.13) });
   const grit = BUF.get('car-gravel');
-  if (grit && d < 11) {
+  if (!boot && grit && d < 11) {
     // Two swells of the same friction: the sole settling, then fabric and loose grit as the foot lifts.
     const t = ctx.currentTime + delay, end = t + (low ? 0.29 : run ? 0.215 : 0.255);
     const s = src(ctx, grit, 0.72 + Math.random() * 0.52), g = ctx.createGain();
@@ -626,29 +720,36 @@ function stepSound(ctx, out, surf = 'concrete', vol = 0.1, pan = 0, low = false,
   return true;
 }
 // a hand or a boot on a steel rung of a fire ladder: a short ring of metal, brighter than a hit; d the distance
-function rungSound(ctx, out, vol = 0.1, d = 0, pan = 0) {
-  return snd(ctx, out, pick(FAM['debris-metal']), { vol, pan, send: 0.25, lp: lpFor(d) * 0.45, delay: d / 340, rate: 1.25 + Math.random() * 0.35 });
+function rungSound(ctx, out, vol = 0.1, d = 0, pan = 0, occ = 0) {
+  return snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * (1 - 0.62 * occ), pan, send: 0.25, lp: shadow(lpFor(d) * 0.45, 600, occ), delay: d / 340, rate: 1.25 + Math.random() * 0.35 });
 }
 // the explosion of a grenade: the crunch of the blast and the low rumble under it, duller and later with distance; then the
 // slap of its echo off the houses around and, near enough, the earth (surf 'ground') or the grit of the road or the roof
 // ('road', 'roof') it threw up pattering back down; a burst in the air ('air') throws nothing up
-function boomSound(ctx, out, vol = 1, d = 0, pan = 0, surf = 'ground') {
-  const delay = d / 340, lp = Math.min(9000, 7000 / (1 + d * 0.04));
+function boomSound(ctx, out, vol = 1, d = 0, pan = 0, surf = 'ground', occ = 0) {
+  const delay = d / 340, lp = shadow(9800 / (1 + d * 0.041), 470, occ);
+  const wet = surf === 'water', blast = BUF.get('blast');
+  if (blast) {
+    pl(ctx, out, blast, { vol: vol * (wet ? 0.72 : 0.96), pan, lp: wet ? 390 : lp, delay,
+      rate: (wet ? 0.74 : 0.91) + Math.random() * 0.17, send: wet ? 0.1 : 0.55,
+      cut: wet ? 1.55 : 4.7 - 2.8 * (gunBus(ctx, out).inside || 0) });
+  }
   if (surf === 'water') {   // under water: the crunch dulled by the water over it, the thump, then the column falling back
-    if (!snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * 0.55, pan, lp: Math.min(lp, 650), delay, rate: 0.7 + Math.random() * 0.1 })) return false;
-    snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * 0.8, pan, lp: 260, delay: delay + 0.01, rate: 0.85 + Math.random() * 0.1 });
+    if (!snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * (blast ? 0.14 : 0.55), pan, lp: Math.min(lp, 650), delay, rate: 0.7 + Math.random() * 0.1 }) && !blast) return false;
+    snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * (blast ? 0.35 : 0.8), pan, lp: 260, delay: delay + 0.01, rate: 0.85 + Math.random() * 0.1 });
     try {
       noisePlay(ctx, out, { type: 'lowpass', freq: Math.min(2600, lpFor(d)), q: 0.4, vol: vol * 0.5, dur: 1.9, attack: 0.35, delay: delay + 0.1, pan });   // the spray up and down
       for (let i = 0; i < 14; i++) noisePlay(ctx, out, { type: 'bandpass', freq: 900 + Math.random() * 2600, q: 1.6, vol: vol * 0.18 * Math.random(), dur: 0.05 + Math.random() * 0.06, attack: 0.004, delay: delay + 0.9 + Math.random() * 1.6, pan: pan + (Math.random() - 0.5) * 0.6 });   // the rain of drops
     } catch (e) {}
     return true;
   }
-  if (!snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * 0.78, pan, lp, delay, send: 0.54, rate: 0.9 + Math.random() * 0.15 })) return false;
-  snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * 0.55, pan, lp: 290, delay: delay + 0.02, rate: 0.9 + Math.random() * 0.1 });
+  if (!snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * (blast ? 0.22 : 0.78), pan, lp, delay, send: 0.4,
+    rate: 0.9 + Math.random() * 0.15, cut: blast ? 0.41 : 0 }) && !blast) return false;
+  snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * (blast ? 0.27 : 0.55), pan, lp: 240, delay: delay + 0.02, rate: 0.9 + Math.random() * 0.1 });
   if (d < 70 && surf !== 'air') {
     const fam = FAM[surf === 'ground' ? 'debris-soft' : 'debris-stone'];
     for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++)
-      snd(ctx, out, pick(fam), { vol: vol * 0.14 * (1 - d / 70) * (0.5 + Math.random() * 0.5), pan: pan + (Math.random() - 0.5) * 0.5, lp: lpFor(d), delay: delay + 0.5 + Math.random() * 1.1, rate: 0.8 + Math.random() * 0.4 });
+      snd(ctx, out, pick(fam), { vol: vol * 0.14 * (1 - d / 70) * (0.5 + Math.random() * 0.5), pan: pan + (Math.random() - 0.5) * 0.5, lp, delay: delay + 0.5 + Math.random() * 1.1, rate: 0.8 + Math.random() * 0.4 });
   }
   return true;
 }
@@ -695,11 +796,17 @@ function nadeBounce(ctx, out, kind = 'ground', vol = 1, d = 0, pan = 0, mat = nu
   if (metal && Math.random() < 0.5) snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.4, pan, lp, delay: delay + 0.05, rate: 1.4 + Math.random() * 0.4 });
   return played;
 }
-// a grenade plunging into the water: the hollow 'bloop' of the cavity closing over it (a sine falling from the mouth of
-// the hole's ring), the slap of the hit and a few drops falling back. No recording of water is in the sets: always
-// synthesised; vol carries the speed it went in with and the distance, the sound arrives at d / 340.
+// Draw short swells from the bubbly part of the river loop. The slowest
+// playback and longest release belong to a plunge or a deep stroke.
+function wash(ctx, out, vol, d, pan, depth) {
+  return snd(ctx, out, 'river', { vol, pan, delay: d / 340, offset: 2.45 + Math.random() * 3.2,
+    rate: 1.24 - 0.55 * depth + Math.random() * 0.21, lp: Math.min(lpFor(d), 9200 - 4800 * depth),
+    attack: 0.009 + 0.03 * depth, cut: 0.24 + 0.52 * depth, send: 0.11 });
+}
+// A plunge: a short hollow impact, spray and the wash falling back.
 function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
   try {
+    if (wash(ctx, out, vol * 1.12, d, pan, 0.9)) vol *= 0.51;
     const t = ctx.currentTime + d / 340, lp = lpFor(d), f0 = 520 + Math.random() * 220;
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
     o.frequency.setValueAtTime(f0, t + 0.02); o.frequency.exponentialRampToValueAtTime(f0 * 0.32, t + 0.14);
@@ -713,10 +820,11 @@ function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
 }
 // the water round a body moving in it (src/game/player.js, mp.js ownSteps and remoteSteps): swim — one stroke of the
 // arms, the swell of the water pushed and its wash back, a drop or two off the hand; otherwise a step in the shallows,
-// the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower). Always synthesised
+// the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower).
 function waterSound(ctx, out, vol = 0.2, d = 0, pan = 0, swim = false, deep = 0) {
   try {
     const lp = lpFor(d), at = d / 340;
+    if (wash(ctx, out, vol * 1.31, d, pan, swim ? 1 : deep)) vol *= 0.63;
     if (swim) {
       noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 520 + Math.random() * 160), q: 0.9, vol: vol * 0.55, dur: 0.55, attack: 0.16, delay: at, pan });   // the pull
       noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1300 + Math.random() * 500), q: 1.2, vol: vol * 0.3, dur: 0.32, attack: 0.05, delay: at + 0.3, pan });   // the wash
@@ -728,11 +836,13 @@ function waterSound(ctx, out, vol = 0.2, d = 0, pan = 0, swim = false, deep = 0)
     noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2000 + Math.random() * 1500), q: 1.5, vol: vol * 0.15, dur: 0.08, attack: 0.004, delay: at + 0.06, pan });
   } catch (e) {}
 }
-// a spent case touching down: the thin ring of brass on stone — three decaying partials of a small metal body,
-// brighter and longer on a roof or a sidewalk (hard), duller on the earth. No recording of a case exists in the sets,
-// so this one is always synthesised; vol carries the impact speed and the distance, the sound arrives at d / 340.
+// Each physical bounce triggers just one impact. A soft surface swallows the ring.
 function shellTink(ctx, out, vol = 0.2, d = 0, pan = 0, hard = true) {
   try {
+    if (snd(ctx, out, 'hardware-' + (5 + Math.floor(Math.random() * 3)), {
+      vol: vol * (hard ? 0.73 : 0.24), pan, delay: d / 340, send: hard ? 0.16 : 0.03,
+      rate: (hard ? 0.93 : 0.71) + Math.random() * 0.19, lp: hard ? lpFor(d) : 1050,
+    })) return;
     const t = ctx.currentTime + d / 340, f0 = (hard ? 2400 : 1400) * (0.9 + Math.random() * 0.25);
     const g = ctx.createGain(); g.gain.setValueAtTime(Math.max(0.001, vol), t); g.gain.exponentialRampToValueAtTime(0.0008, t + (hard ? 0.11 : 0.06));
     let tail = g;
@@ -754,9 +864,9 @@ function noise(ctx) {
 }
 // breaking glass (glass-sound.mjs renders the takes): kind 'crack' a bullet through a pane that holds, 'break' the pane comes
 // down, 'blast' several at once, 'tink' a piece on the ground, 'step' the glass under a boot
-function glassSound(ctx, out, kind, vol = 1, d = 0, pan = 0) {
+function glassSound(ctx, out, kind, vol = 1, d = 0, pan = 0, occ = 0) {
   const n = GLASS_N.get(kind);
-  return !!n && snd(ctx, out, 'glass-' + kind + '-' + Math.floor(Math.random() * n), { vol, pan, send: 0.23, lp: lpFor(d), delay: d / 340, rate: 0.88 + Math.random() * 0.26 });
+  return !!n && snd(ctx, out, 'glass-' + kind + '-' + Math.floor(Math.random() * n), { vol, pan, send: 0.23, lp: shadow(lpFor(d), 610, occ), delay: d / 340, rate: 0.88 + Math.random() * 0.26 });
 }
 function noisePlay(ctx, out, o) {
   const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true;
