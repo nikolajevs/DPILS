@@ -181,6 +181,9 @@ const VOICE = [
   { body: 'mg', rate: 1.01, eq: [['peaking', 3000, 2.5, 1]], crack: [0.32, 3400], act: 'buffer2', thump: [95, 48, 0.07, 0.1], far: 'mg' },
   // РГ-6, 40 mm (launcherSound): no crack, the dull 'thoomp' of a round pushed out of a short barrel, the drum turning on
   { act: 'drum', thump: [55, 26, 0.24, 0.25], wet: 1.2 },
+  // the musket of the fortress guard (MUSKET in server/combat.mjs; nobody holds it but them): a 17 mm ball over black
+  // powder — the shotgun's boom slowed and rounded, no snap in it, long over the ramparts
+  { body: 'sg', rate: 0.8, eq: [['lowshelf', 190, 6], ['peaking', 420, 3, 0.8], ['highshelf', 3200, -6]], thump: [58, 26, 0.24, 0.3], far: 'sg', farRate: 0.82, wet: 1.5 },
 ];
 /* The actions, written sample by sample (no recording of them is in the sets): a few events on a short timeline, time in
    s after the shot —
@@ -366,7 +369,7 @@ function echo(ctx, out, node, lvl) { const s = ctx.createGain(); s.gain.value = 
 const REPORT = [
   [0.83, 0.51, 0.90, 275, 3], [0.66, 0.63, 1.14, 147, 4], [0.78, 0.70, 1.58, 350, 2],
   [1.32, 0.30, 0.34, 1900, 2], [0.89, 0.38, 0.67, 340, 3], [1.17, 0.64, 0.55, 1720, 3],
-  [0.94, 0.60, 0.76, 424, 3], [1.04, 0.44, 0.83, 820, 2],
+  [0.94, 0.60, 0.76, 424, 3], [1.04, 0.44, 0.83, 820, 2], null, [0.6, 0.72, 1.5, 130, 5],
 ];
 function pressure(ctx, out, mix, w, t, k, near, own) {
   const b = gunBus(ctx, out), take = BUF.get('report-' + (Math.random() < 0.5 ? 0 : 1));

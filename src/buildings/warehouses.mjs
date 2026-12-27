@@ -205,13 +205,14 @@ function storeyOf(w, h, n = w.lv ? w.lv.length : w.pf ? w.pf.length : w.floors) 
 }
 // whether the slab s lies over or under (x, z): over all the room, or its own outline (s.ring), less its holes
 const slabAt = (s, x, z) => (!s.ring || x >= s.bb[0] && x <= s.bb[2] && z >= s.bb[1] && z <= s.bb[3] && pip(x, z, s.ring)) && !(s.holes && s.holes.some(h => pip(x, z, h)));
+const SILL = 0.4;   // m: as high as a body steps up without a jump (STEP_UP of the page)
 function whAt(b, x, z, y) {
   const w = b.wh, ib = w.ib, low = w.floor + 0.5; if (w.at) return w.at(b, x, z, y);   // a house that knows itself what is solid in it (src/unity/plan.mjs)
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
     // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
-    // (y null) is not stopped by it
+    // (y null) is not stopped by it, nor by one no higher than SILL over the floor: the sill of a door, a step
     const st = w.pf && y != null ? storeyOf(w, y - w.floor) : 0, list = w.near ? w.near[st].get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || NONE : w.pf ? w.pf[st] : w.props;   // a home: the things of the storey of y
-    for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
+    for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) && !(p.top <= SILL) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
     if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) && !r.entry : y < ry && y >= (r.th ? ry - r.th : r.y0 - 0.05)) return { ...r, y: ry }; } }   // th: a flight as thick as that, one walks under it
     if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && slabAt(s, x, z)) return s;
     return y == null || y < w.ceil && !(w.vault && w.vault(x, z, y - w.floor)) ? null : b;   // (a hall of an arsenal: the masonry over its vault)

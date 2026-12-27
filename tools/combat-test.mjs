@@ -2219,7 +2219,7 @@ console.log('the roaming bots keep apart (APART):');
 {
   let seed = 7, clock = 1e6;
   withRandom(() => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32, () => {
-    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0, r: 450 }, now: () => clock, name: 'apart' });
+    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0, r: 450 }, now: () => clock, name: 'apart', sliceMs: 0 });   // no limit of real time: the same course at every run
     const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot('normal'));
     const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
     let n = 0, close = 0, most = 0, hunted = 0;
@@ -2380,6 +2380,7 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   // bots stays small (all the servers share one process: a long one is everybody's ping), and they still find their ways
   let clock = 11 * LEN + 1000, asked = 0;
   const w = flatWorld(x => (Math.abs(x - 300) < 6 ? { top: 12 } : null)), free = w.walkable; w.walkable = (x, z) => { asked++; return free(x, z); };
+  w.clearLine = (x0, z0, x1, z1) => { asked++; return Math.min(Math.abs(x0 - 300), Math.abs(x1 - 300)) >= 6 && (x0 < 300) === (x1 < 300); };   // the city answers for a whole line at once (world.mjs)
   const g = createGame({ world: w, match: { len: LEN, graceMs: 0 }, area: { cx: 0, cz: 0, r: 3300 }, now: () => clock, name: 'storm-routes', itemCount: 4 });
   g.stop();
   for (let i = 0; i < 64; i++) g.addBot('normal');

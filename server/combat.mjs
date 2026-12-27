@@ -21,6 +21,12 @@ export const QUIET = { ms: 120000, againMs: 180000, calmMs: 5000, step: 1.5, aft
 // sends the idle bots within this elsewhere; zone: the radius of a base of an arena — its share of the arena radius,
 // at least zone[1], at most zone[2]; baseBonus: a spot at a base beats one in the open arena by this much
 export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter: 25, clear: 60, zone: [0.1, 8, 40], baseBonus: 25, tries: 32 };
+// the open city of the server (hubs): the bots come up farther from the people than in an arena and are moved farther off the
+// spot where one appears; place: and that far from the places of the map the people choose to appear at (src/ui/places.mjs)
+export const SPAWN_CITY = { human: 120, clear: 100, place: 110, seen: 200 };
+/* the bots nobody can meet: farther than `away` metres from every human, out of any fight and any event, a bot thinks every
+   `every`-th tick only, for the whole time at once (game.mjs stepBots). They were most of the bots and most of the load */
+export const BOT_FAR = { away: 260, every: 4, look: 500 };
 // the districts of the bots of the open city on the server (index.mjs passes them as opts.hubs): a bot is born, and
 // comes back after each death, in the district that has the fewest of its share (w of the sum) and fights and roams
 // within that disc. There are nearly as many districts as bots and they cover the whole city: a district holds one to
@@ -113,6 +119,11 @@ export const WEAPONS = [
   // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
   { name: 'РГ-6', mag: 6, gapMs: 300, pellets: 0, dmg: 0, head: 0, range: 0, vel: GL_VEL, drag: 0, pen: 0, launcher: true },
 ];   // mag: the magazine size (keep src/game/mp.js in step); the reserve and the reload time are below
+// The flintlock of the fortress guard (garrison.mjs, model fp_musket, CC BY 4.0, models/README.md); no player has one. In
+// the messages it goes as the sniper rifle (w: its ball flies by that one's numbers) marked mus, where the name, the sound
+// or the smoke is another's. One heavy ball and a long reload; spread: how much wider than a rifle's a bot's aim is, so
+// past a hundred metres it seldom hits
+export const MUSKET = { w: 2, name: 'Мушкет', mag: 1, dmg: 68, head: 150, range: 220, pen: 0.3, thru: false, reloadMs: 6000, spread: 1.7, rounds: 60, hear: 450 };
 // a bullet through a body: it keeps `keep` of its speed (times 0.62: ~38 % of the damage), tumbles and is spent `far`
 // metres on; one slower than `minF` of its muzzle speed stays in the first body
 export const THRU = { keep: 0.62, far: 25, minF: 0.45 };

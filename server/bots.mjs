@@ -16,7 +16,8 @@
    fire ladder (ladders.js at the root) onto a flat roof, holds its edge crouched
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
-import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, MUSKET, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { GUARD } from './garrison.mjs';
 import { byRound } from './gunplay.mjs';
 import { CAR_SPEC, carVel } from './vehicles.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
@@ -83,6 +84,12 @@ const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, c
 // in deep water a bot swims as a player does (src/game/player.js SWIM): the feet 1.4 m under the surface, the stroke 2.2 m/s (3.3 the crawl),
 // and a route goes over the water only at that price (a metre of it costs as much as SWIM_COST metres of the ground)
 const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
+/* How it carries itself, after a man at the keys. ACCEL: the most its velocity changes in a second (the player's own MOVE,
+   src/game/player.js: 40 to speed up, 55 to brake), so it leans into a turn and slides to a stop. GAIT_RUN, GAIT_JOG: how
+   long it sprints and how long it gets its breath back; near the place it goes to it slows down. REST: by a place (a shop,
+   a filling station) it stops for a while, looks round one way and another, crouches now and then, shifts a few steps.
+   A bot never stood still outside a fight and ran at one speed from the first minute to the last */
+const ACCEL = 45, GAIT_RUN = [3500, 9000], GAIT_JOG = [1500, 4500], REST = { share: 0.7, ms: [5000, 22000], look: [900, 3200], crouch: 0.22, shift: 0.3 };
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks about for a kit or ammo this often: at ROUTE_GAP twenty of them took every slot, and the attackers stood without a route
@@ -95,23 +102,31 @@ const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks abou
    round the one altar, the attackers took it in three minutes in 3 trials of 6, against 1 of 6 without it */
 const APART = { way: 6, far: 160, hunt: 3, hear: 2, spot: 40, ring: [30, 85], side: 14, file: 16, crate: 4, altar: 4 };
 const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; the next leg is planned where this one ends
-// a planning turn stops after so many nodes of the searches, and one search after so many cells judged for the first time
-// (~5 µs each): whoever is cut short tries again at his next turn, and the cells judged so far are kept
+// a planning turn stops after so many nodes of the searches; what one moment may cost in judging the ground for the first
+// time is given in ms by the game (g.slice, game.mjs: more of it in the storm, when all of them run at once; none given: no limit): whoever is cut short tries again at his next
+// turn, and what is judged so far is kept
 // NODES: a search that has not found its goal by then has none to find (the longest found, 830 m round the city, took 20 thousand)
-const NODES = 30000, TURN_NODES = 20000, FRESH = 3000;
+const NODES = 30000, TURN_NODES = 20000, GAIN = 8;   // GAIN, cells: a way cut short is worth going when it leads this much nearer
 
 /* The cells of the routes, 4 m each, judged once and for all: 0 not yet, else DRY or WET (free; its middle on the ground or
-   in the water) or SHUT, and DOOR when a way through a wall goes by it (TIGHT: one between the
-   walls of a large house). The city does not change, so all the games over
+   in the water) or SHUT, DOOR when a way through a wall goes by it, and NARROW when there is no room for the whole cell but
+   a body can stand in it, in the gate of a fence, a passage, a small yard: a route goes by that place (NOOK, its number is
+   in the high four bits). The city does not change, so all the games over
    one world share the judgement; a field of its own (a district, an arena) only cuts it by its edge. SIDE cells a side
    round the origin (±4 km; the city is ±3.5 km), nothing beyond is free. NODE_AT, the node of a cell in the search that
    runs now, is one for the process: the searches run one at a time, and a value under the search's own base is left over
    from an earlier one. */
-const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, TIGHT = 8;
+const GAIT = 0.5;   // m: the places a body's way is looked at are no farther apart
+const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, NARROW = 8, NARROW_COST = 1.5;
+const NOOK = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]];   // from the middle of the cell, m
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
-const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = new Uint8Array(SIDE * SIDE)); return c; };
+const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE), fields: new Map(), warm: { f: 0, k: 0 } }); return c; };   // fields: what is known of the parts of a field (fieldMemo)
+/* The steps between the cells, judged once too: a fence or a wall may stand between two free cells, or slip between the
+   samples of one. EDGE[(di + 1) * 3 + dj + 1]: the bit of the step from a cell to its neighbour, −1 when the neighbour keeps
+   it (a step is the same both ways); the low four bits of edges say it is judged, the high four that it is shut */
+const EDGE = [-1, -1, -1, -1, -1, 0, 1, 2, 3];
 let NODE_AT = null, nodeBase = 1;
 
 // g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, spares(a, b), WEAPONS,
@@ -122,8 +137,9 @@ export function createBrain(g) {
   // its final point lies; an arena keeps its edge (the circle lies inside it). The area is read live and per bot
   // (g.areaOf, else g.area): the pilgrims of the «Царь горы» fight within Church Hill while they are there (game.mjs),
   // the rest keep the field of the game. think() sets the bot's own field (cur) before it walks or plans a route
-  const roam = () => !!(g.field && g.storm);
-  let roamMemo = false, areaRevMemo = -1, cur = null;
+  let fixed = false;   // the question is about one field, whatever the storm does (reachFrom)
+  const roam = () => !fixed && !!(g.field && g.storm);
+  let cur = null; const { cells, edges, fields } = gridOf(world);
   const areaFor = p => (g.areaOf ? g.areaOf(p) : g.area);
   const inArea = (x, z) => { const a = cur || g.area; return roam() || Math.hypot(x - a.cx, z - a.cz) < a.r - 8; };
   // ---- routes: A* over a grid of 4 m cells; a cell is free when its centre and its four corners can be stood on (about
@@ -135,18 +151,25 @@ export function createBrain(g) {
   // goal's side runs out of cells in a few hundred steps, and the pocket is remembered (its cells, with the field's memo),
   // so the next goal in it is refused at once. In the storm the bots roam the whole city: they plan it by legs (LEG).
   // A route across it was 60000 cells for nothing, four goals a turn, and the server stood still for up to 17 s
-  const memos = new Map(); let lastRoute = 0;
-  // the memo of the field the bot stands in: { pocket: cell → the id of the closed pocket it lies in }, and its edge squared
-  // (r2; r2in, r2out: a cell surely within it and surely beyond it, whatever point of the cell stands for it)
+  let lastRoute = 0;
+  /* the memo of the field the bot stands in, one for all the games over one world, since the walls are the same: its edge
+     squared (r2; r2in, r2out: a cell surely within it and surely beyond it, whatever point of the cell stands for it), and
+     lab, the parts it falls into: cell → the number of its part, 0 not asked yet. A part is a closed pocket (shut) or
+     open ground; two numbers found to be one ground are joined (up), two between which a search found no way are kept
+     (apart). There were 16 memos a game for 48 districts: they were thrown away and flooded anew all the time, a fifth of
+     all the bots' thinking */
   function fieldMemo() {
-    if (roam() !== roamMemo) { roamMemo = roam(); memos.clear(); }   // the storm opened (or closed) the field: its pockets are other
-    if (g.areaRev !== areaRevMemo) { areaRevMemo = g.areaRev; memos.clear(); }   // the field was swapped
-    const a = cur || g.area, mk = roamMemo ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
-    let m = memos.get(mk);
-    if (!m) { if (memos.size > 16) memos.clear(); const r = a.r - 8; m = { pocket: new Map(), pockets: 0, roam: roamMemo, a, r2: r * r, r2in: Math.max(0, r - CELL) ** 2, r2out: (r + CELL) ** 2 }; memos.set(mk, m); }
-    if (m.pocket.size > 200000) m.pocket.clear();   // the storm roams the whole city: the memo must not grow without bound
+    const a = cur || g.area, all = roam(), mk = all ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
+    let m = fields.get(mk);
+    if (!m) {
+      const r = a.r - 8, i0 = all ? -HALF : Math.max(-HALF, Math.floor((a.cx - a.r) / CELL)), j0 = all ? -HALF : Math.max(-HALF, Math.floor((a.cz - a.r) / CELL)), n = all ? SIDE : Math.min(SIDE, Math.ceil(2 * a.r / CELL) + 2);
+      if (fields.size > 80) fields.clear();   // the arenas and the hills come and go
+      fields.set(mk, m = { roam: all, a: { cx: a.cx, cz: a.cz, r: a.r }, i0, j0, n, lab: new Uint16Array(n * n), up: [0], shut: [false], apart: new Set(), r2: r * r, r2in: Math.max(0, r - CELL) ** 2, r2out: (r + CELL) ** 2 });
+    }
     return m;
   }
+  const at = (m, i, j) => (i - m.i0) * m.n + j - m.j0, inMemo = (m, i, j) => i >= m.i0 && j >= m.j0 && i < m.i0 + m.n && j < m.j0 + m.n;
+  const partOf = (m, k) => { let id = m.lab[k]; while (m.up[id] !== id) id = m.up[id]; return id; };
   let fm = null;   // the memo of the route being planned (route sets it); cellOK outside a route finds its own
   /* the gates and doors of the hollow warehouses (src/buildings/warehouses.mjs): a cell is too coarse to see a way through
      a wall, so the cells along the line through each opening (from 5 m out to 5 m in) are free whatever the samples say,
@@ -154,16 +177,23 @@ export function createBrain(g) {
   const DOORS = new Map();
   for (const d of world.navDoors || []) for (const t of [5, 3.5, 2, 0.8, 0, -0.8, -2, -3.5, -5]) {
     const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
-    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t), d.tight]);
+    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
   }
   const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
   const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
-  const cells = gridOf(world); let fresh = 0;   // fresh: the cells judged by this search
+  // the time for judging the ground: from the first question of a moment on, all the searches of that moment together
+  let sliceAt = -1, sliceEnd = Infinity;
+  const slice = () => { if (!g.slice) return; const t = g.now(); if (t !== sliceAt) { sliceAt = t; sliceEnd = performance.now() + g.slice; } };
+  const late = () => sliceEnd !== Infinity && performance.now() > sliceEnd;
+  const stand = world.openAt || world.walkable;   // the point alone, without the room of a body round it: the corners of a cell
+  const corner = (x, z) => stand(x, z) || wet(x, z);
   function judge(i, j, k) {
-    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
-    if (dp) v = world.walkable(dp[0], dp[1]);
-    else v = standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
-    fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
+    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k), kind = (px, pz) => (wet(px, pz) ? WET : DRY);
+    if (dp) return cells[k] = (world.walkable(dp[0], dp[1]) ? kind(dp[0], dp[1]) : SHUT) | DOOR;
+    if (world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05)) return cells[k] = SHUT;
+    if (standOrSwim(x, z) && corner(x + h, z + h) && corner(x - h, z + h) && corner(x + h, z - h) && corner(x - h, z - h)) return cells[k] = kind(x, z);
+    const n = world.clearLine ? NOOK.findIndex(([a, b]) => world.walkable(x + a, z + b)) : -1;   // a city that cannot say whether the way between two such places is clear has none
+    return cells[k] = n < 0 ? SHUT : DRY | NARROW | n << 4;
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
   function within(m, i, j) {   // inside the edge of the field
@@ -171,46 +201,105 @@ export function createBrain(g) {
     if (d < m.r2in) return true; if (d > m.r2out) return false;
     const dp = DOORS.get(cellKey(i, j)); return dp ? (dp[0] - a.cx) ** 2 + (dp[1] - a.cz) ** 2 < m.r2 : d < m.r2;
   }
-  const cellFree = (m, i, j) => inGrid(i, j) && (m.roam || within(m, i, j)) && (cellAt(i, j) & 3) !== SHUT;
+  const cellFree = (m, i, j) => inGrid(i, j) && inMemo(m, i, j) && (m.roam || within(m, i, j)) && (cellAt(i, j) & 3) !== SHUT;
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
-  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return !(world.wallCross && world.wallCross(x0, z0, x1, z1)); };
+  // a body can walk the straight line: a place to stand on every 2 m of it, and no wall, fence or tree in its way
+  // (world.clearLine; a world without it is looked at every GAIT metres). swim: open water will do too
+  const lineFree = (x0, z0, x1, z1, swim = false) => {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), land = world.clearLine && world.landAt || world.walkable, on = swim ? (x, z) => land(x, z) || wet(x, z) : land;   // the walls are clearLine's to see
+    for (let i = 1; i < n; i++) if (!on(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+    if (world.clearLine) return world.clearLine(x0, z0, x1, z1);
+    for (let m = Math.ceil(d / GAIT), i = 1; i < m; i++) if (!on(x0 + (x1 - x0) * i / m, z0 + (z1 - z0) * i / m)) return false;
+    return !(world.wallCross && world.wallCross(x0, z0, x1, z1));
+  };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
-  // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
+  // the cell a route from (x, z) starts in: the nearest free one with no wall between, else the nearest free one
+  function startCell(x, z) {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = null, bd = 1e9;
+    for (let r = 0; r <= 2 && !best; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !cellOK(i + di, j + dj)) continue;
+      const [a, b] = spot(i + di, j + dj), d = Math.hypot(a - x, b - z); if (d < bd && lineFree(x, z, a, b, true)) { bd = d; best = [i + di, j + dj]; }
+    }
+    return best || nearestFree(i, j);
+  }
+  // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and nothing stands between the two (shut). The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
-  // a way through the rooms of a large house (tight: src/landmarks/hand-plans.mjs) has walls on both sides of it: a step to or from one must not cross any
-  const spot = (i, j) => DOORS.get(cellKey(i, j)) || [i * CELL + CELL / 2, j * CELL + CELL / 2];
-  const crossed = (i, j, a, b) => { const p = spot(i, j), q = spot(a, b); return world.wallCross(p[0], p[1], q[0], q[1]); };
-  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !((cellAt(i, j) | cellAt(i + di, j + dj)) & TIGHT && crossed(i, j, i + di, j + dj)) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
-  // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
-  // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
+  const spot = (i, j) => { const d = DOORS.get(cellKey(i, j)); if (d) return d; const [a, b] = NOOK[cellAt(i, j) >> 4]; return [i * CELL + CELL / 2 + a, j * CELL + CELL / 2 + b]; };
+  // one leg of a step. Through a door the jambs are nearer than a body likes: only what stands across counts
+  const leg = (x0, z0, x1, z1, door) => (door && world.wallCut ? !world.wallCut(x0, z0, x1, z1) || wet(x1, z1) : world.clearLine ? world.clearLine(x0, z0, x1, z1) : lineFree(x0, z0, x1, z1, true));   // (the ground between two dry cells is dry)
+  /* the point a step goes round by, when a column, a piece of furniture or a corner stands on the straight line: beside its
+     middle, both halves clear; by a door the choice is wider. null: there is no way round */
+  const BEND = [2, -2], BEND_DOOR = [1, -1, 2, -2, 3, -3];   // m
+  function bend(ax, az, bx, bz, doorA, doorB) {
+    const L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (const k of doorA | doorB ? BEND_DOOR : BEND) { const x = (ax + bx) / 2 + nx * k, z = (az + bz) / 2 + nz * k; if (standOrSwim(x, z) && leg(ax, az, x, z, doorA) && leg(x, z, bx, bz, doorB)) return [x, z]; }
+    return null;
+  }
+  function shut(i, j, di, dj) {   // no way from the cell to its neighbour: a wall or a fence between them
+    const e = EDGE[(di + 1) * 3 + dj + 1]; if (e < 0) return shut(i + di, j + dj, -di, -dj);
+    const k = cellKey(i, j), v = edges[k]; if (v & 1 << e) return !!(v & 16 << e);
+    const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), dA = cellAt(i, j) & DOOR, dB = cellAt(i + di, j + dj) & DOOR;
+    const no = !leg(ax, az, bx, bz, dA | dB) && !bend(ax, az, bx, bz, dA, dB);
+    edges[k] |= (no ? 17 : 1) << e; return no;
+  }
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !shut(i, j, di, dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
+  // the part of the field (i, j) lies in: flooded until it meets a part known already, runs out of cells (a closed pocket)
+  // or has POCKET of them (open ground, a part of its own till the ways join it to another); 0 when the time is up
   const POCKET = 1500;
   function pocketOf(m, i0, j0) {
-    const k0 = cellKey(i0, j0), known = m.pocket.get(k0); if (known !== undefined) return known;
-    const seen = new Set([k0]), q = [i0, j0];
-    for (let h = 0; h < q.length; h += 2) {
-      const i = q[h], j = q[h + 1];
+    const k0 = at(m, i0, j0); if (m.lab[k0]) return partOf(m, k0);
+    const seen = new Set([k0]), q = [i0, j0]; let id = 0;
+    flood: for (let h = 0; h < q.length && seen.size < POCKET; h += 2) {
+      const i = q[h], j = q[h + 1]; if (late()) return 0;   // what is judged is kept, the next turn goes on
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const nk = cellKey(i + di, j + dj); if (seen.has(nk)) continue;
-        if (seen.size >= POCKET) { for (const k of seen) m.pocket.set(k, 0); return 0; }   // open: so is every cell it reached, and no goal among them floods again
+        const nk = at(m, i + di, j + dj); if (seen.has(nk) || !stepOK(m, i, j, di, dj)) continue;   // the step last: it is the dear part
+        if (m.lab[nk]) { id = partOf(m, nk); break flood; }
         seen.add(nk); q.push(i + di, j + dj);
       }
     }
-    const id = ++m.pockets; for (const k of seen) m.pocket.set(k, id); return id;
+    if (!id) { if (m.up.length > 65000) { m.lab.fill(0); m.up.length = m.shut.length = 1; m.apart.clear(); } id = m.up.length; m.up.push(id); m.shut.push(seen.size < POCKET); }
+    for (const k of seen) m.lab[k] = id; return id;
+  }
+  /* a place from which a bot can go somewhere: open ground of the field, no closed yard. For the spawns (game.mjs) and for
+     the places the bots choose; null: not known yet, the time for the searches of this moment is up */
+  function roomy(x, z, field = cur, whole = false) {   // whole: however long it takes (a spawn)
+    const was = cur, end = sliceEnd; cur = field; try {
+      const m = fieldMemo(); if (whole) sliceEnd = Infinity; else slice();
+      const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (!cellFree(m, i, j)) return false;
+      const id = pocketOf(m, i, j); return id ? !m.shut[id] : null;
+    } finally { cur = was; if (whole) sliceEnd = end; }
+  }
+  /* The ground of the districts judged ahead, a little at every tick (ms) until it is all known, by all the games of the
+     process together: some 12 s of work for the whole city, which the first minutes after a start used to pay in hitches of
+     up to 100 ms, whenever a bot set out somewhere new. true: there is more to do */
+  const WARM = gridOf(world).warm;
+  function warm(list, ms) {
+    if (WARM.f >= list.length) return false;
+    const was = cur, end = performance.now() + ms, keep = sliceEnd; sliceEnd = end;
+    for (let q = 0; WARM.f < list.length; q++) {
+      cur = list[WARM.f]; const m = fieldMemo();
+      if (WARM.k >= m.n * m.n) { WARM.f++; WARM.k = 0; continue; }
+      const i = m.i0 + Math.floor(WARM.k / m.n), j = m.j0 + WARM.k % m.n;
+      if (cellFree(m, i, j)) {
+        for (const [di, dj] of [[0, 1], [1, -1], [1, 0], [1, 1]]) if (cellFree(m, i + di, j + dj)) shut(i, j, di, dj);
+        if (!m.lab[WARM.k] && !pocketOf(m, i, j)) break;   // the time is up in the middle of a flood: the same place next time
+      }
+      WARM.k++; if (!(q & 7) && performance.now() > end) break;
+    }
+    cur = was; sliceEnd = keep; return true;
   }
   /* the cells of a field a bot can walk to from (x, z): (x, z) → whether the point lies in one of them. The siege puts its
      fighters only where a route leads to the altar (game.mjs siegeSpot): the outer works of the fortress and closed yards
      are pockets of their own. One flood for all of them */
   function reachFrom(x, z, field) {
-    const was = cur; cur = field; const m = fieldMemo(), s0 = nearestFree(Math.floor(x / CELL), Math.floor(z / CELL)), seen = new Set();
+    const was = cur; cur = field; fixed = true; const m = fieldMemo(), s0 = nearestFree(Math.floor(x / CELL), Math.floor(z / CELL)), seen = new Set();
     if (s0) {
       seen.add(cellKey(s0[0], s0[1])); const q = [s0[0], s0[1]];
       for (let h = 0; h < q.length; h += 2) for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, q[h], q[h + 1], di, dj)) continue;
-        const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
+        const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k) && stepOK(m, q[h], q[h + 1], di, dj)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
       }
     }
-    cur = was;
+    cur = was; fixed = false;
     return (px, pz) => seen.has(cellKey(Math.floor(px / CELL), Math.floor(pz / CELL)));
   }
   // the nodes of the search: the cell, the cost so far, where it came from, closed; the heap: the estimate and the node.
@@ -224,12 +313,12 @@ export function createBrain(g) {
   }
   let spent = 0;   // the nodes the searches of this planning turn went through (TURN_NODES)
   function search(m, sx, sz, gx, gz) {
-    fresh = 0;
-    const s0 = nearestFree(Math.floor(sx / CELL), Math.floor(sz / CELL)), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
+    slice();
+    const s0 = startCell(sx, sz), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
     const gi = g0[0], gj = g0[1];
     if (s0[0] !== gi || s0[1] !== gj) {   // a goal in a closed pocket the start is not in: no route, and no search
-      const pg = pocketOf(m, gi, gj);
-      if (pg && m.pocket.get(cellKey(s0[0], s0[1])) !== pg) return null;
+      const pg = pocketOf(m, gi, gj), ps = partOf(m, at(m, s0[0], s0[1]));   // the part of the start as far as it is known: out of a closed one the search runs dry by itself
+      if (pg && pg !== ps && (m.shut[pg] || m.shut[ps] || m.apart.has(pg + ',' + ps))) return null;
     }
     if (!NODE_AT) NODE_AT = new Int32Array(SIDE * SIDE); else if (nodeBase > 2e9) { NODE_AT.fill(0); nodeBase = 1; }
     const base = nodeBase; let nn = 0, hn = 0;
@@ -238,28 +327,45 @@ export function createBrain(g) {
     const pop = () => { const top = hN[0]; hn--; if (hn) { hF[0] = hF[hn]; hN[0] = hN[hn]; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let mm = c; if (l < hn && hF[l] < hF[mm]) mm = l; if (r < hn && hF[r] < hF[mm]) mm = r; if (mm === c) break; const tf = hF[mm], tn = hN[mm]; hF[mm] = hF[c]; hN[mm] = hN[c]; hF[c] = tf; hN[c] = tn; c = mm; } } return top; };
     const hh = (i, j) => Math.hypot(i - gi, j - gj);
     const st = node(s0[0], s0[1], cellKey(s0[0], s0[1])); nG[st] = 0; push(hh(s0[0], s0[1]), st);
-    let n = 0, goal = -1;
-    while (hn && fresh < FRESH && n++ < NODES) {
+    let n = 0, goal = -1, near = st, nearH = hh(s0[0], s0[1]) - GAIN;   // near: the node nearest to the goal, once it is GAIN cells nearer than the start
+    while (hn && n++ < NODES && !((n & 15) === 0 && late())) {
       const v = pop(); if (nClosed[v]) continue; nClosed[v] = 1;
       const i = nI[v], j = nJ[v], gv = nG[v];
       if (i === gi && j === gj) { goal = v; break; }
+      const h = hh(i, j); if (h < nearH) { nearH = h; near = v; }
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1) * ((cells[nk] & 3) === WET ? SWIM_COST : 1);
-        let u = NODE_AT[nk] - base; if (u < 0) u = node(ni, nj, nk);
-        if (ng < nG[u]) { nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u); }
+        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj); if ((!di && !dj) || !cellFree(m, ni, nj)) continue;
+        const ng = gv + (di && dj ? 1.41 : 1) * ((cells[nk] & 3) === WET ? SWIM_COST : cells[nk] & NARROW ? NARROW_COST : 1);
+        let u = NODE_AT[nk] - base; if (u >= 0 && ng >= nG[u] || !stepOK(m, i, j, di, dj)) continue;   // the step is judged only if it leads there cheaper: it is the dear part
+        if (u < 0) u = node(ni, nj, nk);
+        nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u);
       }
     }
     nodeBase = base + nn; spent += n;
-    if (goal < 0) return null;
-    const way = []; for (let v = goal; v >= 0; v = nFrom[v]) { const dp = DOORS.get(cellKey(nI[v], nJ[v])); way.push(dp ? [dp[0], dp[1]] : [nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]); }
-    way.reverse(); const out = []; let at = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump to the farthest point that can be walked to in a line
-    while (idx < way.length) { let far = idx; for (let t = way.length - 1; t > idx; t--) if (lineFree(at[0], at[1], way[t][0], way[t][1])) { far = t; break; } out.push(way[far]); at = way[far]; idx = far + 1; }
+    const ps = goal < 0 && !hn ? pocketOf(m, s0[0], s0[1]) : partOf(m, at(m, s0[0], s0[1])), pg = partOf(m, at(m, gi, gj));
+    if (goal < 0 && !hn) { if (ps && pg && ps !== pg) { m.apart.add(pg + ',' + ps); m.apart.add(ps + ',' + pg); } return null; }
+    if (goal < 0 && near === st) return null;
+    if (goal < 0) goal = near;   // cut short, by the time or by NODES: the way as far as it is known, the rest is planned from there
+    else if (ps && pg && ps !== pg) m.up[ps] = pg;
+    const way = [];   // from the goal back to the start, with the points the steps go round by
+    for (let v = goal, next = null, nextDoor = 0; v >= 0; v = nFrom[v]) {
+      const [x, z] = spot(nI[v], nJ[v]), door = cellAt(nI[v], nJ[v]) & DOOR;
+      if (next && !leg(x, z, ...next, door | nextDoor)) { const c = bend(x, z, ...next, door, nextDoor); if (c) way.push(c); }
+      way.push(next = [x, z]); nextDoor = door;
+    }
+    way.reverse(); const out = []; let from = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump far along the way as long as a line is free: 1, 2, 4… points on, then halving what is between
+    const sees = t => lineFree(from[0], from[1], way[t][0], way[t][1]);
+    while (idx < way.length) {
+      let far = idx, no = way.length;
+      for (let d = 1; idx + d < way.length; d *= 2) { if (sees(idx + d)) far = idx + d; else { no = idx + d; break; } }
+      while (no - far > 1) { const t = (far + no) >> 1; if (sees(t)) far = t; else no = t; }
+      out.push(way[far]); from = way[far]; idx = far + 1;
+    }
     return out;
   }
   // the rounds of a gun at hand: its reserve and the boxes of it in the pack (a reload opens them, game.mjs openAmmo)
   const spare = (p, w) => p.reserve[w] + p.pack.filter(k => k === ammoKey(w)).length * AMMO_BOX[w];
-  const lowAmmo = p => spare(p, p.wep) <= 0 || g.WEAPONS.reduce((a, W, i) => a + (W.launcher ? 0 : spare(p, i)), 0) < 40;   // the launcher's rounds are not the bots' ammo
+  const lowAmmo = p => (p.musket ? false : spare(p, p.wep) <= 0 || g.WEAPONS.reduce((a, W, i) => a + (W.launcher ? 0 : spare(p, i)), 0) < 40);   // the launcher's rounds are not the bots' ammo
   // a pickup the bot wants and can reach: a kit when hurt and the belt not full, ammo when dry, a grenade when the belt
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
@@ -310,6 +416,55 @@ export function createBrain(g) {
     }
     return false;
   }
+  const filed = (p, b, hx, hz, now) => { if (now - (b.fileAt || 0) >= 250) { b.fileAt = now; b.file = inFile(p, hx, hz); } return b.file; };
+  // a place to go to in the field of the bot (world.spots): not the one it stands by, rather one nobody is at
+  function pickSpot(p, others) {
+    const a = cur || g.area, list = (a.spots || []).filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 45); if (!list.length) return null;
+    let best = null, bs = -1;
+    for (let k = 0; k < 5; k++) { const s = list[Math.floor(Math.random() * list.length)], v = Math.random() * s.w * Math.min(1, freeOf(others, s.x, s.z) / 60); if (v > bs) { bs = v; best = s; } }
+    for (let k = 0; k < 8; k++) { const t = rnd(0, 6.283), r = rnd(4, best.r), x = best.x + Math.cos(t) * r, z = best.z + Math.sin(t) * r; if (inArea(x, z) && world.walkable(x, z) && !wet(x, z) && roomy(x, z)) return [x, z, undefined, best]; }
+    return null;
+  }
+  // ---- the guard of the fortress (garrison.mjs). guard: { k: 'post' | 'walk', i: which, s: the station a patrol goes to,
+  // dir: which way round, at: when he took his post, tries }
+  let alarmAt = -1e9;
+  function alarm(p, q, now) {   // he has noticed an enemy: the nearest who are free come and look
+    if (!q || g.siege || now - alarmAt < GUARD.callMs) return; alarmAt = now;
+    const free = rest(p).filter(o => o.bot.guard && !o.bot.target && !(o.bot.lad && o.bot.lad.ph !== 'go')).map(o => [Math.hypot(o.x - p.x, o.z - p.z), o]).filter(e => e[0] < GUARD.call).sort((a, c) => a[0] - c[0]);
+    for (const [, o] of free.slice(0, GUARD.help)) { o.bot.lastSeen = { id: q.id, x: q.x, y: q.y, z: q.z, at: now, heard: true }; o.bot.path = null; o.bot.rest = null; }
+  }
+  function guardGoal(p) {
+    const G = p.bot.guard, W = world.garrison, n = W.beat.length;
+    if (G.k === 'post') { const s = W.posts[G.i]; return [s.x, s.z, undefined, s]; }
+    G.dir ??= G.i % 2 ? -1 : 1; G.s ??= Math.floor(G.i * n / 4) % n;
+    if ((G.tries = (G.tries || 0) + 1) > 2) { G.s = (G.s + G.dir + n) % n; G.tries = 0; }   // no way to it now: the next one
+    const s = W.beat[G.s]; return [s.x, s.z, undefined, s];
+  }
+  // at his place: a guard on his post stands, a patrol stops for a moment, relieves whoever has stood long, and goes on
+  function guardStop(p, now) {
+    const b = p.bot, W = world.garrison, n = W.beat.length; let G = b.guard;
+    if (G.k === 'walk') {
+      const s = W.beat[G.s ?? 0]; G.s = ((G.s ?? 0) + (G.dir || 1) + n) % n; G.tries = 0;
+      const o = s.gate < 0 ? null : rest(p).find(q => q.bot.rest && q.bot.guard && q.bot.guard.k === 'post' && W.posts[q.bot.guard.i].gate === s.gate && now - q.bot.guard.at > GUARD.reliefMs);
+      if (!o) return { until: now + rnd(GUARD.stop[0], GUARD.stop[1]), next: 0, yaw: p.yaw, pitch: 0 };
+      b.guard = { k: 'post', i: o.bot.guard.i, at: now }; o.bot.guard = { k: 'walk', i: G.i, s: G.s, dir: G.dir }; o.bot.rest = null; return null;
+    }
+    G.at ||= now;
+    return { until: now + rnd(60000, 120000), next: 0, yaw: p.yaw, pitch: 0, face: W.posts[G.i].yaw };
+  }
+  // the stop at a place: a look one way, then another (the farthest it can see of a few), a crouch, a few steps aside
+  function idle(p, b, now, dt) {
+    const R = b.rest;
+    if (now >= R.next) {
+      R.next = now + rnd(REST.look[0], REST.look[1]); let far = -1;
+      if (R.face !== undefined) { R.next += 1500; R.yaw = R.face + rnd(-0.8, 0.8); R.pitch = rnd(-0.05, 0.05); b.moving = false; b.crouch = false; return; }   // on guard: his eyes on the road
+      for (let k = 0; k < (b.idle ? 1 : 3); k++) { const y = p.yaw + rnd(-2.4, 2.4), d = b.idle ? 1 : (world.sightPath || world.freePath)([p.x, p.y, p.z], [-Math.sin(y), 0, -Math.cos(y)], 45) * rnd(0.6, 1); if (d > far) { far = d; R.yaw = y; } }
+      R.pitch = rnd(-0.06, 0.09); R.crouch = Math.random() < REST.crouch;
+      if (Math.random() < REST.shift) for (let k = 0; k < 4; k++) { const a = rnd(0, 6.283), r = rnd(1.5, 6), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (inArea(x, z) && lineFree(p.x, p.z, x, z)) { R.to = [x, z]; break; } }
+    }
+    b.crouch = R.crouch;
+    if (R.to) { const d = Math.hypot(R.to[0] - p.x, R.to[1] - p.z); if (d < 0.5 || now > R.next + 2500) R.to = null; else { b.crouch = false; walk(p, R.to[0], R.to[1], Math.min(3.4, 1 + d * 2), dt); if (!b.moving) R.to = null; } } else b.moving = false;
+  }
   // somewhere to walk: mostly towards the enemy half of the arena, sometimes anywhere — the place freest of the others
   function waypoint(p) {
     const sz = g.storm, others = fellows(p); let best = null, bs = -1, n = 0;
@@ -328,12 +483,13 @@ export function createBrain(g) {
     // no bases: go where an enemy is — one that not too many are after already
     const prey = !g.enemyBase(p) && Math.random() < 0.7 ? [...g.players.values()].filter(q => q !== p && q.alive && !g.spares(p, q) && (g.siege || others.filter(o => o.bot.target === q.id || (o.bot.path && o.bot.pathTarget === q.id)).length < APART.hunt)) : [];
     const hunted = prey.length ? prey[Math.floor(Math.random() * prey.length)] : null;
+    if (!hunted && !g.siege && Math.random() < 0.75) { const s = pickSpot(p, others); if (s) return s; }
     for (let k = 0; k < 24; k++) {
       let x, z, id;
       if (hunted && k < 12) { const a = rnd(0, 6.283), r = rnd(APART.ring[0], APART.ring[1]); id = hunted.id; x = hunted.x + Math.cos(a) * r; z = hunted.z + Math.sin(a) * r; }
       else if (Math.random() < 0.6 && g.enemyBase(p)) { const b = g.enemyBase(p); x = b[0] + rnd(-90, 90); z = b[1] + rnd(-90, 90); }
       else { const ar = cur || g.area, a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * (ar.r - 30); x = ar.cx + Math.cos(a) * r; z = ar.cz + Math.sin(a) * r; }
-      if (inArea(x, z) && world.walkable(x, z) && offer(x, z, id)) break;
+      if (inArea(x, z) && world.walkable(x, z) && roomy(x, z) !== false && offer(x, z, id)) break;
       if (hunted && k === 11 && best) break;   // the way to the enemy: no place elsewhere beats it
     }
     return best || [p.x, p.z];
@@ -343,8 +499,8 @@ export function createBrain(g) {
   function findCover(p, tx, tz) {
     const te = world.ground(tx, tz) + 1.6;
     for (const r of [5, 10, 15]) {
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * 6.283 + (p.id % 8) * 0.4;
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * 6.283 + (p.id % 8) * 0.4;
         const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
         if (!inArea(x, z) || !world.walkable(x, z) || !lineFree(p.x, p.z, x, z)) continue;
         const ce = world.ground(x, z) + 1.6, dx = x - tx, dy = ce - te, dz = z - tz, d = Math.hypot(dx, dy, dz);
@@ -378,26 +534,54 @@ export function createBrain(g) {
   // a step towards (hx, hz) at speed v: the heading is turned aside until the point ahead can be stood on. Bodies pressed
   // against the bot nudge it apart so a squad does not stack into one man; the wider offsets let it slip round a corner.
   function walk(p, hx, hz, v, dt) {
-    const b = p.bot; let sx = 0, sz = 0;
+    const b = p.bot; let ox = 0, oz = 0;
     v *= g.speedMul ? g.speedMul(p) : 1;   // the Lutheran bell hastens the holding side
     if (wet(p.x, p.z) && (world.waterDepth ? world.waterDepth(p.x, p.z) : 9) > SWIM.sub) v = Math.min(v, v >= SPD.sprint ? SWIM.fast : SWIM.speed);   // afloat: the stroke
     for (const q of g.players.values()) {
       if (q === p || !q.alive) continue;
       const dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz;
-      if (d2 < 1.44 && d2 > 1e-6) { const d = Math.sqrt(d2); sx += dx / d * (1.2 - d); sz += dz / d * (1.2 - d); }
+      if (d2 < 1.44 && d2 > 1e-6) { const d = Math.sqrt(d2); ox += dx / d * (1.2 - d); oz += dz / d * (1.2 - d); }
     }
-    if (b.dodge) { hx = p.x + b.dodge[0] * 10; hz = p.z + b.dodge[1] * 10; v = Math.max(v, DODGE.v); b.stepped = true; } else { hx += sx * 2; hz += sz * 2; }   // out of the way of a car first
+    if (b.dodge) { hx = p.x + b.dodge[0] * 10; hz = p.z + b.dodge[1] * 10; v = Math.max(v, DODGE.v); b.stepped = true; } else { hx += ox * 2; hz += oz * 2; }   // out of the way of a car first
     const want = Math.atan2(hz - p.z, hx - p.x);
     const dm = g.dome;   // the siege's dome: no step across it, in or out (the players are held by the server's 'state' check)
     const dSide = dm ? Math.hypot(p.x - dm.cx, p.z - dm.cz) < dm.r : false;
     const burnt = !!fireAt(p);   // out of the fire, no step goes into it (the bot walks round the patch); in it, any step out will do
-    for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
-      const a = want + off, nx = p.x + Math.cos(a) * v * dt * 2.5, nz = p.z + Math.sin(a) * v * dt * 2.5;
+    // it looks ahead 2.5 steps and turns aside in time; where that much is not free on any side, the step itself will do
+    const step = Math.min(v * dt, Math.max(0.05, Math.hypot(hx - p.x, hz - p.z)));
+    for (const ahead of [Math.max(step, Math.min(v * dt * 2.5, 1.25)), step]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
+      const a = want + off, nx = p.x + Math.cos(a) * ahead, nz = p.z + Math.sin(a) * ahead;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
-      if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
-      if (standOrSwim(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
+      const sx = p.x + Math.cos(a) * step, sz = p.z + Math.sin(a) * step;
+      if (!burnt && (fireAt(p, nx, nz, 0.35) || ahead > step && fireAt(p, sx, sz, 0.35))) continue;
+      if (inArea(nx, nz) && stepFree(p.x, p.z, nx, nz, ahead > step) && (ahead <= step || stepFree(p.x, p.z, sx, sz)) && !(g.carAt && g.carAt(nx, nz, p))) {
+        b.moving = b.walked = true;
+        // the velocity turns to the new one as fast as ACCEL lets it; where that would run into something, and out of a fire, the straight step
+        const [ux, uz] = lean(b, Math.cos(a) * step / dt, Math.sin(a) * step / dt, dt), lx = p.x + ux * dt, lz = p.z + uz * dt;
+        if (!burnt && Math.hypot(lx - sx, lz - sz) > 0.02 && inArea(lx, lz) && stepFree(p.x, p.z, lx, lz) && !(g.carAt && g.carAt(lx, lz, p)) && !fireAt(p, lx, lz, 0.35) && !(dm && (Math.hypot(lx - dm.cx, lz - dm.cz) < dm.r) !== dSide)) { p.x = lx; p.z = lz; }
+        else { p.x = sx; p.z = sz; }
+        return;
+      }
     }
     b.moving = false;
+  }
+  // the velocity a body at b.vx, b.vz has after dt on its way to (vx, vz)
+  function lean(b, vx, vz, dt) {
+    const dx = vx - (b.vx || 0), dz = vz - (b.vz || 0), d = Math.hypot(dx, dz), k = d > ACCEL * dt ? ACCEL * dt / d : 1;
+    return [(b.vx || 0) + dx * k, (b.vz || 0) + dz * k];
+  }
+  // it did not walk at this tick: it slides to a stop
+  function coast(p, dt) {
+    const b = p.bot, [ux, uz] = lean(b, 0, 0, dt); if (Math.hypot(ux, uz) < 0.5) return;
+    const x = p.x + ux * dt, z = p.z + uz * dt; if (inArea(x, z) && stepFree(p.x, p.z, x, z) && !(g.carAt && g.carAt(x, z, p)) && !fireAt(p, x, z, 0.35) && !g.dome) { p.x = x; p.z = z; b.moving = true; }
+  }
+  // the body can go straight from (x, z) to (nx, nz): every GAIT metres of the way it can stand. One that is too near to a
+  // wall already (a blast, a spawn) may go anywhere but through it, best of all (out) where it can stand
+  function stepFree(x, z, nx, nz, out = false) {
+    if (!standOrSwim(x, z) && world.wallCut) return (!out || standOrSwim(nx, nz)) && (!world.wallCut(x, z, nx, nz) || !!world.buildingAt(x, z));   // in the wall itself: out of it
+    if (world.clearLine) return standOrSwim(nx, nz) && world.clearLine(x, z, nx, nz);
+    for (let n = Math.ceil(Math.hypot(nx - x, nz - z) / GAIT), i = n; i > 0; i--) if (!standOrSwim(x + (nx - x) * i / n, z + (nz - z) * i / n)) return false;
+    return true;
   }
   // a smoke screen between the eyes hides what is beyond it: the sight line goes through SMOKE.hide metres or more of
   // the screens' dense cores as they stand now (smokeCore of combat.mjs — the page draws the same screen, src/game/nades.js,
@@ -487,7 +671,7 @@ export function createBrain(g) {
       hearAt(p, x, y, z, d * SEE.hearErr, now, src && src.id);
     }
   }
-  const b0 = p => LEVELS[p.bot.level] || LEVELS.normal;
+  const b0 = p => LEVELS[p.bot.guard ? GUARD.level[p.bot.level] : p.bot.level] || LEVELS.normal;   // the guard of the fortress: a level sharper
   const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
 
   // ---- the fire ladders and the roofs ----
@@ -703,6 +887,12 @@ export function createBrain(g) {
     if (b.alert && sparedNow(p, b.alert.id)) { b.alert = null; b.alertCover = null; }
   }
 
+  // the point of the route is passed: within 3 m of it, but the corner is cut only where the way to the next one is free
+  function reached(p, b, at) {
+    const d = Math.hypot(at[0] - p.x, at[1] - p.z), next = b.path[b.pi + 1]; if (d >= 3) return false;
+    if (d < 0.5) return true;
+    return next ? lineFree(p.x, p.z, next[0], next[1], true) : !b.lad && !(b.goal && b.goal[3] && b.goal[3].yaw !== undefined);   // a guard stands on his very post
+  }
   // the post of a bot of the garrison: they spread round the garden
   function siegePost(p) { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; return [SIEGE.altar.x + Math.cos(a) * r, SIEGE.altar.z + Math.sin(a) * r]; }
 
@@ -712,15 +902,16 @@ export function createBrain(g) {
     if (!p.alive) {   // back to the game after the respawn time, the favourite gun in hand again
       b.lad = null; b.gl = null;
       if (g.storm || g.siege) return;   // the storm and the siege do not respawn: the fallen wait out the event
-      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); b.unseen.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
+      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra + (b.guard ? GUARD.backMs : 0)) { g.spawn(p); b.target = 0; b.rest = null; b.goal = null; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); b.unseen.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
       return;
     }
     if (g.roundOver()) return;
+    const was = [p.x, p.z]; b.walked = false;
     forgetSpared(p, b);
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
-      if (!lad && world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
+      if (!lad && world.walkable(nx, nz) && stepFree(p.x, p.z, nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
       const kd = Math.exp(-5 * dt); b.kx *= kd; b.kz *= kd;
       if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
     }
@@ -788,7 +979,7 @@ export function createBrain(g) {
       if (markedAt) b.lastSeen = markedAt;   // the mark tells where the carrier is: chase it round the corners
       if (sus) b.suspect = sus;
       b.tExpo = bestE;
-      if (best !== b.target) { b.target = best; if (best) { b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); b.heard = null; b.suspect = null; } }   // an alerted bot snaps round quicker
+      if (best !== b.target) { b.target = best; if (best) { if (b.guard) alarm(p, g.players.get(best), now); b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); b.heard = null; b.suspect = null; } }   // an alerted bot snaps round quicker
     }
     let q = b.target && g.players.get(b.target);
     if (q && !q.alive) { b.target = 0; q = null; }
@@ -959,7 +1150,15 @@ export function createBrain(g) {
           if (Math.hypot(fx - p.x, fz - p.z) < 1.1) { b.lad.ph = 'up'; b.lad.feet = Math.max(b.lad.L.g, p.y - (p.eye || 1.7)); b.path = null; }
           else if (now - b.lad.at > 60000) b.lad = null;
         }
-        const stale = !b.path || b.pi >= b.path.length || now - b.wpAt > 60000;
+        // it has come to the place it set out for: a stop there, unless something is on
+        const event = !!(g.storm || sg || hl || (g.nearCargo && g.nearCargo(p)));
+        const short = b.path && b.pi >= b.path.length && b.goal && Math.hypot(b.goal[0] - p.x, b.goal[1] - p.z) > 16;   // the search was cut short of the place: on to it from here
+        if (short && b.goal[3] && !b.lad && !event) { b.path = null; if (!b.guard) b.again = b.goal; b.goal = null; }
+        if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (b.guard && b.goal[3].gate !== undefined) b.rest = guardStop(p, now); else if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
+        if (b.rest && (now > b.rest.until || event || b.path || now - b.hurtAt < 3000)) b.rest = null;
+        if (b.rest && b.guard && b.guard.k === 'post') { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) > 1) b.rest = null; }   // shoved off his post: back to it
+        if (b.guard && b.guard.k === 'post' && !b.rest && !b.path && !event && now - b.hurtAt >= 3000) { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) < 0.8) b.rest = guardStop(p, now); }   // on his post already
+        const stale = !b.rest && (!b.path || b.pi >= b.path.length || now - b.wpAt > 60000);
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
         // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
         // stands) took the slot every time and the bots after it never got a route — the attackers stood the whole siege
@@ -990,30 +1189,48 @@ export function createBrain(g) {
             goal = nearer < APART.crate ? [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)] : ringSpot(p, cg.x, cg.z, 20, 70);
           }
           if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z, b.lastSeen.id];   // then where the enemy went (or the shot was heard)
+          if (!goal && b.guard && g.field && !g.storm) goal = guardGoal(p);
           if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           spent = 0;
-          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t; }
+          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { 
+            const t = k === 0 && (goal || b.again) || waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t;
+            const tried = b.again === t ? b.tries : 0; b.again = null;
+            if (!b.path && late()) { if (!goal && !t[2] && tried < 3) { b.again = t; b.tries = tried + 1; } break; }   // cut short: the same place next time, the ground on the way is known by then
+          }
           if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
             const last = b.path && b.path[b.path.length - 1];
             if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
           }
+          if (b.guard && b.path && b.goal && b.goal[3] && b.goal[3].yaw !== undefined) { const last = b.path[b.path.length - 1]; if (last && lineFree(last[0], last[1], b.goal[0], b.goal[1])) b.path.push([b.goal[0], b.goal[1]]); }   // and to the very post
           b.pi = 0; b.wpAt = now;
         }
-        const speed = now - b.threatAt > 5000 ? SPD.sprint : SPD.roam;   // a clear coast: a sprint; near a fight: a jog
-        const nx = b.path && b.path[b.pi];
-        if (nx) { walk(p, nx[0], nx[1], (b.lad ? Math.min(speed, SPD.roam) : speed) * (!sg && inFile(p, nx[0], nx[1]) ? 0.45 : 1), dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < (b.lad && b.pi === b.path.length - 1 ? 0.5 : 3)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        // a clear coast: a sprint, and a jog now and then for the breath; near a fight: a jog
+        if (now >= b.gaitAt) { b.run = event || !b.run; b.gaitAt = now + (b.run ? rnd(GAIT_RUN[0], GAIT_RUN[1]) : rnd(GAIT_JOG[0], GAIT_JOG[1])); }
+        const nx = b.path && b.path[b.pi], last = nx && b.pi === b.path.length - 1;
+        if (nx) {
+          const d = Math.hypot(nx[0] - p.x, nx[1] - p.z), next = b.path[b.pi + 1];
+          let v = (now - b.threatAt > 5000 && b.run && !b.lad ? SPD.sprint : SPD.roam) * b.pace * (!sg && filed(p, b, nx[0], nx[1], now) ? 0.45 : 1);
+          if (b.guard && b.guard.k === 'walk' && b.goal && b.goal[3] && now - b.threatAt > 5000) v = Math.min(v, GUARD.v * b.pace);   // the rounds at a walk
+          if (last ? b.lad || b.goal && b.goal[3] : d < 3) v = Math.min(v, 2.2 + d * (last ? 0.9 : 2.2));   // up to the place, and round a corner it must not cut, slower
+          walk(p, nx[0], nx[1], v, dt); if (reached(p, b, nx)) b.pi++;
+          // it looks where it goes, round the next corner before it is there
+          const k = next && d < 7 ? 1 - d / 7 : 0; aimYaw = Math.atan2(-(nx[0] + (k ? (next[0] - nx[0]) * k : 0) - p.x), -(nx[1] + (k ? (next[1] - nx[1]) * k : 0) - p.z));
+        } else if (b.rest) { idle(p, b, now, dt); aimYaw = b.rest.yaw; }
         // the glance: walking, it looks about now and then — to the side for a moment, then ahead again
         if ((b.glanceT -= dt) <= 0) { b.glanceT = rnd(2.2, 5.5); b.glanceOff = (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.3); b.glanceUntil = now + rnd(500, 1200); }
-        if (now < b.glanceUntil) aimYaw += b.glanceOff;
-        aimPitch = 0;
+        if (now < b.glanceUntil && !b.rest) aimYaw += b.glanceOff;
+        // the hand on the mouse is never quite still
+        aimYaw += 0.05 * Math.sin(now / 830 + p.id) + 0.03 * Math.sin(now / 310 + p.id * 2.4);
+        aimPitch = (b.rest ? b.rest.pitch : -0.02) + 0.03 * Math.sin(now / 1130 + p.id * 1.7);
         if ((b.stuckT -= dt) <= 0) { b.stuckT = 1.5; if (Math.hypot(p.x - b.sx, p.z - b.sz) < 0.6 && !(b.lad && b.lad.ph !== 'go')) b.path = null; b.sx = p.x; b.sz = p.z; }
       }
     }
+    if (!b.walked && !b.lad && (b.vx || b.vz)) coast(p, dt);
     if (b.dodge && !b.stepped) { b.crouch = false; walk(p, p.x, p.z, DODGE.v, dt); }   // it stood
     // turn towards where we look, at the speed of the level
     let dy = aimYaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    if (!(lad && !roof)) { const step = L.turn * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
+    if (!(lad && !roof)) { const step = Math.min(L.turn, 0.6 + Math.abs(dy) * 11) * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
     p.pitch += (aimPitch - p.pitch) * Math.min(1, dt * 6);
     // the ground under the feet: a slope is walked as before, but an edge (or a blast's kick up, or a dodge hop) is a
     // real fall with gravity, and a landing from above the safe height hurts (g.fall — the same rule as for the players).
@@ -1035,6 +1252,9 @@ export function createBrain(g) {
       } else { feet = gNow; b.vy = 0; b.fallTop = 0; }
     }
     p.eye = b.crouch ? 1.1 : 1.7;
+    // its own velocity, for the next step: what a blast threw it by is none, nor is a climb
+    if (b.lad && b.lad.ph !== 'go' || b.kx || b.kz) b.vx = b.vz = 0;
+    else { b.vx = (p.x - was[0]) / dt; b.vz = (p.z - was[1]) / dt; }
     p.y = feet + p.eye;
     p.fallTop = b.lad && b.lad.ph !== 'go' ? p.y : Math.max(p.fallTop ?? p.y, p.y);
     if (landed > FALL.safe) g.fall(p, landed);
@@ -1074,7 +1294,7 @@ export function createBrain(g) {
     // or one he calls for
     if (b.gl && b.gl.pt) glDone(p, now);
     if (b.gl || glWant(p, q, dist, now, L)) { if (glFire(p, q.x, feetOf(q), q.z, now, L)) return; }
-    const w = p.wep, W = g.WEAPONS[w];
+    const w = p.wep, W = p.musket ? g.wepOf(p, w) : g.WEAPONS[w];
     if (now < b.switchAt || W.launcher) return;   // still bringing the new gun up (the launcher put away)
     // a grenade at a cluster of enemies (or now and then at one), never into one's own feet
     if (L.nades && p.nades > 0 && dist > 10 && dist < 28 && now - p.lastNade > NADE.cooldownMs) {
@@ -1094,7 +1314,7 @@ export function createBrain(g) {
     const dx = q.x - p.x, dz = q.z - p.z, dy2 = aimY - p.y, d3 = Math.hypot(dx, dy2, dz);
     // the hit is judged at the click (the bullet only delays the damage), so no lead is needed — but the bullet falls, so
     // the aim is lifted by its drop. Crouching steadies it, moving and a dodge hop spoil it; the machine gun is hard to hold on the move.
-    const sig = L.sigma * (1 + 0.8 * Math.max(0, 1 - (b.tExpo ?? 1) / 0.6)) * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
+    const sig = L.sigma * (1 + 0.8 * Math.max(0, 1 - (b.tExpo ?? 1) / 0.6)) * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (p.musket ? MUSKET.spread * 0.5 : w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
     const hold = bulletDrop(d3, W.vel || 560, W.drag || 0);   // the same arc the server flies (combat.mjs, drag included): aim this much above the target
     const rays = [];
     for (let i = 0; i < W.pellets; i++) {
@@ -1114,7 +1334,7 @@ export function createBrain(g) {
     const lv = LEVELS[level] ? level : 'normal', role = pickRole(lv);
     g.equip(p, role); p.wep = role;   // born with the favourite gun equipped and in hand, so the variety shows from the first step
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
-      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
+      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, rest: null, pace: rnd(0.93, 1.04), run: Math.random() < 0.6, gaitAt: 0, vx: 0, vz: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
   };
-  return { think, make, route, reachFrom, noise };
+  return { think, make, route, reachFrom, roomy, warm, noise };
 }
