@@ -14,7 +14,7 @@
 import { area2, bboxOf, edgeDist, hash, pip } from './warehouses.mjs';
 
 const LANE = 2.45;   // metres on either side of the line of a lane
-const KIND = { gondola: 0, till: 2, wall: 3, header: 4, column: 5, fridge: 6, freezer: 7, produce: 8, counter: 9, bakery: 10, pallet: 11, rack: 12, shelf: 13, trolleys: 14, self: 15, rail: 16, table: 17, dummy: 18, bed: 19, sofa: 20, desk: 21, show: 22, bench: 23, plant: 24, cafe: 25, kiosk: 26, flowers: 27, gate: 28, wine: 29, stand: 30 };
+const KIND = { gondola: 0, till: 2, wall: 3, header: 4, column: 5, fridge: 6, freezer: 7, produce: 8, counter: 9, bakery: 10, pallet: 11, rack: 12, shelf: 13, trolleys: 14, self: 15, rail: 16, table: 17, dummy: 18, bed: 19, sofa: 20, desk: 21, show: 22, bench: 23, plant: 24, cafe: 25, kiosk: 26, flowers: 27, gate: 28, wine: 29, stand: 30, high: 31 };
 // the trades of a shopping centre: what stands in the middle, along the walls, the look (shop-draw.js SIGNS)
 const TRADES = ['fashion', 'shoes', 'tech', 'home', 'toys', 'pharmacy', 'cafe', 'books', 'sport', 'beauty', 'pets', 'phones'];
 
@@ -221,4 +221,4 @@ const what = [K.bench, K.stand, K.plant, K.bench, K.plant, K.stand][(k + (s > 0 
   return F;
 }
 
-export { KIND, LANE, STREET, TRADES, layoutMall, layoutMarket, touch };
+export { Floor, KIND, LANE, STREET, TRADES, layoutMall, layoutMarket, touch };

@@ -28,6 +28,7 @@
 import { finish } from '../landmarks/fence-finish.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { gfWallSkip } from '../landmarks/griva-outline.mjs';
+import { onDepoWall } from '../landmarks/depo-plan.mjs';
 import { COVERED, MASONRY, onWorks, wallCover, worksGate } from '../landmarks/works-plan.mjs';
 import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
@@ -70,7 +71,7 @@ function greyWalls(L, Y, dec, PARKS = null) {
     if (l[0] !== 12) continue;
     const pts = dec(l[2]), k = (pts.length >> 2) << 1;
     let fort = false; for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - cx, pts[i + 1] - cz) < R + 40) { fort = true; break; }
-    if (fort || gfWallSkip(pts) || park(pts)) continue;
+    if (fort || gfWallSkip(pts) || park(pts) || onDepoWall(pts)) continue;
     if (onWorks(pts[k], pts[k + 1], Y?.works) || onWorks(pts[k], pts[k + 1], Y?.schoolWorks)) continue;
     if (Y?.city?.length) {
       if (!cover) { cover = new SegGrid(10); for (const [, , p] of (Y.works || []).concat(Y.schoolWorks || [], Y.city)) for (let i = 0; i + 3 < p.length; i += 2) cover.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0); }
