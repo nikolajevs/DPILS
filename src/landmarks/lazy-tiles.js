@@ -30,7 +30,8 @@ import { LMB } from './core.js';
    How much of a frame: AHEAD while all that should be seen stands and the tiles ahead of the eye are being built (a drive
    of 40 m/s through the city asks for 0.6 ms a frame on average); LATE while something nearer than its r is missing;
    RUSH while something is missing nearer than soon. While the place of a spawn is covered (STATE.warmView, src/game/mp.js)
-   nobody sees the frames wait: HIDDEN. No frame gives more: what stood right at the eye used to be built at once, for up to
+   nobody sees the frames wait: HIDDEN; so it is while the check of the video card waits for the houses (hurry,
+   src/game/gpu-test.js). No frame gives more: what stood right at the eye used to be built at once, for up to
    25 ms, with every LOD — and beside a big house (Vienības nams, 1–2 s of work) the picture jerked three times a second
    for as long as it was being built.
 
@@ -39,7 +40,7 @@ import { LMB } from './core.js';
    building at RUSH a frame. lookAhead() forgets it. */
 const MARGIN = 300, SOON = 150, PIECE = 24000;   // metres, metres, vertices
 const AHEAD = 2, LATE = 4, RUSH = 8, NEXT = 6, HIDDEN = 20;   // milliseconds; NEXT: for the place looked ahead to
-let QUEUE = [], next = null, asked = false;   // the place looked ahead to, [x, z]; asked: no LOD has seen it yet
+let QUEUE = [], next = null, asked = false, haste = false;   // the place looked ahead to, [x, z]; asked: no LOD has seen it yet
 const lookAhead = (x, z) => { next = x === undefined ? null : [x, z]; asked = !!next; STATE.lodTimer = 0; };
 
 /* The tiles of one kind { x0, z0, s: the size, … } about the eye at (x, z), h above the ground (counted half).
@@ -80,8 +81,9 @@ function add(t, m, d, r, reach) {
   if (!m.userData.edited) for (const o of m.isMesh ? [m] : m.children) if (o.isMesh) releaseOnUpload(o.geometry);   // its arrays go once the video card has them (src/render/release.js)
   if (t.m.visible) shadowsChanged(d, reach);
 }
+const hurry = on => { haste = on; };   // every frame gives HIDDEN until hurry(false)
 function lazyTick() {
-  const ms = STATE.warmView ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
+  const ms = STATE.warmView || haste ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
   asked = false;
   while (QUEUE.length && performance.now() < until && work(QUEUE[0], until)) QUEUE.shift();
 }
@@ -107,4 +109,4 @@ const SPECK = [[0, -400, 0], [0.001, -400, 0], [0.001, -400, 0.001], [0, -400, 0
    heights over the ground, so its shader goes on lifting them (src/world/bake.js) */
 function lmSpeck(mat, lifted = false) { mat.userData.lifted = lifted; const b = new LMB(); b.q(...SPECK, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255]); return speck(b.mesh(mat)); }
 
-export { PIECE, SPECK, aheadLeft, lazyLeft, lazyLod, lazyTick, lmSpeck, lookAhead, speck };
+export { PIECE, SPECK, aheadLeft, hurry, lazyLeft, lazyLod, lazyTick, lmSpeck, lookAhead, speck };
