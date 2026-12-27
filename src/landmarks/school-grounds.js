@@ -94,8 +94,8 @@ function net(G, o, b, h) {   // posts at the sides and a dark band of net betwee
   const A = P(0, -b - 0.5, h), B = P(0, b + 0.5, h), C2 = P(0, b + 0.5, h - 0.9), D = P(0, -b - 0.5, h - 0.9);
   polyA(G, [A, B, C2, D], NET, o.ux, 0, o.uz); polyA(G, [B, A, D, C2], NET, -o.ux, 0, -o.uz); lmBar(G, A, B, 0.04, hb('#f0f0ec'));
 }
-function bench(G, x, z, a) {
-  const ux = Math.cos(a), uz = Math.sin(a), P = (u, v, y) => [x + ux * u - uz * v, y, z + uz * u + ux * v], W = hb('#8a5a35');
+function bench(G, x, z, a, W = hb('#8a5a35')) {
+  const ux = Math.cos(a), uz = Math.sin(a), P = (u, v, y) => [x + ux * u - uz * v, y, z + uz * u + ux * v];
   for (const u of [-0.7, 0.7]) { lmBar(G, P(u, -0.2, 0), P(u, -0.2, 0.42), 0.06, DARK); lmBar(G, P(u, 0.2, 0), P(u, 0.2, 0.8), 0.06, DARK); }
   for (const v of [-0.18, -0.06, 0.06]) lmBar(G, P(-0.85, v, 0.44), P(0.85, v, 0.44), 0.1, W);
   for (const y of [0.6, 0.74]) lmBar(G, P(-0.85, 0.22, y), P(0.85, 0.22, y), 0.1, W);

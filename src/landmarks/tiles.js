@@ -322,6 +322,9 @@ function lmTiles() {
     R(0.08, 0.5, 2.24, 0.07, '#6a7073', 1); R(0.08, 2.0, 2.24, 0.07, '#6a7073', 1); R(1.16, 0.08, 0.08, 2.44, '#5a6063', 1); });
   T('prDoor', 1.1, 2.0, () => { R(0, 0, 1.1, 2.0, '#6a7073', 1); R(0.07, 0.07, 0.96, 1.86, '#565c5f', 1);
     R(0.22, 0.32, 0.66, 0.62, '#4a4f52', 1); glass(0.26, 0.36, 0.58, 0.54, 0, '#ffd9a0'); R(0.84, 1.0, 0.09, 0.26, '#8a9093', 1); });
+  // the church of St Peter, from afar (src/petera/church.js): small panes in dark frames, a leaf of its doors
+  T('pkWin', 1.5, 1.95, () => sash(0, 0, 1.5, 1.95, '#4a4b4a', 0.045, 3, 3, 0));
+  T('pkDoor', 0.8, 1.7, () => { R(0, 0, 0.8, 1.7, '#8c3d28', 4); for (const [y, h] of [[0.1, 0.62], [0.86, 0.3], [1.28, 0.32]]) { R(0.12, y, 0.56, h, '#6f2d1d', 4); R(0.15, y + 0.03, 0.5, h - 0.06, '#97462f', 4); } });
   // shelf packing, tallest first
   defs.sort((a, b) => b.h - a.h);
   // shelves as tall as their first tile; a later tile goes into the first shelf with room, stacked under a narrower

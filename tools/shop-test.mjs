@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 import { depoAt } from '../src/landmarks/depo-plan.mjs';
+import { ksAt } from '../src/landmarks/ksenukai-plan.mjs';
 
 const { homes, shops } = loadBuildingPlans(), world = loadWorld();
 const CAR = 1.05;   // half the width of a car with its mirrors
 const line = pts => { const out = []; for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 0.25), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; for (let k = 0; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, ...t]); } return out; };
 const clear = (a, b) => { const v = b.map((q, i) => q - a[i]), d = Math.hypot(...v), u = v.map(q => q / d); return world.sightPath(a, u, d) > d - 0.05 && world.freePath(a, u, d) > d - 0.05; };
 
-assert.equal(shops.size, 27, `${shops.size} shops`);
+assert.equal(shops.size, 28, `${shops.size} shops`);
 const stat = { lanes: 0, metres: 0, doors: 0, things: 0 };
 for (const p of shops.values()) {
   const name = p.a, gates = p.doors.filter(d => d.gate), ends = p.doors.filter(d => !d.joint);
@@ -53,6 +54,15 @@ for (const p of shops.values()) {
     assert.ok(world.walkable(x, z), `Depo: a bot cannot walk through the yard at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   }
   const P = v => { const [x, z] = depoAt(52, v); return [x, world.ground(...depoAt(52, 20)) + 1.5, z]; }; assert.ok(!clear(P(25.5), P(28.5)), 'Depo: a shot goes through the wall of the yard');
+}
+// the yard of K SENUKAI (src/landmarks/ksenukai-plan.mjs): round the hall from one gate of the front to the other, out of the hall and off to the road
+{
+  const ways = [[[6.5, 9], [6.5, -84], [22, -84], [109, -84], [121.6, -84], [121.6, 9]], [[22, -76.5], [22, -84]], [[109, -76.5], [109, -84]], [[88.9, 8], [88.9, 30]], [[12.3, 2], [12.3, 12]]];
+  for (const w of ways) for (const [x, z, tx, tz] of line(w.map(q => ksAt(...q)))) {
+    const y = world.floorAt(x, z); for (const s of [-CAR, 0, CAR]) assert.ok(!world.buildingAt(x - tz * s, z + tx * s, y + 0.6), `K SENUKAI: the way through the yard is shut at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    assert.ok(world.walkable(x, z), `K SENUKAI: a bot cannot walk through the yard at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+  const P = (u, h) => { const [x, z] = ksAt(u, -40); return [x, world.ground(...ksAt(6, -20)) + h, z]; }; assert.ok(!clear(P(-2, 1.5), P(2, 1.5)), 'K SENUKAI: a shot goes through the wall of the yard'); assert.ok(clear(P(-2, 5.5), P(2, 5.5)), 'K SENUKAI: the gap over the wall is shut');
 }
 // the shops on the ground floor of a house: their door on the glazed front
 for (const id of [516, 274]) {

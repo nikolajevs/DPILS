@@ -34,6 +34,7 @@ import { handPlans } from '../fortress/hall-plans.mjs';
 import { landmarkPlans } from '../landmarks/hand-plans.mjs';
 import { openLandmark } from '../landmarks/open-hand.js';
 import { finishHalls, openHalls } from '../fortress/halls.js';
+import { finishPetera } from '../petera/inside.js';
 import { finishUnity } from '../unity/house.js';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
@@ -179,7 +180,7 @@ function building(id, late = null) {
       // a store (shops-plan.mjs) whose walls a landmark draws: open, its inside is drawn by shop-draw.js
       const shop = () => { if (!hall?.shop) { lmHall(); return; } openShop(hall, BLD[bid], gb, hallFa, SHOPS); roofSet(bid, { k: 0, y: hall.h - 0.45, wt: hall.h }, gb, c0, c1, rings); };
       if (lmOwns(outer, bb)) { shop(); return; }   // drawn by buildLandmarks
-      if (schClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a school: its roof is drawn now, its walls by lmSchools
+      if (schClaim(id, rec, rings, outer, bb, bid)) { lmHall(); return; }   // a school: its walls and custom roof are drawn by lmSchools
       if (shopClaim(id, rec, rings, outer, bb)) { shop(); return; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     }
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), seed = Math.floor(rnd(id, 9) * 255);
@@ -445,6 +446,7 @@ function finishBuildings() {
   finishShops();   // the insides of the shops (src/buildings/shop-draw.js)
   finishHalls();   // and the halls of the arsenals (src/fortress/halls.js)
   finishUnity();   // the rooms of Vienības nams (src/unity/house.js)
+  finishPetera();   // the church of St Peter (src/petera/inside.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };

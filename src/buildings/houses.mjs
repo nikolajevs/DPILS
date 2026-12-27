@@ -21,6 +21,7 @@ import { SET_BACK } from './set-back.mjs';
 import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
+import { ksOutline } from '../landmarks/ksenukai-plan.mjs';
 import { mieraOf } from './passage-holes.mjs';
 import { TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides } from '../fortress/town-houses.mjs';
 
@@ -41,12 +42,12 @@ const HSKIP = new Set([
   608, 671, 728, 752, 869, 987, 1000, 1012, 1142, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2504, 2848, 3034, 3310, 3367, 3408, 3712, 4034, 4067, 4347, 4355,
   4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5206, 5220, 5349, 5350, 6015, 6017,
-  6222, 6615, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
+  6222, 6615, 7134, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
   9645, 9646, 9647, 9655, 9663, 9686, 16623, 17794
 ]);
 
 // Duplicate outlines put a second set of walls, floors and stairs
-// across the same building. Keep the original indices for landmarks and seeds.
+// across the same building, and a house may be gone. Keep the original indices for landmarks and seeds.
 // Check both first vertices (decimetres) in case citydata.js is re-indexed.
 function buildingRecords(records) {
   const result = records.slice();
@@ -55,12 +56,16 @@ function buildingRecords(records) {
   if (startsAt(5671, -2425, 13234) && startsAt(13909, -2515, 13332)) result[13909] = [];
   if (startsAt(28457, -20867, -24634) && startsAt(29082, -20883, -24536)) result[29082] = [];
   if (startsAt(28599, -28277, -22709) && startsAt(28597, -28265, -22676)) result[28597] = [];
+  // Rīgas iela 57: the house is gone, a vacant lot behind a painted fence (src/landmarks/rigas-lot.js)
+  if (startsAt(5038, -11017, 10371)) result[5038] = [];
   // Valkas 58. The east wing of 2938 is also a separate, more detailed
   // footprint (15312). Keep the west wing up to the link between the two.
   if (startsAt(2938, 1840, -8481) && startsAt(15312, 2214, -8023)) {
     result[2938] = records[2938].slice();
     result[2938][7] = [1962, -8486, 14, 322, 237, 226, -84, 89, -273, -257, -16, -375];
   }
+  // K SENUKAI: the drum of its entrance with flat sides wide enough for its doors
+  if (startsAt(2316, -19847, 1840)) result[2316] = [...records[2316].slice(0, 7), ksOutline()];
   // the houses inside the fortress as measured (src/fortress/town-houses.mjs): their storeys and their real height
   for (let id = 0; id < result.length; id++) if (townOf(result[id])) result[id] = townRecord(result[id]);
   return result;

@@ -174,10 +174,11 @@ function leaf(P, panes, d, [k, metal], X, box, H, [t0, t1], e, g, lw, along) {
 }
 
 /* ---- the stairs ---- */
-function steps(P, room, light) {
-  const st = room.stairs, X = (s, c) => { const a = st.a + st.dir * s; return st.ax === 'u' ? [a, c] : [c, a]; }, tread = LOOK[room.look].floor, under = S('#e4dfd0'), mid = (st.c0 + st.c1) / 2, dir = st.ax === 'u' ? [st.dir, 0] : [0, st.dir], cross = st.ax === 'u' ? [0, 1] : [1, 0];
+// set: the things of another house (src/petera/inside.js), the looks of its treads and its walls
+function steps(P, room, light, { set = things, tread = LOOK[room.look].floor, side = LOOK[room.look]?.wall } = {}) {
+  const st = room.stairs, X = (s, c) => { const a = st.a + st.dir * s; return st.ax === 'u' ? [a, c] : [c, a]; }, under = S('#e4dfd0'), mid = (st.c0 + st.c1) / 2, dir = st.ax === 'u' ? [st.dir, 0] : [0, st.dir], cross = st.ax === 'u' ? [0, 1] : [1, 0];
   const quad = (P4, n, k, T = [[0, 0], [1, 0], [1, 1], [0, 1]]) => P.face(P4, n, T, k); P.room(light); P.seed(9);
-  for (const t of things) if (t.land === room.id || t.panel === room.id) { P.box(t.u0, t.u1, t.v0, t.v1, t.y0, t.y1, t.panel ? LOOK[room.look].wall : tread, t.panel ? '' : 'y-'); if (!t.panel) quad([[t.u0, t.v0, t.y0], [t.u1, t.v0, t.y0], [t.u1, t.v1, t.y0], [t.u0, t.v1, t.y0]], [0, 0, -1], under); }
+  for (const t of set) if (t.land === room.id || t.panel === room.id) { P.box(t.u0, t.u1, t.v0, t.v1, t.y0, t.y1, t.panel ? side : tread, t.panel ? '' : 'y-'); if (!t.panel) quad([[t.u0, t.v0, t.y0], [t.u1, t.v0, t.y0], [t.u1, t.v1, t.y0], [t.u0, t.v1, t.y0]], [0, 0, -1], under); }
   for (let k = 0; k + 1 < st.levels.length; k++) {
     const y0 = st.levels[k], y1 = st.levels[k + 1], ym = (y0 + y1) / 2, n = Math.round((ym - y0) / 0.165);
     for (const [c0, c1, lo, up] of [[st.c0, st.c0 + st.w, y0, true], [st.c1 - st.w, st.c1, ym, false]]) {

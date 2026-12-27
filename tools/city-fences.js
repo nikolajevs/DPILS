@@ -50,6 +50,7 @@ const SKIP = new Set([
   925376948, 925376949, 925376950, 925376957, 925376958,   // the prison's wall (src/landmarks/prison.js)
   893051160,    // the noise wall of the Smilšu overpass (src/world/smilsu-overpass.js)
   1213650027,   // the railing of the Olympic centre (src/landmarks/olympic-center.js)
+  837632380, 837632381,   // the walls of the yard of K SENUKAI (src/landmarks/ksenukai-plan.mjs)
   964033964,    // the depot's front: a wall of the building
   1102894321, 1102894322, 1102894323, 1102894324,   // the railings of the bridge of Daugavas iela and its footbridge (src/world/small-bridges.js)
   191626324, 191626325,   // the gates of the yard of Nometņu 29 (src/landmarks/service-plan.mjs)
