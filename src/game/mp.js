@@ -287,7 +287,7 @@ function modelSamples() {
 // on: the samples into the scene just before its warm-up, their textures (and those of the arms) to the GPU, one at a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 const bared = [];   // what the first frame draws though it is hidden: [the object, whether it was shown, whether it is left out off screen]
-const bare = root => root.traverse(o => { bared.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+const bare = root => root.traverse(o => { if (o.isLight) return; bared.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
 async function warmSamples(on) {
   if (!samples) return;
   if (!on) { bared.splice(0).forEach(([o, seen, cull]) => { o.visible = seen; o.frustumCulled = cull; }); samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; if (warmed) farP.then(() => worn(warmed)); return; }
