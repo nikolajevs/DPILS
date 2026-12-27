@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/burnout-01a2b8e4 | Бурнаут W + S на месте | src/game/vehicles.js, server/vehicles.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
