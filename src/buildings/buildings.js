@@ -34,6 +34,7 @@ import { handPlans } from '../fortress/hall-plans.mjs';
 import { landmarkPlans } from '../landmarks/hand-plans.mjs';
 import { openLandmark } from '../landmarks/open-hand.js';
 import { finishHalls, openHalls } from '../fortress/halls.js';
+import { finishPetera } from '../petera/inside.js';
 import { finishUnity } from '../unity/house.js';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
@@ -445,6 +446,7 @@ function finishBuildings() {
   finishShops();   // the insides of the shops (src/buildings/shop-draw.js)
   finishHalls();   // and the halls of the arsenals (src/fortress/halls.js)
   finishUnity();   // the rooms of Vienības nams (src/unity/house.js)
+  finishPetera();   // the church of St Peter (src/petera/inside.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };

@@ -15,7 +15,7 @@ import { Ink, TAU, headPts, moulding, panel, place, reveal, roundWall, sheet, tr
    church; five tall round-headed windows to a side; the quarter-circle colonnades to the two houses by the gate, as those before
    St Peter's in Rome; the bell tower beside the eastern one. The windows and doors are those of the plan: their glass near
    the eye stands in inside.js, here is its picture from afar (K.far). */
-const WHITE = hb('#eeebe3'), TRIM = hb('#f7f5ef'), FOOT = hb('#cfcac0'), ROOF = hb('#8b8a87'), LEAD = hb('#aaa9a5'), OCHRE = hb('#e3c98f'), DARK = hb('#3b3d40'), GILT = hb('#c39a45'), SLAB = hb('#a9a49a'), RED = hb('#8c3d28'), CEIL = hb('#e4e1d8'), GLASS = hb('#2c3338'), IRON = hb('#26282a');
+const WHITE = hb('#eeebe3'), TRIM = hb('#f7f5ef'), FOOT = hb('#cfcac0'), ROOF = hb('#747270'), LEAD = hb('#7f7d78'), SPIRE = hb('#5a5b5c'), OCHRE = hb('#e3c98f'), DARK = hb('#3b3d40'), GILT = hb('#c39a45'), SLAB = hb('#918c82'), RED = hb('#8c3d28'), CEIL = hb('#e4e1d8'), GLASS = hb('#2c3338'), IRON = hb('#26282a');
 const SD = [-1, 1], EAVE = 10.86;
 const PROF = { main: [[0, 10.05], [0.06, 10.05], [0.06, 10.22], [0.1, 10.4], [0.26, 10.55], [0.4, 10.62], [0.4, 10.78], [0.46, EAVE], [0, EAVE + 0.02]], beam: [[0, PORCH], [0.05, PORCH], [0.05, PORCH + 0.3], [0.1, PORCH + 0.36], [0, PORCH + 0.4]], foot: [[0.12, 1.2], [0.12, FL + 0.12], [0.04, FL + 0.22], [0, FL + 0.22]] };
 const PROFILE_BEAM = [[0.36, COL_Y[1]], [0.36, 8.34], [0.5, 8.5], [0.5, 8.7], [-0.5, COL_Y[2]], [-0.5, 8.5], [-0.36, 8.34], [-0.36, COL_Y[1]], [0.36, COL_Y[1]]];
@@ -43,6 +43,8 @@ function body(P, K) {
     // the end wall over the sacristy with its attic, the sides of the chancel over it, the lean-to roof of the sacristy with its gable
     P.box(28.4, BACK, Math.min(5 * s, W * s), Math.max(5 * s, W * s), 10.9, 13.12, WHITE, 'y-'); P.box(28.28, BACK + 0.12, Math.min(4.9 * s, (W + 0.12) * s), Math.max(4.9 * s, (W + 0.12) * s), 13.12, 13.32, TRIM);
     P.face([[BACK, CW * s, 6.9], [BACK, W * s, 6.9], [BACK, W * s, 11], [BACK, CW * s, 11]], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); P.face([[BACK, CW * s, 7], [SU, CW * s, 7], [SU, CW * s, 11], [BACK, CW * s, 11]], [0, s, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
+    for (const v of [7.6 + 1.5, 11.2]) { const o = { w: 1.5, y0: 11.5, y1: 12.25, arch: 0.75 }, X = { n: [1, 0], side: [0, 1], at: (z, d, h) => [BACK - d, v * s + z, h] }; trim(P, o, X, 0.12, 0.06, TRIM); if (v < 10) far(K, o, X, -0.015, 'pkWin', 1, 0, K.det); }
+    { const o = { w: 1.3, y0: 8.55, y1: 10.1, arch: 0.65 }, X = { n: [0, s], side: [-s, 0], at: (z, d, h) => [31.2 - s * z, (CW - d) * s, h] }; trim(P, o, X, 0.13, 0.06, TRIM); far(K, o, X, -0.015, 'pkWin', 1, 1, K.det); }
     const y = v => 8.34 - 0.2 * (v - CW), o = SAC + 0.28; P.face([[BACK, CW * s, y(CW)], [SU + 0.3, CW * s, y(CW)], [SU + 0.3, o * s, y(o)], [BACK, o * s, y(o)]], [0, 0.2 * s, 0.98], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF);
     P.face([[SU, CW * s, 7.1], [SU, SAC * s, 7.1], [SU, SAC * s, 7.16], [SU, CW * s, 8.3]], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); moulding(P, s < 0 ? [[BACK, -SAC], [SU, -SAC], [SU, -CW]] : [[SU, CW], [SU, SAC], [BACK, SAC]], [[0, 6.72], [0.06, 6.78], [0.22, 6.95], [0.28, 7.08], [0, 7.14]], TRIM);
     moulding(P, s < 0 ? [[5, -W], [BACK, -W], [BACK, -SAC], [SU, -SAC], [SU, -CW]] : [[SU, CW], [SU, SAC], [BACK, SAC], [BACK, W], [5, W]], PROF.foot, FOOT);
@@ -64,12 +66,13 @@ function body(P, K) {
 /* ---- the roofs, the drum, the dome ---- */
 function roofs(P) {
   const T = [[0, 0], [1, 0], [1, 1], [0, 1]], n = 48, E = W + 0.5, U = i => 0.7 + (BACK - 0.72) * i / n, cut = u => Math.sqrt(Math.max(0, 7.2 * 7.2 - (u - CU) ** 2));
-  for (let i = 0; i < n; i++) for (const s of SD) { const a = U(i), b = U(i + 1), p = cut(a), q = cut(b), k = sh(ROOF, i % 2 ? 0.97 : 1.03); P.face([[a, p * s, ridge(p)], [b, q * s, ridge(q)], [b, E * s, ridge(E)], [a, E * s, ridge(E)]], [0, 0.256 * s, 0.967], T, k); P.bar([a, Math.max(p, 0.1) * s, ridge(p) + 0.02], [a, E * s, ridge(E) + 0.02], 0.04, sh(ROOF, 0.9), 4); }
+  for (let i = 0; i < n; i++) for (const s of SD) { const a = U(i), b = U(i + 1), p = cut(a), q = cut(b), k = sh(ROOF, i % 2 ? 0.97 : 1.03); P.face([[a, p * s, ridge(p)], [b, q * s, ridge(q)], [b, E * s, ridge(E)], [a, E * s, ridge(E)]], [0, 0.256 * s, 0.967], T, k); P.bar([a, Math.max(p && p + 0.3, 0.1) * s, ridge(p && p + 0.3) + 0.02], [a, E * s, ridge(E) + 0.02], 0.04, sh(ROOF, 0.9), 4); }
   const top = r => [lerp(SIDE, r * CW / AR), lerp(END, r)], R = [0, 1.6, 2.8, 3.8, 4.8, 5.8, 6.8, 7.6, 8.45];
   for (const s of SD) sheet(P, 2, 8, (i, j) => { const r = 8.05 * j, u = BACK - 0.05 + (AX - BACK + 0.05) * i; return [[u, r * s, lerp(SIDE, r) - Math.max(0, r - CW) * 0.3], [0, 0.3 * s, 0.95]]; }, ROOF);
   sheet(P, 24, 8, (i, j) => { const a = (i - 0.5) * Math.PI, r = R[Math.round(j * 8)], [p, q] = top(Math.min(r, AR)), k = Math.cos(a) ** 2, x = 0.12 + 0.05 * r; return [[AX + r * Math.cos(a), r * Math.sin(a), p * (1 - k) + q * k - Math.max(0, r - AR) * 0.3], [x * Math.cos(a), x * Math.sin(a), Math.sqrt(1 - x * x)]]; }, (i) => sh(ROOF, i % 2 ? 0.96 : 1.03));
-  // the half-round dormers of the apse, the flue
-  for (const a of [-0.7, 0.7]) { const c = Math.cos(a), q = Math.sin(a), at = (s, r, y) => [AX + r * c - s * q, r * q + s * c, y], H = headPts({ w: 1.3, y1: 12.75, arch: 0.65 }); for (let i = 0; i + 1 < H.length; i++) { const [m, e] = [H[i], H[i + 1]], x = (m[0] + e[0]) / 2 / 0.65; P.face([at(m[0], 6.5, m[1]), at(e[0], 6.5, e[1]), at(e[0], 4, e[1]), at(m[0], 4, m[1])], [-x * q, x * c, Math.sqrt(Math.max(0, 1 - x * x))], T, ROOF); P.face([at(m[0], 6.49, m[1]), at(e[0], 6.49, e[1]), at(e[0], 6.49, 11.6), at(m[0], 6.49, 11.6)], [c, q, 0], T, Math.abs(x) > 0.75 ? TRIM : GLASS); } }
+  // the half-round dormers of the apse, the flue, the vent on its ridge
+  for (const a of [-0.7, 0.7]) { const c = Math.cos(a), q = Math.sin(a), at = (s, r, y) => [AX + r * c - s * q, r * q + s * c, y], H = headPts({ w: 1.3, y1: 12.75, arch: 0.65 }); for (let i = 0; i + 1 < H.length; i++) { const [m, e] = [H[i], H[i + 1]], x = (m[0] + e[0]) / 2 / 0.65; P.face([at(m[0], 6.5, m[1]), at(e[0], 6.5, e[1]), at(e[0], 5.6, e[1]), at(m[0], 5.6, m[1])], [-x * q, x * c, Math.sqrt(Math.max(0, 1 - x * x))], T, ROOF); P.face([at(m[0], 6.49, m[1]), at(e[0], 6.49, e[1]), at(e[0], 6.49, 11.6), at(m[0], 6.49, 11.6)], [c, q, 0], T, Math.abs(x) > 0.75 ? TRIM : GLASS); } }
+  P.box(32.4, 33.5, 1, 2.2, 13.95, 15.35, hb('#55524e'), 'y-'); P.box(32.25, 33.65, 0.85, 2.35, 15.35, 15.5, ROOF);
   P.turn(30.6, -8.4, 7.4, [[0.17, 0], [0.17, 8.2], [0.24, 8.25], [0.24, 8.5], [0, 8.6]], 10, hb('#9a9b99'));
   // the drum: its foot, ten windows between flat piers, the cornice
   P.turn(CU, 0, 10.6, [[7.35, 0], [7.35, 3.42], [7.42, 3.5], [7.42, 3.62], [7.02, 3.78]], 48, TRIM);
@@ -91,7 +94,8 @@ function lantern(P) {
     P.turn(u, v, 26, [[0.26, 0], [0.26, 0.5], [0.2, 0.56], [0.17, 0.66], [0.15, 2.7], [0.2, 2.78], [0.25, 2.95], [0.25, 3.06]], 8, TRIM); P.face([g(-0.31, 26.75), g(0.31, 26.75), ...H.reverse().map(p => g(...p))], [c, q, 0], Array.from({ length: H.length + 2 }, () => [0, 0]), GLASS); trim(P, { w: 0.62, y0: 26.75, y1: 28.6, arch: 0.31 }, { at: (s, d, y) => [CU + (1.3 - d) * c - s * q, (1.3 - d) * q + s * c, y], side: [-q, c], n: [c, q] }, 0.08, 0.05, TRIM);
   }
   P.turn(CU, 0, 29.04, [[1.3, 0], [1.86, 0.02], [1.86, 0.18], [1.95, 0.26], [2.05, 0.34], [2.05, 0.46]], 24, OCHRE);
-  P.turn(CU, 0, 29.5, [[2.1, 0], [1.75, 0.18], [1.42, 0.5], [1.2, 0.95], [1.1, 1.5], [1.14, 1.56], [0.72, 1.78], [0.5, 2.05], [0.3, 2.5], [0.17, 3], [0.07, 3.5]], 24, DARK); P.turn(CU, 0, 32.95, [[0, 0], [0.14, 0.05], [0.21, 0.2], [0.14, 0.36], [0, 0.42]], 12, DARK); cross(P, CU, 0, 33.3, 1.5, DARK);
+  P.turn(CU, 0, 29.5, [[2.08, 0], [1.9, 0.1], [1.62, 0.4], [1.5, 0.85], [1.5, 0.95], [1.62, 1.02], [1.62, 1.14]], 24, OCHRE); P.turn(CU, 0, 30.62, [[1.68, 0], [1.2, 0.16], [0.82, 0.42], [0.52, 0.85], [0.32, 1.35], [0.19, 1.85], [0.1, 2.4]], 24, SPIRE);
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) * TAU / 8; P.turn(...at(a, 1.74, 29.62), [[0.17, 0], [0.2, 0.1], [0.12, 0.3], [0, 0.36]], 6, OCHRE); } P.turn(CU, 0, 32.95, [[0, 0], [0.14, 0.05], [0.21, 0.2], [0.14, 0.36], [0, 0.42]], 12, DARK); cross(P, CU, 0, 33.3, 1.5, DARK);
 }
 // a cross with trefoil ends, its face to the street
 function cross(P, u, v, y, h, k, w = 0.07) { const m = y + h * 0.64, a = h * 0.3; P.bar([u, v, y], [u, v, y + h], w, k); P.bar([u, v - a, m], [u, v + a, m], w, k); for (const [q, z] of [[-a, m], [a, m], [0, y + h]]) P.turn(u, v + q, z - 0.09 * h, [[0, 0], [0.055 * h, 0.04 * h], [0.055 * h, 0.12 * h], [0, 0.18 * h]], 6, k); }
@@ -152,25 +156,42 @@ function colonnades(P) {
 function tower(P) {
   const { u, v, h, y: [y0, y1, y2] } = BELL, TT = [[0, 0], [1, 0], [1, 1], [0, 1]], side = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => ({ n: [a, b], at: (s, d, y) => [u + a * (h - d) - b * s, v + b * (h - d) + a * s, y], side: [-b, a] }));
   for (const X of side) {
-    const low = { s: 0, w: 1.15, y0: YARD + 0.35, y1: 4.55, arch: 0.575 }, high = { s: 0, w: 1.3, y0: 6.35, y1: 9.35, arch: 0.65 };
-    panel(P, X, -h, h, y0 - 0.5, y2, [], WHITE); trim(P, low, X, 0.14, 0.07, TRIM);
+    const high = { s: 0, w: 1.3, y0: 6.35, y1: 9.35, arch: 0.65 };
+    panel(P, X, -h, h, y1, y2, [], WHITE);
     // the arch of the belfry: a dark opening, a bell in it
     const H = headPts(high); P.face([X.at(-0.65, -0.012, high.y0), X.at(0.65, -0.012, high.y0), ...[...H].reverse().slice(1, -1).map(([s, y]) => X.at(s, -0.012, y))], [...X.n, 0], Array.from({ length: H.length }, () => [0, 0]), hb('#17181a')); trim(P, high, X, 0.16, 0.09, TRIM);
     const [a, b] = X.at(0, -0.06, 0); P.turn(a, b, 7.55, [[0.36, 0], [0.33, 0.1], [0.24, 0.42], [0.2, 0.62], [0, 0.72]], 12, hb('#7c6232')); P.bar(X.at(-0.6, -0.05, 8.3), X.at(0.6, -0.05, 8.3), 0.09, hb('#3f3022'));
-    for (const s of SD) { const c = s * (h - 0.24), q = (w, d, z0, z1, k) => { const A = X.at(c - w, -d, 0), B = X.at(c + w, 0, 0); P.box(Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1]), z0, z1, k); }; q(0.24, 0.1, y0 - 0.5, y2 - 0.4, WHITE); q(0.28, 0.16, y0 - 0.5, FL + 0.1, FOOT); q(0.3, 0.17, y2 - 0.75, y2 - 0.45, TRIM); }
+    for (const s of SD) { const c = s * (h - 0.24), q = (w, d, z0, z1, k) => { const A = X.at(c - w, -d, 0), B = X.at(c + w, 0, 0); P.box(Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1]), z0, z1, k); }; q(0.24, 0.1, y1, y2 - 0.4, WHITE); q(0.3, 0.17, y2 - 0.75, y2 - 0.45, TRIM); }
   }
-  const ring = r => [[u - r, v - r], [u + r, v - r], [u + r, v + r], [u - r, v + r]]; moulding(P, ring(h), [[0, y1 - 0.1], [0.14, y1], [0.22, y1 + 0.1], [0.22, y1 + 0.22], [0, y1 + 0.3]], TRIM, true); moulding(P, ring(h), [[0, y2 - 0.45], [0.1, y2 - 0.4], [0.3, y2 - 0.2], [0.38, y2 - 0.14], [0.38, y2], [0, y2 + 0.04]], TRIM, true);
+  P.box(u - h - 0.18, u + h + 0.18, v - h - 0.18, v + h + 0.18, y0 - 0.5, y1, WHITE); P.box(u - h - 0.26, u + h + 0.26, v - h - 0.26, v + h + 0.26, y0 - 0.5, YARD + 0.45, FOOT, 'y-');
+  const ring = r => [[u - r, v - r], [u + r, v - r], [u + r, v + r], [u - r, v + r]]; moulding(P, ring(h), [[0.18, y1 - 0.16], [0.3, y1 - 0.06], [0.3, y1 + 0.08], [0, y1 + 0.22]], TRIM, true); moulding(P, ring(h), [[0, y2 - 0.45], [0.1, y2 - 0.4], [0.3, y2 - 0.2], [0.38, y2 - 0.14], [0.38, y2], [0, y2 + 0.04]], TRIM, true);
   // the cupola: a square bell of grey metal, a little lantern with its cross
   const C = [[1.95, y2 + 0.02], [1.7, y2 + 0.16], [1.5, y2 + 0.42], [1.25, y2 + 0.72], [0.9, y2 + 0.95], [0.42, y2 + 1.08]]; for (let i = 0; i + 1 < C.length; i++) { const [a, p] = C[i], [b, q] = C[i + 1], l = Math.hypot(a - b, q - p), A = ring(a), B = ring(b); for (let j = 0; j < 4; j++) { const e = (j + 1) % 4, m = [[0, -1], [1, 0], [0, 1], [-1, 0]][j]; P.face([[...A[j], p], [...A[e], p], [...B[e], q], [...B[j], q]], [m[0] * (q - p) / l, m[1] * (q - p) / l, (a - b) / l], TT, LEAD); } }
-  P.box(u - 0.42, u + 0.42, v - 0.42, v + 0.42, y2 + 1.05, y2 + 1.3, TRIM); for (const a of SD) for (const b of SD) P.bar([u + 0.32 * a, v + 0.32 * b, y2 + 1.3], [u + 0.32 * a, v + 0.32 * b, y2 + 2.2], 0.13, TRIM); P.box(u - 0.48, u + 0.48, v - 0.48, v + 0.48, y2 + 2.2, y2 + 2.36, TRIM); P.turn(u, v, y2 + 2.36, [[0.56, 0], [0.42, 0.22], [0.2, 0.42], [0.05, 0.62]], 10, LEAD); P.turn(u, v, y2 + 1.5, [[0.15, 0], [0.12, 0.2], [0, 0.34]], 8, hb('#7c6232')); cross(P, u, v, y2 + 2.95, 1.15, hb('#d8d6cf'), 0.05);
+  P.box(u - 0.42, u + 0.42, v - 0.42, v + 0.42, y2 + 1.05, y2 + 1.3, TRIM); for (const a of SD) for (const b of SD) P.bar([u + 0.32 * a, v + 0.32 * b, y2 + 1.3], [u + 0.32 * a, v + 0.32 * b, y2 + 2.2], 0.13, TRIM); P.box(u - 0.5, u + 0.5, v - 0.5, v + 0.5, y2 + 2.2, y2 + 2.36, TRIM); for (const [m, n] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const a = 0.6; P.face([[u + m * a - n * a, v + n * a - m * a, y2 + 2.36], [u + m * a + n * a, v + n * a + m * a, y2 + 2.36], [u, v, y2 + 2.95]], [m * 0.7, n * 0.7, 0.71], TT.slice(0, 3), LEAD); } P.turn(u, v, y2 + 1.5, [[0.15, 0], [0.12, 0.2], [0, 0.34]], 8, hb('#7c6232')); cross(P, u, v, y2 + 2.95, 1.15, hb('#d8d6cf'), 0.05);
 }
 // the steps before the doors of the sacristies
 function steps(P) { for (const t of treads) { const us = t.ring.map(p => p[0]), vs = t.ring.map(p => p[1]); P.box(Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs), YARD - 0.5, t.y, SLAB, 'y-'); } }
 
+/* the lily of the town over its name between two waves, on the gable of the house by the gate (its other walls:
+   src/landmarks/rigas-data.mjs). In the frame of the church it stands at v = −25.22, from u = −18.4 (its left end) to −31.2 */
+const ABC = { D: [[[0, 0], [0, 1], [0.35, 1], [0.62, 0.7], [0.62, 0.3], [0.35, 0], [0, 0]]], A: [[[0, 0], [0.33, 1], [0.66, 0]], [[0.14, 0.34], [0.52, 0.34]]], U: [[[0, 1], [0, 0.28], [0.15, 0.03], [0.45, 0.03], [0.6, 0.28], [0.6, 1]]], G: [[[0.62, 0.8], [0.42, 1], [0.2, 1], [0, 0.72], [0, 0.28], [0.2, 0], [0.42, 0], [0.62, 0.2], [0.62, 0.46], [0.36, 0.46]]], V: [[[0, 1], [0.32, 0], [0.64, 1]]], P: [[[0, 0], [0, 1], [0.38, 1], [0.58, 0.84], [0.58, 0.62], [0.38, 0.46], [0, 0.46]]], I: [[[0, 0], [0, 1]]], L: [[[0, 1], [0, 0], [0.48, 0]]], S: [[[0.58, 0.84], [0.4, 1], [0.18, 1], [0.02, 0.82], [0.1, 0.6], [0.5, 0.42], [0.58, 0.22], [0.42, 0], [0.18, 0], [0, 0.16]]] };
+function lily(P) {
+  const BLUE = hb('#1d2c63'), PALE = hb('#8f9cc4'), T = [[0, 0], [1, 0], [1, 1], [0, 1]], V = -25.4, y0 = 5.75, at = (s, y, d = 0) => [-24.35 - s, V - d, y0 + y], leaf = (pts, k, d) => { for (let i = 1; i + 1 < pts.length; i++) P.face([at(...pts[0], d), at(...pts[i], d), at(...pts[i + 1], d)], [0, -1, 0], T.slice(0, 3), k); };
+  for (const [g, k, d] of [[1, PALE, 0], [0.82, BLUE, 0.02]]) {
+    leaf([[0, 0.75], ...[[0.2, 0.95], [0.36, 1.35], [0.3, 1.7], [0, 2.25], [-0.3, 1.7], [-0.36, 1.35], [-0.2, 0.95]].map(([x, y]) => [x * g, 1.45 + (y - 1.45) * g])], k, d);
+    for (const s of SD) { const C = [[0.24, 0.78], [0.5, 1.15], [0.72, 1.55], [0.95, 1.62], [1.12, 1.4], [1.02, 1.12]], wd = [0.16, 0.2, 0.25, 0.27, 0.2, 0.06].map(x => x * g); for (let i = 0; i + 1 < C.length; i++) { const [a, b] = [C[i], C[i + 1]], n = q => { const p = C[Math.max(0, q - 1)], r = C[Math.min(C.length - 1, q + 1)], l = Math.hypot(r[0] - p[0], r[1] - p[1]); return [-(r[1] - p[1]) / l * wd[q], (r[0] - p[0]) / l * wd[q]]; }, m = n(i), e = n(i + 1); P.face([at(s * (a[0] + m[0]), a[1] + m[1], d), at(s * (b[0] + e[0]), b[1] + e[1], d), at(s * (b[0] - e[0]), b[1] - e[1], d), at(s * (a[0] - m[0]), a[1] - m[1], d)], [0, -1, 0], T, k); } leaf([[0.02, 0.5], [0.3, 0.42], [0.52, 0.2], [0.44, 0.02], [0.2, 0.2]].map(([x, y]) => [s * x, 0.3 + (y - 0.3) * g]), k, d); }
+    leaf([[0, 0.5], [0.16 * g, 0.3], [0, -0.12 * g], [-0.16 * g, 0.3]], k, d); leaf([[-0.52 * g, 0.52], [0.52 * g, 0.52], [0.52 * g, 0.74], [-0.52 * g, 0.74]], k, d + 0.005);
+  }
+  // the gable; the letters
+  { const E = [[-18.36, 1.2], [-31.3, 1.2], [-31.3, 8.75], [-24.6, 9.8], [-18.36, 8.75]]; P.face(E.map(([u, y]) => [u, V + 0.02, y]), [0, -1, 0], E, WHITE); for (let i = 2; i < 5; i++) { const [a, b] = [E[i], E[(i + 1) % 5]]; if (i < 4) P.bar([a[0], V + 0.12, a[1] + 0.03], [b[0], V + 0.12, b[1] + 0.03], 0.26, hb('#6d4a42')); } for (const u of [-18.36, -31.3]) P.face([[u, V + 0.02, 1.2], [u, V + 0.3, 1.2], [u, V + 0.3, 8.75], [u, V + 0.02, 8.75]], [u > -20 ? 1 : -1, 0, 0], T, WHITE); }
+  { const W1 = { I: 0.02, L: 0.5 }, name = [...'DAUGAVPILS'], H1 = 0.86, gap = 0.2, long = name.reduce((s, c) => s + (W1[c] ?? 0.62) * H1 + gap, -gap); let s = -long / 2; for (const c of name) { for (const line of ABC[c]) for (let i = 0; i + 1 < line.length; i++) { const [a, b] = [line[i], line[i + 1]]; P.bar(at(s + a[0] * H1, -1.63 + a[1] * H1, 0.05), at(s + b[0] * H1, -1.63 + b[1] * H1, 0.05), 0.15, BLUE); } s += (W1[c] ?? 0.62) * H1 + gap; } }
+  for (const y of [-0.45, -1.95]) for (let i = 0; i < 40; i++) { const x = j => -2.75 + 5.5 * j / 40, z = j => y + 0.1 * Math.sin(x(j) * 2.3), [a, b] = [i, i + 1]; for (const [h, k, d] of [[0.13, PALE, 0], [0.075, BLUE, 0.02]]) P.face([at(x(a), z(a) - h, d), at(x(b), z(b) - h, d), at(x(b), z(b) + h, d), at(x(a), z(a) + h, d)], [0, -1, 0], T, k); }
+}
+
 function lmPetera(K) {
   peteraBeside();
   const was = STATE.GBC; STATE.GBC = levelled(0);
-  try { const P = new Ink(K.plain, F); body(P, K); roofs(P); front(P, K); colonnades(P); tower(P); steps(P); for (const v of [-5.2, 0, 5.2]) { const [x, z] = lmW(F, 2.2, v); addLight(x, PORCH - 1.4, z, 2); } } finally { STATE.GBC = was; }
+  try { const P = new Ink(K.plain, F); body(P, K); roofs(P); front(P, K); colonnades(P); tower(P); steps(P); lily(P); for (const v of [-5.2, 0, 5.2]) { const [x, z] = lmW(F, 2.2, v); addLight(x, PORCH - 1.4, z, 2); } } finally { STATE.GBC = was; }
 }
 
 export { lmPetera };

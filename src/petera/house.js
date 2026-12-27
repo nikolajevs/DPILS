@@ -1,12 +1,13 @@
 import { topSet, wallSegment } from '../buildings/roofs.js';
 import { record } from '../landmarks/fuel.js';
 import { lmW } from '../landmarks/frame.mjs';
+import { peteraOpen } from './inside.js';
 import { F, SOLID, TERRACE, boxRing, stops, treads, world } from './plan.mjs';
 
 /* ---------- the church of St Peter open on the page ----------
    Its plan (plan.mjs) taken by the walk and the shots: b its record in BLD (src/landmarks/open-hand.js). */
 function openPetera(plan, b) {
-  b.wh = plan.wh(); b.top = plan.h;
+  b.wh = plan.wh(); b.top = plan.h; peteraOpen();
   for (const s of stops()) wallSegment(...s);
   for (const [u0, u1, v0, v1, y] of TERRACE) topSet(world(boxRing(u0, u1, v0, v1)), y); for (const t of treads) topSet(world(t.ring), t.y);
 }
