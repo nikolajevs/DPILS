@@ -81,12 +81,12 @@ function faceRuns(P, ix, rooms = false) {
   return { at: Int32Array.from(at), cone };
 }
 
-// whether every triangle of the run whose cone lies at o shows its back to the eye at (x, y, z)
-function facesAway(C, o, x, y, z) {
+// whether every triangle of the run whose cone lies at o shows its back to the eye at (x, y, z), and to any eye within `about` metres of it
+function facesAway(C, o, x, y, z, about = 0) {
   const cos = C[o + 3]; if (cos <= 0) return false;
   const qx = x - C[o + 5], qy = y - C[o + 6], qz = z - C[o + 7], d = qx * C[o] + qy * C[o + 1] + qz * C[o + 2], side = Math.sqrt(Math.max(0, qx * qx + qy * qy + qz * qz - d * d));
   if (d * C[o + 4] >= side * cos) return false;   // the eye is in the cone itself
-  return d * cos + side * C[o + 4] < C[o + 8];
+  return d * cos + side * C[o + 4] < C[o + 8] - about;
 }
 
 export { RUN as FACE_RUN, faceRuns, facesAway };

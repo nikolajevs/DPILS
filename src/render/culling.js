@@ -119,12 +119,18 @@ function cover(o) {
   const told = tested && occ < 0 ? new Uint8Array(parts) : null; let stamp = -1;
   const hid = (k, b) => { if (!told) return OCC.hidden[occ + k] === 1; if (!told[k]) told[k] = hiddenBox(B[b], B[b + 2], B[b + 3], B[b + 5], B[b + 4]) ? 1 : 2; return told[k] === 1; };
   o.frustumCulled = true;
-  o.intersectsFrustum = f => {
-    if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; if (ways) { delete o.onBeforeRender; delete o.onAfterRender; } o.frustumCulled = was; return true; }
-    if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
-    planes(f); if (!inView(all, 0, 63) || ways && OCC.main && !ways()) return false; const hide = OCC.main && OCC.on && tested; if (hide && told && stamp !== OCC.stamp) { stamp = OCC.stamp; told.fill(0); }
+  // whether a part of it is in the view whose planes are loaded, and, for the eye, not behind the houses
+  const seen = eye => {
+    if (!inView(all, 0, 63)) return false; const hide = eye && OCC.on && tested; if (hide && told && stamp !== OCC.stamp) { stamp = OCC.stamp; told.fill(0); }
     for (let k = 0, b = 0; k < parts; k++, b += 6) if (inView(B, b, 63) && !(hide && hid(k, b))) return true;
     return false;
+  };
+  const m0 = ms.length === 1 && !Array.isArray(o.material) ? ms[0] : null;
+  if (m0) o.still = { ways, seen: () => seen(true), fits: () => up && !o.matrixAutoUpdate && A.version === version && o.count === count && o.geometry === g && o.material === m0 && m0.visible && !m0.transparent && !(m0.transmission > 0) };   // src/render/kept.js
+  o.intersectsFrustum = f => {
+    if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; delete o.still; if (ways) { delete o.onBeforeRender; delete o.onAfterRender; } o.frustumCulled = was; return true; }
+    if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
+    planes(f); return !(ways && OCC.main && !ways()) && seen(OCC.main);
   };
   const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle
   STILL.objects++; STILL.parts += parts; return true;
@@ -135,7 +141,7 @@ function cover(o) {
    by ranges: the first by three itself, the others by one call more, right after, while the program and the buffers are
    still set. Only where the order of its triangles shows nowhere and three leaves their backs out by itself: not glass,
    not leaves. For any other camera (the sun's, the mirrors') it goes out whole.
-   Returns what lists the ranges for the eye: false when there are none. */
+   Returns what lists the ranges for the eye, or for any within `about` metres of it: false when there are none. */
 const LEAST = 3 * 400, BRIDGE = 3 * 128;   // indices: the smallest mesh worth it; a gap so short goes out with the ranges beside it (as in src/render/batch.js)
 const O3 = THREE.Object3D.prototype, plainDraw = m => m.side === THREE.FrontSide && !m.transparent && m.depthTest && m.depthWrite && !m.wireframe;
 function turnRuns(o) {
@@ -151,10 +157,10 @@ function turnRuns(o) {
     multi.multiDrawElementsWEBGL(gl.TRIANGLES, count, 1, type, from, 1, k - 1);
     const seen = renderer.info.render; seen.calls++; for (let i = 1; i < k; i++) seen.triangles += count[i] / 3;
   };
-  return () => {
+  return (about = 0) => {
     const { x, y, z } = EYE.setFromMatrixPosition(camera.matrixWorld); let gap = Infinity; k = 0;
     for (let r = 0; r < n; r++) {
-      const c = at[r + 1] - at[r], h = home[r]; if (h >= 0 && !opens(h) || facesAway(cone, 9 * r, x, y, z) || !inView(box, 6 * r, 63) || h >= 0 && !shows(h, box, 6 * r)) { gap += c; continue; }
+      const c = at[r + 1] - at[r], h = home[r]; if (h >= 0 && !opens(h) || facesAway(cone, 9 * r, x, y, z, about) || !inView(box, 6 * r, 63) || h >= 0 && !shows(h, box, 6 * r)) { gap += c; continue; }
       if (gap <= BRIDGE) count[k - 1] += gap + c; else { from[k] = at[r] * size; count[k++] = c; } gap = 0;
     }
     return k > 0;

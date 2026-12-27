@@ -76,7 +76,8 @@ function work({ t, d, r, reach, build }, until) {
   } finally { STATE.GBC = gbc; }
 }
 function add(t, m, d, r, reach) {
-  if (!t.m) { t.m = new THREE.Group(); t.m.name = 'lazy tile'; t.m.matrixAutoUpdate = false; t.m.visible = d < r; scene.add(t.m); }
+  if (!t.m) { t.m = new THREE.Group(); t.m.name = 'lazy tile'; t.m.matrixAutoUpdate = false; t.m.userData.spread = true;   // its meshes are drawn as if they stood in the scene themselves (renderCity, src/render/post.js)
+    t.m.visible = d < r; scene.add(t.m); }
   t.m.add(m); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; cover(m);   // it stands still: its matrix once (as src/render/static-world.js), and the boxes of its parts (src/render/culling.js)
   if (!m.userData.edited) for (const o of m.isMesh ? [m] : m.children) if (o.isMesh) releaseOnUpload(o.geometry);   // its arrays go once the video card has them (src/render/release.js)
   if (t.m.visible) shadowsChanged(d, reach);

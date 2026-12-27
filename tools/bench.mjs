@@ -5,7 +5,7 @@
    Run: node tools/bench.mjs                    (port BENCH_PORT=8781; VW/VH: the window, 1920×912 by default)
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
-        HOUR=4.27 BOTS=64 LITE=1 HEAD=1 …       the hour of the city, how many fight, the page of a weak card, a window to see
+        HOUR=4.27 BOTS=64 LITE=1 CAP=1 …        the hour of the city, how many fight, the page of a weak card, 60 frames a second (for the hitches)
 
      GET  /__bench/status             {ready, renderer, errs}
      GET  /__bench/errs               the errors and warnings of the console since the last call
@@ -13,6 +13,9 @@
      GET  /__bench/shot               PNG of the screen
      POST /__bench/eval               body: JS evaluated in the page, JSON back
      GET  /__bench/profile?ms=5000    what the page's processor did meanwhile, by function: self and whole time, ms a frame
+                                      (POST: a body of JS, a walk say, runs in the page for as long as it takes)
+     POST /__bench/spikes?ms=16       body: JS run in the page (a walk) while its processor is watched: every stretch of work longer
+                                      than ms, and what it was spent on
      GET  /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto)
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
 
@@ -57,7 +60,8 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/shot') { const b = await serial(() => page.screenshot({ type: 'png', timeout: 120000 })); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(b); }
       if (what === '/__bench/at') return json(res, await serial(() => at(Object.fromEntries(u.searchParams))));
       if (what === '/__bench/eval') { const code = await body(req); return json(res, { result: await serial(() => page.evaluate(code)) }); }
-      if (what === '/__bench/profile') return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000)));
+      if (what === '/__bench/profile') { const code = await body(req); return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000, code))); }
+      if (what === '/__bench/spikes') { const code = await body(req); return json(res, await serial(() => spikes(code, +u.searchParams.get('ms') || 16))); }
       if (what === '/__bench/trace') { const b = await serial(() => trace(+u.searchParams.get('ms') || 3000)); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
       if (what === '/__bench/reload') return json(res, await serial(enter));
       return json(res, { error: 'unknown endpoint' }, 404);
@@ -77,7 +81,12 @@ new WebSocketServer({ server: srv }).on('connection', (ws, req) => {
   ws.on('message', raw => h.message(raw.toString())); ws.on('close', () => h.close());
 });
 
-const { browser, renderer: card } = await launchBrowser({ headless: !process.env.HEAD, args: ['--no-sandbox', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
+/* Without the cap Chromium draws as fast as it can, for the numbers of a frame; but its process of the card then stands in
+   Present for up to half a second now and then, and what waits for it (a read-back, a full queue of calls) looks like a hitch
+   of the game. CAP=1: 60 frames a second, the card idle between them, for the hitches. (A window beside the screen is no
+   way out: one frame a second.) */
+const FREE = process.env.CAP ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
+const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
 const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
@@ -91,10 +100,10 @@ async function at(q) {
   if (p) Object.assign(p, { x, z, y, hist: [] });
   return { ok: true, y };
 }
-async function profile(ms) {
+async function profile(ms, code) {
   const cdp = await cx.newCDPSession(page), frames = () => page.evaluate(() => window.__city.PERF.frames);
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
-  const f0 = await frames(); await page.waitForTimeout(ms); const n = await frames() - f0, { profile: p } = await cdp.send('Profiler.stop'); await cdp.detach();
+  const f0 = await frames(); await (code ? page.evaluate(code) : page.waitForTimeout(ms)); const n = await frames() - f0, { profile: p } = await cdp.send('Profiler.stop'); await cdp.detach();
   const by = new Map(p.nodes.map(q => [q.id, q])), self = new Map(), up = new Map(); for (const q of p.nodes) for (const c of q.children || []) up.set(c, q.id);
   const name = q => { const f = q.callFrame; return `${f.functionName || '(anonymous)'} ${f.url.split('/').slice(-2).join('/')}:${f.lineNumber + 1}`; }, whole = new Map();
   p.samples.forEach((id, i) => {
@@ -104,8 +113,26 @@ async function profile(ms) {
   const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map(([a, t]) => [a, +(t / n).toFixed(3)]);
   return { frames: n, self: top(self, 60), whole: top(whole, 90) };
 }
+async function spikes(code, least) {
+  const cdp = await cx.newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
+  const result = await page.evaluate(code), { profile: p } = await cdp.send('Profiler.stop'); await cdp.detach();
+  const by = new Map(p.nodes.map(q => [q.id, q])), up = new Map(); for (const q of p.nodes) for (const c of q.children || []) up.set(c, q.id);
+  const name = q => `${q.callFrame.functionName || '(anonymous)'} ${q.callFrame.url.split('/').slice(-2).join('/')}:${q.callFrame.lineNumber + 1}`;
+  const path = id => { const a = []; for (let q = id; q; q = up.get(q)) a.push(q); return a.reverse(); };   // [root, the outermost, …]
+  const out = []; let t = 0, seg = null;
+  const close = () => { if (seg && seg.ms >= least) { const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map(([a, v]) => `${v.toFixed(1)} ${a}`); out.push({ at: +seg.at.toFixed(0), ms: +seg.ms.toFixed(1), from: seg.from, whole: top(seg.whole, 26), self: top(seg.self, 8) }); } seg = null; };
+  p.samples.forEach((id, i) => {
+    const d = (p.timeDeltas[i + 1] ?? 0) / 1000, w = path(id), head = w[1], idle = !head || /^\((idle|program)\)$/.test(by.get(head).callFrame.functionName); t += d;
+    if (idle || seg && head !== seg.head && by.get(head).callFrame.functionName !== '(garbage collector)') close();
+    if (idle && d < least) return;
+    seg ||= { at: t - d, ms: 0, head, from: name(by.get(head)), whole: new Map(), self: new Map() }; seg.ms += d;
+    const seen = new Set(); for (const q of w.slice(1)) { const n = name(by.get(q)); if (!seen.has(n)) { seen.add(n); seg.whole.set(n, (seg.whole.get(n) || 0) + d); } }
+    const n = name(by.get(id)); seg.self.set(n, (seg.self.get(n) || 0) + d);
+  });
+  close(); return { result, spikes: out };
+}
 async function trace(ms) {
-  await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'disabled-by-default-gpu.service', 'viz', 'cc', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'toplevel'] });
+  await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'toplevel.flow'] });
   await page.waitForTimeout(ms); return browser.stopTracing();
 }
 async function enter() {

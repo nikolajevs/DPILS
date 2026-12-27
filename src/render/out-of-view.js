@@ -33,12 +33,16 @@ function outside(x, y, z, r) {
 const kept = new WeakMap();
 function unseen(o) {
   const u = o.userData, r = u.round; if (r === undefined || !on) return false;
-  const { x, y, z } = o.position, rise = u.rise ?? 1; if (near && Math.hypot(x - ex, z - ez) < near + r) return false;
-  if (outside(x, y + rise, z, r)) return true;
+  const { x, z } = o.position; return !(near && Math.hypot(x - ex, z - ez) < near + r) && offScreen(o);
+}
+// the same of a thing near enough to throw a shadow into the view: its matrices are worked out for the shadow, but three does not look through it for things to draw
+function offScreen(o) {
+  const u = o.userData, r = u.round; if (r === undefined || !on) return false;
+  const { x, y, z } = o.position, rise = u.rise ?? 1; if (outside(x, y + rise, z, r)) return true;
   if (!OCC.on) return false;
   let k = kept.get(o); if (!k) kept.set(o, k = { stamp: -1, x: 0, y: 0, z: 0, hid: false });
   if (k.stamp !== OCC.stamp || k.x !== x || k.z !== z || k.hid && y > k.y) { k.stamp = OCC.stamp; k.x = x; k.y = y; k.z = z; k.hid = hiddenBox(x - r, z - r, x + r, z + r, y + (u.tall ?? rise + r)); }
   return k.hid;
 }
 
-export { look, unseen };
+export { look, offScreen, unseen };

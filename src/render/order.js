@@ -3,6 +3,7 @@ import { POST, U, camera, renderer, scene } from './renderer.js';
 import { OCC } from './occlusion.js';
 import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
 import { EDGE_VERT } from './materials.js';
+import { meet } from './uploads.js';
 import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } from './order-list.mjs';
 
 /* ---------- each point of the picture is worked out once ----------
@@ -34,8 +35,9 @@ import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } fro
    The order itself: arrange, src/render/order-list.mjs (tools/order-test.mjs holds it against the old one).
    Only on a page that draws into a target of its own (POST: the canvas has no stencil), only while the city is drawn for
    the eye (OCC.main).
-   localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare); ORDER.once = true the crowns of the trees in one go. */
-const ORDER = { able: POST, off: false, once: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
+   localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare); ORDER.once = true the crowns of the trees in one go,
+   ORDER.apart = true the solid things by the numbers of their materials, not by their programs. */
+const ORDER = { able: POST, off: false, once: false, apart: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
 const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc, [SHAPE]: THREE.AlwaysStencilFunc };
@@ -53,14 +55,15 @@ const CORE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false,
   };
   CORE.customProgramCacheKey = () => 'ground-core'; }
 const inHand = o => { for (let p = o.parent; p; p = p.parent) if (p === camera) return true; return false; };
-const means = { inHand, wipe: WIPE, core: CORE };
-let list = null, at = 0;
+const means = { inHand, wipe: WIPE, core: CORE }, programOf = m => renderer.properties.get(m).currentProgram;
+let list = null, at = 0, more = null;
 // Before the city is drawn: its list of draws (three makes one a scene and keeps it) sorts itself our way
-function orderFrame() {
-  if (!ORDER.able) return;
+// kept: called with what three has listed as opaque, before it is sorted, while the city is drawn for the eye (src/render/post.js)
+function orderFrame(kept = null) {
+  if (!ORDER.able) return; more = kept;
   const l = renderer.renderLists.get(scene, 0); if (l === list) return;
   list = l; const sort = l.sort;
-  l.sort = function (a, b) { sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; ORDER.chosen = performance.now(); } };
+  l.sort = function (a, b) { if (OCC.main) more?.(l.opaque); sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; means.program = ORDER.apart ? null : programOf; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; meet(l.opaque); meet(l.transparent); ORDER.chosen = performance.now(); } };
 }
 if (ORDER.able) {
   const draw = renderer.renderBufferDirect, GL = renderer.getContext(); let before = null;   // the material drawn last

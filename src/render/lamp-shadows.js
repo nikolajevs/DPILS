@@ -203,8 +203,12 @@ function blit(s) {   // the tile of what stands still into the atlas the shaders
 const AHEAD = 0.35, sunR = alt => Math.min(140, 45 + alt * 0.6);   // the radius of the sun's map of what moves, and how much of it its middle lies ahead of the eye
 // how far from the eye a mover may still throw a shadow that a frame draws: beyond it gather passes it by
 function moverReach() { const R = sunR(Math.max(0, camera.position.y - terrainH(camera.position.x, camera.position.z))); return R * (1 + AHEAD) + PICK + 50; }
+/* The maps of what moves are drawn at most every PAUSE ms: at a hundred frames a second every other one takes them as they
+   are, with the places they were drawn for (some thirty calls of the hundred-odd things a player has round him: 0.6 ms) */
+const PAUSE = 12;
 function frameShadows(scene) {
-  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const now = performance.now(); if (RT_W && !rush && now - last < PAUSE) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const fade = U.uShFade.value, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, alt = Math.max(0, cy - terrainH(cx, cz));
   if (!RT_W) { RT_S = atlas(); RT_W = atlas(); U.tShAtlas.value = RT_W.depthTexture; }
   const prev = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();

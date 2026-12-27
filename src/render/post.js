@@ -28,7 +28,9 @@ import { mirrorPass } from './mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
-import { look, unseen } from './out-of-view.js';
+import { look, offScreen, unseen } from './out-of-view.js';
+import { KEPT, into, offer, settle, start } from './kept.js';
+import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
 import { unitsFrame } from './units.js';
@@ -475,10 +477,14 @@ function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(t
 // main thread. An object shown again gets its matrices in the first frame it is drawn in (updateMatrix marks them).
 // Rechecked each frame as LOD and pool counts change. As with the mirror pass, the scene graph and parent links stay
 // intact outside the synchronous render.
-const drawList = [];
+// What stands still in the city is not walked at all while the view holds (src/render/kept.js): it joins the list of the draws
+// once three has made it. The shadows are drawn next, and they take in what the eye does not see: from casters.
+const drawList = [], casters = [];
+function forEye(o, keep) { if (!keep || !offer(o)) drawList.push(o); }
 function renderCity() {
-  const all = scene.children;
-  drawList.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  const all = scene.children, keep = KEPT.able && !KEPT.off;
+  drawList.length = casters.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  if (keep) { syncBatches(); start(); }
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
     if (o.isMesh && !o.children.length) {
@@ -486,9 +492,12 @@ function renderCity() {
       if (o.isInstancedMesh && o.count === 0) continue;
     }
     if (unseen(o)) { if (o.userData.placed) o.updateMatrixWorld(); continue; }   // src/render/out-of-view.js
-    drawList.push(o);
+    if (offScreen(o)) { o.updateMatrixWorld(); continue; }
+    casters.push(o);
+    if (keep && o.userData.spread) { for (const c of o.children) if (c.visible) forEye(c, keep); } else forEye(o, keep);
   }
-  orderFrame();   // what covers the most is drawn first (src/render/order.js)
+  if (keep) settle();
+  orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null);   // what covers the most is drawn first (src/render/order.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }
