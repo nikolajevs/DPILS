@@ -39,7 +39,8 @@ for (let o = 0; o < got.out.length; o += 5) {
     const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
     if (W.walkable(x, z) && !W.waterAt(x, z) && W.walkable(x - nx, z - nz) && W.walkable(x + nx, z + nz) && W.clearLine(x - nx, z - nz, x + nx, z + nz)) open++;
   }
-  if (!open) continue; keep.push(...got.out.slice(o, o + 5)); if (point) points++; else metres += L;
+  if (!open || W.navDoors.some(d => Math.hypot((x0 + x1) / 2 - d.x, (z0 + z1) / 2 - d.z) < 0.4)) continue;   // (the sill of a door that stands open)
+  keep.push(...got.out.slice(o, o + 5)); if (point) points++; else metres += L;
 }
 fs.writeFileSync(OUT, JSON.stringify(keep) + '\n');
 console.log(`${got.all} walls on the page, ${keep.length / 5} the server does not know: ${metres.toFixed(0)} m and ${points} posts → ${path.relative(process.cwd(), OUT)}, ${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);
