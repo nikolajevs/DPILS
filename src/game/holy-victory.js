@@ -123,7 +123,9 @@ void main() {
       core += 2.1*glow(q.y*140.0)*exp(-q.x*2.3)+glow((q.x-q.y)*68.0)*exp(-r*4.0);
       haze += 0.81*glow(r*2.7);
     }
-    haze *= 1.0-smoothstep(0.66,1.0,r);
+    float fade = 1.0-smoothstep(0.66,1.0,r);
+    core *= fade;
+    haze *= fade;
   }
   vec3 c = mix(uColor,vec3(1.0,0.97,0.81),0.18+vLight.z*0.63);
   light(c*core+jewel(uColor)*haze,core*0.65+haze*0.74,uPower*vLight.y);
