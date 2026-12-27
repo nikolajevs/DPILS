@@ -47,7 +47,7 @@ const HSKIP = new Set([
 ]);
 
 // Duplicate outlines put a second set of walls, floors and stairs
-// across the same building. Keep the original indices for landmarks and seeds.
+// across the same building, and a house may be gone. Keep the original indices for landmarks and seeds.
 // Check both first vertices (decimetres) in case citydata.js is re-indexed.
 function buildingRecords(records) {
   const result = records.slice();
@@ -56,6 +56,8 @@ function buildingRecords(records) {
   if (startsAt(5671, -2425, 13234) && startsAt(13909, -2515, 13332)) result[13909] = [];
   if (startsAt(28457, -20867, -24634) && startsAt(29082, -20883, -24536)) result[29082] = [];
   if (startsAt(28599, -28277, -22709) && startsAt(28597, -28265, -22676)) result[28597] = [];
+  // Rīgas iela 57: the house is gone, a vacant lot behind a painted fence (src/landmarks/rigas-lot.js)
+  if (startsAt(5038, -11017, 10371)) result[5038] = [];
   // Valkas 58. The east wing of 2938 is also a separate, more detailed
   // footprint (15312). Keep the west wing up to the link between the two.
   if (startsAt(2938, 1840, -8481) && startsAt(15312, 2214, -8023)) {
