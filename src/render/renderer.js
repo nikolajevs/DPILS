@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EDGE_FOG } from './edge-fog.mjs';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { $, progress } from '../core/env.js';
 import { FLOAT_RT, LITE } from './device.js';
@@ -84,13 +85,13 @@ const U = { night: { value: 0 }, lit: { value: 0 }, time: { value: 0 }, sunDir: 
    horizon and glows towards the sun; near the far plane it closes completely so the edge of the world never shows. */
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float fogDepth; varying vec3 vFogRay;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n fogDepth = -mvPosition.z; vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform vec3 uFogGlow; uniform vec3 uFogSun; uniform vec2 uMirFade; varying float fogDepth; varying vec3 vFogRay;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform vec3 uFogGlow; uniform vec3 uFogSun; uniform vec2 uMirFade; varying float fogDepth; varying vec3 vFogRay;\n' + EDGE_FOG + '\n#endif';
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogD = length(vFogRay); vec3 fogR = vFogRay / max(fogD, 1e-3);
   float fogT = fogR.y * fogD / 340.0;
   float fogI = fogNear * exp(-max(cameraPosition.y, 0.0) / 340.0) * fogD * (abs(fogT) > 0.01 ? (1.0 - exp(-fogT)) / fogT : 1.0 - 0.5 * fogT);
   float fogQ = fogD / fogFar; fogQ *= fogQ;
-  float fogFactor = 1.0 - exp(-fogI - 5.0 * fogQ * fogQ * fogQ);
+  float fogFactor = 1.0 - exp(-fogI - 5.0 * fogQ * fogQ * fogQ - edgeFog(fogR, fogD));   // edgeFog: the bank of fog behind the quarantine post (edge-fog.mjs)
   float fogS = max(dot(fogR, uFogSun), 0.0);
   vec3 fogC = fogColor + uFogGlow * (pow(fogS, 6.0) * 0.5 + pow(fogS, 48.0) * 0.6);
   // the clamp: a sample of a far edge outside its triangle, where the values of the corners run on (a kerb on the other
