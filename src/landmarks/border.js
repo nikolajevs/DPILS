@@ -74,7 +74,7 @@ const DRAW = {
     for (let k = 0; k < N; k++) { const a = W * k / N, b = W * (k + 1) / N; for (const [f0, f1, c] of lv ? [[0, 0.4, '#8f1f2f'], [0.4, 0.6, '#f0eeea'], [0.6, 1, '#8f1f2f']] : [[0, 0.5, k < N / 2 ? '#16181a' : '#e8c21c'], [0.5, 1, k < N / 2 ? '#e8c21c' : '#16181a']]) cell(a, b, y1 - H + H * f0, y1 - H + H * f1, hb(c)); }
   },
   board(o) {
-    const stop = o.look === 'stop', w = o.ha, y0 = stop ? 0.95 : 1.5; for (const s of [-1, 1]) put(o.u + 0.06, o.v + s * (w - 0.15), 0.05, 0.05, 0, o.ht, STEEL); put(o.u, o.v, 0.035, w, y0, o.ht, STEEL);
+    const stop = o.look === 'stop', w = o.ha, y0 = 1.5; for (const s of [-1, 1]) put(o.u + 0.06, o.v + s * (w - 0.15), 0.05, 0.05, 0, o.ht, STEEL); put(o.u, o.v, 0.035, w, y0, o.ht, STEEL);
     plate(o.look, o.u - 0.042, o.v, w - 0.03, y0 + 0.03, o.ht - 0.03, o.base); if (stop) for (const s of [-0.9, 0.9]) { bar([o.u, o.ht, o.v + s], [o.u - 0.8, o.ht + 0.3, o.v + s], 0.04, STEEL); put(o.u - 0.85, o.v + s, 0.1, 0.2, o.ht + 0.18, o.ht + 0.32, DARK); addLight(...P3(o.u - 0.9, o.ht + 0.15, o.v + s), 2); }
   },
   truck(o) {

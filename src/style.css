@@ -1648,6 +1648,11 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .storm-dist svg { flex: none; width: 18px; height: 18px; fill: var(--hud-low); transition: transform .12s linear; }
 .storm-dist b { display: block; font: 600 14px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
 .storm-dist small { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--f-body); color: var(--hud-dim); }
+/* behind the line of the quarantine post (src/game/border.js): the same panel, larger */
+.edge-warn { padding: 9px 16px 9px 12px; }
+.edge-warn svg { width: 24px; height: 24px; }
+.edge-warn b { font-size: 16px; letter-spacing: .02em; }
+.edge-warn small { font-size: 12.5px; color: #fff; }
 @keyframes ev-warn { 50% { border-color: rgba(255, 107, 94, .16); } }
 /* the burn outside: the electric edge of the screen and the cold tint of the storm */
 .storm-hurt { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, transparent 42%, rgba(64, 40, 160, .38) 78%, rgba(120, 60, 220, .62)); animation: storm-edge 1.1s ease-in-out infinite; }

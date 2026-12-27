@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EDGE_FOG } from '../render/edge-fog.mjs';
 import { STATE } from '../core/state.js';
 import { maker } from '../core/made.mjs';
 import { rest } from '../core/pause.js';
@@ -415,6 +416,7 @@ function subTris(flat, tris, tol) { const job = subTrisJob(flat, tris, tol); whi
 const SKY_FRAG = `uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uSkyGnd; uniform vec3 uSunDir; uniform vec3 uSunDisc; uniform vec3 uCloudLit; uniform vec3 uCloudDark;
 uniform float uTime; uniform float uStars; uniform float uCover; uniform float uSkyline;
 varying vec3 vDir;
+${EDGE_FOG}
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
 ${BAKED_CLOUDS ? CLOUD_GLSL : `float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
@@ -452,6 +454,7 @@ ${BAKED_CLOUDS ? '  vec3 dns = vec3(cloud(p), cloud(p + sd), cloud(p + sd * 2.2)
   }
   if (uSkyline > 0.5) { float sl = 0.02 + 0.07 * vnoise(vec2(atan(d.z, d.x) * 9.0, 1.7)); col = mix(col, uSkyGnd * 0.6, smoothstep(sl + 0.02, sl - 0.02, d.y)); }
   col = mix(col, uSkyGnd, smoothstep(0.0, -0.05, d.y));
+  col = mix(col, uSkyHor + uSkyGlow * glow, 1.0 - exp(-edgeFog(d, 6000.0)));   // the bank of fog at the edge of the map, in the colour of the haze (fog_fragment)
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
