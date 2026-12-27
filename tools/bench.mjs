@@ -32,6 +32,7 @@
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
 
    One page at a time: two of them share the card, and both numbers are wrong. */
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -127,6 +128,10 @@ new WebSocketServer({ server: srv }).on('connection', (ws, req) => {
    of the game. CAP=1: 60 frames a second, the card idle between them, for the hitches. (A window beside the screen is no
    way out: one frame a second.) */
 const FREE = process.env.CAP ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
+/* A laptop nobody touches turns its screen off after five minutes, and Windows takes no more pictures: Present then holds the
+   process of the video card for 0.5–2 s, again and again, and it looks exactly like a freeze of the game (2026-12-27). So the screen stays on
+   while the bench runs; the helper goes with it, killed or not */
+if (process.platform === 'win32') spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `Add-Type -Name K -Namespace B -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void][B.K]::SetThreadExecutionState([uint32]2147483651); while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep 3 }`], { stdio: 'ignore', windowsHide: true }).unref();
 const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
 const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });

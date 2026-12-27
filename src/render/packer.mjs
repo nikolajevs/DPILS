@@ -158,7 +158,7 @@ function packer(gl, only = '', sure = false) {
       for (let y = 0; y < bh; y += rows) {
         const k = Math.min(rows, bh - y); if (rows < bh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, bw, k); }
         gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, y, bw, k, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at + y * bw * 16);
-        if (piece && bw * k > piece / 8) yield;
+        if (piece) yield;   // after the small levels too: the next readPixels waits for this one, and this one for the frame the game has just given the card
       }
       gl.disable(gl.SCISSOR_TEST);
     }
