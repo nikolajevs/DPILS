@@ -28,7 +28,7 @@ import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { lmW } from '../src/landmarks/frame.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
-import { rgSolids } from '../src/landmarks/rigas-street.mjs';
+import { lotWalls, rgSolids } from '../src/landmarks/rigas-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
@@ -309,6 +309,7 @@ export function loadWorld() {
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
+  for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);

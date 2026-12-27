@@ -139,8 +139,27 @@ const onWest = (x, z) => {
   if (x > -1535 || x < -1870 || z < 1320 || z > 1540) return false;
   const [s, d] = along(WEST, x, z); return (d > 0 && d < 7.6 && W_SOUTH.some(([a, b]) => s > a && s < b)) || (d <= 0 && d > -8.3 && W_NORTH.some(([a, b]) => s > a && s < b));
 };
-const rgNoTree = (x, z) => onStreet(x, z, 9.5, 8) || onWest(x, z);
+const rgNoTree = (x, z) => onStreet(x, z, 9.5, 8) || inLot(x, z) || onWest(x, z);
 const rgNoLamp = (x, z) => onStreet(x, z, 8, 8);   // the street has lamps of its own
+
+/* The corner of Viestura iela, Rīgas iela 57. The cadastre has a house there (record 5038 of citydata.js), the pictures of 2019–2021 a vacant lot: earth and
+   broken bricks where the house stood, a painted fence of boards on the stubs of its walls along both streets, a wall of
+   grey blocks laid dry on the side of the drive to the yards. To the yards, under the trees, no fence is seen: open. The house is
+   taken out of the records (src/buildings/houses.mjs buildingRecords), src/landmarks/rigas-lot.js draws the lot.
+   LOT: its corners, as those of the house: on Rīgas iela by the drive, at Viestura iela, the two at the back.
+   LOT_FENCE: along Rīgas iela and along Viestura iela, 2.2 m past the house; a stretch: from, to, the top over the ground, what it is
+   ('paint': painted, 'bare': a sheet put in later, 'old': bare brown boards). LOT_FOOT: the top of the stubs under the boards. */
+const LOT = [[-1104.6, 1056.6], [-1093.6, 1050.2], [-1101.7, 1037.1], [-1112.3, 1043.8]], LOT_FOOT = 0.28, LOT_WALL = { h: 1.96, half: 0.1 };
+const LOT_FENCE = [
+  { a: LOT[0], b: LOT[1], parts: [[0, 12.7, 2.4, 'paint']] },
+  { a: LOT[1], b: [-1102.85, 1035.25], parts: [[0, 4.45, 2.45, 'paint'], [4.5, 7.3, 2.25, 'paint'], [7.3, 8.4, 2.15, 'bare'], [8.5, 9.4, 2.05, 'bare'], [9.4, 15.6, 2.05, 'paint'], [15.6, 17.6, 1.9, 'old']] }];
+// the same as straight walls [x1, z1, x2, z2, half the thickness, height, what it is] for the body, the shots (src/world/fence-shots.mjs) and the bots (server/world.mjs)
+function lotWalls() {
+  const o = [];
+  for (const { a, b, parts } of LOT_FENCE) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), P = s => [a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L]; for (const [s0, s1, h] of parts) o.push([...P(s0), ...P(s1), 0.06, h, 'boards']); }
+  o.push([...LOT[0], ...LOT[3], LOT_WALL.half, LOT_WALL.h, 'block']); return o;
+}
+const inLot = (x, z) => { for (let i = 0; i < 4; i++) { const a = LOT[i], b = LOT[(i + 1) % 4]; if ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0) return false; } return true; };
 
 /* What one does not walk through, each a line with a thickness: [x1, z1, x2, z2, half, height] — the walls of the canals, the boxes and
    bowls of flowers, the bins, the racks. The page stops the player at them (src/landmarks/rigas.js), the server's bots go round them
@@ -160,4 +179,4 @@ function rgSolids(beds = false) {
   return o;
 }
 
-export { ACROSS, AXIS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, EDGE, END, LAMP, LENGTH, LID, M_BOX, M_CUBE, M_LAMP, M_RACK, M_TREE, PATCH, RED, RG_CAPS, RG_TREES, SOLO, SOLO_LENGTH, START, WEST, W_NORTH, W_PATH, W_ROAD, W_SOUTH, W_STRIP, W_TREE, YOUNG, along, at, boxAt, drawn, mid, off, rgNear, rgNoLamp, rgNoTree, rgPaved, rgSolids, solo, soloAt, soloDrawn, west };
+export { ACROSS, AXIS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, EDGE, END, LAMP, LENGTH, LID, LOT, LOT_FENCE, LOT_FOOT, LOT_WALL, M_BOX, M_CUBE, M_LAMP, M_RACK, M_TREE, PATCH, RED, RG_CAPS, RG_TREES, SOLO, SOLO_LENGTH, START, WEST, W_NORTH, W_PATH, W_ROAD, W_SOUTH, W_STRIP, W_TREE, YOUNG, along, at, boxAt, drawn, inLot, lotWalls, mid, off, rgNear, rgNoLamp, rgNoTree, rgPaved, rgSolids, solo, soloAt, soloDrawn, west };

@@ -11,7 +11,8 @@ import { GB, polyA } from '../core/geometry.js';
 import { LAY } from '../core/paving.js';
 import { hb, rnd, sh } from '../core/util.js';
 import { lmBar, lmLathe } from './helpers.js';
-import { ACROSS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, END, LAMP, LID, M_BOX, M_CUBE, M_LAMP, M_RACK, M_TREE, PATCH, RED, SOLO_LENGTH, START, W_NORTH, W_PATH, W_ROAD, W_SOUTH, W_STRIP, W_TREE, YOUNG, at, boxAt, drawn, mid, off, rgSolids, solo, soloAt, soloDrawn, west } from './rigas-street.mjs';
+import { lmRigasLot, lotFloor } from './rigas-lot.js';
+import { ACROSS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, END, LAMP, LID, M_BOX, M_CUBE, M_LAMP, M_RACK, M_TREE, PATCH, RED, SOLO_LENGTH, START, W_NORTH, W_PATH, W_ROAD, W_SOUTH, W_STRIP, W_TREE, YOUNG, at, boxAt, drawn, inLot, mid, off, rgSolids, solo, soloAt, soloDrawn, west } from './rigas-street.mjs';
 
 /* ---------- Rīgas iela ----------
    Its houses are described in src/landmarks/rigas-data.mjs and built with the houses of the city (src/buildings/buildings.js, the walls:
@@ -25,7 +26,7 @@ import { ACROSS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, END, LAMP, LID
 const LAMP_H = 4.9, ARM = 0.84, BED_H = 0.4;
 
 function lmRigas(K) {
-  const G = K.plain; floors(G);
+  const G = K.plain; floors(G); lmRigasLot(G);
   for (const b of BED) bed(G, b);
   for (const [s, d, gone] of YOUNG) if (!gone) cage(G, at(s, d));
   for (const [s, d] of LAMP) lamp(K, at(s, d), off(mid(s), drawn(s, 0)));
@@ -67,12 +68,13 @@ function floors(G) {
     const memo = new Map();
     return s => { const k = Math.round(s * 4); let v = memo.get(k); if (v !== undefined) return v;
       const l = line(s); v = middle(s) + sg * lim;
-      for (let d = 3; d < far; d += 0.15) { const p = off(l, middle(s) + sg * d); if (inBuilding(p[0], p[1])) { v = middle(s) + sg * (d + 0.15); break; } }
+      for (let d = 3; d < far; d += 0.15) { const p = off(l, middle(s) + sg * d); if (inBuilding(p[0], p[1]) || inLot(p[0], p[1])) { v = middle(s) + sg * (d + 0.15); break; } }
       memo.set(k, v); return v; };
   };
   const c = s => drawn(s, 0), D = d => s => drawn(s, d);
 
-  // the pedestrian part
+  // the pedestrian part, and first the earth of the vacant lot beside it
+  lotFloor(b);
   strip(mid, START, END, reach(mid, c, -1, 8, 11.5), reach(mid, c, 1, 8, 11.5), GRAN, LAY.GRANITE, false, 0.5);
   const cuts = [START, ...ACROSS.flat(), END];
   for (let i = 0; i < cuts.length; i += 2) {
