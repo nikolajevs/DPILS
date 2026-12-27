@@ -54,8 +54,8 @@ class Verts {
 
 /* ---------- the rows ----------
    T: { li, cls, dp (its points), je (the cuts of its ends), gbc }; spans(T, s) → where it is flush: [from, to, kind] */
-const NEAR = { cells: new Map(), rows: [], n: 0 };   // rows: x, z, the way across, metres along, the ground at −1.5 and +1.5, the reach to both sides, the top, slp, concrete
-const F = 13, CELL = 32;
+const NEAR = { cells: new Map(), rows: [], n: 0 };   // rows: x, z, the way across, metres along, the ground at −1.5 and +1.5, the reach to both sides, the top, slp, concrete, the class, how much wider across in a bend, how bright the rails are
+const F = 15, CELL = 32;
 /* What the track lies in, along it: T.runs [from, to, kind], T.at(d) → x, z and the way there, T.s, T.L. Where it goes from
    one height of the rails down to another, the place is kept in lows: the ramp may run on into the next line */
 function runsOf(T, spans, lows) {
@@ -112,7 +112,7 @@ function fewer(rows) {
 /* The tracks of the city. list: { li, id, cls, pts, dp, je, gbc }; o, from src/world/streets.js: spans (where a track is
    flush), frame, floor and setts (what they draw along such a run). A generator, so that the load can draw in between */
 function* layTracks(list, o) {
-  const bed = new Verts({ aT: [Float32Array, 4] }), strip = new Verts({ aT: [Float32Array, 4], aQ: [Uint8Array, 4], aO: [Uint8Array, 1] }), rail = new Verts({ normal: [Int8Array, 3], aR: [Float32Array, 3] });
+  const bed = new Verts({ aT: [Float32Array, 4] }), strip = new Verts({ aT: [Float32Array, 4], aQ: [Uint8Array, 4], aO: [Uint8Array, 1] });
   const grids = { 8: new SegGrid(20), 9: new SegGrid(20) }, kinds = new Map();
   for (const T of list) { const p = T.pts; T.len = 0; for (let i = 0; i + 3 < p.length; i += 2) T.len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); for (let i = 0; i + 3 < p.length; i += 2) grids[T.cls].add(p[i], p[i + 1], p[i + 2], p[i + 3], T.len, T.li); if (T.cls === 8) kinds.set(T.li, railKind(dec(C.l[T.id][2]))); }
   const lows = new SegGrid(20), laid = []; for (const T of list) { yield; if (runsOf(T, o.spans, lows)) laid.push(T); }
@@ -140,29 +140,37 @@ function* layTracks(list, o) {
         strip.aQ.set([255 * r.K.cov, 255 * r.K.slp, (r.kind === 'cross' ? old < 2 : con && !r.sw) ? 255 : 0, Math.round(255 * r.K.flu)], 4 * k); strip.aO[k] = T.cls === 9 ? 90 * (r.K.cov > 0) : [110, 230, 170][old]; return k; });
       if (last) strip.quad(last[0], v[0], last[1], v[1]); last = v;
     }
-    // the rails
-    const bright = T.cls === 9 ? 1 : [1, 0.9, 0.45][old];
-    for (const side of [-1, 1]) { let from = -1, was = 0;
-      for (const r of rows) {
-        const off = side * GAUGE, [cx, cz] = across(r, off), want = r.yl + (r.yr - r.yl) * (off + 1.5) / 3, lift = want - terrainH(cx, cz) - (T.gbc ? T.gbc(cx, 0, cz) : 0), k0 = rail.n, up = r.top - FOOT;
-        PROFILE.forEach(([w, h, j]) => {
-          let y = up + h; if (y < 0.002) { y = 0.002; w = Math.sign(w) * 0.037; }
-          const [x, z] = across(r, off + w), k = rail.at(x, 0, z); rail.position[3 * k + 1] = lift + y + (terrainH(cx, cz) - terrainH(x, z)) + (T.gbc ? T.gbc(cx, 0, cz) : 0);
-          rail.normal.set([Math.round(-r.tz * 127), 0, Math.round(r.tx * 127)], 3 * k); rail.aR.set([base + r.s, j, bright], 3 * k); });
-        if (from >= 0) for (let j = 0; j + 1 < PROFILE.length; j++) if (Math.max(up, was) + Math.max(PROFILE[j][1], PROFILE[j + 1][1]) > 0.002) rail.quad(from + j, k0 + j, from + j + 1, k0 + j + 1);   // but for what lies in the ground
-        from = k0; was = up;
-      } }
     // for the sleepers round the eye and the height of the rails
-    const f = new Float32Array(rows.length * F), t = NEAR.rows.push(f) - 1;
-    rows.forEach((r, i) => { f.set([r.x, r.z, -r.tz, r.tx, base + r.s, r.yl, r.yr, r.l, r.r, r.top, r.K.slp, con && !r.sw ? 1 : 0, T.cls], F * i); if (!i) return; const q = rows[i - 1];
+    const bright = T.cls === 9 ? 1 : [1, 0.9, 0.45][old], f = new Float32Array(rows.length * F), t = NEAR.rows.push(f) - 1;
+    rows.forEach((r, i) => { f.set([r.x, r.z, -r.tz, r.tx, base + r.s, r.yl, r.yr, r.l, r.r, r.top, r.K.slp, con && !r.sw ? 1 : 0, T.cls, r.m, bright], F * i); if (!i) return; const q = rows[i - 1];
       for (let a = Math.floor(Math.min(q.x, r.x) / CELL); a <= Math.floor(Math.max(q.x, r.x) / CELL); a++) for (let b = Math.floor(Math.min(q.z, r.z) / CELL); b <= Math.floor(Math.max(q.z, r.z) / CELL); b++) { const k = a * 4096 + b; (NEAR.cells.get(k) || NEAR.cells.set(k, []).get(k)).push(t, i - 1); } });
   }
   STATE.GBC = null;
-  layMeshes(bed.geo(), strip.geo(), rail.geo());
+  layMeshes(bed.geo(), strip.geo());
 }
-let laidGeo = null;   // the three geometries, till the streets stand (tracksReady)
+/* The rails along the rows of NEAR: their heads stand over the ground as the sleepers do, whatever the ground does between
+   the points of the profile. Made of the rows alone: the file of the finished streets holds none (tracksReady), and one file
+   does for a phone and for a computer, whose profile has more points */
+function railGeo() {
+  const rail = new Verts({ normal: [Int8Array, 3], aR: [Float32Array, 3] }), n = PROFILE.length;
+  for (const f of NEAR.rows) for (const side of [-1, 1]) {
+    let from = -1, was = 0;
+    for (let a = 0; a < f.length; a += F) {
+      const nx = f[a + 2], nz = f[a + 3], m = f[a + 13], off = side * GAUGE, up = f[a + 9] - FOOT, want = f[a + 5] + (f[a + 6] - f[a + 5]) * (off + 1.5) / 3, k0 = rail.n;
+      for (let [w, h, j] of PROFILE) {
+        let y = up + h; if (y < 0.002) { y = 0.002; w = Math.sign(w) * 0.037; }
+        const u = (off + w) * m, x = f[a] + nx * u, z = f[a + 1] + nz * u, k = rail.at(x, want + y - terrainH(x, z), z);
+        rail.normal.set([Math.round(nx * 127), 0, Math.round(nz * 127)], 3 * k); rail.aR.set([f[a + 4], j, f[a + 14]], 3 * k);
+      }
+      if (from >= 0) for (let j = 0; j + 1 < n; j++) if (Math.max(up, was) + Math.max(PROFILE[j][1], PROFILE[j + 1][1]) > 0.002) rail.quad(from + j, k0 + j, from + j + 1, k0 + j + 1);   // but for what lies in the ground
+      from = k0; was = up;
+    }
+  }
+  return rail.geo();
+}
+let laidGeo = null;   // the bed and the strip, till the streets stand (tracksReady)
 function layMeshes(...geos) {
-  laidGeo = geos; const [b, s, r] = [bedMaterial, stripMaterial, railMaterial].map((mat, k) => { const M = mat(), g = geos[k]; if (!g) return null; const m = new THREE.Mesh(g, M); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; });
+  laidGeo = geos.slice(); geos.push(railGeo()); const [b, s, r] = [bedMaterial, stripMaterial, railMaterial].map((mat, k) => { const M = mat(), g = geos[k]; if (!g) return null; const m = new THREE.Mesh(g, M); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; });
   if (b) b.renderOrder = -35; if (s) s.renderOrder = -33.5; if (r) r.castShadow = true;
   makeNear();
 }

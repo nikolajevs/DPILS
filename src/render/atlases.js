@@ -5,22 +5,22 @@ import { SER_COLS, SER_DRAWS, SER_ROWS, WX, paintSeries } from '../buildings/ser
 import { lrGive } from '../landmarks/tiles.js';
 import { canvasArray } from './array-texture.js';
 import { atlasWork } from './atlas-work.mjs';
-import { LITE, TOUCH } from './device.js';
+import { LITE } from './device.js';
 import { ATLAS_ROWS, facadePhotos, paintFacades } from './facade-atlas.mjs';
 import { ANISO } from './renderer.js';
 import { paintRoofs } from './roof-atlas.mjs';
 import { toTex } from './textures.js';
 
 /* ---------- the atlases of the facades, the standard blocks and the roofs ----------
-   Painted anew at every visit (facade-atlas.mjs, series-atlas.mjs, roof-atlas.mjs). A computer paints them at the start of
-   the build. On a phone it took seconds of the page, so there a helper beside the page paints them (src/core/helpers.js):
-   the materials get their textures empty, and the pixels come while the city is built. Nothing draws the city before its
-   pictures are packed (packCity, src/main.js), so atlasesHere() waits for them only there, and that step sends them to the
-   video card one after another: till then they lie in the page, and the card has no copy of them.
+   Painted anew at every visit (facade-atlas.mjs, series-atlas.mjs, roof-atlas.mjs). It took seconds of the page, so a
+   helper beside the page paints them (src/core/helpers.js): the materials get their textures empty, and the pixels come
+   while the city is built. Nothing draws the city before the last steps of the load, so atlasesHere() waits for them only
+   there (src/main.js). Till then they lie in the page, and the video card has no copy of them: a phone sends them to it one
+   after another as it packs them (packCity), a computer with its first frame.
    Where there is no helper, or it cannot paint, the page does the same work.
 
    tools/ready.mjs compares two loads of the page variable by variable: there the page paints, whichever came first. */
-const BESIDE = TOUCH && !window.__tool?.ready, SIZE = LITE ? 256 : 512;   // the side of a roof tile, pixels (roof-atlas.mjs)
+const BESIDE = !window.__tool?.ready, SIZE = LITE ? 256 : 512;   // the side of a roof tile, pixels (roof-atlas.mjs)
 const numbers = m => { m = { do: 'atlas', base: document.baseURI, ...m }; return ask(m).then(r => r.out, () => atlasWork(m)); };
 let first = null, later = [], here = [];   // the facades asked for ahead; the atlases still to ask for; those on their way to their places
 const coming = p => { p.catch(() => {}); here.push(p); };   // whoever waits for it hears of the error
@@ -33,7 +33,7 @@ function arrayOf(w, h, n) {
 }
 const filled = (t, px) => { t.image.data = px; t.needsUpdate = true; };
 
-/* The facades take the longest: a phone asks for them at once. The others wait till the ground lies, for which the page waits. */
+/* The facades take the longest: they are asked for at once. The others wait till the ground lies, for which the page waits. */
 function askFacades() { if (BESIDE) { first = numbers({ atlas: 'facades' }); first.catch(() => {}); } }
 function askAtlases() { for (const go of later) coming(go()); later = []; }
 // → atlas: the array of textures (colour, mask, PBR, normals); panes, wins: the glass and the openings of its cells
