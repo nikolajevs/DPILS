@@ -14,11 +14,14 @@ const queue = [], ch = new MessageChannel();
 ch.port1.onmessage = () => queue.shift()();
 const due = () => performance.now() - t0 > SLICE;
 async function pause() {
-  const gbc = STATE.GBC, t = performance.now(); STATE.GBC = null;
+  const gbc = STATE.GBC; STATE.GBC = null; told = performance.now();
   await new Promise(r => { queue.push(r); ch.port2.postMessage(0); });
-  STATE.GBC = gbc; t0 = performance.now(); SPENT.ms += t0 - t;
+  STATE.GBC = gbc; t0 = performance.now(); SPENT.ms += t0 - told; told = t0;
 }
-const SPENT = { ms: 0 };   // in the pauses so far: the frames, the files that came in, the shaders asked for (the panel of F3)
+/* In the pauses so far: the frames, the files that came in, the shaders asked for (the panel of F3). Two builds pause at
+   the same time (the city, and the models of the players in its pauses), so only the time since anybody last paused
+   or went on is added (told): each adding its own whole pause made 11 s of them in a step of 7. */
+const SPENT = { ms: 0 }; let told = 0;
 // for the places between the parts of a step: a pause if the slice is used up
 const rest = () => (due() ? pause() : undefined);
 

@@ -1,9 +1,10 @@
 /* The small files of a touch screen (src/render/small-files.mjs) against the files they are made of: every model and the
-   grain have one, made of the file as it is now; the geometry in it is the model's byte for byte, and no
+   grain have one, made of the file as it is now, and so does every picture of the inventory; the geometry in it is the model's byte for byte, and no
    picture is left over the size. A model changed without them would reach computers and never the phones. Run by npm test. */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GRAIN_FILES, SMALL_GRAIN, SMALL_SIDE, smallModel } from '../src/render/small-files.mjs';
+import { GRAIN_FILES, PICS, SMALL_GRAIN, SMALL_SIDE, picFile, smallModel } from '../src/render/small-files.mjs';
 import { glb, markIn, markOf, pieces } from './glb.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), read = f => fs.readFileSync(path.join(ROOT, f));
@@ -47,5 +48,12 @@ for (const [to, ...from] of [[SMALL_GRAIN, ...GRAIN_FILES], ...models.map(f => [
 }
 const extra = fs.existsSync(path.join(ROOT, 'models/small')) ? fs.readdirSync(path.join(ROOT, 'models/small')).filter(f => !models.includes('models/' + f)) : [];
 ok(`models/small: ${extra.join(', ')} of no model — ${HOW}`, !extra.length);
+// the pictures of the inventory: one of every gun and item, shot of the model as it is now, at the size the page shoots it
+const SHOOT = 'node tools/pics.mjs', DIR = path.dirname(picFile('g0')), of = fs.existsSync(path.join(ROOT, DIR, 'made-of.json')) ? JSON.parse(read(DIR + '/made-of.json')) : {};
+for (const [key, file] of Object.entries(PICS)) {
+  if (!fs.existsSync(path.join(ROOT, picFile(key)))) { ok(`${file}: no picture for the phones — ${SHOOT}`, false); continue; }
+  ok(`${picFile(key)} is of another ${file} — ${SHOOT}`, of[key] === createHash('sha1').update(read(file)).digest('hex'));
+  ok(`${picFile(key)}: not the size of the page's own`, webpSize(read(picFile(key))).join() === (key[0] === 'g' ? '480,150' : '192,192'));
+}
 console.log(`small files: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
