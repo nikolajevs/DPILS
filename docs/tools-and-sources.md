@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/hill-victory-01a2b7c3` | Световой финал победы «Царя горы» | `src/game/holy*.js`, `docs/game.md` (абзац «Царь горы») |
+| Codex | `chatbox/hill-victory-01a2b7c3` | Световой финал победы «Царя горы» | `src/game/holy*.js`, `src/game/mp.js` (holyEnd), `docs/game.md` (абзац «Царь горы») |
 
 ## Автономный цикл улучшений
 

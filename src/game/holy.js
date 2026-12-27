@@ -21,6 +21,7 @@ import { STATE } from '../core/state.js';
 import { P } from './player.js';
 import { BEAM_H, makeColumn } from './holy-light.js';
 import { makeCrown } from './holy-crown.js';
+import { firstNote, lastNote, makeVictory, victoryLights } from './holy-victory.js';
 import { edgePoint } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -256,7 +257,9 @@ export function holySample() {
   const pt = { ...HOLY.temples[0], i: 0 };
   pt.vis = buildPoint(pt);
   const { crown, arcs } = buildCrown([pt]);
-  return new THREE.Group().add(pt.vis.group, pt.vis.base, pt.vis.ring, crown, ...arcs);
+  const sample = new THREE.Group().add(pt.vis.group, pt.vis.base, pt.vis.ring, crown, ...arcs);
+  if (!reduceMotion) sample.add(makeVictory(NEUTRAL).root);
+  return sample;
 }
 /* The shaders of the race are compiled beside the page (compileAsync: KHR_parallel_shader_compile) before the altars
    are first drawn: drawn at once, the call to the hill stopped the game while the browser compiled them. They are
@@ -288,9 +291,26 @@ function drop(o) {
   scene.remove(o);
   o.traverse(x => { if (x.geometry) x.geometry.dispose(); const ms = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : []; for (const m of ms) if (!m.userData.shared) m.dispose(); });
 }
-function clearHoly() {
-  for (const pt of S.points) if (pt.vis) { drop(pt.vis.group); drop(pt.vis.base); drop(pt.vis.ring); pt.vis.label.remove(); pt.vis = null; }
-  if (S.crown) { drop(S.crown.crown); for (const a of S.crown.arcs) drop(a); S.crown = null; }
+let finale = null;
+function stopFinale() {
+  if (!finale) return;
+  for (const root of finale.roots) drop(root);
+  finale = null;
+  $('holyFlash').hidden = true;
+}
+function clearHoly(end) {
+  stopFinale();
+  // holyWin and holyEnd arrive together. Only a confirmed win leaves the lights in the scene.
+  if (end?.reason === 'win' && S.crown) {
+    finale = victoryLights(S.points, S.crown, ownerColor(end.winner), performance.now());
+    if (finale.sky) scene.add(finale.sky);
+  }
+  for (const pt of S.points) if (pt.vis) {
+    drop(pt.vis.base); drop(pt.vis.ring); pt.vis.label.remove();
+    if (!finale) { drop(pt.vis.group); pt.vis = null; }
+  }
+  if (S.crown && !finale) { drop(S.crown.crown); for (const a of S.crown.arcs) drop(a); }
+  S.crown = null;
   S.on = false; S.points = []; S.hold = null; S.flashes = []; S.enlisted = 0;
   $('holyHud').hidden = true; $('holyFlash').hidden = true; $('holyPoint').hidden = true; $('holyIn').hidden = true;
   document.body.classList.remove('holy');
@@ -299,6 +319,7 @@ function clearHoly() {
 /* ---------- the state from the server ---------- */
 export function setHoly(m) {
   if (!m) return;
+  stopFinale();
   const first = !S.on || S.id !== m.id;
   if (S.on && S.id !== m.id) clearHoly();
   S.on = true; S.id = m.id; S.left = m.left; S.recvAt = performance.now(); S.capR = m.capR; S.capMs = m.capMs; S.holdMs = m.holdMs; S.hold = m.hold;
@@ -365,12 +386,9 @@ export function holyBell(m) {
   S.flashes.push({ i: m.i, at: performance.now(), side: m.side });
   strike(m.i, 1, 0); strike(m.i, 0.55, 0.85);   // the bell swings twice
 }
-export function holyWin(m) {
-  for (const pt of S.points) if (pt.vis) { pt.vis.swing = 1; pt.vis.flash = 1; pt.vis.wave = 0.001; pt.vis.burst = 1; }
-  for (let k = 0; k < 4; k++) strike(k, 0.9, k * 0.22);   // a peal: the four notes spell a chord
-  for (let k = 0; k < 4; k++) strike(k, 0.7, 1.3 + k * 0.16);
-  S.flashes.push({ i: -1, at: performance.now(), side: m.side });
-  if (!reduceMotion) { const f = $('holyFlash'); f.hidden = false; f.style.opacity = '0.5'; setTimeout(() => { f.style.opacity = '0'; setTimeout(() => { f.hidden = true; }, 400); }, 260); }
+export function holyWin() {
+  for (let k = 0; k < 4; k++) strike(k, 0.9, firstNote(k));
+  for (let k = 0; k < 4; k++) strike(k, 0.7, lastNote(k));
 }
 
 /* ---------- the frame ---------- */
@@ -406,6 +424,7 @@ function tickPoint(pt, vis, dt, t) {
   return d;
 }
 export function holyTick(dt) {
+  if (finale && !finale.tick(dt, performance.now(), P)) stopFinale();
   if (!S.on) return;
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));

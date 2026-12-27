@@ -1572,7 +1572,7 @@ function onMsg(m) {
     case 'bell': holyBell(m); break;
     case 'holyIn': holyEnlist(m); if (holyEnlisted()) { hillChoice(true); feed('Вы в ивенте «Царь горы»: после гибели — возрождение у Церковной горки', 'sys'); } break;   // the first altar I took enlisted me   // a temple taken: its bell rings near the hill (holy.js sounds it and flashes the map)
     case 'holyWin': holyWin(m); banner((m.name || 'Победитель') + ' — ГЛАВНЫЙ ПРИЗ', 'holy'); break;
-    case 'holyEnd': clearHoly(); hillChoice(false); MP.arena = m.arena || null; P.speedMul = 1; if (MP.arena) arenaChoices(); else cityChoices(); break;
+    case 'holyEnd': clearHoly(m); hillChoice(false); MP.arena = m.arena || null; P.speedMul = 1; if (MP.arena) arenaChoices(); else cityChoices(); break;
     case 'siege': { const r = setSiege(m);   // the siege of the fortress: the registration, the dome, the assault
       if (r && r.first) { banner('ШТУРМ ДИНАБУРГА', 'siege'); tone(392, 392, 0.3, 0.25, 'triangle'); tone(523, 523, 0.35, 0.22, 'triangle', 0.14); tone(659, 659, 0.5, 0.2, 'triangle', 0.28); }
       else if (r && r.prevPhase === 'reg' && m.phase === 'prep') { banner('КУПОЛ ПОДНЯТ — ПОДГОТОВКА', 'siege'); tone(330, 220, 0.5, 0.25, 'sine'); }

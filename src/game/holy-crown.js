@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { reduceMotion } from '../core/env.js';
+import { firstNote, lastNote } from './holy-victory.js';
 import { ARC_H, LIGHT_BASE, LIGHT_FS, STAR_FS, lightMesh, strips, waveHeight } from './holy-light.js';
 
 const CREST = `
@@ -197,7 +198,7 @@ void main() {
 }`;
 
 const ARC_FS = LIGHT_FS + `
-uniform float uHead;
+uniform float uHead, uGather;
 varying vec2 vQ;
 varying vec3 vRay;
 void main() {
@@ -231,6 +232,8 @@ void main() {
     }
   }
   vec3 col = mix(uColor,vec3(1.0,0.97,0.8),0.38)*core + jewel(uColor)*haze;
+  // At victory the existing stream is gathered into the crown behind the moving star.
+  fade *= 1.0 - uGather * smoothstep(0.01,0.44,lead);
   light(col, 0.72*core + haze*0.86, uPower*fade);
 }`;
 
@@ -242,7 +245,7 @@ function makeStream(pt, center, neutral) {
   const delta = end.clone().sub(start);
   const u = {
     uDelta: { value: delta }, uLift: { value: 8 + 0.079 * delta.length() }, uBob: { value: 0 },
-    uPower: { value: 0 }, uHead: { value: 2 }, uTime: { value: pt.i * 1.73 }, uNight: U.night,
+    uPower: { value: 0 }, uHead: { value: 2 }, uGather: { value: 0 }, uTime: { value: pt.i * 1.73 }, uNight: U.night,
     uColor: { value: neutral.clone() },
   };
   const arc = lightMesh(strips(3, LITE ? 48 : 80, LITE ? 26 : 58), u, ARC_VS, ARC_FS, 22);
@@ -251,17 +254,24 @@ function makeStream(pt, center, neutral) {
   return arc;
 }
 
-function tickStream(arc, dt, bob, pt, full) {
+function tickStream(arc, dt, bob, pt, full, end) {
   const { wave, bellColor, col } = pt.vis, u = arc.material.uniforms;
   // Continue the rising wave from the middle rose. The bell can precede the owner update by a second.
-  const head = bellColor && !reduceMotion ? (waveHeight(wave) - ARC_H) / 250 : 2;
+  let head = bellColor && !reduceMotion ? (waveHeight(wave) - ARC_H) / 250 : 2;
+  const gather = end && !reduceMotion;
+  if (gather) {
+    const start = firstNote(pt.i) + 0.33;
+    head = (end.age - start) / (lastNote(pt.i) - start);
+  }
+  u.uGather.value = gather ? 1 : 0;
   u.uHead.value = head;
   u.uBob.value = bob;
   u.uColor.value.copy(bellColor || col);
   u.uTime.value += dt * (reduceMotion ? 0.1 : 1);
   const power = pt.owner || bellColor ? (full ? 1 : 0.86) : 0;
   u.uPower.value += (power - u.uPower.value) * Math.min(1, dt * 5);
-  if (arc.userData.ready) arc.visible = u.uPower.value > 0.004 && head > -0.08;
+  if (end) u.uPower.value = end.power;
+  if (arc.userData.ready) arc.visible = gather ? head < 1.44 : u.uPower.value > 0.004 && head > -0.08;
   return Math.max(0, 1 - Math.abs(1 - head) * 3.6);
 }
 
@@ -286,20 +296,21 @@ export function makeCrown(x, y, z, points, neutral) {
   const streams = new Map(points.map(pt => [pt.i, makeStream(pt, crown.position, neutral)]));
   return {
     crown, arcs: [...streams.values()],
-    tick(dt, current, color, fill, held) {
+    tick(dt, current, color, fill, held, end = null) {
       const k = Math.min(1, dt * 3), full = fill !== null;
       const step = dt * (reduceMotion ? 0.1 : 1);
       u.uTime.value += step;
       u.uColor.value.lerp(color, k);
       u.uFill.value += ((fill ?? 0) - u.uFill.value) * k;
       u.uPower.value += ((full ? 1.04 : 0.84 + 0.04 * held) - u.uPower.value) * k;
-      crown.rotation.y += step * (full ? 0.25 : 0.12);
-      const bob = reduceMotion ? 0 : Math.sin(u.uTime.value * 0.8) * 1.2;
+      if (end) u.uPower.value = end.power;
+      crown.rotation.y += step * (full ? 0.25 : 0.12) + step * (end?.flash || 0) * 0.65;
+      const bob = reduceMotion ? 0 : Math.sin(u.uTime.value * 0.8) * 1.2 + (end?.lift || 0);
       crown.position.y = y + bob;
-      let flash = 0;
+      let flash = end?.flash || 0;
       for (const pt of current) {
         const arc = streams.get(pt.i);
-        if (arc && pt.vis) flash = Math.max(flash, tickStream(arc, dt, bob, pt, full));
+        if (arc && pt.vis) flash = Math.max(flash, tickStream(arc, dt, bob, pt, full, end));
       }
       u.uFlash.value = flash;
     },
