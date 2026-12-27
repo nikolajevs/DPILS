@@ -21,6 +21,7 @@ import { SET_BACK } from './set-back.mjs';
 import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
+import { ksOutline } from '../landmarks/ksenukai-plan.mjs';
 import { mieraOf } from './passage-holes.mjs';
 import { TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides } from '../fortress/town-houses.mjs';
 
@@ -61,6 +62,8 @@ function buildingRecords(records) {
     result[2938] = records[2938].slice();
     result[2938][7] = [1962, -8486, 14, 322, 237, 226, -84, 89, -273, -257, -16, -375];
   }
+  // K SENUKAI: the drum of its entrance with flat sides wide enough for its doors
+  if (startsAt(2316, -19847, 1840)) result[2316] = [...records[2316].slice(0, 7), ksOutline()];
   // the houses inside the fortress as measured (src/fortress/town-houses.mjs): their storeys and their real height
   for (let id = 0; id < result.length; id++) if (townOf(result[id])) result[id] = townRecord(result[id]);
   return result;
