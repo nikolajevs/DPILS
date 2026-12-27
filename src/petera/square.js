@@ -8,9 +8,10 @@ import { bench } from '../landmarks/school-grounds.js';
 import { plantFlowers } from '../landmarks/unity-square.js';
 import { scene } from '../render/renderer.js';
 import { M_DIRT, M_PAVE } from '../world/data.js';
+import { groundSurf } from '../world/ground.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { ABC } from './letters.js';
-import { BEDS, BENCHES, BOWLS, BUSHES, HEART, KIOSK, PAVES, RIM, SCULPTURE, SPRUCES, STALL } from './square-plan.mjs';
+import { BEDS, BENCHES, BOWLS, BUSHES, HEART, KIOSK, PAVES, RIM, SCULPTURE, SPRUCES, STALL, TREE } from './square-plan.mjs';
 
 /* ---------- the square by the church of St Peter ----------
    What square-plan.mjs lays out, drawn: the paving over the paths of the map, the winding beds with their flowers, the kerb
@@ -27,11 +28,11 @@ function smooth(P, closed, n = 4) {
 }
 // the points of a line moved sideways by d
 const beside = (L, d) => L.map((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d]; });
-// a sheet on the ground: an outline filled with a colour, over the layers of a lower order
+// a sheet on the ground as it is drawn (groundSurf: in a hollow its triangles bridge the terrain and would hide the sheet): an outline filled with a colour, over the layers of a lower order
 function sheet(ring, mat, col, order, kind) {
   let r = Float32Array.from(ring.flat()); if (area2(r) < 0) r = reversed(r);
-  const t = triangulate([r]), { flat, tris } = TERR.on ? subTris(t.flat, t.tris, 0.1) : t, b = new GB(false); if (kind !== undefined) b.layKind = kind; b.ensure(flat.length / 2); const v = b.v;
-  for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col); for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]);
+  const t = triangulate([r]), { flat, tris } = TERR.on ? subTris(t.flat, t.tris, 0.05) : t, b = new GB(false); if (kind !== undefined) b.layKind = kind; b.ensure(flat.length / 2); const v = b.v;
+  for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], TERR.on ? Math.max(0, groundSurf(flat[i], flat[i + 1]) - terrainH(flat[i], flat[i + 1])) : 0, flat[i + 1], 0, 1, 0, col); for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]);
   const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 }
 // a row of kerb stones along a line, w wide and h high
@@ -55,7 +56,7 @@ function heart(G) {
     for (const [L, q] of [[out, 1], [inn, -1]]) { const e = [L[j][0] - L[k][0], L[j][1] - L[k][1]], nu = -e[1] * q, ny = e[0] * q, m = [nu * c, ny, nu * s]; quad([P(L[k], -D), P(L[j], -D), P(L[j], D), P(L[k], D)], m, RED); }
   }
   // the words, up the left leg on both faces
-  const name = 'ES MILU DAUGAVPILI', mid = f => { const k = 34 + f * 14, i = Math.floor(k), t = k - i, g = L => [L[i % N][0] + (L[(i + 1) % N][0] - L[i % N][0]) * t, L[i % N][1] + (L[(i + 1) % N][1] - L[i % N][1]) * t], [A, B] = [g(out), g(inn)]; return [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; }, H = 0.15;
+  const name = 'ES MĪLU DAUGAVPILI', mid = f => { const k = 34 + f * 14, i = Math.floor(k), t = k - i, g = L => [L[i % N][0] + (L[(i + 1) % N][0] - L[i % N][0]) * t, L[i % N][1] + (L[(i + 1) % N][1] - L[i % N][1]) * t], [A, B] = [g(out), g(inn)]; return [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; }, H = 0.15;
   for (const q of [1, -1]) for (let i = 0; i < name.length; i++) { const f = q > 0 ? 1 - i / (name.length - 1) : i / (name.length - 1), p = mid(f), n = mid(Math.min(1, f + 0.03)), m = mid(Math.max(0, f - 0.03)), e = Math.hypot(n[0] - m[0], n[1] - m[1]), d = [(n[0] - m[0]) / e, (n[1] - m[1]) / e].map(v => (q > 0 ? -v : v)), up = [-d[1] * q, d[0] * q];
     const at = ([X, Y]) => P([p[0] + d[0] * (X - 0.3) * H + up[0] * (Y - 0.5) * H, p[1] + d[1] * (X - 0.3) * H + up[1] * (Y - 0.5) * H], q * (D + 0.008)); for (const L of ABC[name[i]] || []) for (let k = 0; k + 1 < L.length; k++) lmBar(G, at(L[k]), at(L[k + 1]), 0.024, RED); }
 }
@@ -92,6 +93,6 @@ function lmPeteraSquare(K) {
   plantFlowers(flowers, rnd); STATE.GBC = was;
 }
 // what grows there, for the trees of the city (src/world/trees.js); the kind 3 is a spruce, 4 a bush
-LM_TREES.push(...SPRUCES.map(([x, z, h, r]) => [x, z, 3, h, r]), ...BUSHES.map(([x, z, h, r]) => [x, z, 4, h, r]));
+LM_TREES.push([TREE[0], TREE[1], 1, TREE[2], TREE[3]], ...SPRUCES.map(([x, z, h, r]) => [x, z, 3, h, r]), ...BUSHES.map(([x, z, h, r]) => [x, z, 4, h, r]));
 
 export { lmPeteraSquare };
