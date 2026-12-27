@@ -4,9 +4,11 @@
    wall, a fence or a thing of a yard? They are pushed about on top of it, as grenades push them. Until 27.12.2026 a game
    judged their steps by the physics of the bullets (world.own() gave its walkable in place of the city's): 240 passages
    through walls a minute. */
+import fs from 'node:fs';
 import { BOT_HUBS, MUSKET } from '../server/combat.mjs';
 import { GUARD } from '../server/garrison.mjs';
 import { createGame } from '../server/game.mjs';
+import { SegGrid } from '../src/core/seg-grid.mjs';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 
 let passed = 0, failed = 0;
@@ -15,6 +17,9 @@ const random = Math.random; let seed = 7;
 Math.random = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 const W = loadWorld(), O = loadBuildingPlans().obstacles, posts = W.garrison.posts;
+const P = JSON.parse(fs.readFileSync(new URL('../server/page-walls.json', import.meta.url))), page = new SegGrid(20);   // the walls only the page has (tools/page-walls.mjs)
+for (let k = 0; k < P.length; k += 5) if (Math.hypot(P[k + 2] - P[k], P[k + 3] - P[k + 1]) > 30) page.add(P[k] / 100, P[k + 1] / 100, P[k + 2] / 100, P[k + 3] / 100, 0, 0);
+ok('the walls of the page are there', page.s.length / 6 > 2500, page.s.length / 6);
 let clock = 1e9;
 const g = createGame({ world: W, hubs: BOT_HUBS, level: 'normal', now: () => clock, name: 'walls' });
 const bots = () => [...g.players.values()].filter(p => p.bot), guards = () => bots().filter(p => p.bot.guard);
@@ -24,7 +29,7 @@ function through(x0, z0, x1, z1) {
   const d = Math.hypot(x1 - x0, z1 - z0); let what = '';
   for (let i = 1, n = Math.max(1, Math.ceil(d / 0.05)); i <= n && !what; i++) if (W.buildingAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) what = 'a house';
   if (!what && W.wallCross(x0, z0, x1, z1)) what = 'a wall';
-  if (!what) O.fences.near((x0 + x1) / 2, (z0 + z1) / 2, d, i => { const s = O.fences.s, o = i * 6; if ((s[o] !== s[o + 2] || s[o + 1] !== s[o + 3]) && crosses(x0, z0, x1, z1, s[o], s[o + 1], s[o + 2], s[o + 3])) what = 'a fence'; });
+  for (const [G, name] of [[O.fences, 'a fence'], [page, 'a wall of the page']]) if (!what) G.near((x0 + x1) / 2, (z0 + z1) / 2, d, i => { const s = G.s, o = i * 6; if ((s[o] !== s[o + 2] || s[o + 1] !== s[o + 3]) && crosses(x0, z0, x1, z1, s[o], s[o + 1], s[o + 2], s[o + 3])) what = name; });
   if (!what) O.yard.near(x1, z1, 2, (i, e) => { if (e < O.yard.s[i * 6 + 4]) what = 'a thing of a yard'; });
   return what;
 }

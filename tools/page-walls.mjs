@@ -15,7 +15,7 @@ import path from 'node:path';
 import { loadWorld } from '../server/world.mjs';
 
 const PORT = +(process.env.WARM_PORT || 8771), OUT = path.resolve(import.meta.dirname, '../server/page-walls.json');
-const LOW = 0.6, HIGH = 1.6;   // a wall lower than the one is stepped over, one that begins above the other is walked under
+const LOW = 0.6, HIGH = 1.6, STEP = 0.5;   // a wall lower than the first is stepped over, one that begins above the second is walked under; one not taller than the third, on a floor above the ground, is a step of a stair
 const ask = async js => { const r = await (await fetch(`http://127.0.0.1:${PORT}/__warm/eval`, { method: 'POST', body: js })).json(); if (r.error) throw new Error(r.error); return r.result; };
 
 // every segment of the page's walls whose height is that of a body: its ends, its half width
@@ -24,7 +24,7 @@ const got = await ask(`(async () => {
   const S = COL.s, out = []; let all = 0;
   for (let o = 0; o < S.length; o += 6) {
     const id = o / 6, g = terrainH((S[o] + S[o + 2]) / 2, (S[o + 1] + S[o + 3]) / 2); all++;
-    if (wallTop(id) - g < ${LOW} || wallBottom(id) - g > ${HIGH}) continue;
+    if (wallTop(id) - g < ${LOW} || wallBottom(id) - g > ${HIGH} || wallTop(id) - wallBottom(id) < ${STEP}) continue;
     out.push(S[o], S[o + 1], S[o + 2], S[o + 3], S[o + 4]);
   }
   return { all, out: out.map(v => Math.round(v * 100)) };
