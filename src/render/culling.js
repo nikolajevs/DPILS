@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
 import { faceRuns, facesAway } from './facing.mjs';
+import { OPEN_R } from './materials.js';
 import { OCC, addBoxes, hiddenBox } from './occlusion.js';
+import { houseOf, look, opens, shows } from './openings.mjs';
 import { runStarts } from './runs.mjs';
 import { liftRange } from '../world/lift-range.js';
 import { sky } from '../world/terrain.js';
@@ -141,7 +143,7 @@ function turnRuns(o) {
   const g = o.geometry, p = g.attributes.position, ix = g.index, m = o.material, multi = renderer.extensions.get('WEBGL_multi_draw');
   if (!multi || !ix || ix.count < LEAST || Array.isArray(m) || !plainDraw(m) || g.groups.length || o.userData.edited || !same(o.matrixWorld, IDENT)) return null;
   if (!(p.array instanceof Float32Array) || p.isInterleavedBufferAttribute || p.itemSize !== 3 || !p.array.length || !ix.array.length || o.onBeforeRender !== O3.onBeforeRender || o.onAfterRender !== O3.onAfterRender) return null;
-  const { at, cone } = faceRuns(p.array, ix.array), n = at.length - 1, box = runBoxes(g, at, false), gl = renderer.getContext(), size = ix.array.BYTES_PER_ELEMENT, type = size === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+  const rooms = !!o.userData.rooms, { at, cone } = faceRuns(p.array, ix.array, rooms), n = at.length - 1, box = runBoxes(g, at, false), home = Int32Array.from({ length: n }, (_, r) => (rooms ? houseOf(p.array, ix.array, at[r], at[r + 1]) : -1)), gl = renderer.getContext(), size = ix.array.BYTES_PER_ELEMENT, type = size === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
   ix.needsUpdate = true;
   const from = new Int32Array(n), count = new Int32Array(n); let k = 0, ready = false;   // from: in bytes
   o.onBeforeRender = (r, sc, cam) => { ready = k > 0 && OCC.main && cam === camera; if (ready) g.setDrawRange(from[0] / size, count[0]); };
@@ -153,12 +155,14 @@ function turnRuns(o) {
   return () => {
     const { x, y, z } = EYE.setFromMatrixPosition(camera.matrixWorld); let gap = Infinity; k = 0;
     for (let r = 0; r < n; r++) {
-      const c = at[r + 1] - at[r]; if (facesAway(cone, 9 * r, x, y, z) || !inView(box, 6 * r, 63)) { gap += c; continue; }
+      const c = at[r + 1] - at[r], h = home[r]; if (h >= 0 && !opens(h) || facesAway(cone, 9 * r, x, y, z) || !inView(box, 6 * r, 63) || h >= 0 && !shows(h, box, 6 * r)) { gap += c; continue; }
       if (gap <= BRIDGE) count[k - 1] += gap + c; else { from[k] = at[r] * size; count[k++] = c; } gap = 0;
     }
     return k > 0;
   };
 }
+// before the scene is drawn for the eye, after occFrame: what of the rooms shows through the openings of the houses (openings.mjs)
+function lookIn() { const { x, y, z } = EYE.setFromMatrixPosition(camera.matrixWorld); look(x, y, z, M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.slice(), camera.near, OPEN_R, OCC.on ? hiddenBox : null, OCC.whole); }
 const EYE = new THREE.Vector3();
 const IDENT = new THREE.Matrix4(), same = (a, b) => { const p = a.elements, q = b.elements; return p[12] === q[12] && p[13] === q[13] && p[14] === q[14] && p[0] === q[0] && p[2] === q[2] && p[5] === q[5]; };
 // all that came with the city (not in before) and stands still
@@ -190,4 +194,4 @@ function coverMovers(o, r, lo, hi) {
   };
 }
 
-export { STILL, cover, coverMovers, coverStill, depthOf, frustumOf, inView, liftBoxes, moving, planes, runBoxes, sides };
+export { STILL, cover, coverMovers, coverStill, depthOf, frustumOf, inView, liftBoxes, lookIn, moving, planes, runBoxes, sides };

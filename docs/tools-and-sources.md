@@ -85,6 +85,7 @@ node tools/combat-test.mjs     # только бой, ~3 с
 - [tools/far-test.mjs](../tools/far-test.mjs) — лёгкие модели далёких бойцов и машин ([src/game/far-work.mjs](../src/game/far-work.mjs)): модель не уходит от исходной дальше своего куба, держит цвет, обе стороны и кости, дырки остаются дырками.
 - [tools/places-test.mjs](../tools/places-test.mjs) — места картинок в программах видеокарты ([src/render/texture-places.mjs](../src/render/texture-places.mjs)): общая картинка всегда на своём месте, две на одно не попадают.
 - [tools/facing-test.mjs](../tools/facing-test.mjs) — участки сетки, повёрнутые от глаза ([src/render/facing.mjs](../src/render/facing.mjs)): ни один видимый треугольник не пропущен, порядок треугольников внутри направления прежний.
+- [tools/openings-test.mjs](../tools/openings-test.mjs) — комнаты, которые видно через окна и двери ([src/render/openings.mjs](../src/render/openings.mjs)): то, что глаз видит сквозь проём, никогда не пропущено.
 
 ## Тёплый браузер для проверок: `tools/warm.mjs`
 

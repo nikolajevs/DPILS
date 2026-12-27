@@ -10,7 +10,9 @@ import { frameBack, houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
 import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
+import { LITE } from '../render/device.js';
 import { OPEN_R, interiorMaterial } from '../render/materials.js';
+import { addHouse } from '../render/openings.mjs';
 import { TERR, terrainH } from '../world/terrain.js';
 
 /* ---------- the houses drawn hollow (the plan: src/buildings/houses.mjs) ----------
@@ -74,6 +76,7 @@ function cut(L, y0, y1, holes, extra = []) {
 function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
   lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb);
+  if (LITE) addHouse(plan, gb, fa - gb, fa - gb + plan.ceil + 0.15);   // what of its rooms shows through its windows
   houseBarriers(plan, fa, wallSegment);
   const walk = houseBody(plan, G, gb, b, fa, SINK, seed); while (!walk.next().done);   // in one go: it is short
 }
@@ -302,7 +305,7 @@ function finishInteriors() {
 }
 /* What is drawn so far of a cell. It casts shadows: the sun comes into a room through its windows only (the facade facing
    the sun is not in the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
-function inside(B) { const m = B.take(MAT); if (m) { m.name = 'inside'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; }
+function inside(B) { const m = B.take(MAT); if (m) { m.name = 'inside'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = m.userData.rooms = true; } return m; }
 // and its glass: one transparent draw per cell. Only the frame writes depth to the shadow map.
 function glazing(B) { const m = B.take(GLASS); if (m) { m.name = 'panes'; m.castShadow = true; m.customDepthMaterial = GLASS_DEPTH; m.userData.noProbe = true; } return m; }
 const IDLE = [];   // the builders that wait for the next cell, their buffers grown already

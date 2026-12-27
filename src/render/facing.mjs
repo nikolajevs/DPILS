@@ -13,7 +13,7 @@ const RUN = 64;           // the triangles of a run
 const WAYS = 10;          // the ways a triangle may face: eight round the horizon, up, down
 const FLAT = 0.7;         // the height of a normal from which it faces up
 const SLACK = 0.01;       // metres: what the rounding of the corners may move a plane
-let N = new Float64Array(0), WAY = new Uint8Array(0), OUT = new Uint32Array(0);
+let N = new Float64Array(0), WAY = new Uint8Array(0), OUT = new Uint32Array(0), KEY = new Float64Array(0);
 
 // round the horizon the ways follow one another: those that face the eye come one after another too. (Turned by a sixteenth
 // of the circle: a wall that runs due north stays in one way whatever the rounding does to its normal)
@@ -23,10 +23,27 @@ function wayOf(nx, y, nz) {
   return 2 * quarter + ((quarter & 1 ? u > v : v > u) ? 1 : 0);
 }
 
+/* The triangles of each way in OUT by the place of their middles: cells of 4 × 3 × 4 m along a curve that keeps neighbours
+   together (Morton's: the bits of the three numbers by turns), those of one cell as they came */
+const spread = v => { v = (v | v << 16) & 0x30000ff; v = (v | v << 8) & 0x300f00f; v = (v | v << 4) & 0x30c30c3; return (v | v << 2) & 0x9249249; };
+function placed(P, ix, first) {
+  const n = ix.length / 3; if (KEY.length < n) KEY = new Float64Array(n); let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+  for (let j = 0; j < 3 * n; j++) { const v = 3 * ix[j]; if (P[v] < x0) x0 = P[v]; if (P[v + 1] < y0) y0 = P[v + 1]; if (P[v + 2] < z0) z0 = P[v + 2]; }
+  for (let w = 0; w < WAYS; w++) {
+    const K = KEY.subarray(first[w], first[w + 1]);
+    for (let i = 0; i < K.length; i++) {
+      const t = OUT[first[w] + i], a = 3 * ix[3 * t], b = 3 * ix[3 * t + 1], c = 3 * ix[3 * t + 2], at = (e, o, s) => Math.min(511, Math.floor(((P[a + e] + P[b + e] + P[c + e]) / 3 - o) / s));
+      K[i] = ((spread(at(0, x0, 4)) << 2 | spread(at(1, y0, 3)) << 1 | spread(at(2, z0, 4))) >>> 0) * 4194304 + t;
+    }
+    K.sort(); for (let i = 0; i < K.length; i++) OUT[first[w] + i] = K[i] % 4194304;
+  }
+}
+
 /* Puts the triangles of ix (its indices, in place) in the order of where they face, those of one way as they came: what
-   lies in one plane is painted in its old order. P: the corners, x y z in world metres.
+   lies in one plane is painted in its old order. P: the corners, x y z in world metres. rooms: those of one way are put
+   by their place too (placed), so that a run is what stands together, a corner of a room, not a strip of the whole house.
    → { at: where each run begins and the last one ends, cone: the 9 numbers of each run (axis, cos, sin, middle, deep) } */
-function faceRuns(P, ix) {
+function faceRuns(P, ix, rooms = false) {
   const n = ix.length / 3, first = new Uint32Array(WAYS + 1);
   if (WAY.length < n) { N = new Float64Array(3 * n); WAY = new Uint8Array(n); OUT = new Uint32Array(3 * n); }
   for (let t = 0, j = 0; t < n; t++, j += 3) {
@@ -39,6 +56,7 @@ function faceRuns(P, ix) {
   for (let w = 0; w < WAYS; w++) first[w + 1] += first[w];
   const next = first.slice(), at = [];
   for (let t = 0; t < n; t++) OUT[next[WAY[t]]++] = t;
+  if (rooms) placed(P, ix, first);
   for (let w = 0; w < WAYS; w++) { const a = first[w], m = first[w + 1] - a, k = Math.ceil(m / RUN); for (let i = 0; i < k; i++) at.push(a + Math.floor(i * m / k)); }
   at.push(n);
   const old = ix.slice(), runs = at.length - 1, cone = new Float64Array(9 * runs);

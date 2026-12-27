@@ -1,3 +1,4 @@
+import { LITE } from './device.js';
 import { renderer } from './renderer.js';
 
 /* ---------- GPU frame time ----------
@@ -51,4 +52,27 @@ function gpuPoll() {   // milliseconds of the latest finished frame, or -1 when 
   return ms;
 }
 
-export { gpuBegin, gpuBehind, gpuEnd, gpuOk, gpuPoll };
+/* ---------- no queue before the video card ----------
+   When the card is the slower one the browser goes on taking frames for it until three or four wait. Nothing is won: the
+   card has its next frame anyway, and what the screen shows is what the hand did three frames ago — 0.3 s on a phone that
+   draws 10 frames a second at night (2026-12-27), so the aim swam. Here every frame leaves a fence, and a frame is begun
+   only once at most one before it is still on the card: that one keeps the card at work while the processor makes the new
+   one. A second one may wait where the processor needs nearly as long as the card: there the card would stand idle for the
+   rest of a tick of the screen. LONG: a fence is waited for no longer; where four in a row did not pass, the page goes on without them.
+   PACE.gpu, PACE.cpu: how long the two work on a frame, ms, smoothed. PACE.off draws as before (src/game/gpu-test.js). */
+const PACE = { able: LITE, off: false, gpu: 0, cpu: 0 }, line = [], SLOT = 20, LONG = 4000;
+let passed = 0, late = 0;
+function paceMark(cpu) {   // a frame is given to the card: the processor worked on it for so long
+  if (!PACE.able || PACE.off) return; const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (sync) line.push({ sync, at: performance.now() });
+  PACE.cpu += (cpu - PACE.cpu) * 0.2;
+}
+function paceFull() {   // whether this tick is too early for a new frame
+  const now = performance.now();
+  while (line.length) {
+    const f = line[0], done = PACE.off || gl.getSyncParameter(f.sync, gl.SYNC_STATUS) === gl.SIGNALED; if (done) late = 0; else if (now - f.at < LONG) break; else if (++late > 3) PACE.able = false;
+    line.shift(); gl.deleteSync(f.sync); PACE.gpu += (now - Math.max(passed, f.at) - PACE.gpu) * 0.2; passed = now;
+  }
+  return PACE.able && line.length > (PACE.gpu > PACE.cpu + SLOT ? 1 : 2);
+}
+
+export { PACE, gpuBegin, gpuBehind, gpuEnd, gpuOk, gpuPoll, paceFull, paceMark };

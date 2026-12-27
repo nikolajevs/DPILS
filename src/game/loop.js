@@ -17,7 +17,7 @@ import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, VIEW, camera, renderer, scene } from '../render/renderer.js';
 import { frameSize } from '../render/frame-size.mjs';
-import { gpuBegin, gpuEnd } from '../render/gputime.js';
+import { gpuBegin, gpuEnd, paceFull, paceMark } from '../render/gputime.js';
 import { ORDER } from '../render/order.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
@@ -55,7 +55,9 @@ function frame(now, loop = true) {
      the 120 Hz screen of a phone drew every frame twice as often as a 60 cap needs, for its battery and its heat. due:
      the time the next frame may be drawn, kept on the cap's own grid, so the mean rate is the cap and not the nearest
      divisor of the screen's rate (a 144 Hz screen draws 60, not 72 or 48); 2 ms early still counts (the timestamps of
-     the frames jitter); a whole slot missed starts the grid anew from this frame. */
+     the frames jitter); a whole slot missed starts the grid anew from this frame.
+     Before it, on a phone: a tick while the video card still has frames enough is skipped too (paceFull). */
+  if (paceFull()) return;
   if (GFX.fps) {
     const iv = 1000 / GFX.fps;
     if (now < due - 2) return;
@@ -100,6 +102,7 @@ function frame(now, loop = true) {
   const drawMs = performance.now() - d0;
   camera.updateMatrixWorld(); updateTags(); mpLabels();
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
+  if (!STATE.still) paceMark(performance.now() - t0);
   perfSample(performance.now() - t0, drawMs, Math.max(0, ORDER.chosen - d0), d0 - b0);
 }
 

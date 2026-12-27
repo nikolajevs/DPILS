@@ -3,7 +3,9 @@ import { STATE } from '../core/state.js';
 import { bbox, hb, pip, triangulate } from '../core/util.js';
 import { quad } from '../fortress/hall-mesh.js';
 import { PIECE, SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
+import { LITE } from '../render/device.js';
 import { OPEN_R, std } from '../render/materials.js';
+import { addHouse } from '../render/openings.mjs';
 import { scene } from '../render/renderer.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { glazing } from './house-draw.js';
@@ -142,7 +144,7 @@ function* zones(B, plan, fy, L) {
 }
 
 // cast: the walls and the ceiling keep the sun out of the hall; what stands in it is lit by the lamps and throws no shadow into the map of the sun
-const inShop = (B, cast = false) => { const m = B.take(MAT ||= shopMaterial()); if (m) { m.name = 'shop-in'; m.castShadow = cast; m.receiveShadow = true; m.userData.noProbe = true; } return m; };
+const inShop = (B, cast = false) => { const m = B.take(MAT ||= shopMaterial()); if (m) { m.name = 'shop-in'; m.castShadow = cast; m.receiveShadow = true; m.userData.noProbe = m.userData.rooms = true; } return m; };
 const NAMES = Object.entries(KIND).reduce((o, [n, k]) => { o[k] = n; return o; }, []);
 function* build(t) {
   const B = new GB(true, true), { plan, fy, gb, fa } = t, L = lightOf(plan, fa), look = LOOK[plan.mall ? 'mall' : plan.brand] || LOOK.mall, gbc = lift(gb), panes = new GB(true, true), LK = { ceil: plan.ceil, accent: K(look.accent, SHOP.paint, 0.4) }; MAT ||= shopMaterial();
@@ -175,7 +177,7 @@ function openShop(plan, b, gb, fa, plans) {
   const fy = fa - gb, ground = TERR.on ? terrainH : () => 0, ramps = shopRamps(plan, fa, ground, plans), tint = hb('#30353a'); plan.bb = bbox(plan.inner); plan.ceil = Math.min(plan.ceil, gb + plan.h - 0.45 - fa);
   for (const w of plan.wins) { w.tint = tint; w.deep = 0.1; }
   b.wh = Object.assign(whOpen(plan, fa, plan.h, gb), { wins: plan.wins, gb, ser: true, deep: 0.1, shop: true }); b.top = plan.h; b.shut = false;
-  floorAdd(plan.inner, fa, plan.doors, fy, gb, ramps, []); stop(plan.props, fa);
+  floorAdd(plan.inner, fa, plan.doors, fy, gb, ramps, []); stop(plan.props, fa); if (LITE) addHouse(plan, gb, fy, fy + plan.ceil + 0.3, true);
   tile({ plan, fy, gb, fa, ramps, props: plan.props.slice().sort((p, q) => cell(p) - cell(q)) }, plan.outer);
   const was = STATE.GBC; STATE.GBC = lift(gb);   // shut from afar: a sheet within the wall of every door
   for (const d of plan.doors) { const P = (s, y) => [d.x + d.tx * s - d.nx * 0.12, y, d.z + d.tz * s - d.nz * 0.12], c = d.gate && !d.front ? [96, 102, 106] : [30, 35, 40]; const v = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, y]) => { const p = P(s * (d.w / 2 + 0.03), fy + y * d.ht); return FAR.vert(p[0], p[1], p[2], d.nx, 0, d.nz, c); }); FAR.tri(v[0], v[1], v[2]); FAR.tri(v[0], v[2], v[3]); }

@@ -3,8 +3,8 @@ import { onAway } from '../core/away.js';
 import { GPU, U, VIEW, camera, renderer } from '../render/renderer.js';
 import { GFX, dayInfo } from '../render/lighting.js';
 import { ORDER } from '../render/order.js';
-import { UNITS } from '../render/units.js';
-import { gpuBehind } from '../render/gputime.js';
+import { OCC } from '../render/occlusion.js';
+import { PACE, gpuBehind } from '../render/gputime.js';
 import { PP } from '../render/post.js';
 import { PERF } from './perf.js';
 import { ask } from './quiet.js';
@@ -16,7 +16,8 @@ import { debugReport } from '../ui/debug-panel.js';
    So the page finds it out by leaving things out: it draws the same view without one part, then without another, and the
    time that goes away is the time the part took. Fewer points against all of them tells the work of the points; the same
    calls with one triangle each, the work of the vertices. The light of the street lamps is the dearest thing a point of
-   the screen asks for at night, so it has a row of its own; so have the places of the pictures (src/render/units.js).
+   the screen asks for at night, so it has a row of its own; so have the rooms of the houses, drawn whole as before
+   (src/render/openings.mjs), and the queue before the card (paceFull, src/render/gputime.js).
    Beside the time of a frame stands how long the card was still at it after the last call (gputime.js): nearly nothing
    says that the processor holds the frame, nearly the whole of it, the card.
    A frame of a phone jumps by a third from one second to the next (the fight, the heat, the city still being built). So
@@ -54,7 +55,8 @@ const PARTS = [
   ['без интерфейса', css('gpu-bare')],
   ['в 4 раза меньше точек', points(0.5)],
   ['вызовы без треугольников', on => { lean = on; }],
-  ['прежние места картинок', on => { UNITS.off = on; }],
+  ['очередь кадров, как раньше', on => { PACE.off = on; }],
+  ['все комнаты домов', on => { OCC.whole = on; }],
   ['без света фонарей', noLamps],
   ['без домов и деревьев', without('solid')],
   ['без листвы и решёток', without('pierced')],

@@ -2,6 +2,8 @@ import { box, polyA } from '../core/geometry.js';
 import { hb, obb, offsetRing, rnd, sh, triangulate } from '../core/util.js';
 import { ROUGH } from '../world/palette.js';
 import { COL } from '../world/data.js';
+import { LITE } from '../render/device.js';
+import { addHouse } from '../render/openings.mjs';
 import { flatRoof, wallQuad } from './walls.js';
 import { wallTopSet } from './roofs.js';
 import { WALL_T, edgeGaps, hallWalls, solidParts, whOpen } from './warehouses.mjs';
@@ -48,7 +50,7 @@ function drawHall(plan, G, D, gb, h, b, fa) {
   flatRoof(G.roof, [r], fy, FLOOR, 0, seed);
   ceiling(G.roof, r, yc, CEIL_C, seed);
   // the inside (the walkway line, the trusses and the lamps, the props) is drawn near the eye only (house-draw.js lateInside)
-  { let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += r[2 * i] / n; mz += r[2 * i + 1] / n; } lateInside(mx, mz, B => hallInside(plan, B, fy, yc), gb); }
+  { let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += r[2 * i] / n; mz += r[2 * i + 1] / n; } lateInside(mx, mz, B => hallInside(plan, B, fy, yc), gb); if (LITE) addHouse(plan, gb, fy, yc); }
   // the reveals of the openings: the jambs and the head, the shutter rolled up over a gate
   for (const d of plan.doors) {
     const top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v], W = d.w / 2;
