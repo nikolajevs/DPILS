@@ -596,7 +596,8 @@ function carDsc() {
   document.body.classList.toggle('cardrift', !CAR.dsc);
   if (CAR.dsc) say('DSC включена — машина держит дорогу');
   else say(TOUCH ? 'Дрифт — ведите джойстик по диагонали вперёд'
-    : 'Дрифт — держите ' + keyName(SET.keys.forward) + ' и поворачивайте ' + keyName(SET.keys.left) + ' / ' + keyName(SET.keys.right));
+    : 'Дрифт — ' + keyName(SET.keys.forward) + ' и ' + keyName(SET.keys.left) + ' / ' + keyName(SET.keys.right)
+      + ' · Бурнаут на месте — ' + keyName(SET.keys.forward) + ' + ' + keyName(SET.keys.back));
 }
 /* R: a car lying over is turned onto its wheels at once; one that has stood STUCK seconds under the gas (wedged between
    walls, hung on a ledge) is moved to the nearest free place, a street first. Not a way to travel: a car that can drive is not moved */
