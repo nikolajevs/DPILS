@@ -103,20 +103,22 @@ const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks abou
 const APART = { way: 6, far: 160, hunt: 3, hear: 2, spot: 40, ring: [30, 85], side: 14, file: 16, crate: 4, altar: 4 };
 const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; the next leg is planned where this one ends
 // a planning turn stops after so many nodes of the searches; what one moment may cost in judging the ground for the first
-// time is given in ms by the game (g.slice, game.mjs; none given: no limit): whoever is cut short tries again at his next
+// time is given in ms by the game (g.slice, game.mjs: more of it in the storm, when all of them run at once; none given: no limit): whoever is cut short tries again at his next
 // turn, and what is judged so far is kept
 // NODES: a search that has not found its goal by then has none to find (the longest found, 830 m round the city, took 20 thousand)
 const NODES = 30000, TURN_NODES = 20000;
 
 /* The cells of the routes, 4 m each, judged once and for all: 0 not yet, else DRY or WET (free; its middle on the ground or
-   in the water) or SHUT, and DOOR when a way through a wall goes by it (TIGHT: one between the
-   walls of a large house). The city does not change, so all the games over
+   in the water) or SHUT, DOOR when a way through a wall goes by it, and NARROW when there is no room for the whole cell but
+   a body can stand in it, in the gate of a fence, a passage, a small yard: a route goes by that place (NOOK, its number is
+   in the high four bits). The city does not change, so all the games over
    one world share the judgement; a field of its own (a district, an arena) only cuts it by its edge. SIDE cells a side
    round the origin (±4 km; the city is ±3.5 km), nothing beyond is free. NODE_AT, the node of a cell in the search that
    runs now, is one for the process: the searches run one at a time, and a value under the search's own base is left over
    from an earlier one. */
 const GAIT = 0.5;   // m: the places a body's way is looked at are no farther apart
-const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, TIGHT = 8;
+const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, NARROW = 8, NARROW_COST = 1.5;
+const NOOK = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]];   // from the middle of the cell, m
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
@@ -174,7 +176,7 @@ export function createBrain(g) {
   const DOORS = new Map();
   for (const d of world.navDoors || []) for (const t of [5, 3.5, 2, 0.8, 0, -0.8, -2, -3.5, -5]) {
     const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
-    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t), d.tight]);
+    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
   }
   const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
   const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
@@ -185,10 +187,12 @@ export function createBrain(g) {
   const stand = world.openAt || world.walkable;   // the point alone, without the room of a body round it: the corners of a cell
   const corner = (x, z) => stand(x, z) || wet(x, z);
   function judge(i, j, k) {
-    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
-    if (dp) v = world.walkable(dp[0], dp[1]);
-    else v = standOrSwim(x, z) && corner(x + h, z + h) && corner(x - h, z + h) && corner(x + h, z - h) && corner(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
-    return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
+    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k), kind = (px, pz) => (wet(px, pz) ? WET : DRY);
+    if (dp) return cells[k] = (world.walkable(dp[0], dp[1]) ? kind(dp[0], dp[1]) : SHUT) | DOOR;
+    if (world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05)) return cells[k] = SHUT;
+    if (standOrSwim(x, z) && corner(x + h, z + h) && corner(x - h, z + h) && corner(x + h, z - h) && corner(x - h, z - h)) return cells[k] = kind(x, z);
+    const n = world.clearLine ? NOOK.findIndex(([a, b]) => world.walkable(x + a, z + b)) : -1;   // a city that cannot say whether the way between two such places is clear has none
+    return cells[k] = n < 0 ? SHUT : DRY | NARROW | n << 4;
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
   function within(m, i, j) {   // inside the edge of the field
@@ -217,15 +221,24 @@ export function createBrain(g) {
     }
     return best || nearestFree(i, j);
   }
-  // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
+  // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and nothing stands between the two (shut). The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
-  // a way through the rooms of a large house (tight: src/landmarks/hand-plans.mjs) has walls on both sides of it: a step to or from one must not cross any
-  const spot = (i, j) => DOORS.get(cellKey(i, j)) || [i * CELL + CELL / 2, j * CELL + CELL / 2];
-  function shut(i, j, di, dj) {   // the step crosses a wall or a fence
+  const spot = (i, j) => { const d = DOORS.get(cellKey(i, j)); if (d) return d; const [a, b] = NOOK[cellAt(i, j) >> 4]; return [i * CELL + CELL / 2 + a, j * CELL + CELL / 2 + b]; };
+  // one leg of a step. Through a door the jambs are nearer than a body likes: only what stands across counts
+  const leg = (x0, z0, x1, z1, door) => (door && world.wallCut ? !world.wallCut(x0, z0, x1, z1) || wet(x1, z1) : world.clearLine ? world.clearLine(x0, z0, x1, z1) : lineFree(x0, z0, x1, z1, true));   // (the ground between two dry cells is dry)
+  /* the point a step goes round by, when a column, a piece of furniture or a corner stands on the straight line: beside its
+     middle, both halves clear; by a door the choice is wider. null: there is no way round */
+  const BEND = [2, -2], BEND_DOOR = [1, -1, 2, -2, 3, -3];   // m
+  function bend(ax, az, bx, bz, doorA, doorB) {
+    const L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (const k of doorA | doorB ? BEND_DOOR : BEND) { const x = (ax + bx) / 2 + nx * k, z = (az + bz) / 2 + nz * k; if (standOrSwim(x, z) && leg(ax, az, x, z, doorA) && leg(x, z, bx, bz, doorB)) return [x, z]; }
+    return null;
+  }
+  function shut(i, j, di, dj) {   // no way from the cell to its neighbour: a wall or a fence between them
     const e = EDGE[(di + 1) * 3 + dj + 1]; if (e < 0) return shut(i + di, j + dj, -di, -dj);
     const k = cellKey(i, j), v = edges[k]; if (v & 1 << e) return !!(v & 16 << e);
-    const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), door = (cellAt(i, j) | cellAt(i + di, j + dj)) & DOOR;   // through a door the jambs are nearer than a body likes: only what stands across counts
-    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !(world.clearLine ? world.clearLine(ax, az, bx, bz) : lineFree(ax, az, bx, bz, true));   // (the ground between two dry cells is dry)
+    const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), dA = cellAt(i, j) & DOOR, dB = cellAt(i + di, j + dj) & DOOR;
+    const no = !leg(ax, az, bx, bz, dA | dB) && !bend(ax, az, bx, bz, dA, dB);
     edges[k] |= (no ? 17 : 1) << e; return no;
   }
   const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !shut(i, j, di, dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
@@ -238,8 +251,7 @@ export function createBrain(g) {
     flood: for (let h = 0; h < q.length && seen.size < POCKET; h += 2) {
       const i = q[h], j = q[h + 1]; if (late()) return 0;   // what is judged is kept, the next turn goes on
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const nk = at(m, i + di, j + dj); if (seen.has(nk)) continue;
+        const nk = at(m, i + di, j + dj); if (seen.has(nk) || !stepOK(m, i, j, di, dj)) continue;   // the step last: it is the dear part
         if (m.lab[nk]) { id = partOf(m, nk); break flood; }
         seen.add(nk); q.push(i + di, j + dj);
       }
@@ -283,8 +295,7 @@ export function createBrain(g) {
     if (s0) {
       seen.add(cellKey(s0[0], s0[1])); const q = [s0[0], s0[1]];
       for (let h = 0; h < q.length; h += 2) for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, q[h], q[h + 1], di, dj)) continue;
-        const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
+        const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k) && stepOK(m, q[h], q[h + 1], di, dj)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
       }
     }
     cur = was;
@@ -321,17 +332,23 @@ export function createBrain(g) {
       const i = nI[v], j = nJ[v], gv = nG[v];
       if (i === gi && j === gj) { goal = v; break; }
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1) * ((cells[nk] & 3) === WET ? SWIM_COST : 1);
-        let u = NODE_AT[nk] - base; if (u < 0) u = node(ni, nj, nk);
-        if (ng < nG[u]) { nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u); }
+        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj); if ((!di && !dj) || !cellFree(m, ni, nj)) continue;
+        const ng = gv + (di && dj ? 1.41 : 1) * ((cells[nk] & 3) === WET ? SWIM_COST : cells[nk] & NARROW ? NARROW_COST : 1);
+        let u = NODE_AT[nk] - base; if (u >= 0 && ng >= nG[u] || !stepOK(m, i, j, di, dj)) continue;   // the step is judged only if it leads there cheaper: it is the dear part
+        if (u < 0) u = node(ni, nj, nk);
+        nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u);
       }
     }
     nodeBase = base + nn; spent += n;
     const ps = partOf(m, at(m, s0[0], s0[1])), pg = partOf(m, at(m, gi, gj));
     if (goal < 0) { if (!hn && ps && pg && ps !== pg) { m.apart.add(pg + ',' + ps); m.apart.add(ps + ',' + pg); } return null; }
     if (ps && pg && ps !== pg) m.up[ps] = pg;
-    const way = []; for (let v = goal; v >= 0; v = nFrom[v]) { const dp = DOORS.get(cellKey(nI[v], nJ[v])); way.push(dp ? [dp[0], dp[1]] : [nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]); }
+    const way = [];   // from the goal back to the start, with the points the steps go round by
+    for (let v = goal, next = null, nextDoor = 0; v >= 0; v = nFrom[v]) {
+      const [x, z] = spot(nI[v], nJ[v]), door = cellAt(nI[v], nJ[v]) & DOOR;
+      if (next && !leg(x, z, ...next, door | nextDoor)) { const c = bend(x, z, ...next, door, nextDoor); if (c) way.push(c); }
+      way.push(next = [x, z]); nextDoor = door;
+    }
     way.reverse(); const out = []; let from = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump far along the way as long as a line is free: 1, 2, 4… points on, then halving what is between
     const sees = t => lineFree(from[0], from[1], way[t][0], way[t][1]);
     while (idx < way.length) {
@@ -478,8 +495,8 @@ export function createBrain(g) {
   function findCover(p, tx, tz) {
     const te = world.ground(tx, tz) + 1.6;
     for (const r of [5, 10, 15]) {
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * 6.283 + (p.id % 8) * 0.4;
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * 6.283 + (p.id % 8) * 0.4;
         const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
         if (!inArea(x, z) || !world.walkable(x, z) || !lineFree(p.x, p.z, x, z)) continue;
         const ce = world.ground(x, z) + 1.6, dx = x - tx, dy = ce - te, dz = z - tz, d = Math.hypot(dx, dy, dz);
@@ -1170,7 +1187,10 @@ export function createBrain(g) {
           if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           spent = 0;
-          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t; }
+          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { 
+            const t = k === 0 && (goal || b.again) || waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t;
+            b.again = null; if (!b.path && late()) { if (!goal && !t[2]) b.again = t; break; }   // cut short: the same place next time, the ground on the way is known by then
+          }
           if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
             const last = b.path && b.path[b.path.length - 1];
             if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
