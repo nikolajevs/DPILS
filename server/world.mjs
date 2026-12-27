@@ -387,11 +387,15 @@ export function loadWorld({ pageWalls = true } = {}) {
     ofPage.near((x0 + x1) / 2, (z0 + z1) / 2, L / 2, i => { const P = ofPage.s; hit ||= segX(x0, z0, x1, z1, P[6 * i], P[6 * i + 1], P[6 * i + 2], P[6 * i + 3]); });
     return hit || wallCross(x0, z0, x1, z1);
   }
-  function openAt(x, z) {
+  // land with no house on it: what a point has to be before the walls, the fences and the trees round it are asked
+  function landAt(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
-    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
-    else if (!phys.walkable(x, z) && (buildingAt(x, z) || !lowLand.some(([a, b]) => Math.hypot(x - a, z - b) < 90) || waterAt(x, z))) return false;
+    if (inFort(x, z, 260)) return !(buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null);
+    return phys.walkable(x, z) || !buildingAt(x, z) && !waterAt(x, z) && lowLand.some(([a, b]) => Math.hypot(x - a, z - b) < 90);
+  }
+  function openAt(x, z) {
+    if (!landAt(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
@@ -444,7 +448,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, landAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
   city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;

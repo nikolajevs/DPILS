@@ -206,7 +206,7 @@ export function createBrain(g) {
   // a body can walk the straight line: a place to stand on every 2 m of it, and no wall, fence or tree in its way
   // (world.clearLine; a world without it is looked at every GAIT metres). swim: open water will do too
   const lineFree = (x0, z0, x1, z1, swim = false) => {
-    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), on = swim ? standOrSwim : world.walkable;
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), land = world.clearLine && world.landAt || world.walkable, on = swim ? (x, z) => land(x, z) || wet(x, z) : land;   // the walls are clearLine's to see
     for (let i = 1; i < n; i++) if (!on(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
     if (world.clearLine) return world.clearLine(x0, z0, x1, z1);
     for (let m = Math.ceil(d / GAIT), i = 1; i < m; i++) if (!on(x0 + (x1 - x0) * i / m, z0 + (z1 - z0) * i / m)) return false;
