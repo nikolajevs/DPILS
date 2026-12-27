@@ -394,6 +394,7 @@ function hitTracer(bid, dist, body, thru = false) {
   }
   byBid.delete(bid);
   if (!tr) return;
+  tr.onArrive = null;   // the server stopped the round here. Its predicted wall impact must not sound behind the target.
   tr.len = Math.min(tr.len, dist); tr.meet = Math.min(tr.meet, tr.len);
   if (body === 'dome') {
     tr.kind = 'dome';

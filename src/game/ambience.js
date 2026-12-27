@@ -1,6 +1,9 @@
 import { SET, onChange } from './settings.js';
 import { speaker, wakeSound } from './speaker.js';
 import { ROAD, buildingAt, waterAt } from '../world/data.js';
+import { TTILE } from '../core/env.js';
+import { tileKey, treeTiles } from '../world/trees.js';
+import { canopy, landscape, rainfall } from './sound-scene.mjs';
 import { timeI } from '../render/lighting.js';
 import { bearing, neighbourhood, transitNear } from './acoustics.mjs';
 import { playSound, soundBuf } from './sfx.js';
@@ -9,7 +12,7 @@ import { playSound, soundBuf } from './sfx.js';
    and public transport share the outdoor filter. The game master already has the game
    volume, the blast low-pass, the limiter and the phone's mute on it. */
 let ctx = null, master = null, outside = null, N = null, last = null;
-let probeT = 0, panT = 0, birdT = 2, lapT = 0, hushUntil = 0, sheltered = 0;
+let probeT = 0, panT = 0, birdT = 2, cricketT = 1, lapT = 0, hushUntil = 0, sheltered = 0;
 const glide = (param, v, tau = 0.35) => param.setTargetAtTime(v, ctx.currentTime, tau);
 const level = (node, v, tau) => glide(node.g.gain, v, tau);
 function noiseBuffer(c, secs, brown) {
@@ -23,8 +26,8 @@ function noiseBuffer(c, secs, brown) {
 function layer(buf, type, freq, q, pan = 0, period = 0) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner();
   s.buffer = buf; s.loop = true;
-  // The recorded loops in sounds/ contain two copies of a period; skip MP3 padding.
-  s.loopStart = period ? buf.duration * 0.25 : 0;
+  // Use the central period, clear of the MP3 encoder's padding on both ends.
+  s.loopStart = period ? (buf.duration - period) / 2 : 0;
   s.loopEnd = period ? s.loopStart + period : buf.duration - 0.05;
   f.type = type; f.frequency.value = freq; f.Q.value = q;
   p.pan.value = pan; g.gain.value = 0;
@@ -50,7 +53,7 @@ function start(c) {
       left: layer(brown, 'bandpass', 240, 0.65, -0.78), right: layer(brown, 'bandpass', 320, 0.6, 0.78),
       leaves: layer(white, 'bandpass', 2400, 0.75), water: layer(white, 'bandpass', 840, 0.7),
       wash: layer(brown, 'bandpass', 480, 0.8), traffic: layer(brown, 'lowpass', 170, -3),
-      transit: [null, null] };
+      transit: [null, null], beds: {}, calls: [], lastTake: {} };
     N.right.s.playbackRate.value = 0.872; N.leaves.s.playbackRate.value = 0.73;
     N.wash.s.playbackRate.value = 1.19; N.traffic.s.playbackRate.value = 0.65;
   } catch (e) { ctx = null; master = N = null; }
@@ -69,50 +72,55 @@ function ambReport() {
   g.cancelScheduledValues(n); g.setTargetAtTime(0.52, n, 0.022); g.setTargetAtTime(1, n + 0.19, 0.48);
 }
 function probe(x, z) {
-  return { ...neighbourhood(x, z, buildingAt, waterAt, ROAD), day: timeI < 2 };
+  return { ...neighbourhood(x, z, buildingAt, waterAt, ROAD), ...canopy(x, z, treeTiles, tileKey, TTILE), day: timeI < 2 };
 }
-// Short outdoor phrases: a tit's two-tone "tsi-ta", a sparrow's uneven
-// chirps, a warbler's fast trill, a blackbird's low flute notes. Every syllable glides its pitch (up, down or
-// up-and-down) under a soft attack-and-decay envelope, with a quiet second harmonic for warmth. dist 0..1 is
-// how close the bird is: the farther, the quieter and duller it sounds; when > 0 delays the phrase (an answer).
-function bird(pan, dist, when) {
-  const t = ctx.currentTime + 0.02 + when, kind = Math.floor(Math.random() * 4);
-  const g = ctx.createGain(), lp = ctx.createBiquadFilter(), p = ctx.createStereoPanner();
-  lp.type = 'lowpass'; lp.frequency.value = 1500 + 6500 * dist; p.pan.value = pan;
-  g.gain.value = 0; g.connect(lp); lp.connect(p); p.connect(outside);
-  const peak = 0.007 + 0.019 * dist * dist, jit = () => 0.92 + Math.random() * 0.16, syl = [];
-  if (kind === 0) { const f = (3600 + Math.random() * 900) * jit();   // tit: high "tsi", lower "ta", 2-3 pairs
-    for (let k = 0, n = 2 + Math.floor(Math.random() * 2); k < n; k++) { syl.push([f * 1.05, 0.07, 1, 0.05 + Math.random() * 0.03]); syl.push([f * 0.72, 0.11, -1, 0.09 + Math.random() * 0.05]); }
-  } else if (kind === 1) { const f = (2700 + Math.random() * 800) * jit();   // sparrow: 2-4 uneven falling chirps
-    for (let k = 0, n = 2 + Math.floor(Math.random() * 3); k < n; k++) syl.push([f * jit(), 0.05 + Math.random() * 0.03, -1, 0.05 + Math.random() * 0.12]);
-  } else if (kind === 2) { const f = (4300 + Math.random() * 900) * jit();   // warbler: a fast trill of 7-12 tiny notes
-    for (let k = 0, n = 7 + Math.floor(Math.random() * 6); k < n; k++) syl.push([f * (k % 2 ? 0.93 : 1.06) * jit(), 0.032 + Math.random() * 0.014, k % 2 ? -1 : 1, 0.018 + Math.random() * 0.014]);
-  } else { const f = 1500 + Math.random() * 800;   // blackbird: 3-5 low flute notes with pauses
-    for (let k = 0, n = 3 + Math.floor(Math.random() * 3); k < n; k++) syl.push([f * (0.85 + Math.random() * 0.5), 0.12 + Math.random() * 0.1, Math.random() < 0.5 ? 2 : 1, 0.04 + Math.random() * 0.14]);
-  }
-  let at = t, lastO = null;
-  for (const [f, dur, shape, gap] of syl) {
-    const o = ctx.createOscillator(), h = ctx.createOscillator(), hg = ctx.createGain();
-    hg.gain.value = 0.12; o.connect(g); h.connect(hg); hg.connect(g);
-    const c = shape === -1 ? [1.15, 0.82, 0.78] : shape === 2 ? [0.9, 1.28, 0.86] : [0.92, 1.22, 1.12];
-    // A little flutter in the throat. Keep the two partials together as the note bends.
-    const bend = 0.33 + Math.random() * 0.24, flutter = 0.96 + Math.random() * 0.08;
-    for (const [osc, m] of [[o, 1], [h, 2]]) {
-      osc.frequency.setValueAtTime(f * c[0] * m, at);
-      osc.frequency.exponentialRampToValueAtTime(f * c[1] * m, at + dur * bend);
-      osc.frequency.exponentialRampToValueAtTime(f * c[1] * m * flutter, at + dur * (bend + 0.1));
-      osc.frequency.exponentialRampToValueAtTime(f * c[2] * m, at + dur);
-      osc.start(at); osc.stop(at + dur + 0.03);
+// Each loop has a circular crossfade baked into it. Add it when it has decoded
+// and is audible, and stop it once it has faded away. Keep the synthetic wind
+// below it for slow gusts and for machines that cannot load a recording.
+const periods = { leaves: 12.4, courtyard: 15.7, river: 9.4, rain: 10.7 };
+function surroundings(mix) {
+  for (const [name, period] of Object.entries(periods)) {
+    const target = SET.ambVol > 0 ? mix[name] : 0;
+    let v = N.beds[name];
+    if (!v) {
+      const buf = soundBuf(name);
+      if (!buf || target < 0.001) continue;
+      N.beds[name] = v = layer(buf, 'lowpass', name === 'courtyard' ? 5200 : 15000, -3, 0, period);
+      v.s.playbackRate.value = 0.95 + Math.random() * 0.09;
     }
-    const pk = peak * (0.8 + Math.random() * 0.2);
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(pk, at + Math.min(0.012, dur * 0.25));
-    g.gain.setValueAtTime(pk, at + dur * 0.5);
-    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    g.gain.setValueAtTime(0, at + dur + 0.004);
-    lastO = o; at += dur + gap;
+    level(v, target, name === 'rain' ? 0.19 : 0.58);
+    if (!target && v.g.gain.value < 0.0001) { v.s.stop(); delete N.beds[name]; }
   }
-  lastO.onended = () => { g.disconnect(); lp.disconnect(); p.disconnect(); };
+}
+
+// A call stays on its tree or in one patch of grass as the camera turns.
+// Change the phrase, pitch, rest and position independently.
+function call(name, x, z, gain) {
+  const prev = N.lastTake[name];
+  let take = Math.floor(Math.random() * (prev == null ? 4 : 3));
+  if (take >= prev) take++;
+  const b = soundBuf(name + '-' + take);
+  if (!b) return;
+  N.lastTake[name] = take;
+  const s = ctx.createBufferSource(), p = ctx.createStereoPanner(), g = ctx.createGain();
+  s.buffer = b; s.playbackRate.value = (name === 'meadow' ? 0.83 : 0.90) + Math.random() * 0.21;
+  g.gain.value = 0; s.connect(g); g.connect(p); p.connect(outside);
+  N.calls.push({ x, z, s, p, g, gain, end: ctx.currentTime + b.duration / s.playbackRate.value });
+  s.start();
+}
+function pointOutdoors(e, ear) {
+  const beds = N.beds;
+  if (beds.river) glide(beds.river.p.pan, e.bank, 0.1);
+  if (beds.leaves) glide(beds.leaves.p.pan, 0.6 * bearing(e.tx, e.tz, ear[0], ear[2], 6), 0.21);
+  if (beds.courtyard) glide(beds.courtyard.p.pan, 0.39 * bearing(e.rx, e.rz, ear[0], ear[2], 8), 0.22);
+  for (let i = N.calls.length - 1; i >= 0; i--) {
+    const c = N.calls[i];
+    if (ctx.currentTime >= c.end) { N.calls.splice(i, 1); continue; }
+    const dx = c.x - ear[12], dz = c.z - ear[14];
+    glide(c.p.pan, 0.83 * bearing(dx, dz, ear[0], ear[2], 4), 0.045);
+    const k = Math.max(0, 1 - Math.hypot(dx, dz) / 48);
+    glide(c.g.gain, ctx.currentTime < hushUntil ? 0 : c.gain * k, 0.043);
+  }
 }
 // Reuse the game's tyre and engine loops, pitched and filtered for a passing bus or rail car.
 // The second layer on rails is the narrower wheel resonance. The paired knocks follow speed.
@@ -170,7 +178,7 @@ function ripple(strength, pan, duration) {
   }
 }
 
-function ambTick(dt, ear, vehicles) {
+function ambTick(dt, ear, vehicles, storm = null) {
   if (!N) return;
   wakeSound(ctx);
   if ((probeT -= dt) <= 0) {
@@ -179,20 +187,23 @@ function ambTick(dt, ear, vehicles) {
     // Slow gusts drift across the stereo field. The higher rustle comes and goes
     // independently of the continuous air, more exposed by the bank and in parks.
     const t = ctx.currentTime, gust = 0.65 + 0.19 * Math.sin(t * 0.67) + 0.16 * Math.sin(t * 1.43) + Math.random() * 0.13;
-    const wind = (0.038 + 0.082 * e.open) * gust, drift = 0.31 * Math.sin(t * 0.47);
+    e.mix = landscape(e, timeI, gust, rainfall(ear[12], ear[14], storm));
+    surroundings(e.mix);
+    const wind = (0.029 + 0.055 * e.open) * gust, drift = 0.31 * Math.sin(t * 0.47);
     level(N.left, wind * (1 - drift), 0.7); level(N.right, wind * (1 + drift), 0.7);
     glide(N.left.f.frequency, 150 + 235 * gust, 0.85); glide(N.right.f.frequency, 190 + 260 * gust, 0.85);
-    level(N.leaves, 0.021 * gust ** 2 * e.open * (1 - 0.68 * e.road), 0.6);
+    level(N.leaves, (N.beds.leaves ? 0.003 : 0.021) * gust ** 2 * e.trees * (1 - 0.68 * e.road), 0.6);
     glide(N.leaves.p.pan, 0.66 * Math.sin(t * 0.35), 0.9);
-    level(N.traffic, (0.012 + e.road * 0.072 + e.bld * 0.07) * [1, 0.7, 0.35][timeI], 0.65);
+    level(N.traffic, e.mix.courtyard * (N.beds.courtyard ? 0.24 : 0.7), 0.65);
     glide(N.traffic.f.frequency, 115 + e.road * 145, 0.7);
-    level(N.wash, e.water * 0.084, 0.65);
+    level(N.wash, e.water * (N.beds.river ? 0.021 : 0.084), 0.65);
     if (!e.day) birdT = 3;
   }
   const e = last;
   if ((panT -= dt) <= 0) {
     const elapsed = Math.min(0.2, 0.08 - panT); panT = 0.08;
     e.bank = 0.72 * bearing(e.wx, e.wz, ear[0], ear[2], 2);
+    pointOutdoors(e, ear);
     glide(N.water.p.pan, e.bank, 0.09); glide(N.wash.p.pan, e.bank * 0.54, 0.09);
     glide(N.traffic.p.pan, 0.65 * bearing(e.rx, e.rz, ear[0], ear[2], 7), 0.09);
     const near = transitNear(vehicles, ear[12], ear[13], ear[14], ear[0], ear[2]);
@@ -201,15 +212,21 @@ function ambTick(dt, ear, vehicles) {
   if ((lapT -= dt) <= 0) {
     lapT = 0.38 + Math.random() * 1.1;
     const t = ctx.currentTime, lap = N.water.g.gain;
-    if (e.water > 0.2 && sheltered < 0.6 && SET.ambVol > 0) ripple(e.water, e.bank || 0, lapT);
+    if (!N.beds.river && e.water > 0.2 && sheltered < 0.6 && SET.ambVol > 0) ripple(e.water, e.bank || 0, lapT);
     glide(N.water.f.frequency, 530 + Math.random() * 790, 0.16);
-    lap.setTargetAtTime(e.water * (0.017 + Math.random() * 0.026), t, 0.1);
-    lap.setTargetAtTime(e.water * 0.005, t + lapT * 0.32, 0.22);
+    const spray = e.water * (N.beds.river ? 0.14 : 1);
+    lap.setTargetAtTime(spray * (0.017 + Math.random() * 0.026), t, 0.1);
+    lap.setTargetAtTime(spray * 0.005, t + lapT * 0.32, 0.22);
   }
-  if (e.day && e.open > 0.46 && e.road < 0.72 && sheltered < 0.6 && ctx.currentTime > hushUntil && (birdT -= dt) <= 0) {
-    birdT = (3.4 + Math.random() * 8) * (timeI === 1 ? 2 : 1);
-    bird(Math.random() * 1.6 - 0.8, 0.35 + Math.random() * 0.65, 0);
-    if (Math.random() < 0.3) bird(Math.random() * 1.6 - 0.8, 0.25 + Math.random() * 0.4, 0.6 + Math.random() * 1.4);
+  if (sheltered > 0.65 || SET.ambVol === 0 || ctx.currentTime < hushUntil) return;
+  if (e.mix.bird > 0.12 && (birdT -= dt) <= 0) {
+    birdT = (4.8 + Math.random() * 10) / Math.max(0.46, e.mix.bird);
+    call('songbirds', ...e.perch, 0.129 * e.mix.bird);
+  }
+  if (e.mix.cricket > 0.1 && (cricketT -= dt) <= 0) {
+    cricketT = 1.7 + Math.random() * 4.1;
+    const a = Math.random() * Math.PI * 2;
+    call('meadow', ear[12] + Math.cos(a) * 9, ear[14] + Math.sin(a) * 9, 0.084 * e.mix.cricket);
   }
 }
 function quiet() {
@@ -217,9 +234,9 @@ function quiet() {
   // Fade the whole old scene, including scheduled birds and wheel knocks, then retire
   // its loop sources. Re-entering immediately creates a separate gate.
   glide(N.gate.gain, 0, 0.045);
-  for (const voice of [N.left, N.right, N.leaves, N.water, N.wash, N.traffic]) voice.s.stop(ctx.currentTime + 0.3);
+  for (const voice of [N.left, N.right, N.leaves, N.water, N.wash, N.traffic, ...Object.values(N.beds), ...N.calls]) voice.s.stop(ctx.currentTime + 0.3);
   transitMix(0, null, 0); transitMix(1, null, 0);
-  probeT = panT = lapT = hushUntil = sheltered = 0; birdT = 2;
+  probeT = panT = lapT = hushUntil = sheltered = 0; birdT = 2; cricketT = 1;
   N = last = master = outside = null;
 }
 const ambStatus = () => ({ on: !!N, sheltered, ...(last || {}) });

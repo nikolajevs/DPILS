@@ -1,10 +1,8 @@
 /* ---------- the recorded sounds of the game ----------
-   Two CC0 sets live in sounds/ (see sounds/README.md):
-   – MP3: the gunshots and the hits of The Free Firearm Sound Library and Freesound, cut by tools/sounds.py;
-   – OGG: the steps, the debris of a hit by the material of the surface and the explosion of a grenade, by Kenney
-     (www.kenney.nl, "Impact Sounds" and "RPG Audio", CC0). Chrome and Firefox decode OGG themselves; where a browser
-     cannot (Safari) the buffer simply stays absent and the caller plays its own synthesis, as before the recordings.
-   Every function returns false when its buffers have not come yet: mp.js then synthesises the sound itself. */
+   See sounds/README.md for sources, the packing of the banks and the seamless loops.
+   The short MP3 takes play even on browsers without OGG support. Every bank may arrive
+   independently. While loading, keep the old layers and the procedural fallbacks. */
+import { shadow } from './sound-scene.mjs';
 import { roomProfile } from './acoustics.mjs';
 import { glassTakes } from './glass-sound.mjs';
 // The compressor controls sustained fire but can miss a simultaneous blast and shot.
@@ -32,11 +30,39 @@ const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
 const BUF = new Map(), PEAK = new Map();   // the decoded recordings; the moment of the loudest sample of each in its first 80 ms (s)
+// Fixed slots, with a silent guard at the end of each take. Split once at the
+// context's sample rate, so a change of pitch can never play the next take.
+const BANKS = { boots: [14, 0.5], hardware: [8, 0.5], report: [2, 1.8], songbirds: [4, 2.5], meadow: [4, 2.4] };
+const loading = new Set();
+let glassStarted = false;
+function storeSound(ctx, name, buf) {
+  if (BANKS[name]) {
+    const [count, span] = BANKS[name], rate = buf.sampleRate, n = Math.round(span * rate);
+    for (let i = 0; i < count; i++) {
+      const b = ctx.createBuffer(1, n, rate);
+      b.copyToChannel(buf.getChannelData(0).subarray(i * n, (i + 1) * n), 0);
+      storeSound(ctx, name + '-' + i, b);
+    }
+    return;
+  }
+  BUF.set(name, buf); PEAK.set(name, peakOf(buf));
+}
 function loadSounds(ctx) {
-  if (BUF.size || !ctx) return;
-  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
-  for (const n of NAMES) grab(n, 'mp3');
+  if (!ctx) return;
+  async function grab(name, ext) {
+    if (loading.has(name) || BUF.has(BANKS[name] ? name + '-0' : name)) return;
+    loading.add(name);
+    try {
+      const r = await fetch('sounds/' + name + '.' + ext);
+      if (r.ok) storeSound(ctx, name, await ctx.decodeAudioData(await r.arrayBuffer()));
+    } catch (e) { /* offline or unsupported format, keep the fallback */ }
+    finally { loading.delete(name); }
+  }
+  for (const n of ['boots', 'hardware', 'report', 'blast', ...NAMES]) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
+  for (const n of ['leaves', 'courtyard', 'river', 'rain', 'songbirds', 'meadow']) grab(n, 'mp3');
+  if (glassStarted) return;
+  glassStarted = true;
   // the takes of breaking glass, one at a time between other work (10 ms at most each)
   const todo = Object.entries(glassTakes).flatMap(([n, [k, make]]) => { GLASS_N.set(n.slice(6), k); return Array.from({ length: k }, (_, i) => [n + '-' + i, make]); });
   const next = () => { const t = todo.shift(); if (!t) return; const d = t[1](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); BUF.set(t[0], b); setTimeout(next, 15); };
