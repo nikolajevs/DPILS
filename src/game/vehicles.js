@@ -594,7 +594,10 @@ function carDsc() {
   if (!CAR.me) return;
   CAR.dsc = !CAR.dsc; try { localStorage.setItem('dpils.carDsc', CAR.dsc ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('cardrift', !CAR.dsc);
-  say(CAR.dsc ? 'DSC включена — машина держит дорогу' : 'DSC выключена — дрифт: газ и руль');
+  if (CAR.dsc) say('DSC включена — машина держит дорогу');
+  else say(TOUCH ? 'Дрифт — ведите джойстик по диагонали вперёд'
+    : 'Дрифт — ' + keyName(SET.keys.forward) + ' и ' + keyName(SET.keys.left) + ' / ' + keyName(SET.keys.right)
+      + ' · Бурнаут на месте — ' + keyName(SET.keys.forward) + ' + ' + keyName(SET.keys.back));
 }
 /* R: a car lying over is turned onto its wheels at once; one that has stood STUCK seconds under the gas (wedged between
    walls, hung on a ledge) is moved to the nearest free place, a street first. Not a way to travel: a car that can drive is not moved */
@@ -878,9 +881,14 @@ function carDrive(dt) {
   const now = performance.now();
   readyDents(c);
   turnedLook(now);
-  const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
-  const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
-  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc };
+  // The round stick normally gives only 71% gas and steering on the diagonal. In drift, let the forward
+  // diagonal reach both end stops together, keeping the distance from the centre for fine control.
+  const scale = !CAR.dsc && touch.mz > 0 ? Math.hypot(touch.mx, touch.mz) / Math.max(Math.abs(touch.mx), touch.mz) : 1;
+  const forward = keys.has(SET.keys.forward) || keys.has('ArrowUp'), back = keys.has(SET.keys.back) || keys.has('ArrowDown');
+  const f = Number(forward) - Number(back) + touch.mz * scale;
+  const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx * scale;
+  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc,
+    burnout: forward && back && !(c.sub > AQUA.stall) };
   if ((c.sub || 0) > AQUA.stall) { input.thr = 0; input.hand = false; }   // the water over the intake: the engine is dead
   if (CAR.free) setFree(c);
   // stuck: the pedals pressed, and no way made (1.2 m) for a while
@@ -1247,7 +1255,11 @@ function doors(c, own) {
 const SKID_MAX = 3000;
 const skidGeo = new THREE.BufferGeometry();
 {
-  const idx = new Uint32Array(SKID_MAX * 6); for (let i = 0; i < SKID_MAX; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
+  const idx = new Uint32Array(SKID_MAX * 6);
+  for (let i = 0; i < SKID_MAX; i++) {
+    const j = i * 4;
+    idx.set([j, j + 2, j + 1, j + 2, j + 3, j + 1], i * 6);   // skidQuad's strip faces up towards the driver
+  }
   skidGeo.setIndex(new THREE.BufferAttribute(idx, 1));
   skidGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SKID_MAX * 12), 3).setUsage(THREE.DynamicDrawUsage));
   skidGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SKID_MAX * 16), 4).setUsage(THREE.DynamicDrawUsage));
@@ -1266,7 +1278,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]], LEAF = [[0.24, 0.34, 0.12], [0.3, 0.38, 0.16]];
 function wheelFx(c, dt) {
   const sp = Math.hypot(c.v, c.vl || 0);
-  if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
+  const spinning = c.rearSlip && (c.rearSlip[0] > 0.2 || c.rearSlip[1] > 0.2);
+  if (!c.g.visible || c.air || (sp < 1.5 && !spinning) || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
   const S = CAR_SPEC[c.kind];
   const W = wheelSpots(c), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
   const vx = fx * c.v + lx * (c.vl || 0), vz = fz * c.v + lz * (c.vl || 0);

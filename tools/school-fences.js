@@ -20,6 +20,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { cutter } = require('./industry-fences.js');
+const { byHand } = require('./school-hand.js');
 
 const GREEN = '#2f5d3a', DARK = '#33393a';
 // school name → one entry per ring of schools.js: [kind, height, colour] or null; the Mapillary images it is from
@@ -217,7 +218,7 @@ module.exports = function schools({ cityFile, outFile, ways, nodes, nodeTags, pi
       prev = run;
     }
   }
-  Y.schoolWorks = works; Y.schoolGates = gates;
+  Y.schoolWorks = works; Y.schoolGates = gates; byHand(Y);
   fs.writeFileSync(outFile, '/* The yards of the blocks of flats from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/yards.js */\nwindow.YARDS = ' + JSON.stringify(Y) + ';\n');
   console.log(`${rings.filter(r => r.look).length} of ${rings.length} grounds fenced (${kinder} kindergartens): OSM ${(osmLen / 1000).toFixed(2)} km, outline ${runs0} runs ${(outLen / 1000).toFixed(2)} km, ${gates0} gates, ${wickets} wickets, ${gates.length - gates0 - wickets} OSM openings`);
 };

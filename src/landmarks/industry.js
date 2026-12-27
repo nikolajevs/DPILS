@@ -23,22 +23,23 @@ import { COVERED, MASONRY, onWorks, wallCover, worksGate } from './works-plan.mj
    cars up to its own top over the ground; the openings at gates, roads, paths and sidings are clear, with a pier on
    each side and the leaves of a gate rolled back beside the fence.
    The fences round the school grounds (tools/school-fences.js) are drawn the same way: YARDS.schoolWorks
-   [kind, height, points, colour] and YARDS.schoolGates [x, z, ux, uz, width, type, colour, height], kinds weld (welded
+   [kind, height, points, colour, pier, plinth] and YARDS.schoolGates [x, z, ux, uz, width, type, colour, height], kinds weld (welded
    wire panels), bars and chain (chain-link without the barbed wire), in the colour of the photos.
    And the fences and walls of the rest of the city (tools/city-fences.js): YARDS.city and YARDS.cityGates
    [x, z, ux, uz, width, type, colour, height, kind, pier], with the kinds of the photos of the city
    (tools/fence-photos.js): smooth concrete panels between pilasters (slab), cast concrete sections (euro), rendered
-   walls (plaster), split-face blocks (block), rubble stone, close boards, horizontal slats, pickets, post and rail;
+   walls (plaster), split-face blocks (block), rubble stone, close boards, horizontal slats, pickets, post and rail, low frames
+   of steel tube (frame, set by hand: tools/school-hand.js);
    piers of brick, stone, blocks or render between the bays and a plinth under the infill where the photos show them.
    One atlas, a row to a kind over a white strip for the posts and the piers; the wire, the bars, the sheet, the
    boards, the render and the blocks are pale in it and take their colour from the vertices. Tiles of TILE metres,
    built near the eye only (src/landmarks/lazy-tiles.js, worksLod from updateLod in post.js); the walk of every bay is
    set up at the load. */
 const TILE = 400;
-const ROWS = ['panel', 'brick', 'sheet', 'mesh', 'bars', 'weld', 'slab', 'plaster', 'stone', 'boards', 'pickets', 'slats', 'rail', 'euro', 'block'];
-const RH = 160, AH = 2560, WHITE_V = 0.5 / AH, RV = RH / AH;   // a row of the atlas, the atlas, the white strip under the rows
+const ROWS = ['panel', 'brick', 'sheet', 'mesh', 'bars', 'weld', 'slab', 'plaster', 'stone', 'boards', 'pickets', 'slats', 'rail', 'euro', 'block', 'frame'];
+const RH = 160, AH = 2720, WHITE_V = 0.5 / AH, RV = RH / AH;   // a row of the atlas, the atlas, the white strip under the rows
 // metres between posts, and of one texture repeat
-const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5, slab: 3, plaster: 4, stone: 3, boards: 2.5, pickets: 2.5, slats: 2.5, rail: 2.5, euro: 2, block: 3 };
+const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5, slab: 3, plaster: 4, stone: 3, boards: 2.5, pickets: 2.5, slats: 2.5, rail: 2.5, euro: 2, block: 3, frame: 2.4 };
 const ROWM = 2;   // metres of wall one row of masonry shows (brick, blocks, stone, render): lower walls show its foot
 const COURSED = new Set(['brick', 'block', 'stone', 'plaster']);
 // WORKS_TAG (src/world/climb-tags.mjs): the COL tag of these fences, which the body climbs over however tall
@@ -47,7 +48,7 @@ const WHITE = [255, 255, 255];
 const CONC = hb('#9d9a93'), BRICK = hb('#8e4a36'), STEEL = hb('#59605f'), WIRE = hb('#6f7475'), STRIPE = hb('#c9b13a'), COPING = hb('#6d6a64');
 // the colour of the pale rows when the entry gives none
 const TINT = { mesh: hb('#9aa0a2'), bars: hb('#4c5551'), weld: hb('#2f5d3a'), sheet: hb('#668a6c'), plaster: hb('#d9d5cc'), boards: hb('#7a5a40'),
-  pickets: hb('#7a5a40'), slats: hb('#7a4a32'), rail: hb('#a9aeae'), block: hb('#d8d2c2') };
+  pickets: hb('#7a5a40'), slats: hb('#7a4a32'), rail: hb('#a9aeae'), block: hb('#d8d2c2'), frame: hb('#a3a8aa') };
 // the piers and plinths: the row of their material, its colour
 const MAT = { brick: ['brick', null], stone: ['stone', null], block: ['block', '#b9b4aa'], plaster: ['plaster', '#d9d5cc'] };
 
@@ -167,6 +168,11 @@ const PAINT = {
       g.fillStyle = gr; g.fillRect(0, y, 512, t);
     }
   },
+  // a low frame of square tube between two posts, held to them by a stub on either side (along the walk of Parādes iela)
+  frame(g) {
+    g.fillStyle = '#f4f4f4'; g.fillRect(26, 2, 460, 11); g.fillRect(26, 2, 10, 128); g.fillRect(476, 2, 10, 128); g.fillRect(0, 54, 30, 11); g.fillRect(482, 54, 30, 11);
+    g.fillStyle = '#c4c4c4'; g.fillRect(26, 119, 460, 11);
+  },
   // cast concrete sections ("euro fence"): four slabs one over the other, an arcade over three of stone relief
   euro(g) {
     g.fillStyle = '#c9c5bc'; g.fillRect(0, 0, 512, RH);
@@ -227,7 +233,7 @@ function tbox(T, cx, cz, ux, uz, ha, hb2, y0, y1, k, tint, cap) {
   }
   T.q(P(-1, -1, y1), P(1, -1, y1), P(1, 1, y1), P(-1, 1, y1), [0, 1, 0], WHITE_UV, cap);
 }
-const material = ([m, c]) => { const [r, d] = MAT[m] || MAT.plaster; const tint = c ? hb(c) : d ? hb(d) : WHITE; return { k: ROWS.indexOf(r), tint, cap: m === 'brick' ? COPING : m === 'stone' ? hb('#8f8a82') : sh(tint, 0.9) }; };
+const material = ([m, c, rad]) => { const [r, d] = MAT[m] || MAT.plaster; const tint = c ? hb(c) : d ? hb(d) : WHITE; return { r: rad || 0.19, k: ROWS.indexOf(r), tint, cap: m === 'brick' ? COPING : m === 'stone' ? hb('#8f8a82') : sh(tint, 0.9) }; };
 
 // how an entry [kind, height, points, colour, pier, plinth] is drawn
 function lookOf([kind0, h, , colour, pier, plinth]) {
@@ -235,11 +241,11 @@ function lookOf([kind0, h, , colour, pier, plinth]) {
   const tint = colour ? hb(colour) : TINT[kind] || WHITE, masonry = MASONRY.has(kind);
   const post = kind === 'brick' ? sh(BRICK, 0.9) : kind === 'panel' ? CONC : kind === 'slab' ? hb('#a9a69f') : kind === 'euro' ? hb('#bdb9b1')
     : masonry ? sh(tint, 0.9) : kind === 'rail' ? sh(tint, 0.9) : /^(boards|slats|pickets|sheet)$/.test(kind) ? sh(tint, 0.65) : colour ? sh(tint, 0.85) : STEEL;
-  const pr = kind === 'brick' ? 0.25 : kind === 'panel' ? 0.13 : kind === 'slab' ? 0.12 : kind === 'euro' ? 0.1 : kind === 'weld' ? 0.04 : kind === 'rail' || kind === 'boards' ? 0.06 : 0.05;
-  const ph = kind === 'panel' ? h + 0.1 : kind === 'brick' ? h + 0.15 : kind === 'slab' ? h + 0.08 : kind === 'euro' ? h + 0.12 : kind === 'pickets' ? h - 0.04 : h + 0.05;
+  const pr = kind === 'brick' ? 0.25 : kind === 'panel' ? 0.13 : kind === 'slab' ? 0.12 : kind === 'euro' ? 0.1 : kind === 'weld' ? 0.04 : kind === 'rail' || kind === 'boards' ? 0.06 : kind === 'frame' ? 0.032 : 0.05;
+  const ph = kind === 'panel' ? h + 0.1 : kind === 'brick' ? h + 0.15 : kind === 'slab' ? h + 0.08 : kind === 'euro' ? h + 0.12 : kind === 'pickets' ? h - 0.04 : kind === 'frame' ? h + 0.12 : h + 0.05;
   const pl = plinth ? { h: plinth[0], ...material(plinth.slice(1)) } : null;
   const foot = pl ? pl.h : masonry || kind === 'rail' ? BASE : kind === 'sheet' || kind === 'boards' || kind === 'slats' ? 0.05 : 0.08;
-  return { kind, k, h, tint, post, pr, ph, foot, pl, pier: pier ? material(pier) : null, wire: kind0 === 'mesh', masonry,
+  return { kind, k, h, tint, post, pr, ph, foot, pl, pier: pier ? material(pier) : null, wire: kind0 === 'mesh' && !plinth, whole: kind === 'frame', masonry,
     posts: !/^(plaster|block|stone)$/.test(kind), coping: kind === 'brick' ? COPING : /^(plaster|block|stone)$/.test(kind) ? sh(tint, 0.86) : null,
     r: kind === 'brick' ? 0.2 : masonry || pier ? 0.15 : 0.1, span: SPAN[kind] };
 }
@@ -247,7 +253,7 @@ function lookOf([kind0, h, , colour, pier, plinth]) {
 let E = [], LOOK = [];
 // a post or pier of the look L at (x, z), the fence along tx, tz
 function postAt(T, G, L, x, z, tx, tz, end) {
-  if (L.pier) { const p = L.pier; tbox(T, x, z, tx, tz, 0.19, 0.19, BASE, L.h + 0.12, p.k, p.tint, p.cap); box(G, x, z, tx, tz, 0.23, 0.23, L.h + 0.12, L.h + 0.18, p.cap); return; }
+  if (L.pier) { const p = L.pier; tbox(T, x, z, tx, tz, p.r, p.r, BASE, L.h + 0.12, p.k, p.tint, p.cap); if (p.r > 0.15) box(G, x, z, tx, tz, p.r + 0.04, p.r + 0.04, L.h + 0.12, L.h + 0.18, p.cap); return; }
   if (!L.posts) { if (end) box(G, x, z, tx, tz, 0.15, 0.15, BASE, L.h + 0.06, L.coping); return; }   // a wall: its end only
   box(G, x, z, tx, tz, L.pr, L.kind === 'slab' ? 0.16 : L.pr, BASE, L.ph, L.post);
   if (L.kind === 'brick') box(G, x, z, tx, tz, L.pr + 0.04, L.pr + 0.04, L.ph, L.ph + 0.08, COPING);
@@ -261,7 +267,7 @@ function drawRec(T, G, { e, i, j0, j1, u0, end, id }, marks) {
   const top = 1 - L.k * RV, [vb, vt] = vOf(L.k, L.foot, L.h, COURSED.has(L.kind)), bottom = COURSED.has(L.kind) ? vb : top - RV;
   let u = u0;
   for (let j = j0; j < j1; j++) {
-    const x0 = ax + tx * w * j, z0 = az + tz * w * j, x1 = x0 + tx * w, z1 = z0 + tz * w, u1 = u + w / L.span, i0 = T.i.length;
+    const x0 = ax + tx * w * j, z0 = az + tz * w * j, x1 = x0 + tx * w, z1 = z0 + tz * w, u1 = u + (L.whole ? 1 : w / L.span), i0 = T.i.length;
     T.q([x0, L.foot, z0], [x1, L.foot, z1], [x1, L.h, z1], [x0, L.h, z0], [tz, 0, -tx], [u, bottom, u1, bottom, u1, COURSED.has(L.kind) ? vt : top, u, COURSED.has(L.kind) ? vt : top], L.tint);
     // the barbed wire of chain-link, on its arms: seen from the side, thin bands
     if (L.wire) for (const k of [1, 2, 3]) { const wx = tz * 0.13 * k, wz = -tx * 0.13 * k, y = L.h + 0.07 * k; T.q([x0 + wx, y, z0 + wz], [x1 + wx, y, z1 + wz], [x1 + wx, y + 0.014, z1 + wz], [x0 + wx, y + 0.014, z0 + wz], [tz, 0, -tx], WHITE_UV, WIRE); }
@@ -318,7 +324,7 @@ async function lmWorks() {
         const id = COL.s.length / 6; addBay(id, L.kind, { solid: !!(L.pier || L.pl), joined: i + j > 0 });
         solid(x0, z0, x0 + tx * w, z0 + tz * w, L.r, L.h);
         if (!rec || rec.t !== t) { rec = { t, e, i, j0: j, j1: j, u0: u, end: false, id }; t.recs.push(rec); }
-        rec.j1 = j + 1; u += w / L.span;
+        rec.j1 = j + 1; u += L.whole ? 1 : w / L.span;
       }
       if (rec && i + 4 >= pts.length) rec.end = true;
     }

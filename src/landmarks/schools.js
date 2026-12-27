@@ -6,6 +6,7 @@ import { LMM, lmStd } from './index.js';
 import { lmFlag } from './university.js';
 import { fillPoly, groundMesh, schGrounds } from './school-grounds.js';
 import { lmMiera57 } from './miera57.js';
+import { lmSaskana } from './saskana.js';
 import { band, flatPlain, flatRoof, roofFace, tileOf, vband } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
 import { BLD, M_ASPH, M_MARK, M_PAVE, ROAD, inBuilding } from '../world/data.js';
@@ -59,7 +60,7 @@ const SPEC = {
   w628607811: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS VALSTSPILSĒTAS VIDUSSKOLA' },                     // Kauņas iela 8
   w180328966: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS ZINĀTŅU VIDUSSKOLA' },                          // Raiņa iela 30 (3. school)
   w814014335: { kit: 'soviet', wall: 'sil', accent: 'frame', sign: 'DAUGAVPILS ZINĀTŅU VIDUSSKOLA' },                         // 18. novembra iela 47 (9. school)
-  w130278828: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS SASKAŅAS PAMATSKOLA' },                          // Parādes iela 7
+  w130278828: { kit: 'saskana', height: 13 },                                                                                // Parādes iela 7, drawn from photographs in saskana.js
   w179494904: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS 8. PAMATSKOLA' },                               // Ūdens iela 24
   w129150689: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS TEHNOLOĢIJU VIDUSSKOLA-LICEJS' },               // Tautas iela 59
   w129571404: { kit: 'soviet', wall: 'sil', accent: 'band' }, w129571405: { kit: 'soviet', wall: 'sil', accent: 'band' },     // Stropi
@@ -96,10 +97,10 @@ function schClaim(id, rec, rings, outer, bb, bid) {
   for (const b of SB) {
     if (bb[2] < b.bb[0] || bb[0] > b.bb[2] || bb[3] < b.bb[1] || bb[1] > b.bb[3]) continue;
     const p = inner(outer); if (!pip(p[0], p[1], b.ring)) continue;
-    const h = b.spec.height || rec[1] / 10, floors = b.spec.floors || Math.max(1, rec[5]), pitched = rec[4] >= 16 && !['soviet', 'iespeju', 'manege'].includes(b.spec.kit);
+    const h = b.spec.height || rec[1] / 10, floors = b.spec.floors || Math.max(1, rec[5]), pitched = rec[4] >= 16 && !['soviet', 'iespeju', 'manege', 'saskana'].includes(b.spec.kit);
     const part = { id, rings, outer, bb, h, floors, pitched, gbc: STATE.GBC, b };
     b.parts.push(part);
-    if (b.spec.kit === 'manege') BLD[bid].top = h;
+    if (b.spec.kit === 'manege' || b.spec.kit === 'saskana') BLD[bid].top = h;
     else schRoof(part, rec);
     return true;
   }
@@ -583,6 +584,7 @@ function lmSchools(K, litPatch) {
   for (const b of SB) {
     if (!b.parts.length) continue;
     if (b.spec.kit === 'miera57') { STATE.GBC = b.parts[0].gbc; lmMiera57(K, b, litPatch); STATE.GBC = null; continue; }
+    if (b.spec.kit === 'saskana') { STATE.GBC = b.parts[0].gbc; lmSaskana(K, { T: SCHT, det: KS.det, lit }); STATE.GBC = null; continue; }
     const hasPorch = b.spec.kit === 'soviet' || b.spec.kit === 'iespeju', main = hasPorch ? chooseMain(b) : null; b.main = main;
     for (const e of b.parts) { STATE.GBC = e.gbc;
       if (b.spec.kit === 'manege') schManege(K, b, e);

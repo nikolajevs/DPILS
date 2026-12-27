@@ -19,7 +19,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
-import { ARC_H, BEAM_H, makeColumn } from './holy-light.js';
+import { BEAM_H, makeColumn } from './holy-light.js';
+import { makeCrown } from './holy-crown.js';
+import { firstNote, lastNote, makeVictory, victoryLights } from './holy-victory.js';
 import { edgePoint } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -42,8 +44,8 @@ export function holyReloadMul() { return myBuffs().reload ? S.buffs.reload : 1; 
 // the confession of each temple decides the roof of its altar (the order of HOLY.temples)
 const STYLE = ['orth', 'cath', 'luth', 'old'];
 const ICO = { dmg: 'M6 3l12 12M18 3L6 15M4 17l3 3M17 4l3 3', regen: 'M12 5v14M5 12h14', speed: 'M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z', reload: 'M4 12a8 8 0 1 1 2.3 5.7M4 12V7m0 5h5' };
-const CROWN_H = 80, CROWN_S = 1.5;   // the crown over the hill (and its scale)
-const POINT_TOP = CROWN_H + 14;   // the way to the hill hangs over the tips of the crown
+const CROWN_H = 80;
+const POINT_TOP = CROWN_H + 21;   // the way to the hill hangs over the tips of the crown
 
 /* ---------- the shaders (the columns have their own in holy-light.js) ---------- */
 // the ring on the ground: draped over the slope by the terrain height of the city (terrain.js puts terrainH into the
@@ -91,34 +93,7 @@ const MOTE_VS = [
   '}',
 ].join('\n');
 const MOTE_FS = 'uniform vec3 uColor; uniform float uOpacity; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; float g = pow(max(0.0, 1.0 - d * 2.0), 2.0); gl_FragColor = vec4(uColor * (1.0 + g), g * vA * uOpacity); }';
-// the crown over the hill and the arcs to it: light with a rim (the fresnel of the view), the crown filled from below
-// as the hold runs, pulses flowing along the arcs towards the crown
-const HOLO_VS = 'varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec2 vUv; void main(){ vUv = uv; vL = position; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }';
-const CROWN_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uGlow; uniform float uFill;',
-  'varying vec3 vN; varying vec3 vV; varying vec3 vL;',
-  'void main(){',
-  '  float rim = pow(clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.0);',
-  '  float scan = 0.8 + 0.2 * sin(vL.y * 3.0 - uTime * 2.0);',
-  '  float filled = step(vL.y, mix(-2.4, 9.0, uFill)) * step(0.001, uFill);',
-  '  float a = (0.32 + 0.6 * rim) * scan * uGlow + filled * (0.3 + 0.3 * rim);',
-  '  gl_FragColor = vec4(uColor * (0.8 + 0.5 * rim + filled * 0.6), clamp(a, 0.0, 0.95));',
-  '}',
-].join('\n');
-const ARC_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uOn;',
-  'varying vec3 vN; varying vec3 vV; varying vec2 vUv;',
-  'void main(){',
-  '  float edge = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 1.2);',
-  '  float pulse = smoothstep(0.75, 1.0, fract(vUv.x * 5.0 - uTime * 0.9));',
-  '  float ends = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);',
-  '  float a = uOn * (0.35 + 0.65 * pulse) * (0.35 + 0.65 * edge) * ends;',
-  '  if (a < 0.005) discard;',
-  '  gl_FragColor = vec4(uColor * (0.9 + 0.6 * pulse), a);',
-  '}',
-].join('\n');
-const glow = (vs, fs, uniforms, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...extra });   // light added to what is behind the motes
-const tint = (vs, fs, uniforms, extra) => glow(vs, fs, uniforms, { blending: THREE.NormalBlending, ...extra });   // coloured light that keeps its colour against a bright day sky (the crown, the arcs)
+const glow = (vs, fs, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
 /* ---------- the altar: stone, roof, gilding (made once, shared by the four and kept for the next race) ---------- */
 let MAT = null;
@@ -269,33 +244,12 @@ function buildPoint(pt) {
   const motes = new THREE.Points(moteGeo, glow(MOTE_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 0.9 }, uSize: { value: 0.55 }, uH: { value: 9 }, uOpacity: { value: 0.7 } }));
   motes.frustumCulled = false; motes.userData.noProbe = true; base.add(motes);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true;
-  return { group: g, base, ring, column, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0 };
+  return { group: g, base, ring, column, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, bellColor: null };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
-function crownGeo() {
-  const parts = [new THREE.CylinderGeometry(9, 9, 3.2, 56, 1, true), new THREE.TorusGeometry(9, 0.55, 8, 56).rotateX(Math.PI / 2).translate(0, -1.6, 0), new THREE.TorusGeometry(9, 0.4, 8, 56).rotateX(Math.PI / 2).translate(0, 1.6, 0)];
-  for (let k = 0; k < 8; k++) {
-    const a = k / 8 * Math.PI * 2, b = a + Math.PI / 8;
-    parts.push(new THREE.ConeGeometry(1.25, 6.2, 10).translate(Math.cos(a) * 9, 4.7, Math.sin(a) * 9));
-    parts.push(new THREE.SphereGeometry(0.85, 12, 8).translate(Math.cos(a) * 9, 8.4, Math.sin(a) * 9));
-    parts.push(new THREE.ConeGeometry(0.7, 3.0, 8).translate(Math.cos(b) * 9, 3.1, Math.sin(b) * 9));
-  }
-  return mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)));
-}
 function buildCrown(points) {
-  const H = S.hill, cy = terrainH(H.cx, H.cz) + CROWN_H;
-  const crown = new THREE.Mesh(crownGeo(), tint(HOLO_VS, CROWN_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uGlow: { value: 0.6 }, uFill: { value: 0 } }, { side: THREE.DoubleSide }));
-  crown.position.set(H.cx, cy, H.cz); crown.scale.setScalar(CROWN_S); crown.renderOrder = 21; crown.frustumCulled = false; Object.assign(crown.userData, { noProbe: true, round: 14 * CROWN_S });
-  const arcs = points.map(pt => {
-    const vis = pt.vis, ax = pt.x, az = pt.z, ay = vis.gy + vis.top + ARC_H;
-    const dx = ax - H.cx, dz = az - H.cz, l = Math.hypot(dx, dz) || 1;
-    const end = new THREE.Vector3(H.cx + dx / l * 9.2 * CROWN_S, cy - 1.6 * CROWN_S, H.cz + dz / l * 9.2 * CROWN_S), start = new THREE.Vector3(ax, ay, az);
-    const mid = start.clone().add(end).multiplyScalar(0.5); mid.y = Math.max(start.y, end.y) + 22;
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 48, 0.8, 8, false), tint(HOLO_VS, ARC_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOn: { value: 0 } }, { side: THREE.DoubleSide }));
-    tube.renderOrder = 21; tube.userData.noProbe = true;
-    return tube;
-  });
-  return { crown, arcs, col: NEUTRAL.clone(), glow: 0.6, fill: 0 };
+  const { cx, cz } = S.hill;
+  return makeCrown(cx, terrainH(cx, cz) + CROWN_H, cz, points, NEUTRAL);
 }
 // Joining during an event needs the entire set of shaders at once. One point and one arc cover them
 // without starting the event, adding HUD labels or changing the server's state.
@@ -303,14 +257,16 @@ export function holySample() {
   const pt = { ...HOLY.temples[0], i: 0 };
   pt.vis = buildPoint(pt);
   const { crown, arcs } = buildCrown([pt]);
-  return new THREE.Group().add(pt.vis.group, pt.vis.base, pt.vis.ring, crown, ...arcs);
+  const sample = new THREE.Group().add(pt.vis.group, pt.vis.base, pt.vis.ring, crown, ...arcs);
+  if (!reduceMotion) sample.add(makeVictory(NEUTRAL).root);
+  return sample;
 }
 /* The shaders of the race are compiled beside the page (compileAsync: KHR_parallel_shader_compile) before the altars
    are first drawn: drawn at once, the call to the hill stopped the game while the browser compiled them. They are
    compiled for a target, as the scene is drawn (into the float target of post.js; straight to the screen without it). */
 let probe = null;
 function reveal(roots) {
-  for (const r of roots) r.visible = false;
+  for (const r of roots) r.visible = r.userData.ready = false;
   let done;
   try {
     if (POST && !probe) probe = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
@@ -318,7 +274,13 @@ function reveal(roots) {
     renderer.setRenderTarget(POST ? probe : null);
     try { done = Promise.all(roots.map(r => renderer.compileAsync(r, camera, scene))); } finally { renderer.setRenderTarget(prev); }
   } catch (e) { done = Promise.resolve(); }
-  done.catch(() => {}).then(() => { for (const r of roots) r.visible = r.userData.ready = true; });
+  done.catch(() => {}).then(() => {
+    for (const r of roots) {
+      r.userData.ready = true;
+      if (r.parent) r.visible = true;
+      else drop(r);   // a reset can remove the root while compileAsync is still polling its program
+    }
+  });
 }
 function build() {
   const fresh = [];
@@ -333,11 +295,29 @@ function build() {
 }
 function drop(o) {
   scene.remove(o);
+  if (o.userData.ready === false) return;
   o.traverse(x => { if (x.geometry) x.geometry.dispose(); const ms = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : []; for (const m of ms) if (!m.userData.shared) m.dispose(); });
 }
-function clearHoly() {
-  for (const pt of S.points) if (pt.vis) { drop(pt.vis.group); drop(pt.vis.base); drop(pt.vis.ring); pt.vis.label.remove(); pt.vis = null; }
-  if (S.crown) { drop(S.crown.crown); for (const a of S.crown.arcs) drop(a); S.crown = null; }
+let finale = null;
+function stopFinale() {
+  if (!finale) return;
+  for (const root of finale.roots) drop(root);
+  finale = null;
+  $('holyFlash').hidden = true;
+}
+function clearHoly(end) {
+  stopFinale();
+  // holyWin and holyEnd arrive together. Only a confirmed win leaves the lights in the scene.
+  if (end?.reason === 'win' && S.crown) {
+    finale = victoryLights(S.points, S.crown, ownerColor(end.winner), performance.now());
+    if (finale.sky) scene.add(finale.sky);
+  }
+  for (const pt of S.points) if (pt.vis) {
+    drop(pt.vis.base); drop(pt.vis.ring); pt.vis.label.remove();
+    if (!finale) { drop(pt.vis.group); pt.vis = null; }
+  }
+  if (S.crown && !finale) { drop(S.crown.crown); for (const a of S.crown.arcs) drop(a); }
+  S.crown = null;
   S.on = false; S.points = []; S.hold = null; S.flashes = []; S.enlisted = 0;
   $('holyHud').hidden = true; $('holyFlash').hidden = true; $('holyPoint').hidden = true; $('holyIn').hidden = true;
   document.body.classList.remove('holy');
@@ -346,6 +326,7 @@ function clearHoly() {
 /* ---------- the state from the server ---------- */
 export function setHoly(m) {
   if (!m) return;
+  stopFinale();
   const first = !S.on || S.id !== m.id;
   if (S.on && S.id !== m.id) clearHoly();
   S.on = true; S.id = m.id; S.left = m.left; S.recvAt = performance.now(); S.capR = m.capR; S.capMs = m.capMs; S.holdMs = m.holdMs; S.hold = m.hold;
@@ -404,16 +385,17 @@ function strike(i, vol, delay) {
 }
 export function holyBell(m) {
   const pt = S.points.find(p => p.i === m.i);
-  if (pt && pt.vis) { pt.vis.swing = 1; pt.vis.flash = 1; pt.vis.wave = 0.001; pt.vis.burst = 1; pt.vis.column.strike(ownerColor(m.side)); }
+  if (pt?.vis) {
+    const { vis } = pt;
+    vis.swing = 1; vis.flash = 1; vis.wave = 0.001; vis.burst = 1;
+    vis.bellColor = ownerColor(m.side);
+  }
   S.flashes.push({ i: m.i, at: performance.now(), side: m.side });
   strike(m.i, 1, 0); strike(m.i, 0.55, 0.85);   // the bell swings twice
 }
-export function holyWin(m) {
-  for (const pt of S.points) if (pt.vis) { pt.vis.swing = 1; pt.vis.flash = 1; pt.vis.wave = 0.001; pt.vis.burst = 1; }
-  for (let k = 0; k < 4; k++) strike(k, 0.9, k * 0.22);   // a peal: the four notes spell a chord
-  for (let k = 0; k < 4; k++) strike(k, 0.7, 1.3 + k * 0.16);
-  S.flashes.push({ i: -1, at: performance.now(), side: m.side });
-  if (!reduceMotion) { const f = $('holyFlash'); f.hidden = false; f.style.opacity = '0.5'; setTimeout(() => { f.style.opacity = '0'; setTimeout(() => { f.hidden = true; }, 400); }, 260); }
+export function holyWin() {
+  for (let k = 0; k < 4; k++) strike(k, 0.9, firstNote(k));
+  for (let k = 0; k < 4; k++) strike(k, 0.7, lastNote(k));
 }
 
 /* ---------- the frame ---------- */
@@ -426,7 +408,10 @@ function tickPoint(pt, vis, dt, t) {
   vis.swing = Math.max(0, vis.swing - dt * 0.45);
   vis.flash = Math.max(0, vis.flash - dt * 1.4);
   vis.burst = Math.max(0, vis.burst - dt * 0.6);
-  if (vis.wave > 0) vis.wave = vis.wave + dt * 0.55 >= 1 ? 0 : vis.wave + dt * 0.55;
+  if (vis.wave > 0) {
+    vis.wave += dt * 0.55;
+    if (vis.wave >= 1) { vis.wave = 0; vis.bellColor = null; }
+  }
   const capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
   const d = Math.hypot(pt.x - P.x, pt.z - P.z);
   vis.column.tick(dt, d, t - S.startAt / 1000, vis, capturing ? ownerColor(pt.progSide) : null, !!pt.owner);
@@ -445,22 +430,15 @@ function tickPoint(pt, vis, dt, t) {
   if (!reduceMotion && d < 260) vis.banners.forEach((b, k) => waveBanner(b, t, pt.i * 1.7 + k * 0.9));
   return d;
 }
-function tickCrown(dt, t) {
-  const C = S.crown; if (!C) return;
-  const H = S.hill, hold = S.hold, hc = hold ? (hold.side === ME.unit ? GOLD : RUST) : NEUTRAL;
-  C.col.lerp(hc, Math.min(1, dt * 3));
-  const now = performance.now(), hl = hold ? Math.max(0, hold.left - (now - S.recvAt)) : 0;
-  C.fill += ((hold ? 1 - hl / S.holdMs : 0) - C.fill) * Math.min(1, dt * 4);
-  C.glow += ((hold ? 1.25 : 0.55 + 0.1 * S.points.filter(p => p.owner).length) - C.glow) * Math.min(1, dt * 3);
-  const cu = C.crown.material.uniforms; cu.uColor.value.copy(C.col); cu.uTime.value = t; cu.uGlow.value = C.glow; cu.uFill.value = C.fill;
-  C.crown.rotation.y += dt * (hold ? 0.5 : 0.15) * (reduceMotion ? 0.2 : 1);
-  C.crown.position.y = terrainH(H.cx, H.cz) + CROWN_H + (reduceMotion ? 0 : Math.sin(t * 0.8) * 1.2);
-  S.points.forEach((pt, k) => {
-    const a = C.arcs[k]; if (!a) return; const u = a.material.uniforms;
-    u.uColor.value.copy(pt.vis ? pt.vis.col : NEUTRAL); u.uTime.value = t; u.uOn.value += ((pt.owner ? (hold ? 1 : 0.65) : 0) - u.uOn.value) * Math.min(1, dt * 3); if (a.userData.ready) a.visible = u.uOn.value > 0.004;   // its shader draws nothing below that
-  });
-}
 export function holyTick(dt) {
+  if (finale) {
+    if (!finale.tick(dt, performance.now(), P)) stopFinale();
+    else if (!reduceMotion) {
+      const f = $('holyFlash');
+      f.hidden = false;
+      f.style.opacity = String(finale.glow);
+    }
+  }
   if (!S.on) return;
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));
@@ -473,9 +451,11 @@ export function holyTick(dt) {
   const subEl = $('holySub'); if (subEl.textContent !== sub) subEl.textContent = sub;
   // the hold countdown
   const holdEl = $('holyHold');
+  let fill = null;
   if (S.hold) {
     holdEl.hidden = false;
     const hl = Math.max(0, S.hold.left - (now - S.recvAt));
+    fill = 1 - hl / S.holdMs;
     write($('holyHoldT'), fmt(hl));
     holdEl.classList.toggle('mine', S.hold.side === ME.unit);
     const hn = $('holyHoldName'); const nm = S.hold.side === ME.unit ? 'Вы держите все храмы' : (S.hold.name || 'Соперник') + ' держит все храмы';
@@ -508,7 +488,7 @@ export function holyTick(dt) {
       vis.label.style.transform = 'translate(-50%,-100%) translate(' + ((V.x + 1) / 2 * w).toFixed(0) + 'px,' + ((1 - V.y) / 2 * h).toFixed(0) + 'px)';
     } else hide(vis.label);
   }
-  tickCrown(dt, t);
+  S.crown?.tick(dt, S.points, ownerColor(S.hold?.side), fill, held);
   pointTick(away, dHill, w, h);
 }
 /* The way to the hill while you are away: a medallion with the crown, its four gems the four altars in their holders'
