@@ -3,7 +3,7 @@ import { F, holds } from './plan.mjs';
 import { DIR } from './things.mjs';
 
 /* ---------- the pen the rooms of Vienības nams are drawn with ----------
-   Everything is drawn in the frame of the house, [u, v, y], y absolute, into the vertices of surface.js. The light of each
+   And those of the church of St Peter (src/petera/), in its own frame. Everything is drawn in the frame of the house, [u, v, y], y absolute, into the vertices of surface.js. The light of each
    vertex is worked out here once, from the windows and the lamps of its room (Light): no lamp of a room is a light of the
    scene. */
 const TAU = 2 * Math.PI, byte = x => Math.max(0, Math.min(255, Math.round(255 * Math.sqrt(Math.max(0, x) / 4))));
@@ -30,7 +30,7 @@ class Light {
 const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 class Pen {
-  constructor(B) { this.B = B; this.light = null; this.cube = null; this.ao = null; this.o = null; }
+  constructor(B, frame = F) { this.B = B; this.F = frame; this.light = null; this.cube = null; this.ao = null; this.o = null; }
   // the light of the room from now on, for each vertex; ao(u, v, y): how much the corners take
   room(light, ao = null) { this.light = light; this.cube = null; this.ao = ao; this.o = null; this.B.A[2] = light.warm; }
   // the light of a small thing at (u, v, y): worked out once, from six sides
@@ -44,7 +44,7 @@ class Pen {
     let day, lamp;
     if (this.cube) { const c = this.cube, x = m[0] * m[0], z = m[1] * m[1], h = m[2] * m[2], X = c[m[0] > 0 ? 0 : 1], Z = c[m[1] > 0 ? 2 : 3], H = c[m[2] > 0 ? 4 : 5], foot = o ? 0.55 + 0.45 * Math.min(1, p[2] / 0.45) : 1, a = m[2] > 0.7 ? 1 : foot; day = (x * X[0] + z * Z[0] + h * H[0]) * a; lamp = (x * X[1] + z * Z[1] + h * H[1]) * a; }
     else { [day, lamp] = this.light.at(u, v, y, m); if (this.ao) { const a = this.ao(u, v, y); day *= a; lamp *= 0.35 + 0.65 * a; } }
-    const A = this.B.A, [x, z] = lmW(F, u, v); A[0] = byte(day); A[1] = byte(lamp);
+    const A = this.B.A, F = this.F, [x, z] = lmW(F, u, v); A[0] = byte(day); A[1] = byte(lamp);
     return this.B.vert(x, y, z, m[0] * F[2] - m[1] * F[3], m[2], m[0] * F[3] + m[1] * F[2], k.c, s, t, k.i, k.m, 0);
   }
   /* a flat face of points [u, v, y] turned to n (one, or one for each point), T: [s, t] of each in its picture (metres) */

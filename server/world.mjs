@@ -25,6 +25,7 @@ import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rai
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
+import { lmW } from '../src/landmarks/frame.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { rgSolids } from '../src/landmarks/rigas-street.mjs';
@@ -160,6 +161,8 @@ export function loadWorld() {
     return b;
   };
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
+  const beside = [...homes.values()].flatMap(p => (p.solids || []).map(o => ({ ...o, f: p.f })));   // the colonnades and the bell tower beside a landmark
+  for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
   for (const p of ks.plates) addB({ ...p, holes: null, canopy: true });
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
@@ -302,6 +305,7 @@ export function loadWorld() {
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
+  for (const o of beside) if (o.round) { const [x, z] = lmW(o.f, o.round[0], o.round[1]); yard.add(x, z, x, z, o.round[2], 0); } else for (let i = 0, n = o.ring.length; i < n; i += 2) yard.add(o.ring[i], o.ring[i + 1], o.ring[(i + 2) % n], o.ring[(i + 3) % n], 0, 0);
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela

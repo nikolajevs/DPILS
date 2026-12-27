@@ -12,6 +12,7 @@ import { GB, box, lathe } from '../core/geometry.js';
 import { hb } from '../core/util.js';
 import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
+import { SHELTERS } from '../petera/square-plan.mjs';
 
 /* ---------- the stops of the city's public transport ----------
    Where: by the kerb on the right of the way the vehicles go there, along it, open towards the road. For a bus the
@@ -149,12 +150,12 @@ function buildStops(ctx) {
     const rx = -tz, rz = tx, tram = pat.kind === 0, sign = tram ? SIGNT : SIGNB, name = st[0];
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
     // which shelter: every tram stop and two bus stops in five the new one
-    const kind = tram || hash(si) < 0.4 ? 0 : 1, half = kind ? 1.8 : 2.1;
+    const own = Math.hypot(sx - SHELTERS.stop[0], sz - SHELTERS.stop[1]) < 5 ? SHELTERS.at : null, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
     // off a house or another carriageway: along the kerb (its ends and its back clear of the houses)
     const free = (x, z) => !inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !inBuilding(x + tx * (half + 0.2) + rx * 0.7, z + tz * (half + 0.2) + rz * 0.7) && !inBuilding(x - tx * (half + 0.2) + rx * 0.7, z - tz * (half + 0.2) + rz * 0.7) && !onCarriage(x, z);
-    let ok = false; for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
+    let ok = !!own; if (own) [cx, cz] = own[0]; else for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
     placed.push([cx, cz]);
-    const lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
+    let lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
     // the others of the feed at the same place (the regional buses' own stops): their departures on the same board
     const extra = []; for (let sj = TR.cityStops; sj < TR.stops.length; sj++) { const s2 = TR.stops[sj]; if (Math.hypot(s2[1] / 10 - sx, s2[2] / 10 - sz) < 25 && s2[0] === name) extra.push(sj); }
     SB.list.push({ si, extra, name, x: cx, z: cz, y: lift, tram, kind: ok ? kind : -1, h: ok ? 2.5 : 3 });
@@ -172,52 +173,54 @@ function buildStops(ctx) {
     const B = (u, v, ux, uz, ha, hb2, y0, y1, col, top) => { const [x, z] = at(u, v); box(b, x, z, ux, uz, ha, hb2, y0, y1, col, top); };
     const G = (u, v, ux, uz, ha, hb2, y0, y1, col) => { const [x, z] = at(u, v); box(gl, x, z, ux, uz, ha, hb2, y0, y1, col); };
     const nc = AT.cell.get(name);
-    if (kind === 0) {
-      // the frame: four posts along the back, two at the front ends; the roof a thin slab with a deep fascia
-      for (const u of [-2.05, -0.7, 0.7, 2.05]) B(u, 0.7, tx, tz, 0.04, 0.04, 0, 2.34, ANTH);
-      for (const u of [-2.05, 2.05]) B(u, -0.72, tx, tz, 0.04, 0.04, 0, 2.34, ANTH);
-      B(0, 0.7, tx, tz, 2.05, 0.03, 0.08, 0.14, ANTH); B(-2.05, -0.01, rx, rz, 0.7, 0.03, 0.08, 0.14, ANTH);   // the bottom rails of the glass
-      B(0, -0.04, tx, tz, 2.2, 0.92, 2.34, 2.52, ANTH);
-      B(0, -0.04, tx, tz, 2.16, 0.88, 2.32, 2.34, ANTH_U, false);   // the light underside
-      for (const [u0, u1] of [[-2.01, -0.74], [-0.66, 0.66], [0.74, 2.01]]) G((u0 + u1) / 2, 0.7, tx, tz, (u1 - u0) / 2, 0.008, 0.14, 2.32, GLASS);
-      G(-2.05, -0.01, rx, rz, 0.67, 0.008, 0.14, 2.32, GLASS);
-      // the bench: wooden slats on two steel arms from the middle posts
-      for (const u of [-0.7, 0.7]) { B(u, 0.46, rx, rz, 0.22, 0.025, 0.38, 0.43, STEEL); B(u, 0.66, tx, tz, 0.025, 0.02, 0.43, 0.86, STEEL); }
-      for (let k = 0; k < 4; k++) B(0, 0.3 + k * 0.1, tx, tz, 1.0, 0.04, 0.43, 0.46, WOOD);
-      for (const y of [0.58, 0.74]) B(0, 0.635, tx, tz, 1.0, 0.012, y, y + 0.1, WOOD);
-      // the timetable behind the glass at the open end, the bin by it
-      B(1.4, 0.68, tx, tz, 0.32, 0.012, 1.05, 1.85, ANTH);
-      const [ax, az] = at(1.4, 0.667); ink.quad(ax, 1.43, az, -rx, -rz, 0.56, 0.68, AT.cells.sheet, WHITE);
-      const [bx, bz] = at(2.45, -0.35); if (!inBuilding(bx, bz)) { lathe(b, bx, bz, 0, [[0.2, 0], [0.2, 0.78], [0.23, 0.78], [0.23, 0.84], [0, 0.84]], 10, 0, BIN); }
-      if (nc) for (const s of [1, -1]) { const [x, z] = at(0, -0.04 - s * 0.92); ink.quad(x, 2.43, z, -rx * s, -rz * s, 1.36, 0.17, nc, ANTH); }
-      const [lx, lz] = at(0, -0.1); box(gw, lx, lz, tx, tz, 1.4, 0.05, 2.3, 2.315, LAMP);
-      COL.add(...at(-2.05, 0.7), ...at(2.05, 0.7), 0.06, 0); COL.add(...at(-2.05, 0.7), ...at(-2.05, -0.72), 0.06, 0);
-    } else {
-      // the frame of round tubes, the smoked roof in its fascia
-      for (const [u, v] of [[-1.75, 0.66], [0, 0.66], [1.75, 0.66], [-1.75, -0.66], [1.75, -0.66]]) { const [x, z] = at(u, v); lathe(b, x, z, 0, [[0.045, 0], [0.045, 2.26]], 8, 0, MAROON); }
-      B(0, 0.66, tx, tz, 1.75, 0.03, 0.15, 0.2, MAROON); B(0, 0.66, tx, tz, 1.75, 0.03, 1.0, 1.06, MAROON);
-      for (const s of [1, -1]) B(0, s * 0.8, tx, tz, 1.92, 0.04, 2.24, 2.42, MAROON);
-      for (const s of [1, -1]) B(s * 1.9, 0, rx, rz, 0.76, 0.04, 2.24, 2.42, MAROON);
-      G(0, 0, tx, tz, 1.88, 0.76, 2.3, 2.32, SMOKE);
-      B(0, 0, tx, tz, 1.88, 0.76, 2.28, 2.3, MAROON_U, false);
-      for (const [u0, u1] of [[-1.71, -0.04], [0.04, 1.71]]) { G((u0 + u1) / 2, 0.66, tx, tz, (u1 - u0) / 2, 0.008, 0.2, 1.0, GLASS); G((u0 + u1) / 2, 0.66, tx, tz, (u1 - u0) / 2, 0.008, 1.06, 2.24, GLASS); }
-      // the poster: a box at the far end, its two faces lit at night
-      B(1.75, 0, rx, rz, 0.62, 0.07, 0.22, 2.06, MAROON);
-      // one of four posters: the picture (a block and a spot on it), the band under it with lines of white text; by
-      // night the same colours, dimmed (TX.glow reads far brighter than its bytes)
-      const PP = POSTERS[Math.floor(hash(si + 7) * POSTERS.length)];
-      for (const s of [1, -1]) {
-        const lay = (d, v, hv, y0, y1, c, w = b) => { const [x, z] = at(1.75 + s * d, v); box(w, x, z, rx, rz, hv, 0.002, y0, y1, c); };
-        lay(0.072, 0, 0.54, 0.32, 1.96, PP[0]); lay(0.075, 0, 0.54, 0.32, 0.78, PP[1]); lay(0.075, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[2]);
-        for (const [v, hv, y] of [[-0.1, 0.4, 0.62], [-0.18, 0.32, 0.5], [0.3, 0.16, 0.4]]) { lay(0.078, v, hv, y, y + 0.05, WHITE); lay(0.088, v, hv, y, y + 0.05, LIT_T, gw); }
-        lay(0.082, 0, 0.54, 0.78, 1.96, PP[4], gw); lay(0.082, 0, 0.54, 0.32, 0.78, PP[5], gw); lay(0.085, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[6], gw);
+    for (const p of own || [[cx, cz]]) { [cx, cz] = p; lift = walkH(cx, cz);   // at the square by the church of St Peter two of them
+      if (kind === 0) {
+        // the frame: four posts along the back, two at the front ends; the roof a thin slab with a deep fascia
+        for (const u of [-2.05, -0.7, 0.7, 2.05]) B(u, 0.7, tx, tz, 0.04, 0.04, 0, 2.34, ANTH);
+        for (const u of [-2.05, 2.05]) B(u, -0.72, tx, tz, 0.04, 0.04, 0, 2.34, ANTH);
+        B(0, 0.7, tx, tz, 2.05, 0.03, 0.08, 0.14, ANTH); B(-2.05, -0.01, rx, rz, 0.7, 0.03, 0.08, 0.14, ANTH);   // the bottom rails of the glass
+        B(0, -0.04, tx, tz, 2.2, 0.92, 2.34, 2.52, ANTH);
+        B(0, -0.04, tx, tz, 2.16, 0.88, 2.32, 2.34, ANTH_U, false);   // the light underside
+        for (const [u0, u1] of [[-2.01, -0.74], [-0.66, 0.66], [0.74, 2.01]]) G((u0 + u1) / 2, 0.7, tx, tz, (u1 - u0) / 2, 0.008, 0.14, 2.32, GLASS);
+        G(-2.05, -0.01, rx, rz, 0.67, 0.008, 0.14, 2.32, GLASS);
+        // the bench: wooden slats on two steel arms from the middle posts
+        for (const u of [-0.7, 0.7]) { B(u, 0.46, rx, rz, 0.22, 0.025, 0.38, 0.43, STEEL); B(u, 0.66, tx, tz, 0.025, 0.02, 0.43, 0.86, STEEL); }
+        for (let k = 0; k < 4; k++) B(0, 0.3 + k * 0.1, tx, tz, 1.0, 0.04, 0.43, 0.46, WOOD);
+        for (const y of [0.58, 0.74]) B(0, 0.635, tx, tz, 1.0, 0.012, y, y + 0.1, WOOD);
+        // the timetable behind the glass at the open end, the bin by it
+        B(1.4, 0.68, tx, tz, 0.32, 0.012, 1.05, 1.85, ANTH);
+        const [ax, az] = at(1.4, 0.667); ink.quad(ax, 1.43, az, -rx, -rz, 0.56, 0.68, AT.cells.sheet, WHITE);
+        const [bx, bz] = at(2.45, -0.35); if (!inBuilding(bx, bz)) { lathe(b, bx, bz, 0, [[0.2, 0], [0.2, 0.78], [0.23, 0.78], [0.23, 0.84], [0, 0.84]], 10, 0, BIN); }
+        if (nc) for (const s of [1, -1]) { const [x, z] = at(0, -0.04 - s * 0.92); ink.quad(x, 2.43, z, -rx * s, -rz * s, 1.36, 0.17, nc, ANTH); }
+        const [lx, lz] = at(0, -0.1); box(gw, lx, lz, tx, tz, 1.4, 0.05, 2.3, 2.315, LAMP);
+        COL.add(...at(-2.05, 0.7), ...at(2.05, 0.7), 0.06, 0); COL.add(...at(-2.05, 0.7), ...at(-2.05, -0.72), 0.06, 0);
+      } else {
+        // the frame of round tubes, the smoked roof in its fascia
+        for (const [u, v] of [[-1.75, 0.66], [0, 0.66], [1.75, 0.66], [-1.75, -0.66], [1.75, -0.66]]) { const [x, z] = at(u, v); lathe(b, x, z, 0, [[0.045, 0], [0.045, 2.26]], 8, 0, MAROON); }
+        B(0, 0.66, tx, tz, 1.75, 0.03, 0.15, 0.2, MAROON); B(0, 0.66, tx, tz, 1.75, 0.03, 1.0, 1.06, MAROON);
+        for (const s of [1, -1]) B(0, s * 0.8, tx, tz, 1.92, 0.04, 2.24, 2.42, MAROON);
+        for (const s of [1, -1]) B(s * 1.9, 0, rx, rz, 0.76, 0.04, 2.24, 2.42, MAROON);
+        G(0, 0, tx, tz, 1.88, 0.76, 2.3, 2.32, SMOKE);
+        B(0, 0, tx, tz, 1.88, 0.76, 2.28, 2.3, MAROON_U, false);
+        for (const [u0, u1] of [[-1.71, -0.04], [0.04, 1.71]]) { G((u0 + u1) / 2, 0.66, tx, tz, (u1 - u0) / 2, 0.008, 0.2, 1.0, GLASS); G((u0 + u1) / 2, 0.66, tx, tz, (u1 - u0) / 2, 0.008, 1.06, 2.24, GLASS); }
+        // the poster: a box at the far end, its two faces lit at night
+        B(1.75, 0, rx, rz, 0.62, 0.07, 0.22, 2.06, MAROON);
+        // one of four posters: the picture (a block and a spot on it), the band under it with lines of white text; by
+        // night the same colours, dimmed (TX.glow reads far brighter than its bytes)
+        const PP = POSTERS[Math.floor(hash(si + 7) * POSTERS.length)];
+        for (const s of [1, -1]) {
+          const lay = (d, v, hv, y0, y1, c, w = b) => { const [x, z] = at(1.75 + s * d, v); box(w, x, z, rx, rz, hv, 0.002, y0, y1, c); };
+          lay(0.072, 0, 0.54, 0.32, 1.96, PP[0]); lay(0.075, 0, 0.54, 0.32, 0.78, PP[1]); lay(0.075, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[2]);
+          for (const [v, hv, y] of [[-0.1, 0.4, 0.62], [-0.18, 0.32, 0.5], [0.3, 0.16, 0.4]]) { lay(0.078, v, hv, y, y + 0.05, WHITE); lay(0.088, v, hv, y, y + 0.05, LIT_T, gw); }
+          lay(0.082, 0, 0.54, 0.78, 1.96, PP[4], gw); lay(0.082, 0, 0.54, 0.32, 0.78, PP[5], gw); lay(0.085, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[6], gw);
+        }
+        // the bench of metal slats on two legs
+        for (const u of [-1.0, 0.6]) B(u, 0.42, tx, tz, 0.03, 0.18, 0, 0.42, MAROON);
+        for (let k = 0; k < 3; k++) B(-0.2, 0.28 + k * 0.12, tx, tz, 1.1, 0.045, 0.42, 0.45, SLAT);
+        if (nc) { const [x, z] = at(-0.6, -0.8); ink.quad(x, 2.33, z, -rx, -rz, 1.2, 0.15, nc, MAROON); }
+        const [lx, lz] = at(-0.3, 0); box(gw, lx, lz, tx, tz, 1.1, 0.04, 2.26, 2.275, LAMP);
+        COL.add(...at(-1.75, 0.66), ...at(1.75, 0.66), 0.06, 0); COL.add(...at(1.75, 0.6), ...at(1.75, -0.6), 0.09, 0);
       }
-      // the bench of metal slats on two legs
-      for (const u of [-1.0, 0.6]) B(u, 0.42, tx, tz, 0.03, 0.18, 0, 0.42, MAROON);
-      for (let k = 0; k < 3; k++) B(-0.2, 0.28 + k * 0.12, tx, tz, 1.1, 0.045, 0.42, 0.45, SLAT);
-      if (nc) { const [x, z] = at(-0.6, -0.8); ink.quad(x, 2.33, z, -rx, -rz, 1.2, 0.15, nc, MAROON); }
-      const [lx, lz] = at(-0.3, 0); box(gw, lx, lz, tx, tz, 1.1, 0.04, 2.26, 2.275, LAMP);
-      COL.add(...at(-1.75, 0.66), ...at(1.75, 0.66), 0.06, 0); COL.add(...at(1.75, 0.6), ...at(1.75, -0.6), 0.09, 0);
     }
     pole(cx - tx * (half + 0.65) - rx * 0.5, cz - tz * (half + 0.65) - rz * 0.5);
   });

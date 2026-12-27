@@ -985,7 +985,31 @@ const RIGAS = [
       [-1620.1, 1363.8, -1627.2, 1352.2, 'yyyy', [2.3, 5.3, 8.3, 11.3], { yard: 1 }],
       [-1631.6, 1354.8, -1634.2, 1350.3, '', [], { party: 1 }],
       [-1627.2, 1352.2, -1631.6, 1354.8, '', [], { party: 1 }]],
-    roof: { m: 'seam', c: '#6b6764', top: 11.2 } }
+    roof: { m: 'seam', c: '#6b6764', top: 11.2 } },
+  // the two houses at the gate of the church of St Peter (src/petera/church.js), where its colonnades end: Rīgas iela 39A, its bare gable
+  // to the square with the lily and the name of the town (church.js draws it over the wall), and 39B; the windows to the yard and to the park are by guess
+  { at: [-12865, 11440], key: 'ptA', street: 1, wall: '#efece4', wear: 0.2, patch: '#c9c2b6', under: 'brick', floors: [0.3, 3.15, 2], H: 6.75, base: { h: 0.45, c: '#bdb7ac', k: 'plain', p: 0.06 }, bands: [[3.35, 0.12, 0.05, '#f4f2ec']], cornice: { h: 0.4, p: 0.28, c: '#f4f2ec', br: 0 }, trimC: '#f4f2ec', win: { p: 2, t: 0.72, c: '#f2f0ea', b: 0 }, lit: 0.35,
+    K: {
+      a: [[1.05, 2.6, 1.05, { trim: ['sill'] }], [4.15, 5.7, 1.05, { trim: ['sill'] }]],
+      D: [[0, 2.15, 1.1, { k: 'door', c: '#6b4a34' }], [4.15, 5.7, 1.05, { trim: ['sill'] }]] },
+    sides: [
+      [-1286.5, 1144, -1279.9, 1155, '', [], { party: 1 }],
+      [-1279.9, 1155, -1273.4, 1151.1, 'aa', [2.1, 5.5]],
+      [-1273.4, 1151.1, -1276.1, 1146.6, 'D', [2.6]],
+      [-1276.1, 1146.6, -1285, 1143.1, 'aaa', [1.9, 4.8, 7.7]],
+      [-1285, 1143.1, -1286.5, 1144, '', [], { party: 1 }]],
+    roof: { m: 'seam', c: '#7c4038', top: 7.65 } },
+  { at: [-12445, 11276], key: 'ptB', street: 1, wall: '#efece4', wear: 0.2, patch: '#c9c2b6', under: 'brick', floors: [0.3, 3.15, 2], H: 6.75, base: { h: 0.45, c: '#bdb7ac', k: 'plain', p: 0.06 }, bands: [[3.35, 0.12, 0.05, '#f4f2ec']], cornice: { h: 0.4, p: 0.28, c: '#f4f2ec', br: 0 }, trimC: '#f4f2ec', win: { p: 2, t: 0.72, c: '#f2f0ea', b: 0 }, lit: 0.35,
+    K: {
+      a: [[1.05, 2.6, 1.05, { trim: ['sill'] }], [4.15, 5.7, 1.05, { trim: ['sill'] }]],
+      D: [[0, 2.15, 1.1, { k: 'door', c: '#6b4a34' }], [4.15, 5.7, 1.05, { trim: ['sill'] }]] },
+    sides: [
+      [-1242.9, 1116.6, -1235.4, 1129.3, '', [], { party: 1 }],
+      [-1241.4, 1132.8, -1235.4, 1129.3, 'aa', [1.9, 5]],
+      [-1244.5, 1127.6, -1241.4, 1132.8, 'D', [3]],
+      [-1244.1, 1117.3, -1244.5, 1127.6, 'aaa', [2, 5.1, 8.2]],
+      [-1242.9, 1116.6, -1244.1, 1117.3, '', [], { party: 1 }]],
+    roof: { m: 'seam', c: '#7c4038', top: 7.65 } }
 ];
 
 export { RIGAS };

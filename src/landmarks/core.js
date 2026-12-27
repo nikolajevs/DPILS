@@ -19,6 +19,7 @@ const LM_KEYS = [lmW(LMF.vn, 40, 15), lmW(LMF.lat, 10, 30), lmW(LMF.lat, 50, 30)
   lmW(LMF.hosp, 0, 0), lmW(LMF.hosp, 31.5, 5.5), lmW(LMF.hosp, 31.5, 7.4), lmW(LMF.rt, 0, 0),
   [3182.1, -1788.3], // old estimated tower position: leave its former cadastre footprint to the revised campus model
   [-1522.5, 1015.9], // the garage row of Kandavas iela 4E: drawn by lmCourtyardNorth (courtyard-north.js)
+  [-1283, 1100.4],   // the church of St Peter in Chains (src/petera/church.js)
   lmW(LMF.oc, 38, 0), lmW(LMF.oc, 6, 0), lmW(LMF.oc, 25, -20), lmW(LMF.oc, 25, 35)]; // Olimpiskais centrs (olympic-center.js)
 // outlines that are not real buildings: the canopy of the cinema Renesanse, mapped in OSM as its only building:part way
 const LM_DROP = [lmW(LMF.ren, -8.85, 40.6), lmW(LMF.vk, 1.55, 41.75), lmW(LMF.kp, 69.5, -2.4)];   // canopies that OSM maps as building parts

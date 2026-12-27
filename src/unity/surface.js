@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { hb } from '../core/util.js';
 import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { U } from '../render/renderer.js';
@@ -9,14 +10,16 @@ import { F } from './plan.mjs';
    kind of surface (KIN), how much of it, —]. The light is worked out while the rooms are drawn (light.js) and lies in
    the vertices: aRm [the daylight from the windows of the room, the light of its lamps (both as the root of a quarter),
    how warm the lamps are, a seed]. The sun itself comes in by the shadow map. */
-const KIN = { paint: 0, parquet: 1, boards: 2, tiles: 3, cloth: 4, wood: 5, lamp: 6, gloss: 7, metal: 8, books: 9, canvas: 10, photo: 11, velvet: 12, goods: 13, screen: 14, marble: 15, lino: 16, sky: 17, bottles: 18, ceil: 19, brick: 20, singer: 21, mirror: 22, leaf: 23, terrazzo: 24, map: 25 };
+const KIN = { paint: 0, parquet: 1, boards: 2, tiles: 3, cloth: 4, wood: 5, lamp: 6, gloss: 7, metal: 8, books: 9, canvas: 10, photo: 11, velvet: 12, goods: 13, screen: 14, marble: 15, lino: 16, sky: 17, bottles: 18, ceil: 19, brick: 20, singer: 21, mirror: 22, leaf: 23, terrazzo: 24, map: 25, cement: 26, saint: 27 };
 // a look: the colour, the kind of surface, how much of it
 const S = (c, kind = 'paint', much = 0.5) => ({ c: hb(c), i: KIN[kind], m: Math.round(255 * much) });
 
-const g = x => x.toFixed(4), [X0, Z0, UX, UZ] = F;
+// the walls of the house, two boxes in its frame [the middle u, v, half of it across u, v]: those of Vienības nams
+const WALLS = [[44, 14, 44, 17], [59, 14.2, 29, 31]];
 const ROOM = `
 // the eye in the street by day has got used to its light: the rooms are dimmer to it than to one who stands in them. 1 indoors, 0 from 6 m before the walls
-float uIndoors() { vec2 w = cameraPosition.xz - vec2(${g(X0)}, ${g(Z0)}), p = vec2(w.x * ${g(UX)} + w.y * ${g(UZ)}, w.y * ${g(UX)} - w.x * ${g(UZ)}); vec2 a = abs(p - vec2(44.0, 14.0)) - vec2(44.0, 17.0), b = abs(p - vec2(59.0, 14.2)) - vec2(29.0, 31.0); return 1.0 - smoothstep(0.0, 6.0, min(length(max(a, 0.0)), length(max(b, 0.0)))); }
+uniform vec4 uHouse, uWallA, uWallB;
+float uIndoors() { vec2 w = cameraPosition.xz - uHouse.xy, p = vec2(dot(w, uHouse.zw), w.y * uHouse.z - w.x * uHouse.w); vec2 a = abs(p - uWallA.xy) - uWallA.zw, b = abs(p - uWallB.xy) - uWallB.zw; return 1.0 - smoothstep(0.0, 6.0, min(length(max(a, 0.0)), length(max(b, 0.0)))); }
 float uLine(float x, float w, float fw) { return (1.0 - smoothstep(w, w + fw, x)) * (1.0 - smoothstep(w * 6.0, w * 40.0, fw)); }
 // blocks of oak in a herringbone, 0.42 × 0.07 m
 vec3 uParquet(vec2 p, float fw, vec3 c) {
@@ -39,11 +42,26 @@ vec3 uSinger(vec2 q, float sd) {
   g = mix(g, 0.10 + 0.22 * wvn(c * 14.0 + sd * 9.0) * smoothstep(-0.3, 0.3, c.x), 1.0 - smoothstep(0.0, 0.01, body)); g = mix(g, 0.05, 1.0 - smoothstep(0.19, 0.2, hair)); g = mix(g, 0.25 + 0.55 * smoothstep(-0.16, 0.1, c.x), 1.0 - smoothstep(0.125, 0.14, head)); g = mix(g, 0.5, 1.0 - smoothstep(0.0, 0.012, arm)); g = mix(g, 0.72, 1.0 - smoothstep(0.0, 0.008, mic));
   g = max(g, 0.7 * step(q.y, 0.075) * step(0.035, q.y) * step(0.12, q.x) * step(q.x, 0.88) * step(0.4, h12(vec2(floor(q.x * 34.0), sd)))); return vec3(g);
 }
+// the tiles of a church floor, p.y across from the middle of its aisle: a run of stars between red borders, black diamonds on grey beside it
+vec3 uCement(vec2 p, float fw, vec3 c) {
+  float s = 0.2, a = abs(p.y), far = smoothstep(0.03, 0.14, fw); vec2 t = floor(p / s), f = fract(p / s), e = min(f, 1.0 - f) * s; vec3 red = vec3(0.30, 0.085, 0.07), ink = vec3(0.05, 0.05, 0.056), g = vec3(0.27, 0.26, 0.225), col;
+  if (a < 1.4) { vec2 q = abs(fract(p / (2.0 * s)) - 0.5); float d = q.x + q.y; col = mix(vec3(0.20, 0.09, 0.08), g * 0.75, step(d, 0.30)); col = mix(col, ink, step(d, 0.13)); col = mix(col, red * 0.6, step(min(q.x, q.y), 0.035)); col = mix(col, vec3(0.17, 0.12, 0.105), far); if (a > 1.2) col = red * 0.8; }
+  else { vec2 k = vec2(mod(t.x, 8.0) - 3.5, abs(t.y + 0.5) - 11.5); float d = abs(k.x) + abs(k.y); col = d < 1.5 ? g * 1.1 : d < 3.5 ? ink : g; float z = abs(mod(t.x + 4.0, 8.0) - 3.5) + abs(k.y); if (z < 2.5 || a < 1.6) col = red; if (a > 3.3) col = mix(g, ink, 0.55 * step(0.5, fract((t.x + t.y) * 0.5))); }
+  return col * 1.9 * c * (0.86 + 0.2 * h12(t)) * (0.9 + 0.2 * wvn(p * 5.0)) * (1.0 - 0.5 * uLine(min(e.x, e.y), 0.0015, fw));
+}
+// a saint on a dark ground, p from 0 to 1: the head in its nimbus, the robe (c) with a mantle over it, a hand
+vec3 uSaint(vec2 p, float sd, vec3 c) {
+  float m = h12(vec2(sd, 7.0)) < 0.5 ? 1.0 : -1.0; vec2 q = vec2((p.x - 0.5) * m, p.y); vec3 col = mix(vec3(0.10, 0.085, 0.07), vec3(0.20, 0.17, 0.13), wvn(p * 4.0 + sd * 30.0)); vec3 cloak = 0.16 + 0.13 * cos(6.2832 * (vec3(0.0, 0.33, 0.62) + sd * 3.1));
+  float head = length((q - vec2(0.0, 0.73)) * vec2(1.25, 1.0)), body = abs(q.x + 0.02) - mix(0.34, 0.12, smoothstep(0.1, 0.62, p.y)), fold = 0.75 + 0.4 * wvn(vec2(q.x * 26.0, p.y * 5.0) + sd * 9.0);
+  col = mix(col, vec3(0.55, 0.40, 0.14), 1.0 - smoothstep(0.155, 0.17, head)); col = mix(col, c * fold, (1.0 - smoothstep(0.0, 0.015, body)) * step(p.y, 0.62)); col = mix(col, cloak * fold, (1.0 - smoothstep(0.0, 0.015, body)) * step(p.y, 0.60) * step(0.05 + 0.25 * (0.6 - p.y), q.x + 0.1 * sin(p.y * 9.0)));
+  col = mix(col, vec3(0.12, 0.075, 0.045), 1.0 - smoothstep(0.112, 0.122, length((q - vec2(-0.008, 0.745)) * vec2(1.2, 0.95)))); col = mix(col, vec3(0.56, 0.38, 0.27) * (0.8 + 0.5 * smoothstep(0.08, -0.08, q.x)), 1.0 - smoothstep(0.078, 0.088, length((q - vec2(0.0, 0.715)) * vec2(1.3, 0.95)))); col = mix(col, vec3(0.54, 0.37, 0.26), 1.0 - smoothstep(0.03, 0.04, length((q - vec2(-0.06, 0.42)) * vec2(0.8, 1.2)))); return col;
+}
 `;
 
-function roomMaterial() {
+// frame, boxes: the house it is for; the program is one
+function roomMaterial(frame = F, boxes = WALLS) {
   const m = std({ roughness: 0.9, metalness: 0 }, 'unity-room', s => {
-    s.uniforms.uNight = U.night;
+    s.uniforms.uNight = U.night; s.uniforms.uHouse = { value: new THREE.Vector4(...frame) }; s.uniforms.uWallA = { value: new THREE.Vector4(...boxes[0]) }; s.uniforms.uWallB = { value: new THREE.Vector4(...(boxes[1] || boxes[0])) };
     const vary = 'varying vec4 vH0; varying vec3 vTint; varying vec4 vRm;\n';
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint; attribute vec4 aRm;\n' + vary + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvRm = aRm; vH0 = vec4(aUv, aInfo.xy); vec3 tint = pow(aTint, vec3(2.2)); vTint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 0.8);');
     s.fragmentShader = '#define RECEIVE_STREET_LAMPS false\nuniform float uNight;\n' + vary + SAMPLE_GLSL + WEAR_GLSL + SURF + ROOM + s.fragmentShader.replace('#include <map_fragment>', `
@@ -88,6 +106,7 @@ function roomMaterial() {
       }
       else if (kind < 23.5) { col *= 0.6 + 0.7 * wvn(p * 24.0 + sd * 50.0); hRough = 0.75; }
       else if (kind < 24.5) { float a = h12(floor(p * 95.0)), b = h12(floor(p * 57.0 + 7.0)); col *= mix(1.0, a > 0.86 ? 0.62 : b > 0.88 ? 1.25 : 1.0, 1.0 - smoothstep(0.004, 0.016, fw)) * (0.94 + 0.1 * wvn(p * 2.0)); hRough = 0.3; sheen = 0.8; }
+      else if (kind > 25.5) { col = kind < 26.5 ? uCement(p, fw, col) : uSaint(p, sd, col); hRough = kind < 26.5 ? 0.42 : 0.55; sheen = kind < 26.5 ? 0.7 : 0.0; }
       else {   // a map of the town: the streets, the river, a pin
         vec2 q = p * vec2(11.0, 8.0); vec2 e = min(fract(q), 1.0 - fract(q)); float river = abs(p.y - 0.24 - 0.10 * sin(p.x * 5.0)) - 0.055; col = mix(vec3(0.80, 0.78, 0.70), vec3(0.52, 0.66, 0.42), step(0.8, h12(floor(q)))); col = mix(col, vec3(0.93), step(min(e.x, e.y), 0.07)); col = mix(col, vec3(0.30, 0.52, 0.70), 1.0 - smoothstep(0.0, 0.006, river)); col = mix(col, vec3(0.75, 0.08, 0.06), 1.0 - smoothstep(0.018, 0.022, length((p - vec2(0.52, 0.6)) * vec2(1.6, 1.0)))); hRough = 0.35;
       }

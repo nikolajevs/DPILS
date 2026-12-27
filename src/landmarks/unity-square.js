@@ -84,12 +84,13 @@ function lmSquare(K) {
   }
 }
 
+let matFlower = null;   // of the flowers in all the beds (lmGrounds)
 function lmGrounds(K) {
   const f = LMF.vn, G = K.plain, CURB = hb('#9a958e');
   // paved forecourt of the theatre and of the concert-hall wing
   { const pv = new GB(false), col = hb('#988779'), c = [[-10.5, -21.5], [30.5, -21.5], [30.5, 34.5], [-10.5, 34.5]].map(([u, v]) => lmW(f, u, v)), k = c.map(([x, z]) => pv.vert(x, 0, z, 0, 1, 0, col));
     pv.triUp(k[0], k[1], k[2]); pv.triUp(k[0], k[2], k[3]); const m = pv.mesh(M_PAVE); m.renderOrder = -37.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
-  const flowerTex = lmFlowerAtlas(), matFlower = lmStd({ map: flowerTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }, 'lm-flower');
+  const flowerTex = lmFlowerAtlas(); matFlower = lmStd({ map: flowerTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }, 'lm-flower');
   const inst = LM_FLOWERS.map(() => []);
   for (const b of LM_BEDS) {
     // outline: rounded rectangle, 6 points per corner
@@ -129,7 +130,10 @@ function lmGrounds(K) {
   // benches facing the beds
   for (const v of [6.6, 11.6, 17.8, 22.9]) lmBench(G, f, -21.6, v, 1);
   for (const v of [-15.4, -10.6]) lmBench(G, f, 1.2, v, 1);
-  // one instanced mesh per plant: two crossed upright cards and one seen from above
+  instFlowers(inst, lr);
+}
+// one instanced mesh per plant: two crossed upright cards and one seen from above; inst: of each kind x, y, z, turn, size of its plants
+function instFlowers(inst, r) {
   const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color();
   LM_FLOWERS.forEach((fl, s) => {
     const list = inst[s], n = list.length / 5; if (!n) return;
@@ -139,9 +143,12 @@ function lmGrounds(K) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(36).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
     const im = new THREE.InstancedMesh(geo, matFlower, n);
-    for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + lr() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + lr() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
+    for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + r() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + r() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); standBaked(im, 0.2); nearOnly(im, 1.5);
   });
 }
 
-export { SQ_SPRUCES, lmGrounds, lmSquare };
+// flowers of another place, after lmGrounds: [kind in LM_FLOWERS, x, y, z, size] each; r: its own row of random numbers
+function plantFlowers(list, r) { const inst = LM_FLOWERS.map(() => []); for (const [k, x, y, z, sc] of list) inst[k].push(x, y, z, r() * 6.283, sc); instFlowers(inst, r); }
+
+export { SQ_SPRUCES, lmGrounds, lmSquare, plantFlowers };
