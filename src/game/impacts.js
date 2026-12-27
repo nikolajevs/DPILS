@@ -394,6 +394,7 @@ function hitTracer(bid, dist, body, thru = false) {
   }
   byBid.delete(bid);
   if (!tr) return;
+  tr.onArrive = null;   // the server stopped the round here. Its predicted wall impact must not sound behind the target.
   tr.len = Math.min(tr.len, dist); tr.meet = Math.min(tr.meet, tr.len);
   if (body === 'dome') {
     tr.kind = 'dome';
@@ -585,6 +586,7 @@ function tickFx(dt) {
         if (s.y <= g + s.r && s.vy < 0) {
           s.y = g + s.r;
           const sp = -s.vy;
+          if (sp > 0.9 && kind === 'ground' && hardGround(s.x, s.z)) kind = 'road';
           if (sp > 0.7 && s.b < 3) {
             s.vy = sp * 0.32; s.vx *= 0.55; s.vz *= 0.55; s.spin *= 0.45; s.b++;
             s.ax.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
