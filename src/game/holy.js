@@ -266,7 +266,7 @@ export function holySample() {
    compiled for a target, as the scene is drawn (into the float target of post.js; straight to the screen without it). */
 let probe = null;
 function reveal(roots) {
-  for (const r of roots) r.visible = false;
+  for (const r of roots) r.visible = r.userData.ready = false;
   let done;
   try {
     if (POST && !probe) probe = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
@@ -274,7 +274,13 @@ function reveal(roots) {
     renderer.setRenderTarget(POST ? probe : null);
     try { done = Promise.all(roots.map(r => renderer.compileAsync(r, camera, scene))); } finally { renderer.setRenderTarget(prev); }
   } catch (e) { done = Promise.resolve(); }
-  done.catch(() => {}).then(() => { for (const r of roots) r.visible = r.userData.ready = true; });
+  done.catch(() => {}).then(() => {
+    for (const r of roots) {
+      r.userData.ready = true;
+      if (r.parent) r.visible = true;
+      else drop(r);   // a reset can remove the root while compileAsync is still polling its program
+    }
+  });
 }
 function build() {
   const fresh = [];
@@ -289,6 +295,7 @@ function build() {
 }
 function drop(o) {
   scene.remove(o);
+  if (o.userData.ready === false) return;
   o.traverse(x => { if (x.geometry) x.geometry.dispose(); const ms = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : []; for (const m of ms) if (!m.userData.shared) m.dispose(); });
 }
 let finale = null;
@@ -424,7 +431,14 @@ function tickPoint(pt, vis, dt, t) {
   return d;
 }
 export function holyTick(dt) {
-  if (finale && !finale.tick(dt, performance.now(), P)) stopFinale();
+  if (finale) {
+    if (!finale.tick(dt, performance.now(), P)) stopFinale();
+    else if (!reduceMotion) {
+      const f = $('holyFlash');
+      f.hidden = false;
+      f.style.opacity = String(finale.glow);
+    }
+  }
   if (!S.on) return;
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));

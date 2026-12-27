@@ -156,7 +156,7 @@ export function victoryLights(points, center, color, start) {
   if (sky) roots.push(sky.root);
   const end = { age: 0, power: 1, lift: 0, flash: 0 };
   return {
-    roots, sky: sky?.root,
+    roots, sky: sky?.root, glow: 0,
     tick(dt, now, player) {
       const age = (now - start) / 1000, t = age - BLOOM;
       if (age >= (reduceMotion ? 1.4 : BLOOM + 4.18)) return false;
@@ -166,17 +166,20 @@ export function victoryLights(points, center, color, start) {
       if (!reduceMotion) {
         end.lift = 6 * smooth(0, BLOOM, age) + 32 * smooth(0, 3.8, t);
         end.flash = 0.94 * smooth(-0.45, 0, t) * (1 - smooth(0, 0.77, t));
+        const { x, z } = center.crown.position;
+        this.glow = 0.36 * end.flash * (1 - smooth(160, 410, Math.hypot(x - player.x, z - player.z)));
       }
       for (const pt of points) {
         const { vis, i } = pt;
         const beat = age - firstNote(i);
         const power = reduceMotion ? end.power : 1 - smooth(0.62, 1.84, beat);
-        if (!power) { vis.group.visible = false; continue; }
+        if (!power && !vis.group.visible) continue;
         vis.wave = reduceMotion ? 0 : Math.max(0, beat * 0.55);
         vis.burst = Math.max(0, 1 - Math.abs(beat));
         vis.col.copy(color);
         const d = Math.hypot(pt.x - player.x, pt.z - player.z);
         vis.column.tick(dt, d, 10, vis, null, true, power);
+        if (!power) vis.group.visible = false;
       }
       center.tick(dt, points, color, 1, 4, end);
       return true;
