@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/hill-crown-01a2b7c3` | Световая корона и лучи захваченных алтарей «Царя горы» | `src/game/holy.js`, `src/game/holy-light.js`, `src/game/holy-crown.js`, `docs/game.md` (абзац «Царь горы») |
 
 ## Автономный цикл улучшений
 
