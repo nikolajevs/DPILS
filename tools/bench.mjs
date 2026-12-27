@@ -5,11 +5,16 @@
    Run: node tools/bench.mjs                    (port BENCH_PORT=8781; VW/VH: the window, 1920×912 by default)
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
+        GFX='{"far":5000}' …                   the player's own choices in the graphics (src/render/lighting.js KNOBS)
         HOUR=4.27 BOTS=64 LITE=1 CAP=1 …        the hour of the city, how many fight, the page of a weak card, 60 frames a second (for the hitches)
 
      GET  /__bench/status             {ready, renderer, errs}
      GET  /__bench/errs               the errors and warnings of the console since the last call
      POST /__bench/at?x=&z=&yaw=      the player put there (yaw: the course of the F3 panel, degrees), pitch=, hour=
+     GET  /__bench/frame?ms=2000      the frame as it is: the work of the card and of the processor
+     GET  /__bench/walk?x=&z=&tx=&tz=[&v=6&ms=20000]   the player runs there with his head turning: how the frames spread
+     GET  /__bench/draws              the work of the card on each kind of draw
+     GET  /__bench/same               one instant drawn with each switch that puts back an older way: how many points differ
      GET  /__bench/shot               PNG of the screen
      POST /__bench/eval               body: JS evaluated in the page, JSON back
      GET  /__bench/profile?ms=5000    what the page's processor did meanwhile, by function: self and whole time, ms a frame
@@ -26,6 +31,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { launchBrowser } from './browser.js';
+import * as PAGE_FN from './bench-page.mjs';
 
 const ROOT = path.resolve(process.env.ROOT || path.resolve(import.meta.dirname, '..')), PAGE = process.env.DIST ? path.join(ROOT, 'dist') : ROOT;
 const PORT = +(process.env.BENCH_PORT || 8781), VW = +(process.env.VW || 1920), VH = +(process.env.VH || 912);
@@ -58,6 +64,10 @@ const srv = http.createServer(async (req, res) => {
     if (what.startsWith('/__bench/')) {
       if (!ready) return json(res, { error: 'not ready' }, 503);
       if (what === '/__bench/shot') { const b = await serial(() => page.screenshot({ type: 'png', timeout: 120000 })); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(b); }
+      if (what === '/__bench/frame') return json(res, await serial(() => page.evaluate(PAGE_FN.frame, +u.searchParams.get('ms') || 2000)));
+      if (what === '/__bench/draws') return json(res, await serial(() => page.evaluate(PAGE_FN.draws, 30)));
+      if (what === '/__bench/same') return json(res, await serial(() => page.evaluate(PAGE_FN.same)));
+      if (what === '/__bench/walk') return json(res, await serial(async () => { const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])); await at(q); await page.waitForTimeout(1500); return page.evaluate(PAGE_FN.walk, q); }));
       if (what === '/__bench/at') return json(res, await serial(() => at(Object.fromEntries(u.searchParams))));
       if (what === '/__bench/eval') { const code = await body(req); return json(res, { result: await serial(() => page.evaluate(code)) }); }
       if (what === '/__bench/profile') { const code = await body(req); return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000, code))); }
@@ -90,7 +100,7 @@ const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox',
 const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
-await page.addInitScript(lite => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); } catch (e) {} }, process.env.LITE || '');
+await page.addInitScript(([lite, gfx]) => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); if (gfx) localStorage.setItem('dpils.gfx', JSON.stringify({ level: 'auto', own: JSON.parse(gfx), fps: 0 })); } catch (e) {} }, [process.env.LITE || '', process.env.GFX || '']);
 
 async function at(q) {
   if (q.hour != null) { hour = +q.hour; await page.evaluate(([f, len]) => window.__city.setCycle(f, len), [hour / 24, LEN]); }
@@ -119,8 +129,8 @@ async function spikes(code, least) {
   const by = new Map(p.nodes.map(q => [q.id, q])), up = new Map(); for (const q of p.nodes) for (const c of q.children || []) up.set(c, q.id);
   const name = q => `${q.callFrame.functionName || '(anonymous)'} ${q.callFrame.url.split('/').slice(-2).join('/')}:${q.callFrame.lineNumber + 1}`;
   const path = id => { const a = []; for (let q = id; q; q = up.get(q)) a.push(q); return a.reverse(); };   // [root, the outermost, …]
-  const out = []; let t = 0, seg = null;
-  const close = () => { if (seg && seg.ms >= least) { const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map(([a, v]) => `${v.toFixed(1)} ${a}`); out.push({ at: +seg.at.toFixed(0), ms: +seg.ms.toFixed(1), from: seg.from, whole: top(seg.whole, 26), self: top(seg.self, 8) }); } seg = null; };
+  const out = [], all = []; let t = 0, seg = null;
+  const close = () => { if (seg) all.push({ ms: seg.ms, head: seg.from, whole: seg.whole }); if (seg && seg.ms >= least) { const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map(([a, v]) => `${v.toFixed(1)} ${a}`); out.push({ at: +seg.at.toFixed(0), ms: +seg.ms.toFixed(1), from: seg.from, whole: top(seg.whole, 26), self: top(seg.self, 8) }); } seg = null; };
   p.samples.forEach((id, i) => {
     const d = (p.timeDeltas[i + 1] ?? 0) / 1000, w = path(id), head = w[1], idle = !head || /^\((idle|program)\)$/.test(by.get(head).callFrame.functionName); t += d;
     if (idle || seg && head !== seg.head && by.get(head).callFrame.functionName !== '(garbage collector)') close();
@@ -129,7 +139,12 @@ async function spikes(code, least) {
     const seen = new Set(); for (const q of w.slice(1)) { const n = name(by.get(q)); if (!seen.has(n)) { seen.add(n); seg.whole.set(n, (seg.whole.get(n) || 0) + d); } }
     const n = name(by.get(id)); seg.self.set(n, (seg.self.get(n) || 0) + d);
   });
-  close(); return { result, spikes: out };
+  close();
+  // what the longest tenth of the frames had more of than a frame in the middle: the time of each function, whole, ms a frame
+  const fr = all.filter(s => s.head.startsWith('frame ')).sort((a, b) => a.ms - b.ms), mid = fr.slice(Math.floor(fr.length * 0.3), Math.floor(fr.length * 0.7)), top = fr.slice(Math.floor(fr.length * 0.9));
+  const mean = list => { const m = new Map(); for (const s of list) for (const [k, v] of s.whole) m.set(k, (m.get(k) || 0) + v / list.length); return m; }, A = mean(mid), Z = mean(top);
+  const more = [...Z].map(([k, v]) => [k, +(v - (A.get(k) || 0)).toFixed(2), +(A.get(k) || 0).toFixed(2)]).sort((a, b) => b[1] - a[1]).slice(0, 60);
+  return { result, spikes: out, frames: fr.length, mid: mid.length && +mid[mid.length >> 1].ms.toFixed(1), top: top.length && +top[0].ms.toFixed(1), more };
 }
 async function trace(ms) {
   await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'toplevel.flow'] });
