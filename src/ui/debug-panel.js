@@ -5,7 +5,7 @@ import { KEPT } from '../core/phone-cache.js';
 import { loading } from './loading.js';
 import { MEM, TOUCH } from '../render/device.js';
 import { GPU, VIEW, camera, renderer } from '../render/renderer.js';
-import { SHADERS } from '../render/programs.js';
+import { SHADERS, SHADER_LOG } from '../render/programs.js';
 import { GFX, QUALITY, dayInfo, gfxState } from '../render/lighting.js';
 import { vram } from '../render/vram.js';
 import { buildingAt, waterAt } from '../world/data.js';
@@ -127,7 +127,8 @@ function debugPanel() {
 // the long parts of the steps, so that a report from a phone tells what to shorten next
 function insides() {
   const by = new Map(); for (const [step, part, ms] of loading.times().parts) if (ms >= 400) by.set(step, [...by.get(step) || [], `${part} ${(ms / 1000).toFixed(1)}`]);
-  return by.size ? ['Внутри шагов, с — ' + [...by].map(([step, l]) => `${step}: ${l.join(', ')}`).join(' · ')] : [];
+  const slow = [...SHADER_LOG.list].sort((a, b) => b[1] - a[1]).filter(e => e[1] >= 400).slice(0, 12), out = !SHADER_LOG.busy ? [] : [line(`Очередь шейдеров — занята ${(SHADER_LOG.busy / 1000).toFixed(1)} с, дольше всего`, ...slow.map(([n, ms]) => `${n} ${(ms / 1000).toFixed(1)}`))];
+  return by.size ? ['Внутри шагов, с — ' + [...by].map(([step, l]) => `${step}: ${l.join(', ')}`).join(' · '), ...out] : out;
 }
 
 // Refresh even if F3 is off. Keep raw error messages (which can include URLs) on the player's screen.

@@ -70,9 +70,13 @@ float roomShade(float x, float y, float footprint, float seed) {
 `;
 const allMats = [];
 const OPEN_R = 120;   // the glass of the homes is open this near (src/buildings/house-draw.js draws their insides within 150 m)
+/* key: the name of the shader, for three to know one program from another. Materials without a patch of their own have the
+   same shader whatever they are called, and so have those with one patch (patch.key): under names of their own 30 of the
+   270 programs of the city were compiled twice to seven times over, one after another on a phone. The name of the
+   material itself is userData.key. */
 function std(opts, key, patch) {
-  const m = hook(new THREE.MeshStandardMaterial(opts), key, s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', SRGB_COLOR_VERTEX); if (patch) patch(s); });
-  allMats.push(m); return m;
+  const m = hook(new THREE.MeshStandardMaterial(opts), patch ? patch.key || key : 'std', s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', SRGB_COLOR_VERTEX); if (patch) patch(s); });
+  m.userData.key = key; allMats.push(m); return m;
 }
 
 function facadeMaterial() {

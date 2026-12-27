@@ -345,7 +345,7 @@ function esplanade(ring, N) {
   STATE.GBC = null;
   const surf = new GB(false);
   for (const run of runs) { const rp = []; for (const k of run) rp.push(pts[2 * k], pts[2 * k + 1]); bandAlong(surf, densify(rp, 0.15, 1.6), false, 1.6, hb('#b8b2a6'), null); }   // on the ground, as the promenade
-  groundMesh(surf, groundMaterial(detailTex(2), 1 / 3.2, 0.45, 'shore-esplanade'), -33);
+  groundMesh(surf, groundMaterial(detailTex(2), 1 / 3.2, 0.45, 'shore-pave'), -33);
   // boulders at the foot of the slope, beside the path
   STATE.GBC = ABS;
   for (const run of runs) {

@@ -106,7 +106,7 @@ async function look(send) {
 
 /* What two pages never have alike: clocks and counters, and arrays a module reuses for its sums (filled by the build only).
    A name that is new here must be such a one: anything a later part of the city reads belongs into the file. */
-const APART = new Set(['team', 'peak', 'early', 'KEPT', 'pageId', '_object3DId', '_id', 'timer', 'FR', 'KP', 'KP0', 'KPP']);
+const APART = new Set(['team', 'peak', 'early', 'SHADER_LOG', 'KEPT', 'pageId', '_object3DId', '_id', 'timer', 'FR', 'KP', 'KP0', 'KPP']);
 const plain = name => name.replace(/\$\d+$/, '');   // the bundle numbers a name met in two modules
 
 async function make(out) {

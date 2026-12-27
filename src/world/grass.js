@@ -114,7 +114,7 @@ function findLayers() {
   scene.updateMatrixWorld();
   scene.traverse(o => {
     const m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !o.layers.mask || o.isInstancedMesh || o.userData.grass) return;
-    const key = m.customProgramCacheKey().replace(NO_LIFT, ''), own = m.userData.grows || null, fort = own && !own.inOrder || /^ft-(snd|cob)/.test(key);
+    const key = m.userData.key || m.customProgramCacheKey().replace(NO_LIFT, ''), own = m.userData.grows || null, fort = own && !own.inOrder || /^ft-(snd|cob)/.test(key);
     if (/^(kerb|ft-wood|lm-(nv-|us-)?bed)$/.test(key)) { stones.push(o); return; }   // the kerb stones, the flower beds: lower than the grass, it would stick out of them
     if (!fort && !(o.renderOrder > -51 && o.renderOrder < -29.5)) return;
     if (!fort && !own && (m.colorWrite === false || (m.transparent && !m.isShaderMaterial) || key === 'mark')) return;
