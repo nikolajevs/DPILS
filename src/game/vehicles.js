@@ -1252,7 +1252,11 @@ function doors(c, own) {
 const SKID_MAX = 3000;
 const skidGeo = new THREE.BufferGeometry();
 {
-  const idx = new Uint32Array(SKID_MAX * 6); for (let i = 0; i < SKID_MAX; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
+  const idx = new Uint32Array(SKID_MAX * 6);
+  for (let i = 0; i < SKID_MAX; i++) {
+    const j = i * 4;
+    idx.set([j, j + 2, j + 1, j + 2, j + 3, j + 1], i * 6);   // skidQuad's strip faces up towards the driver
+  }
   skidGeo.setIndex(new THREE.BufferAttribute(idx, 1));
   skidGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SKID_MAX * 12), 3).setUsage(THREE.DynamicDrawUsage));
   skidGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SKID_MAX * 16), 4).setUsage(THREE.DynamicDrawUsage));

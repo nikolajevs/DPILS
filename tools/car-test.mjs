@@ -275,6 +275,21 @@ console.log('DSC and the drift:');
       kind + ' switches sides under power without running wide and drives out on release',
       'peak / exit angle / exit speed ' + [peak, slipOf(c), c.v].map(f2).join(' / '));
   }
+
+  // The same timed steering inputs should bring a figure eight back to its starting line on uneven asphalt.
+  for (const fps of [30, 60, 120]) {
+    const c = { ...car('car_e60'), crew: 1 }, lot = { ...flat, bumps: true };
+    const turn = (str, seconds) => {
+      for (let i = 0; i < Math.round(seconds * fps); i++) driveStep(c, { dsc: false, thr: 1, str }, 1 / fps, lot);
+    };
+    turn(1, 5.25);
+    const { x, z, yaw } = c;
+    turn(-1, 4.35); const right = c.yaw;
+    turn(1, 4.35);
+    const gap = Math.hypot(c.x - x, c.z - z);
+    ok(yaw - right > 5.5 && c.yaw - right > 5.5 && Math.abs(yaw - c.yaw) < 0.1 && gap < 1.5,
+      'the E60 closes a figure eight at ' + fps + ' fps', f2(gap) + ' m, ' + f2(yaw - c.yaw) + ' rad off');
+  }
 }
 
 /* ---------- over on the side: the walls, the slopes, the place to stand up ---------- */
