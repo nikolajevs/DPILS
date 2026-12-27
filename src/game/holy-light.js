@@ -287,7 +287,7 @@ export function makeColumn(group, top, index) {
   const stars = layer(strips(STARS + SPARKS, 1), STAR_VS, STAR_FS, 21);
 
   return {
-    tick(dt, distance, age, { wave, burst, col, bellColor }, taking, held) {
+    tick(dt, distance, age, { wave, burst, col, bellColor }, taking, held, power = 1) {
       // The four columns light in sequence. A late join sees the race where it stands.
       const t = age - 0.21 * index;
       const rise = !reduceMotion && t < 3 ? 100 * t + 49 * t * t : 1000;
@@ -297,7 +297,7 @@ export function makeColumn(group, top, index) {
       u.uTime.value += dt * (reduceMotion ? 0.12 : (taking ? 1.65 : 1) + burst * 1.45);
       u.uColor.value.copy(col);
       u.uThread.value.lerp(bellColor || taking || col, Math.min(1, dt * 10));
-      u.uPower.value = (held ? 1.0 : 0.86) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
+      u.uPower.value = power * (held ? 1.0 : 0.86) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
       u.uWide.value = 1 + 0.0023 * distance;
       const fine = distance < 1100;
       threads.visible = fine;
