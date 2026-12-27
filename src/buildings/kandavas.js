@@ -7,16 +7,13 @@ import { serWings } from './wings.mjs';
    The five-storey blocks around this yard are already recognised by serBuild (k5, the photographed silicate-brick
    series); the four-storey ones of the same quarter are not (serType knows 5–10 storeys), and the short wing of
    Cietokšņa iela 55 is under 30 m long. They are the same standard projects: the brick k5 of 1960s Daugavpils built
-   four storeys high on Parādes iela (15A, 17 — red brick, 15 — the panel p5), Cietokšņa iela 53 and Vienības iela 26
-   in silicate brick. Matched by the centre of their cadastre outline, like the blocks of Ķīmija (kimija.mjs).
+   four storeys high at Cietokšņa iela 53 and Vienības iela 26 in silicate brick; the rendered blocks of Parādes iela
+   beside them are described one by one (src/landmarks/parades-data.mjs). Matched by the centre of their cadastre outline, like the blocks of Ķīmija (kimija.mjs).
    The entrances of Kandavas iela 4 face the yard, not the street: OSM maps its four staircase doors (addr:flats
    1–18 … 49–66) on the south-east side, and those of Cietokšņa iela 53 on the west side towards the yard. */
 // [cx, cz, storeys, series, colour (null: the palette pick of serBuild), entrance bearing (0: the side with more paths)]
 const KAN_HOUSES = [
-  [-1506.8, 1105.3, 4, 'k5', '#b05a43', 0],     // Parādes iela 15A — red brick
-  [-1450.2, 1127.8, 4, 'p5', '#bdbab2', 0],     // Parādes iela 15 — panel, loggias
   [-1418.7, 1034.8, 4, 'k5', '#d8cfbf', 240],   // Cietokšņa iela 53 — silicate brick, doors to the yard (OSM)
-  [-1409.1, 1088.9, 4, 'k5', '#b9654a', 0],     // Parādes iela 17 — an L of two wings, red brick
   [-1615.5, 1157.2, 4, 'k5', '#d6cbb5', 0],     // Vienības iela 26 — silicate brick
   [-1480.6, 953.7, 5, 'k5', null, 0],           // Cietokšņa iela 55 — the short wing across the end
   [-1573.1, 997.1, 5, 'k5', null, 150]          // Kandavas iela 4 — the doors on the yard side (OSM staircases)
