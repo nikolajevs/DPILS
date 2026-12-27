@@ -288,6 +288,7 @@ function mirrorPass(q, w, h, live, terrainH) {
   for (const o of shown) {
     let t = o; while (t.parent && t.parent !== scene) t = t.parent;
     if (t.parent !== scene) { if (!o.parent) shown.delete(o); continue; }   // gone from the scene (a player who left)
+    if (t.userData.round !== undefined && Math.hypot(t.position.x - V.x, t.position.z - V.z) > 1.6 * q.far + t.userData.round) continue;   // past the end of its frame, and its corners (90° across)
     if (t.visible && !list.includes(t)) list.push(t);
   }
   const c0 = renderer.info.render.calls, tr0 = renderer.info.render.triangles;
