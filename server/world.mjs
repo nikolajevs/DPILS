@@ -23,6 +23,7 @@ import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
+import { garrisonOf } from './garrison.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
@@ -421,12 +422,13 @@ export function loadWorld() {
   for (const p of shops.values()) spotAt('shop', doorOf(p), 24, 3);
   for (const p of homes.values()) if (p.hand && p.doors.length) spotAt('landmark', doorOf(p), 24, 3);
   for (const s of TR?.stops || []) spotAt('stop', [s[1] / 10, s[2] / 10], 14, 1);
+  const garrison = garrisonOf(gates, { walkable, waterAt }, [...[298, 121.5].map(deg => ({ x: GARDEN[0] + 62 * Math.cos(deg * Math.PI / 180), z: GARDEN[1] + 62 * Math.sin(deg * Math.PI / 180) })), ...spots], (x, z) => inFort(x, z, -60));   // the guard of the fortress: its posts and its rounds
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
   city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;

@@ -17,6 +17,7 @@
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { GUARD } from './garrison.mjs';
 import { byRound } from './gunplay.mjs';
 import { CAR_SPEC, carVel } from './vehicles.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
@@ -403,11 +404,39 @@ export function createBrain(g) {
     for (let k = 0; k < 8; k++) { const t = rnd(0, 6.283), r = rnd(4, best.r), x = best.x + Math.cos(t) * r, z = best.z + Math.sin(t) * r; if (inArea(x, z) && world.walkable(x, z) && !wet(x, z) && roomy(x, z)) return [x, z, undefined, best]; }
     return null;
   }
+  // ---- the guard of the fortress (garrison.mjs). guard: { k: 'post' | 'walk', i: which, s: the station a patrol goes to,
+  // dir: which way round, at: when he took his post, tries }
+  let alarmAt = -1e9;
+  function alarm(p, q, now) {   // he has noticed an enemy: the nearest who are free come and look
+    if (!q || g.siege || now - alarmAt < GUARD.callMs) return; alarmAt = now;
+    const free = rest(p).filter(o => o.bot.guard && !o.bot.target && !(o.bot.lad && o.bot.lad.ph !== 'go')).map(o => [Math.hypot(o.x - p.x, o.z - p.z), o]).filter(e => e[0] < GUARD.call).sort((a, c) => a[0] - c[0]);
+    for (const [, o] of free.slice(0, GUARD.help)) { o.bot.lastSeen = { id: q.id, x: q.x, y: q.y, z: q.z, at: now, heard: true }; o.bot.path = null; o.bot.rest = null; }
+  }
+  function guardGoal(p) {
+    const G = p.bot.guard, W = world.garrison, n = W.beat.length;
+    if (G.k === 'post') { const s = W.posts[G.i]; return [s.x, s.z, undefined, s]; }
+    G.dir ??= G.i % 2 ? -1 : 1; G.s ??= Math.floor(G.i * n / 4) % n;
+    if ((G.tries = (G.tries || 0) + 1) > 2) { G.s = (G.s + G.dir + n) % n; G.tries = 0; }   // no way to it now: the next one
+    const s = W.beat[G.s]; return [s.x, s.z, undefined, s];
+  }
+  // at his place: a guard on his post stands, a patrol stops for a moment, relieves whoever has stood long, and goes on
+  function guardStop(p, now) {
+    const b = p.bot, W = world.garrison, n = W.beat.length; let G = b.guard;
+    if (G.k === 'walk') {
+      const s = W.beat[G.s ?? 0]; G.s = ((G.s ?? 0) + (G.dir || 1) + n) % n; G.tries = 0;
+      const o = s.gate < 0 ? null : rest(p).find(q => q.bot.rest && q.bot.guard && q.bot.guard.k === 'post' && W.posts[q.bot.guard.i].gate === s.gate && now - q.bot.guard.at > GUARD.reliefMs);
+      if (!o) return { until: now + rnd(GUARD.stop[0], GUARD.stop[1]), next: 0, yaw: p.yaw, pitch: 0 };
+      b.guard = { k: 'post', i: o.bot.guard.i, at: now }; o.bot.guard = { k: 'walk', i: G.i, s: G.s, dir: G.dir }; o.bot.rest = null; return null;
+    }
+    G.at ||= now;
+    return { until: now + rnd(60000, 120000), next: 0, yaw: p.yaw, pitch: 0, face: W.posts[G.i].yaw };
+  }
   // the stop at a place: a look one way, then another (the farthest it can see of a few), a crouch, a few steps aside
   function idle(p, b, now, dt) {
     const R = b.rest;
     if (now >= R.next) {
       R.next = now + rnd(REST.look[0], REST.look[1]); let far = -1;
+      if (R.face !== undefined) { R.next += 1500; R.yaw = R.face + rnd(-0.8, 0.8); R.pitch = rnd(-0.05, 0.05); b.moving = false; b.crouch = false; return; }   // on guard: his eyes on the road
       for (let k = 0; k < (b.idle ? 1 : 3); k++) { const y = p.yaw + rnd(-2.4, 2.4), d = b.idle ? 1 : (world.sightPath || world.freePath)([p.x, p.y, p.z], [-Math.sin(y), 0, -Math.cos(y)], 45) * rnd(0.6, 1); if (d > far) { far = d; R.yaw = y; } }
       R.pitch = rnd(-0.06, 0.09); R.crouch = Math.random() < REST.crouch;
       if (Math.random() < REST.shift) for (let k = 0; k < 4; k++) { const a = rnd(0, 6.283), r = rnd(1.5, 6), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (inArea(x, z) && lineFree(p.x, p.z, x, z)) { R.to = [x, z]; break; } }
@@ -621,7 +650,7 @@ export function createBrain(g) {
       hearAt(p, x, y, z, d * SEE.hearErr, now, src && src.id);
     }
   }
-  const b0 = p => LEVELS[p.bot.level] || LEVELS.normal;
+  const b0 = p => LEVELS[p.bot.guard ? GUARD.level[p.bot.level] : p.bot.level] || LEVELS.normal;   // the guard of the fortress: a level sharper
   const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
 
   // ---- the fire ladders and the roofs ----
@@ -841,7 +870,7 @@ export function createBrain(g) {
   function reached(p, b, at) {
     const d = Math.hypot(at[0] - p.x, at[1] - p.z), next = b.path[b.pi + 1]; if (d >= 3) return false;
     if (d < 0.5) return true;
-    return next ? lineFree(p.x, p.z, next[0], next[1], true) : !b.lad;
+    return next ? lineFree(p.x, p.z, next[0], next[1], true) : !b.lad && !(b.goal && b.goal[3] && b.goal[3].yaw !== undefined);   // a guard stands on his very post
   }
   // the post of a bot of the garrison: they spread round the garden
   function siegePost(p) { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; return [SIEGE.altar.x + Math.cos(a) * r, SIEGE.altar.z + Math.sin(a) * r]; }
@@ -852,7 +881,7 @@ export function createBrain(g) {
     if (!p.alive) {   // back to the game after the respawn time, the favourite gun in hand again
       b.lad = null; b.gl = null;
       if (g.storm || g.siege) return;   // the storm and the siege do not respawn: the fallen wait out the event
-      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); b.unseen.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
+      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra + (b.guard ? GUARD.backMs : 0)) { g.spawn(p); b.target = 0; b.rest = null; b.goal = null; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); b.unseen.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
       return;
     }
     if (g.roundOver()) return;
@@ -929,7 +958,7 @@ export function createBrain(g) {
       if (markedAt) b.lastSeen = markedAt;   // the mark tells where the carrier is: chase it round the corners
       if (sus) b.suspect = sus;
       b.tExpo = bestE;
-      if (best !== b.target) { b.target = best; if (best) { b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); b.heard = null; b.suspect = null; } }   // an alerted bot snaps round quicker
+      if (best !== b.target) { b.target = best; if (best) { if (b.guard) alarm(p, g.players.get(best), now); b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); b.heard = null; b.suspect = null; } }   // an alerted bot snaps round quicker
     }
     let q = b.target && g.players.get(b.target);
     if (q && !q.alive) { b.target = 0; q = null; }
@@ -1102,8 +1131,9 @@ export function createBrain(g) {
         }
         // it has come to the place it set out for: a stop there, unless something is on
         const event = !!(g.storm || sg || hl || (g.nearCargo && g.nearCargo(p)));
-        if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
+        if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (b.guard && b.goal[3].gate !== undefined) b.rest = guardStop(p, now); else if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
         if (b.rest && (now > b.rest.until || event || b.path || now - b.hurtAt < 3000)) b.rest = null;
+        if (b.guard && b.guard.k === 'post' && !b.rest && !b.path && !event && now - b.hurtAt >= 3000) { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) < 0.8) b.rest = guardStop(p, now); }   // on his post already
         const stale = !b.rest && (!b.path || b.pi >= b.path.length || now - b.wpAt > 60000);
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
         // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
@@ -1135,6 +1165,7 @@ export function createBrain(g) {
             goal = nearer < APART.crate ? [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)] : ringSpot(p, cg.x, cg.z, 20, 70);
           }
           if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z, b.lastSeen.id];   // then where the enemy went (or the shot was heard)
+          if (!goal && b.guard && g.field && !g.storm) goal = guardGoal(p);
           if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           spent = 0;
@@ -1143,6 +1174,7 @@ export function createBrain(g) {
             const last = b.path && b.path[b.path.length - 1];
             if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
           }
+          if (b.guard && b.path && b.goal && b.goal[3] && b.goal[3].yaw !== undefined) { const last = b.path[b.path.length - 1]; if (last && lineFree(last[0], last[1], b.goal[0], b.goal[1])) b.path.push([b.goal[0], b.goal[1]]); }   // and to the very post
           b.pi = 0; b.wpAt = now;
         }
         // a clear coast: a sprint, and a jog now and then for the breath; near a fight: a jog
@@ -1151,6 +1183,7 @@ export function createBrain(g) {
         if (nx) {
           const d = Math.hypot(nx[0] - p.x, nx[1] - p.z), next = b.path[b.pi + 1];
           let v = (now - b.threatAt > 5000 && b.run && !b.lad ? SPD.sprint : SPD.roam) * b.pace * (!sg && filed(p, b, nx[0], nx[1], now) ? 0.45 : 1);
+          if (b.guard && b.guard.k === 'walk' && b.goal && b.goal[3] && now - b.threatAt > 5000) v = Math.min(v, GUARD.v * b.pace);   // the rounds at a walk
           if (last ? b.lad || b.goal && b.goal[3] : d < 3) v = Math.min(v, 2.2 + d * (last ? 0.9 : 2.2));   // up to the place, and round a corner it must not cut, slower
           walk(p, nx[0], nx[1], v, dt); if (reached(p, b, nx)) b.pi++;
           // it looks where it goes, round the next corner before it is there

@@ -23,6 +23,7 @@ import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
+import { GUARD, dutiesOf } from './garrison.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
@@ -85,7 +86,10 @@ export function createGame(opts) {
   // the districts of the bots (BOT_HUBS in combat.mjs, given by the server): only in the open city
   // spots: the places of the district the bots come up at and walk to (world.spots); a district with no filling station, car
   // service, shop or landmark is a backwater: a quarter of its share
-  const HUBS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs.map(h => { const spots = (world.spots || []).filter(s => Math.hypot(s.x - h.cx, s.z - h.cz) < h.r - 45); return { ...h, spots, w: h.w * (!world.spots || spots.some(s => s.k !== 'stop') ? 1 : 0.25) }; }) : null;
+  const DISTRICTS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs.map(h => { const spots = (world.spots || []).filter(s => Math.hypot(s.x - h.cx, s.z - h.cz) < h.r - 45); return { ...h, spots, w: h.w * (!world.spots || spots.some(s => s.k !== 'stop') ? 1 : 0.25) }; }) : null;
+  // the fortress has a guard of its own (garrison.mjs) instead of its share of the bots
+  const inFortress = h => Math.hypot(h.cx - world.garrison.area.cx, h.cz - world.garrison.area.cz) < world.garrison.area.r - 60, FORT = DISTRICTS && world.garrison && DISTRICTS.some(inFortress) ? { name: 'Крепость', spots: [], w: 0, ...world.garrison.area } : null, DUTIES = FORT ? dutiesOf(world.garrison) : [];
+  const HUBS = FORT ? DISTRICTS.filter(h => !inFortress(h)) : DISTRICTS, FIELDS = FORT ? [FORT, ...HUBS] : HUBS;
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
   // a body thrown by a blast or a blow: his page adds the velocity to the walk, the anticheat lets him rise
   const push = (p, vx, vy, vz) => { if (p.dac) p.dac.pushedAt = now(); send(p, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) }); };
@@ -417,7 +421,7 @@ export function createGame(opts) {
   // on its rim, as far from the fight as it goes; null when there is no candidate
   function spawnPick(p, cands, fieldR) {
     if (!cands.length) return null;
-    const foes = [...players.values()].filter(q => q.alive && q !== p && (!p || !ally(p, q))), me = !!p && !p.bot, city = HUBS && !!p?.bot, far = Math.min(SPAWN.far, (fieldR || Infinity) / 2);
+    const duty = !!p?.bot?.guard, foes = [...players.values()].filter(q => q.alive && q !== p && (!p || !ally(p, q)) && !(duty && q.bot?.guard)), me = !!p && !p.bot, city = HUBS && !!p?.bot, far = Math.min(SPAWN.far, (fieldR || Infinity) / 2);
     const rated = cands.map(([x, z, bonus]) => {
       let dmin = Infinity, close = false; const eyes = [];
       for (const q of foes) {
@@ -451,6 +455,7 @@ export function createGame(opts) {
   const crowded = (x, z) => PLACES.some(q => Math.abs(q[2] - x) < SPAWN_CITY.place && Math.abs(q[3] - z) < SPAWN_CITY.place && Math.hypot(q[2] - x, q[3] - z) < SPAWN_CITY.place);
   function areaPoint(p = null) {
     const hub = p && p.bot && p.bot.hub, A = hub || area, cands = [], spots = hub?.spots || [], sum = spots.reduce((a, s) => a + s.w, 0);
+    if (hub && hub === FORT && p.bot.guard) { const G = p.bot.guard, s = G.k === 'post' ? world.garrison.posts[G.i] : world.garrison.beat[Math.floor(G.i * world.garrison.beat.length / 4) % world.garrison.beat.length]; cands.push([s.x, s.z, 120]); }   // on his post, if nobody is by to see him appear
     for (let k = 0; k < SPAWN.tries; k++) {
       const a = Math.random() * 6.283; let x, z;
       if (sum && k < SPAWN.tries * 0.75) { let u = Math.random() * sum, i = 0; while (i < spots.length - 1 && (u -= spots[i].w) > 0) i++; const s = spots[i], r = 5 + Math.random() * s.r; x = s.x + Math.cos(a) * r; z = s.z + Math.sin(a) * r; }
@@ -459,6 +464,14 @@ export function createGame(opts) {
     }
     const best = spawnPick(p, cands, A.r);
     return best ? [best[0], best[1], Math.random() * 6.283] : [...walkSpot(A.cx, A.cz), 0];
+  }
+  // the duty of a bot in the guard of the fortress, null: there are guards enough. Who has one keeps it past his death
+  function dutyFor(p) {
+    if (!FORT) return null;
+    const bots = [...players.values()].filter(q => q.bot && q !== p), on = bots.map(q => q.bot.guard).filter(Boolean);
+    if (on.length >= Math.min(GUARD.max, Math.round((bots.length + 1) * GUARD.share))) return null;
+    if (p.bot.guard) return { k: p.bot.guard.k, i: p.bot.guard.i };
+    const free = DUTIES.find(d => !on.some(G => G.k === d.k && G.i === d.i)); return free ? { ...free } : null;
   }
   // the district of a bot that appears (HUBS): the one with the fewest bots against its share of all of them; a tie
   // goes to chance. Each death draws anew, so a district emptied by a fight is filled again first
@@ -483,7 +496,7 @@ export function createGame(opts) {
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
       b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = b.shown.length = 0; b.path.clear();
-      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
+      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false; k.rest = null; k.goal = null;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
   }
@@ -506,7 +519,7 @@ export function createGame(opts) {
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
-    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
+    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) { p.bot.guard = dutyFor(p); p.bot.hub = p.bot.guard ? FORT : hubFor(p); } [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
     p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
@@ -2207,7 +2220,7 @@ export function createGame(opts) {
   let botTick = 0;
   function stepBots(dt) {
     const t = now(), calm = HUBS && !stormFight() && !siegeFight(); botTick++;
-    if (HUBS) brain.warm(HUBS, opts.warmMs ?? 2);
+    if (HUBS) brain.warm(FIELDS, opts.warmMs ?? 2);
     for (const p of [...players.values()]) if (p.bot) {
       const k = p.bot; k.owed = (k.owed || 0) + dt; k.idle = !!calm && farBot(p, t);
       if (k.idle && (botTick + p.id) % BOT_FAR.every) continue;
@@ -2288,7 +2301,7 @@ export function createGame(opts) {
     dronesState: () => raid.pub(),   // the public picture of the raid
     stepBullets: () => advanceBullets(now()), stepNades,   // the tests drive the flight by their own clock
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
-    warmBots: ms => !!HUBS && brain.warm(HUBS, ms),   // the ground of the districts judged ahead: true while there is more
+    warmBots: ms => !!HUBS && brain.warm(FIELDS, ms),   // the ground of the districts judged ahead: true while there is more
     stepBots,   // and the bots' think by the test clock, for the fall test
     stepRegen: () => stepRegen(now()),   // the health that comes back by itself, by the test clock
     stepItems: () => tickItems(now()),   // and the pickups and reload completion, for the bot-tactics tests
