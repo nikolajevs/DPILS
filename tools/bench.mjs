@@ -24,7 +24,7 @@
      POST /__bench/spikes?ms=16       body: JS run in the page (a walk) while its processor is watched: every stretch of work longer
                                       than ms, and what it was spent on
      GET  /__bench/firsts               with FIRSTS=1: what the card drew for the first time after the load
-     POST /__bench/play[?trace]       body: the steps of a player (see play below): the frames that came late in each; the trace
+     POST /__bench/play[?trace]       body: the steps of a player (see play below; a car too): the frames that came late in each; the trace
                                       of it at /__bench/lasttrace
      POST /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto), body: JS run
                                       meanwhile; &reload: from the moment a page loaded anew joins the fight; &hops=x,z,yaw;x,z,yaw: the player put
@@ -32,6 +32,7 @@
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
 
    One page at a time: two of them share the card, and both numbers are wrong. */
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -127,6 +128,10 @@ new WebSocketServer({ server: srv }).on('connection', (ws, req) => {
    of the game. CAP=1: 60 frames a second, the card idle between them, for the hitches. (A window beside the screen is no
    way out: one frame a second.) */
 const FREE = process.env.CAP ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
+/* A laptop nobody touches turns its screen off after five minutes, and Windows takes no more pictures: Present then holds the
+   process of the video card for 0.5–2 s, again and again, and it looks exactly like a freeze of the game (2026-12-27). So the screen stays on
+   while the bench runs; the helper goes with it, killed or not */
+if (process.platform === 'win32') spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `Add-Type -Name K -Namespace B -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void][B.K]::SetThreadExecutionState([uint32]2147483651); while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep 3 }`], { stdio: 'ignore', windowsHide: true }).unref();
 const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
 const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
@@ -151,13 +156,13 @@ if (process.env.COLD) await page.addInitScript(salt => {
    of the card with everything waiting. GET /__bench/firsts: [the second of the page, the program, its vertices, the pictures] of each
    such first since the page was ready (or since the last reading) */
 if (process.env.FIRSTS) await page.addInitScript(() => {
-  const G = WebGL2RenderingContext.prototype, src = new WeakMap(), of = new WeakMap(), names = new WeakMap(), ids = new WeakMap(), cheap = new Set(), seen = new Set(), out = window.__firsts = []; let gl = null, prog = null, vao = null, fb = null, n = 0;
+  const G = WebGL2RenderingContext.prototype, src = new WeakMap(), of = new WeakMap(), names = new WeakMap(), ids = new WeakMap(), cheap = new Set(), seen = new Set(), out = window.__firsts = []; let gl = null, owner = null, prog = null, vao = null, fb = null, n = 0;
   const id = o => { if (!o) return 0; let k = ids.get(o); if (!k) ids.set(o, k = ++n); return k; }, wrap = (o, f, pre) => { const was = o[f]; o[f] = function (...a) { pre.call(this, a); return was.apply(this, a); }; };
   wrap(G, 'shaderSource', a => src.set(a[0], a[1])); wrap(G, 'attachShader', a => { const l = of.get(a[0]) || []; l.push(a[1]); of.set(a[0], l); });
-  wrap(G, 'useProgram', a => { prog = a[0]; }); wrap(G, 'bindVertexArray', a => { vao = a[0]; }); wrap(G, 'bindFramebuffer', a => { if (a[0] !== 0x8ca8) fb = a[1]; });
+  wrap(G, 'useProgram', function (a) { prog = a[0]; owner = this; }); wrap(G, 'bindVertexArray', a => { vao = a[0]; }); wrap(G, 'bindFramebuffer', a => { if (a[0] !== 0x8ca8) fb = a[1]; });
   const nameOf = p => { let k = names.get(p); if (!k) { const v = (of.get(p) || []).map(s => src.get(s) || '').join('\n'), g = r => (v.match(r) || [])[1] || ''; k = `${g(/SHADER_TYPE (\w+)/)} ${g(/SHADER_NAME (\S+)/)} ${[...new Set([...v.matchAll(/^#define (USE_\w+|DEPTH_PACKING \d+|NO_\w+|ALPHATEST|DOUBLE_SIDED|FLIP_SIDED)/gm)].map(m => m[1].replace('USE_', '')))].join(' ')} · ${[...v.matchAll(/^\s*(?:uniform|attribute|in) \w+(?: \w+)? (u[A-Z]\w+|a[A-Z]\w+)/gm)].map(m => m[1]).slice(-8).join(' ')}`; names.set(p, k); } return k; };
   const note = c => {
-    if (!prog || c.canvas?.id !== 'view' && c.canvas?.width < 300) return; const q = id(prog) + '/' + id(vao) + '/' + id(fb); if (cheap.has(q)) return; cheap.add(q); gl = c;
+    if (!prog || owner !== c || c.canvas?.id !== 'view' && c.canvas?.width < 300) return; const q = id(prog) + '/' + id(vao) + '/' + id(fb); if (cheap.has(q)) return; cheap.add(q); gl = c;
     const at = [], m = c.getProgramParameter(prog, 0x8b89) || 0; for (let i = 0; i < m; i++) { const a = c.getActiveAttrib(prog, i); if (!a || a.name.startsWith('gl_')) continue; const l = c.getAttribLocation(prog, a.name), on = c.getVertexAttrib(l, 0x8622); at.push(a.name + ':' + (on ? [c.getVertexAttrib(l, 0x8623), c.getVertexAttrib(l, 0x8625).toString(16), c.getVertexAttrib(l, 0x886a) ? 'n' : '', c.getVertexAttrib(l, 0x88fe) ? 'i' : ''].join('') : '-')); }
     let to = 'screen'; if (fb) { to = ''; for (let i = 0; i < 4; i++) { const t = c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8cd0); if (t) to += [c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8211), c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8212)].map(x => x.toString(16)).join('x') + ' '; } to ||= 'depth'; }
     const key = id(prog) + '|' + at.sort().join(' ') + '|' + to; if (seen.has(key)) return; seen.add(key); if (window.__city) out.push([+(performance.now() / 1000).toFixed(2), window.__city.STATE.warmView ? 'covered' : window.__city.STATE.mp ? 'fight' : 'lobby', nameOf(prog), at.join(' '), to]);
@@ -216,16 +221,23 @@ async function spikes(code, least) {
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
 async function play(steps, traced) {
-  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8'] });
+  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
   await page.evaluate(() => { const L = window.__late = { mark: '', list: [], on: true, seen: {} }; let last = 0; const step = now => { const d = now - last; if (last) { const s = L.seen[L.mark] ||= { frames: 0, longest: 0 }; s.frames++; s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([L.mark, Math.round(d), Math.round(window.__city.PERF.last), window.__city.renderer.info.programs.length]); performance.mark('LATE ' + L.mark + ' ' + Math.round(d)); } } last = now; if (L.on) requestAnimationFrame(step); }; requestAnimationFrame(step); });
   for (const [what, v] of steps) {
     if (what === 'mark') await page.evaluate(m => { window.__late.mark = m; performance.mark('STEP ' + m); }, v);
     else if (what === 'wait') await page.waitForTimeout(v); else if (what === 'key') await page.keyboard.press(v);
     else if (what === 'down') await page.mouse.down(); else if (what === 'up') await page.mouse.up(); else if (what === 'wheel') await page.mouse.wheel(0, v);
-    else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
+    else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'hold') await page.keyboard.down(v); else if (what === 'release') await page.keyboard.up(v); else if (what === 'car') await car(...v);
+    else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
   const out = await page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; }); safe = true; near = 0;
   if (traced) lastTrace = await browser.stopTracing(); return out;
+}
+// a car of this kind brought to (x, z) with its nose on the course yaw (degrees), the player at the driver's door: KeyE is the next step
+async function car(kind, x, z, yaw) {
+  const p = me(), a = -yaw * Math.PI / 180, own = game.cars.get(p.id); if (own) own.x += 5000;   // the last one is far now, or the server gives no other
+  await at({ x: x - Math.cos(a) * 1.7, z: z + Math.sin(a) * 1.7, yaw }); p.car = kind; await page.waitForTimeout(150);
+  await page.evaluate(([x, z, yaw]) => { const C = window.__city; C.MP.ws.send(JSON.stringify({ t: 'park', x, y: C.walkLift(x, z), z, yaw, pitch: 0, roll: 0 })); }, [x, z, a]);
 }
 // code: run in the page meanwhile; anew: the page loaded again and the fight joined with the trace running, for what happens in the first minute only
 async function trace(ms, code, anew, hops) {

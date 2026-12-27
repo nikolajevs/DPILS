@@ -137,8 +137,11 @@ function packer(gl, only = '', sure = false) {
     const u = n => gl.getUniformLocation(p, n); return (progs[kind] = { p, lod: u('uLod'), layer: u('uLayer'), srgb: u('uSrgb'), all: u('uAll'), vao: gl.createVertexArray() });
   }
   /* The picture in the texture tex, w × h, of n levels (and layers: 0 for a plain picture), into a new buffer of the video card →
-     { buf, bytes, parts: [{ level, layer, w, h, at, n }] }. srgb: the texture is SRGB8_ALPHA8; normal: it is a normal map */
-  function encode(tex, { w, h, n, layers = 0, srgb = false, normal = false }) {
+     { buf, bytes, parts: [{ level, layer, w, h, at, n }] }. srgb: the texture is SRGB8_ALPHA8; normal: it is a normal map.
+     encoding: the same a piece at a time, `piece` blocks at most (0: whole levels), a yield after each, for a packer that lets
+     the card do other things between them; nothing else may use the context until it is through */
+  function encode(tex, o) { const g = encoding(tex, o); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+  function* encoding(tex, { w, h, n, layers = 0, srgb = false, normal = false }, piece = 0) {
     const q = program(normal ? 2 : layers ? 1 : 0), target = layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, parts = []; let bytes = 0;
     for (let y = 0; y < Math.max(1, layers); y++) for (let l = 0; l < n; l++) { const lw = Math.max(1, w >> l), lh = Math.max(1, h >> l), size = blocks(lw) * blocks(lh) * 16; parts.push({ level: l, layer: y, w: lw, h: lh, at: bytes, n: size }); bytes += size; }
     const rt = gl.createTexture(), buf = gl.createBuffer(); fb ||= gl.createFramebuffer();
@@ -150,8 +153,14 @@ function packer(gl, only = '', sure = false) {
     gl.useProgram(q.p); gl.bindVertexArray(q.vao); gl.uniform1i(q.srgb, srgb ? 1 : 0); gl.uniform1i(q.all, 16);
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.SCISSOR_TEST, gl.CULL_FACE]) gl.disable(c); gl.colorMask(true, true, true, true);
     for (const p of parts) {
-      gl.viewport(0, 0, blocks(p.w), blocks(p.h)); gl.uniform1i(q.lod, p.level); gl.uniform1i(q.layer, p.layer);
-      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, blocks(p.w), blocks(p.h), gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at);
+      const bw = blocks(p.w), bh = blocks(p.h), rows = piece ? Math.max(1, Math.floor(piece / bw)) : bh;
+      gl.viewport(0, 0, bw, bh); gl.uniform1i(q.lod, p.level); gl.uniform1i(q.layer, p.layer);
+      for (let y = 0; y < bh; y += rows) {
+        const k = Math.min(rows, bh - y); if (rows < bh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, bw, k); }
+        gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, y, bw, k, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at + y * bw * 16);
+        if (piece) yield;   // after the small levels too: the next readPixels waits for this one, and this one for the frame the game has just given the card
+      }
+      gl.disable(gl.SCISSOR_TEST);
     }
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindTexture(target, null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteTexture(rt);
@@ -194,7 +203,7 @@ function packer(gl, only = '', sure = false) {
   }
   let ok = sure; if (gl.isContextLost()) return { ok: false };
   if (!sure) { while (gl.getError()) if (gl.isContextLost()) return { ok: false }; try { ok = test(); } catch (e) { console.warn(e.message); } }
-  return { ok, kind: F.kind, ask, ready: program, encode, store };
+  return { ok, kind: F.kind, ask, ready: program, encode, encoding, store };
 }
 
 export { fits, levelsOf, packer };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STATE } from '../core/state.js';
 import { GPU_NAME, SOFT_GPU, TOUCH } from './device.js';
 import { fits } from './packer.mjs';
 
@@ -60,7 +61,7 @@ async function packOne(t, u, { looks, once }) {
   const src = u.src, bmp = src.data, w = bmp.width, h = bmp.height, l = looks && !u.normal ? {} : null;
   if (l) { l.small = await window.createImageBitmap(bmp, { ...RAW, resizeWidth: SMALL, resizeHeight: SMALL, resizeQuality: 'medium' }); l.full = u.glass ? await window.createImageBitmap(bmp, RAW) : null; }
   if (team !== t) return;   // it failed meanwhile
-  const id = t.next++, a = await new Promise(r => { t.wait.set(id, r); t.w.postMessage({ id, bmp, srgb: u.srgb, normal: u.normal }, u.alone ? [bmp] : []); });
+  const id = t.next++, a = await new Promise(r => { t.wait.set(id, r); t.w.postMessage({ id, bmp, srgb: u.srgb, normal: u.normal, calm: STATE.mp && !STATE.warmView }, u.alone ? [bmp] : []); });
   if (!a || !a.out) { if (a && a.bmp && u.alone) { src.data = a.bmp; for (const x of u.pics) x.needsUpdate = true; } STAT.kept++; return; }
   const mips = a.parts.map(p => ({ width: p.w, height: p.h, data: a.out.subarray(p.at, p.at + p.n) })), format = FORMATS[kind][u.normal ? 1 : 0]; let first = null;
   const size = a.out.length;
