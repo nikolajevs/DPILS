@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 
-async function frontGardens(check) {
+async function frontGardens(check, front) {
   const { CITY: C } = window;
   const { SegGrid } = await import('/src/core/geometry.js');
   const { area2, bbox, dec, pip } = await import('/src/core/util.js');
@@ -276,6 +276,7 @@ async function frontGardens(check) {
     }
   }
   const entries = [], gateWays = [];
+  const hand = [...rows.values()].filter(r => r.hand).flatMap(r => r.houses.map(h => h.id));   // the houses of the streets with `front`
   if (check) {
     const { wallTop } = await import('/src/buildings/roofs.js');
     const fenceAt = (px, pz) => {
@@ -291,6 +292,7 @@ async function frontGardens(check) {
     const passes = (px, pz, r) => { let ok = true; COL.near(px, pz, r + 0.5, (i, d) => { if (d < r + COL.s[i * 6 + 4]) ok = false; }); return ok; };
     // Sample the rounded runs against the live player/car collision grid, including both ends.
     for (const [id, x, z, u, v, side, flags] of lines) {
+      if (front && !hand.includes(id)) continue;
       const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
       if (side === GATE) {
         // Every leaf collides, and the way through stays open: the open gate for a car, the open wicket on foot.
@@ -325,12 +327,12 @@ async function frontGardens(check) {
       }
     }
   }
-  return { lines, counts, fronts, entries, gateWays, gates, open, hand: [...rows.values()].filter(r => r.hand).flatMap(r => r.houses.map(h => h.id)) };
+  return { lines, counts, fronts, entries, gateWays, gates, open, hand };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
 const check = process.argv.includes('--check'), front = process.argv.includes('--front');
-const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ')' });
+const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ',' + front + ')' });
 const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
 const { lines, counts, fronts, gates, open } = result;
