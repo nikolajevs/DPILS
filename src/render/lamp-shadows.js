@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIGHTDIR, U, camera, renderer } from './renderer.js';
 import { mirrorShow } from './mirror.js';
+import { PART, part } from './parts.js';
 import './sun-cascades.js';   // hooks the shadow renderer before this module does, so its hook also takes the maps drawn here
 import { LAMP_REACH, lampSlot, lampTable } from '../world/lamp-light.js';
 import { terrainH } from '../world/terrain.js';
@@ -65,6 +66,8 @@ function addMoverInstances(src, cap, r) {
   const p = new THREE.InstancedMesh(src.geometry, src.material, cap); p.count = 0; p.castShadow = true; p.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   proxies.push({ src, p, r });
 }
+// one of such a kind out of the scene: they are far from the eye while the city loads, and none would throw a shadow in its first frame (mp.js warmSamples)
+const moverSample = () => proxies.slice(0, 1).map(({ src }) => { const m = new THREE.InstancedMesh(src.geometry, src.material, 1); m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); return m; });
 const worldDepth = new Map();
 // every frame, of what is shown now: the bones of the players (src/game/bones.js) and the guns not in hand are passed by
 function prep(m) {
@@ -84,10 +87,11 @@ function gather(cx, cz, far) {
   for (const o of movers) {
     if (!o.parent) { movers.delete(o); continue; }
     if (!o.visible) continue;
-    const e = o.matrixWorld.elements, x = e[12], z = e[14];
-    if (Math.abs(x - cx) > far || Math.abs(z - cz) > far) continue;
+    // the place of one right under the scene is its own: its matrix may be old, of when it was last drawn (src/render/out-of-view.js)
+    const e = o.matrixWorld.elements, p = o.position, top = o.parent.isScene, x = top ? p.x : e[12], y = top ? p.y : e[13], z = top ? p.z : e[14];
+    if (Math.hypot(x - cx, z - cz) > far) continue;
     if (o.userData.asShade) { o.userData.asShade(true); SHADE.push(o); }
-    prep(o); MP.push(x, e[13] + 1, z, o.userData.moverR); ROOT.children.push(o);
+    prep(o); MP.push(x, y + 1, z, o.userData.moverR); ROOT.children.push(o);
   }
   for (const q of proxies) {
     const s = q.src, a = s.instanceMatrix.array, b = q.p.instanceMatrix.array, cap = q.p.instanceMatrix.count; let n = 0;
@@ -199,14 +203,21 @@ function blit(s) {   // the tile of what stands still into the atlas the shaders
   const [i, j] = tileOf(s); BOX.min.set(i * TILE, j * TILE); BOX.max.set((i + 1) * TILE, (j + 1) * TILE); V2.set(i * TILE, j * TILE);
   renderer.copyTextureToTexture(RT_S.depthTexture, RT_W.depthTexture, BOX, V2);
 }
+const AHEAD = 0.35, sunR = alt => Math.min(140, 45 + alt * 0.6);   // the radius of the sun's map of what moves, and how much of it its middle lies ahead of the eye
+// how far from the eye a mover may still throw a shadow that a frame draws: beyond it gather passes it by
+function moverReach() { const R = sunR(Math.max(0, camera.position.y - terrainH(camera.position.x, camera.position.z))); return R * (1 + AHEAD) + PICK + 50; }
+/* The maps of what moves are drawn at most every PAUSE ms: at a hundred frames a second every other one takes them as they
+   are, with the places they were drawn for (some thirty calls of the hundred-odd things a player has round him: 0.6 ms) */
+const PAUSE = 12;
 function frameShadows(scene) {
-  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const now = performance.now(); if (RT_W && !rush && now - last < PAUSE) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const fade = U.uShFade.value, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, alt = Math.max(0, cy - terrainH(cx, cz));
   if (!RT_W) { RT_S = atlas(); RT_W = atlas(); U.tShAtlas.value = RT_W.depthTexture; }
   const prev = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
   const fx = -Math.sin(camera.rotation.y), fz = -Math.cos(camera.rotation.y);   // the eye looks along (fx, fz) (rotation order YXZ)
-  const R = Math.min(140, 45 + alt * 0.6), sunOn = sstep(260, 160, alt);
-  gather(cx + fx * R * 0.35, cz + fz * R * 0.35, R + PICK + 50);   // round the sun's map, and every lamp that may have a slot
+  const R = sunR(alt), sunOn = sstep(260, 160, alt);
+  gather(cx + fx * R * AHEAD, cz + fz * R * AHEAD, R + PICK + 50);   // round the sun's map, and every lamp that may have a slot
   STAT.movers = ROOT.children.length;
   // the lamps: on while they shine and the eye is low enough to see their pools
   const tab = lampTable(), lampOn = K > 0 && tab && U.uLampOn.value.x > 0 && alt < 90;
@@ -222,7 +233,7 @@ function frameShadows(scene) {
     for (const w of todo) {
       const t0 = performance.now(), sl = slots[w], [i, j] = tileOf(w);
       clearRect(RT_S, i * TILE, j * TILE, TILE, TILE);
-      hideMovers(); try { FACES.length = 0; FACES.push(sl); draw(STILL, FACES, scene); } finally { showMovers(); }
+      part(PART.lamps); hideMovers(); try { FACES.length = 0; FACES.push(sl); draw(STILL, FACES, scene); } finally { showMovers(); part(PART.movers); }
       sl.drawn = true; sl.fresh = true; STAT.still++; STAT.stillMs = performance.now() - t0;
     }
   }
@@ -254,8 +265,10 @@ function frameShadows(scene) {
    for the main camera: the city cubes of src/render/cityprobe.js read what it left). What moves is hidden from every
    other pass of shadows — the sun's cascades are kept between frames. */
 sm.render = function (lights, scene, cam) {
+  if (cam === camera) part(PART.sun);
   hideMovers(); try { orig.call(sm, lights, scene, cam); } finally { showMovers(); }
   if (cam !== camera || !sm.enabled) return;
+  part(PART.movers);
   frameShadows(scene);
 };
 
@@ -334,4 +347,4 @@ float sunMoving() {
   THREE.ShaderChunk.lights_fragment_begin = src.replace(SUNLINE, SUNLINE + '\n\t\tdirectLight.color *= receiveShadow ? sunMoving() : 1.0;');
 }
 
-export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, setLampShadows };
+export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, moverReach, moverSample, setLampShadows };

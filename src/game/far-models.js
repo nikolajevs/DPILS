@@ -131,5 +131,12 @@ function farBody(list, geos, root, inner) {
   return { mesh: m, far(k) { for (const p of list) p.visible = !k; m.visible = k > 0; if (k) m.geometry = geos[k - 1]; }, pause(on) { paused = on; if (!on) sent = false; } };
 }
 
+// a triangle of each of the two, for the first frame of the load (mp.js warmSamples): the models themselves may still be in the making then
+function farSamples() {
+  const tri = skinned => geometry({ position: new Float32Array(9), normal: new Int8Array(12), color: new Float32Array(9), surf: new Uint8Array(12), glow: null, skinIndex: skinned && new Uint16Array(12), skinWeight: skinned && new Uint16Array(12), index: new Uint16Array([0, 1, 2]) });
+  const body = new THREE.SkinnedMesh(tri(true), BODY), bone = new THREE.Bone(); body.add(bone); body.bind(new THREE.Skeleton([bone]));
+  return [body, new THREE.Mesh(tri(false), STIFF)];
+}
+
 const FARTHEST = CELLS.length;
-export { FARTHEST, farBody, farLevel, farMaterial, farModels, farStiff, withFar };
+export { FARTHEST, farBody, farLevel, farMaterial, farModels, farSamples, farStiff, withFar };

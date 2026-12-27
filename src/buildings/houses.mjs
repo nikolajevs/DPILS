@@ -38,9 +38,9 @@ const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.
 const HSKIP = new Set([
   4, 11, 29, 62, 90, 102, 166, 183, 187, 189,
   206, 224, 229, 236, 281, 289, 310, 311, 497, 498, 505, 591, 593, 604,
-  608, 671, 728, 752, 869, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
+  608, 671, 728, 752, 869, 987, 1000, 1012, 1142, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2504, 2848, 3034, 3310, 3367, 3408, 3712, 4034, 4067, 4347, 4355,
-  4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5025, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
+  4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5206, 5220, 5349, 5350, 6015, 6017,
   6222, 6615, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
   9645, 9646, 9647, 9655, 9663, 9686, 16623, 17794
 ]);
@@ -308,7 +308,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     const bay = BAY[row], sd = Math.floor(prnd(id, 9) * 255) / 255, shop = (rec[6] & 1) === 1;
     const n = outer.length >> 1, E = [];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, [nx, nz, L] = edgeN(outer, i); E.push({ i, x1: outer[2 * i], z1: outer[2 * i + 1], tx: -nz, tz: nx, nx, nz, L, cnt: Math.max(1, Math.round(L / bay)), blank: L < bay * 0.55, j }); }
-    if (town) for (const w of townSides(town, outer)) Object.assign(E[w.i], { open: w.open }, townBays(town, w));
+    if (town) for (const w of townSides(town, outer)) Object.assign(E[w.i], { open: w.open, yard: !!w.side?.yard }, townBays(town, w));
     const mid = (e, k) => e.bays ? e.bays[k].s : (k + 0.5) * e.L / e.cnt;   // the middle of a bay
     const glass = (e, k, f) => { if (e.bays) return e.bays[k].door ? null : e.bays[k]; if (e.blank || e.L < 0.05) return null; const col = cellCol(arow, sd, k, f, shop), c = WIN[arow][col]; if (!c) return null; const cw = e.L / e.cnt;
       return { col, s0: (k + c[0] / S) * cw, s1: (k + c[2] / S) * cw, y0: yb + (f + 1 - c[3] / S) * fh, y1: yb + (f + 1 - c[1] / S) * fh }; };
@@ -347,8 +347,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3 + (d.w + W) / 2 - DOOR.w)) return false;
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : town ? town.ht : ht, gate: !!g, edge: e.i, k, s }); if (town && town.lo != null) doors[doors.length - 1].lo = town.lo; return true;
     };
-    const cands = [];
-    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : town ? 40 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    const cands = [];   // of the doors of a described house those on the street first
+    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : town ? (e.yard ? 34 : 40) : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
     if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
       // and inside the building all across it (an L or a U: not where a wing is shallower); a low hall: a door every 15 m
@@ -525,8 +525,8 @@ function porchSteps(doors, flights, yb) {
 function townBays(T, w) {
   const [yb, fh] = T.floors, bays = [];
   for (const o of w.open) {
-    if (o.k === 'door' && o.y0 < yb + 0.8) {   // the threshold: at the floor, or lower with steps inside (no more than six)
-      const lo = Math.max(0.1, o.y0, yb - 1.02), low = yb - lo > 0.2;
+    if (o.k === 'door' && o.y0 < yb + 0.8) {   // the threshold: at the floor, or lower with steps inside (no more than six); on a street under the level of the house too
+      const lo = Math.max(T.street ? -9 : 0.1, o.y0, yb - 1.02), low = yb - lo > 0.2;
       bays.push({ s: o.s, w: Math.max(1.2, Math.min(2.4, 2 * o.hw)), door: true, ht: Math.min(fh - 0.35, Math.max(o.y1, (low ? lo : yb) + 2.05) - yb), lo: low ? lo : null });
     } else if (o.k === 'win' && o.y0 >= yb + 0.2 && o.y1 < yb + fh) bays.push({ s: o.s, door: false });
   }

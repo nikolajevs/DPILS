@@ -72,6 +72,25 @@ async function probeRenderer(browser) {
   } finally { await p.close().catch(() => {}); }
 }
 
+/* The game takes the mouse when a fight begins (requestPointerLock). A headless Chromium on Windows takes the real one then:
+   it shuts the cursor of whoever sits at the machine into the rectangle of a window nobody sees, and Windows keeps it there
+   even after the browser is killed (27.12.2026, tools/bench.mjs). So no page of the tools gets it: the page is told that it
+   has the lock, with the event that goes with it, and the cursor stays free. The clipboard is the owner's too: what a page
+   copies is kept in window.__copied. Runs in the page before its own scripts. */
+function freeMouse() {
+  let held = null; const tell = to => { if (held !== to) { held = to; setTimeout(() => document.dispatchEvent(new Event('pointerlockchange'))); } };
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
+  Element.prototype.requestPointerLock = function () { tell(this); return Promise.resolve(); };
+  Document.prototype.exitPointerLock = () => tell(null);
+  if (navigator.clipboard) navigator.clipboard.writeText = async t => { window.__copied = t; };
+}
+function guard(b) {
+  const context = b.newContext.bind(b);
+  b.newContext = async o => { const c = await context(o); await c.addInitScript(freeMouse); return c; };
+  b.newPage = async o => { const c = await b.newContext(o), p = await c.newPage(); p.once('close', () => c.close().catch(() => {})); return p; };   // Playwright's own newPage makes its context past newContext
+  return b;
+}
+
 async function launchBrowser(opts = {}) {
   const { args = [], software = false, ...rest } = opts;
   const forceSw = software || process.env.DPILS_GPU === '0';
@@ -105,7 +124,7 @@ async function launchBrowser(opts = {}) {
     gpu = false;
   }
   console.log('browser: ' + (gpu ? 'GPU' : 'SwiftShader (software)') + (renderer ? ' — ' + renderer : ''));
-  return { browser: b, gpu, renderer };
+  return { browser: guard(b), gpu, renderer };
 }
 
 module.exports = { launchBrowser };

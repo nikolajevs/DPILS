@@ -5,7 +5,9 @@ import { GPU, U, VIEW, camera, renderer } from '../render/renderer.js';
 import { GFX, dayInfo } from '../render/lighting.js';
 import { ORDER } from '../render/order.js';
 import { OCC } from '../render/occlusion.js';
-import { PACE, gpuBehind } from '../render/gputime.js';
+import { PACE, gpuBehind, gpuOk } from '../render/gputime.js';
+import { TOUCH } from '../render/device.js';
+import { UNITS } from '../render/units.js';
 import { PP } from '../render/post.js';
 import { hurry, lazyLeft } from '../landmarks/lazy-tiles.js';
 import { PERF } from './perf.js';
@@ -34,6 +36,10 @@ import { debugReport } from '../ui/debug-panel.js';
    for the card (probe): two tables are held against each other by them.
    The server protects the player for that time (quiet.js): the bots shot him before the table was there. The protection
    ends with the table closed, a step or a shot.
+   A computer's browser does time the card (gpuOk), and its screen shows no frame sooner than its own tick, so the time from
+   frame to frame says nothing there: every part is held against the usual picture by the work of the card and of the
+   processor (CARD). Two of its rows put back what the page did before 2026-12-27: the order of the draws, the places of the
+   pictures.
    Started from the «Графика» tab (src/game/gfx-panel.js) in a fight; the result is a table to copy or to photograph. */
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const html = document.documentElement;
@@ -59,12 +65,13 @@ function watch() {
 // The light of the street lamps, by its strength (src/world/lamp-light.js); by day it is 0 and the row says nothing
 let lamps = 0;
 const noLamps = on => { const v = U.uLampOn.value; if (on) { lamps = v.x; v.x = 0; } else v.x = lamps; };
+const CARD = gpuOk && !TOUCH;
 const PARTS = [
   ['без интерфейса', css('gpu-bare')],
   ['в 4 раза меньше точек', points(0.5)],
   ['вызовы без треугольников', on => { lean = on; }],
-  ['очередь кадров, как раньше', on => { PACE.off = on; }],
-  ['все комнаты домов', on => { OCC.whole = on; }],
+  ...(CARD ? [['порядок кадра, как раньше', on => { ORDER.off = on; }], ['текстуры на местах, как раньше', on => { UNITS.off = on; }]] :
+    [['очередь кадров, как раньше', on => { PACE.off = on; }], ['все комнаты домов', on => { OCC.whole = on; }]]),
   ['без света фонарей', noLamps],
   ['без домов и деревьев', without('solid')],
   ['без листвы и решёток', without('pierced')],
@@ -74,7 +81,7 @@ const PARTS = [
   ['кадр не рисуется', on => { STATE.still = on; }]
 ];
 const ROUNDS = 3, EVERY = 3;                     // the usual picture before every third part and at the end of a round
-const SKIP = 3, TAKE = 8, SPAN = 600;            // frames under way that pass; frames taken, and for so many ms at least
+const SKIP = CARD ? 8 : 3, TAKE = 8, SPAN = 600;            // frames under way that pass (what the card says of a frame comes some frames later); frames taken, and for so many ms at least
 let running = false, stop = null;
 onAway(() => { if (stop) stop(); });
 
@@ -82,10 +89,11 @@ const mid = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return 
 /* The mean without the longest eighth (a hitch is no part of the picture). Not the middle one: a screen shows a frame
    after 50 or after 67 ms and never between, so the middle frame said 17 ms or nothing of every part. */
 const mean = a => { const b = [...a].sort((x, y) => x - y), n = b.length - (b.length >> 3); let s = 0; for (let i = 0; i < n; i++) s += b[i]; return n ? s / n : 0; };
-// the frames drawn now: the time from one to the next and the work of the processor in each
+// the frames drawn now: the time from one to the next, the work of the processor in each and of the card (CARD: all of it, else what was left after the processor)
 const measure = () => new Promise(done => {
-  let seen = 0, from = 0, last = 0, no = PERF.frames, at = performance.now(); const ms = [], cpu = [], gpu = []; gpuBehind(v => { if (from) gpu.push(v); });
+  let seen = 0, from = 0, last = 0, no = PERF.frames, at = performance.now(); const ms = [], cpu = [], gpu = []; let told = PERF.cards; if (!CARD) gpuBehind(v => { if (from) gpu.push(v); });
   const step = now => {
+    if (told !== PERF.cards) { told = PERF.cards; if (CARD && from) gpu.push(PERF.card); }
     if (no !== PERF.frames) { no = PERF.frames; at = now; if (++seen > SKIP) { if (from) { ms.push(now - last); cpu.push(PERF.last); } else from = now; last = now; } }
     else if (now - at > 5000) stop?.();   // nothing is drawn (the map is open)
     if (running && (ms.length < TAKE || now - from < SPAN)) requestAnimationFrame(step); else { gpuBehind(null); done({ ms: mean(ms), cpu: mean(cpu), gpu: mean(gpu), frames: seen }); }
@@ -127,7 +135,7 @@ async function gpuTest() {
   if (running || !STATE.started) return;
   const report = debugReport();   // of the fight before the check: at its end the numbers of the last second are those of the emptied pictures
   running = true; closeSettings();
-  const box = el('div'), usual = [], parts = PARTS.map(([name]) => ({ name, ms: [], cpu: [], gpu: [], off: [] })); box.id = 'gpuTest'; box.setAttribute('role', 'status'); document.body.append(box);
+  const box = el('div'), usual = [], parts = PARTS.map(([name]) => ({ name, ms: [], cpu: [], gpu: [], off: [], more: [] })); box.id = 'gpuTest'; box.setAttribute('role', 'status'); document.body.append(box);
   let undo = null, whole = true, scene = null; const probes = []; stop = () => { whole = false; running = false; };
   box.textContent = 'Проверка видеокарты: включаю защиту';
   const safe = await ask(true);
@@ -147,22 +155,28 @@ async function gpuTest() {
         undo = PARTS[i][1]; undo(true); const m = await measure(); undo(false); undo = null; took.push(m);
       }
       if (!running) break;
-      const base = mid(same.map(m => m.ms)); usual.push(...same);
-      took.forEach((m, i) => { parts[i].ms.push(m.ms); parts[i].cpu.push(m.cpu); parts[i].gpu.push(m.gpu); parts[i].off.push(m.ms - base); });
+      const base = mid(same.map(m => (CARD ? m.gpu : m.ms))), work = mid(same.map(m => m.cpu)); usual.push(...same);
+      took.forEach((m, i) => { parts[i].ms.push(m.ms); parts[i].cpu.push(m.cpu); parts[i].gpu.push(m.gpu); parts[i].off.push((CARD ? m.gpu : m.ms) - base); parts[i].more.push(m.cpu - work); });
     }
   } finally { if (undo) undo(false); if (unwatch) unwatch(); drop(); running = false; stop = null; }
   if (whole) show(box, { usual, parts, scene, report, probes }); else { ask(false); say(box, fell() ? 'Проверка прервана: вас убили. Встаньте в укрытие и запустите её ещё раз.' : 'Проверка прервана: страница была скрыта. Запустите её ещё раз.'); }
 }
 const round = v => (Math.abs(v) < 20 ? v.toFixed(1) : Math.round(v)) + '', signed = v => (v > 0 ? '+' : '−') + round(Math.abs(v));
 function table({ usual, parts }) {
+  if (CARD) {
+    const card = usual.map(m => m.gpu), ms = mid(usual.map(m => m.ms));
+    return [['как в игре', round(mid(card)) + ' мс', `видеокарта, от ${round(Math.min(...card))} до ${round(Math.max(...card))}; процессор ${round(mid(usual.map(m => m.cpu)))}, кадр ${round(ms)} (${Math.round(1000 / Math.max(ms, 0.1))} FPS)`],
+      ...parts.map(p => [p.name, signed(mid(p.off)) + ' мс', `круги ${p.off.map(signed).join(', ')}; процессор ${signed(mid(p.more))}, кадр ${round(mid(p.ms))}`])];
+  }
   const all = usual.map(m => m.ms), rows = [['как в игре', round(mid(all)) + ' мс', `от ${round(Math.min(...all))} до ${round(Math.max(...all))}, процессор ${round(mid(usual.map(m => m.cpu)))}, видеокарта после него ещё ${round(mid(usual.map(m => m.gpu)))}`]];
   for (const p of parts) rows.push([p.name, signed(mid(p.off)) + ' мс', `круги ${p.off.map(signed).join(', ')}; кадр ${round(mid(p.ms))}, процессор ${round(mid(p.cpu))} и ещё ${round(mid(p.gpu))}`]);
   return rows;
 }
 const closer = (box, then) => { const b = el('button', 'btn', 'Закрыть'); b.type = 'button'; b.onclick = () => { box.remove(); then?.(); }; return b; };
-function say(box, text) { box.className = 'done'; box.textContent = ''; box.append(el('p', null, text), closer(box)); }
+const free = () => { if (document.pointerLockElement) document.exitPointerLock(); };   // the mouse, for the buttons
+function say(box, text) { free(); box.className = 'done'; box.textContent = ''; box.append(el('p', null, text), closer(box)); }
 function show(box, out) {
-  box.className = 'done'; box.textContent = '';
+  free(); box.className = 'done'; box.textContent = '';
   const close = closer(box, () => ask(false));
   const rows = table(out), p = camera.position, deg = ((-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360, day = dayInfo();
   const head = `${GPU.replace(/^ANGLE \((.*)\)$/, '$1')} · ${VIEW.w}×${VIEW.h} · ${GFX.name} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} курс ${deg.toFixed(0)}° · ${day.clock || day.name || ''} · ${out.scene}${lazyLeft() ? `, не достроено ${lazyLeft()}` : ''} · проба: процессор ${round(mid(out.probes.map(p => p[0])))} мс, видеокарта ${round(mid(out.probes.map(p => p[1])))} мс`;
@@ -177,4 +191,4 @@ function show(box, out) {
   box.append(el('b', null, 'Проверка видеокарты'), el('p', null, head), list, field, bar);
 }
 
-export { gpuTest };
+export { gpuTest, probe };

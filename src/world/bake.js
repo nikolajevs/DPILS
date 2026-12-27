@@ -10,8 +10,8 @@ import { BAKED, bakedDepth, bakedTwin } from '../render/world-space.js';
    twelve texels of the grid and four times the detail and the patches. Half of all the work of the video card on the
    vertices of a frame at the phone's level was that (docs/mobile/findings.md, «Рельеф в вершинах»).
 
-   On a phone and on Intel's built-in graphics (BAKED, src/render/world-space.js) the page adds the same height, from the
-   same numbers, to the vertices of a piece as it goes into its batch (src/render/batch.js), and the programs of the
+   With BAKED (src/render/world-space.js; every device since 2026-12-27) the page adds the same height, from the same numbers,
+   to the vertices of a piece as it goes into its batch (src/render/batch.js), and the programs of the
    batches have no lift (TERR_BAKED). What else a vertex shader asked the ground for comes as an attribute, only where a
    material says it wants it:
      aLift  (userData.overGround) the height that was added: the dirt at the foot of a wall lies by the height over the ground;

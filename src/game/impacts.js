@@ -632,7 +632,8 @@ function fxSamples() {
     return sample;
   });
   const streak = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); streak.setAttribute('color', new THREE.Float32BufferAttribute(new Array(8).fill(1), 4));
-  return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells];
+  const puffs = new THREE.InstancedMesh(partGeo, partMat, 1); puffs.setColorAt(0, new THREE.Color(1, 1, 1));
+  return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells, puffs];
 }
 
 export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke };

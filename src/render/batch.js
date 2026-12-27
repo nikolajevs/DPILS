@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, camera, renderer, scene } from './renderer.js';
+import { POST, VIEW, camera, renderer, scene } from './renderer.js';
 import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS, READY } from './chunks.js';
@@ -46,7 +46,7 @@ import { terrainH } from '../world/terrain.js';
    The batching chunks therefore give the identity: no texture is read, none is uploaded. Every BatchedMesh of this
    page is one of these (they are all made here, and only of identity pieces).
 
-   The heights of the ground. On a phone and on Intel's built-in graphics the pieces take them into their vertices as they
+   The heights of the ground: the pieces take them into their vertices as they
    go into a batch, and the programs of the batches do not lift (src/world/bake.js). */
 {
   const pars = THREE.ShaderChunk.batching_pars_vertex, k = pars.indexOf('#ifdef USE_BATCHING_COLOR');
@@ -54,7 +54,7 @@ import { terrainH } from '../world/terrain.js';
   else { THREE.ShaderChunk.batching_pars_vertex = pars.slice(k); THREE.ShaderChunk.batching_vertex = '#ifdef USE_BATCHING\n\tconst mat4 batchingMatrix = mat4( 1.0 );\n#endif\n'; }
 }
 
-const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0, bake: 0, send: 0 };   // ms: the work of batchStatic, wall: with its pauses; bake: of it, the heights of the ground; send: of it, the arrays on their way to the video card
+const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, turned: 0, ms: 0, wall: 0, bake: 0, send: 0 };   // turned: how often a piece was shown or hidden; ms: the work of batchStatic, wall: with its pauses; bake: of it, the heights of the ground; send: of it, the arrays on their way to the video card
 const BATCHES = [];   // { bm, px: the stand-ins, vis: the visibility each instance has now (null: given back) }
 const PROXY = new WeakMap();   // stand-in → [its batch, its instance, where its geometry lies in the batch]
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
@@ -166,17 +166,19 @@ function fill(B, hidden, S, C, eye = false, near = null) {
 // the batch bm asks for its ranges itself
 function byRuns(B) {
   const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false;
-  const near = LITE && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
+  const near = POST && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
   if (starts.length < S.length) { starts = new Int32Array(S.length); counts = new Int32Array(S.length); }
   const use = (s, c, k) => { bm._multiDrawStarts = s; bm._multiDrawCounts = c; bm._multiDrawCount = k; };
   bm.frustumCulled = true;
   bm.intersectsFrustum = f => {
     if (!OCC.main && !OCC.shadow) return true;   // the mirror, the city cubes: filled when it is drawn
     planes(f);
-    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C, true, near); else use(starts, counts, fill(B, null, starts, counts));
+    if (OCC.main) look(); else use(starts, counts, fill(B, null, starts, counts));
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
     return (OCC.main ? n : bm._multiDrawCount) > 0;
   };
+  const m = bm.material, look = () => { n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C, true, near); return n > 0; };
+  bm.still = { ways: null, seen: look, fits: () => up && !bm.matrixAutoUpdate && bm.material === m && m.visible && !m.transparent && !(m.transmission > 0) };   // src/render/kept.js
   bm._updateDrawParameters = cam => {
     if (OCC.main && cam === camera) { use(S, C, n); return; }
     if (!OCC.shadow) { planes(frustumOf(cam)); use(starts, counts, fill(B, null, starts, counts)); }
@@ -307,11 +309,13 @@ function sync() {
       if (vis[i] === null) continue;
       const o = px[i], p = o.parent; if (p !== last) { let q = last = p; while (q && q !== scene && q.visible) q = q.parent; up = q === scene; }
       const v = up && o.visible;
-      if (vis[i] !== v) { vis[i] = v; B.bm.setVisibleAt(i, v); }
+      if (vis[i] !== v) { vis[i] = v; B.bm.setVisibleAt(i, v); STAT.turned++; }
     }
   }
 }
-{ const prev = scene.onBeforeRender; scene.onBeforeRender = function (...a) { sync(); return prev.apply(this, a); }; }
+let fresh = false;   // asked for already before this picture (renderCity, src/render/post.js)
+function syncBatches() { sync(); fresh = true; }
+{ const prev = scene.onBeforeRender; scene.onBeforeRender = function (...a) { if (fresh) fresh = false; else sync(); return prev.apply(this, a); }; }
 
 // a stand-in drawn on its own again (and the stand-ins under it, which move with it): its geometry copied back out
 // of the batch, its instance hidden for good
@@ -323,8 +327,8 @@ function giveBack(o) {
   if (B.bakes) unbakeTerrain(g.attributes.position.array);   // its own program lifts it
   const ix = itemsOf(src.index, at.i0, at.in); for (let k = 0; k < ix.length; k++) ix[k] -= at.v0;
   g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = box3(B.own, 6 * i).getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += TERRAIN_MARGIN;   // it may go where the ground is higher
-  o.geometry = g; o.layers.set(0); B.vis[i] = null; B.bm.setVisibleAt(i, false); STAT.given++;
+  o.geometry = g; o.layers.set(0); B.vis[i] = null; B.bm.setVisibleAt(i, false); STAT.given++; STAT.turned++;
 }
 const isStandIn = o => PROXY.has(o);
 
-export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, toBatch, unbatch };
+export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, syncBatches, toBatch, unbatch };

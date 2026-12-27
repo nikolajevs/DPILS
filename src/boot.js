@@ -14,7 +14,7 @@ import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
 // stays hidden until a fight is running (src/ui/startfx.js). The grid runs only in the lobby.
 import './ui/startfx.js';
-import { coarse, readyAt } from './core/ready-at.js';
+import { readyAt } from './core/ready-at.js';
 import { cacheReady, countKept, forget } from './core/phone-cache.js';   // a phone keeps the files below for the next visit (sw.js)
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
@@ -47,7 +47,7 @@ const loadFonts = () => document.fonts && document.fonts.load
    compressing on the fly), the files share the bar equally, each by its own bytes when its size is known, and the label
    shows the megabytes without a total: never a total that is not true. */
 async function download() {
-  // a phone that gets the heights finished has no use for their file, a tenth of the download and 15 MB of text (src/world/ground-ready.js)
+  // whoever gets the heights finished has no use for their file and its 15 MB of text (src/world/ground-ready.js)
   if (readyAt('ground')) FILES.splice(FILES.indexOf('terrain.js'), 1);
   const n = FILES.length, got = FILES.map(() => 0), size = FILES.map(() => 0), done = FILES.map(() => false);
   let answered = 0, exact = false, shownAt = 0;
@@ -83,9 +83,8 @@ async function download() {
     await cacheReady;
     // the code of the city (main.js), fetched and compiled beside the data: its address in the build is in the page (vite.config.mjs)
     const code = document.querySelector('meta[name="city-code"]'); if (code) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = code.content; document.head.appendChild(l); }
-    // the pictures the first step of the build waits for (the facades, the railings and gates): asked for with the data too
+    // the pictures the first step of the build waits for (the railings and gates): asked for with the data too. Those of the facades a helper fetches itself (src/render/atlases.js)
     const early = (as, name) => { const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.crossOrigin = 'anonymous'; l.href = `textures/${name}.webp`; document.head.appendChild(l); };
-    if (!coarse()) for (const n of ['wood', 'boards', 'logs', 'metal', 'concrete', 'block', 'plinth', 'plinth_n']) early('image', 'facade_' + n);   // on a phone a helper fetches them itself (src/render/atlases.js)
     early('fetch', 'kit'); early('fetch', 'kit_n');
     const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);

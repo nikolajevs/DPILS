@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { POST, camera, renderer, scene } from './renderer.js';
+import { POST, U, camera, renderer, scene } from './renderer.js';
 import { OCC } from './occlusion.js';
-import { LITE } from './device.js';
 import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
 import { EDGE_VERT } from './materials.js';
-import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-list.mjs';
+import { PART, REC, kindOf, part } from './parts.js';
+import { meet } from './uploads.js';
+import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } from './order-list.mjs';
 
 /* ---------- each point of the picture is worked out once ----------
    The ground of the city is painted in layers, the lower first (renderOrder −51 … −30: the fields, the lawns, the
@@ -18,7 +19,8 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-li
    after the ground 255), and a layer of the ground is drawn only where nothing that used to be drawn after it stands.
      1. the arms and the gun in the hands (children of the camera), over everything
      2. what puts down the depth the ground is tested against: the decks, the banks and the two depth grids, as before
-     3. the houses, the cars, the people; the grass blades after them. Then the sheets of depth that came after the last
+     3. the houses, the cars, the people; the crowns of the trees, their shape first and then their colour; the grass blades
+        after them. Then the sheets of depth that came after the last
         street: they take away the things they hide (SHUT, src/render/order-list.mjs)
      4. the streets, the paving: the layers over the upper grid (groundDepth, src/world/ground.js), from the top one down
      5. the fields, the lawns, the verges under them, from the top one down. In the old order these came before the upper
@@ -32,13 +34,16 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-li
    of the cheapest kind.
 
    The order itself: arrange, src/render/order-list.mjs (tools/order-test.mjs holds it against the old one).
-   Only for the light page (LITE, src/render/device.js) that draws into a target of its own (POST: the canvas has no
-   stencil), only while the city is drawn for the eye (OCC.main).
-   localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare). */
-const ORDER = { able: LITE && POST, off: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
+   Only on a page that draws into a target of its own (POST: the canvas has no stencil), only while the city is drawn for
+   the eye (OCC.main).
+   localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare); ORDER.once = true the crowns of the trees in one go,
+   ORDER.apart = true the solid things by the numbers of their materials, not by their programs. */
+const ORDER = { able: POST, off: false, once: false, apart: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
-const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc };
+const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc, [SHAPE]: THREE.AlwaysStencilFunc };
+/* The crowns go twice (src/render/order-list.mjs) with the very same program: another one would put the corners a hair
+   elsewhere, and FILL asks for the very same depth. U.shape at 1: the shader stops once it knows how much of a leaf is there. */
 // a triangle over the whole screen at the farthest depth, made in the shader: it never goes through the scene, so three uploads no vertices for it
 const WIPE = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 1.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide }));
 WIPE.geometry.setDrawRange(0, 3);
@@ -51,20 +56,34 @@ const CORE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false,
   };
   CORE.customProgramCacheKey = () => 'ground-core'; }
 const inHand = o => { for (let p = o.parent; p; p = p.parent) if (p === camera) return true; return false; };
-const means = { inHand, wipe: WIPE, core: CORE };
-let list = null, at = 0;
+const means = { inHand, wipe: WIPE, core: CORE }, programOf = m => renderer.properties.get(m).currentProgram;
+let list = null, at = 0, more = null;
 // Before the city is drawn: its list of draws (three makes one a scene and keeps it) sorts itself our way
-function orderFrame() {
-  if (!ORDER.able) return;
+// kept: called with what three has listed as opaque, before it is sorted, while the city is drawn for the eye (src/render/post.js)
+function orderFrame(kept = null) {
+  if (!ORDER.able) return; more = kept;
   const l = renderer.renderLists.get(scene, 0); if (l === list) return;
   list = l; const sort = l.sort;
-  l.sort = function (a, b) { sort(a, b); if (OCC.main) { at = 0; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; ORDER.chosen = performance.now(); } };
+  l.sort = function (a, b) { if (OCC.main) more?.(l.opaque); sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; means.program = ORDER.apart ? null : programOf; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; meet(l.opaque); meet(l.transparent); ORDER.chosen = performance.now(); } };
+}
+/* A layer of the ground is drawn by a batch and, where a piece of it stayed alone, as a mesh, both by one material: three
+   sorts by its number (src/render/batch.js). At every change from the one to the other three worked out the program of the
+   material anew, its key of some hundred parts and its list of uniforms, only to find the one it had a moment ago. Here what
+   three keeps of a material is put aside for each of the two and put back. */
+const TWO = ['currentProgram', 'uniformsList', 'batching', 'batchingColor', 'vertexAlphas', 'vertexTangents'];
+const aside = new WeakMap();   // material → [as a mesh, as a batch]
+function turnTo(m, batch) {
+  const p = renderer.properties.get(m); if (p.batching === undefined || p.batching === batch) return;
+  let a = aside.get(m); if (!a) aside.set(m, a = [null, null]);
+  const o = a[+!batch] ||= {}, n = a[+batch]; for (const k of TWO) o[k] = p[k];
+  o.lights = p.lightsStateVersion; o.version = p.__version; if (n && n.lights === p.lightsStateVersion && n.version === p.__version) for (const k of TWO) p[k] = n[k];
 }
 if (ORDER.able) {
-  const draw = renderer.renderBufferDirect;
+  const draw = renderer.renderBufferDirect, GL = renderer.getContext(); let before = null;   // the material drawn last
   // the materials are shared, the places are not: the stencil is set draw by draw, walking along the list with three
   renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
     let mark = NONE, place = 0;
+    if (REC.on && OCC.main && cam === camera) part(material === WIPE.material || material === CORE ? PART.ground : kindOf(object, material, camera));
     if (ORDER.on && OCC.main && sc === scene && cam === camera) {
       const q = list.opaque; let i = at;
       while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;
@@ -74,16 +93,21 @@ if (ORDER.able) {
       const { starts, counts, count } = object.userData.near; if (!count) return;
       object._multiDrawStarts = starts; object._multiDrawCounts = counts; object._multiDrawCount = count;
     }
-    const color = material.colorWrite, deep = material.depthWrite;
+    const color = material.colorWrite, deep = material.depthWrite, func = material.depthFunc, shape = mark === SHAPE ? 1 : 0;
+    if (shape !== U.shape.value) {   // three sends the uniforms of a material once, when it comes after another: after itself it is told here
+      U.shape.value = shape; const program = material === before && renderer.properties.get(material).currentProgram; if (program) program.getUniforms().setValue(GL, 'uShape', shape);
+    }
+    before = material; if (mark === LAYER || mark === OVER) turnTo(material, object.isBatchedMesh === true);
     if (mark === NONE) material.stencilWrite = false;
+    else if (mark === FILL) { material.stencilWrite = material.depthWrite = false; material.depthFunc = THREE.EqualDepth; GL.disable(GL.SAMPLE_ALPHA_TO_COVERAGE); }   // the samples of a leaf are told by the depth
     else {
       material.stencilWrite = true; material.stencilRef = place; material.stencilFunc = FUNC[mark];
-      material.stencilZPass = mark === MARK || mark === LAYER ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
-      if (mark === AGAIN) material.colorWrite = false;
+      material.stencilZPass = mark === MARK || mark === LAYER || mark === SHAPE ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
+      if (mark === AGAIN || mark === SHAPE) material.colorWrite = false;
       if (mark === SHUT) material.depthWrite = false;   // the depth of the thing it takes away stays: farther than the sheet, so the streets a finger under the sheet are not cut
     }
     draw.call(this, cam, sc, geometry, material, object, group);
-    material.colorWrite = color; material.depthWrite = deep;
+    material.colorWrite = color; material.depthWrite = deep; material.depthFunc = func;
   };
 }
 // the depth of the scene's target: with the stencil beside it where the order needs one

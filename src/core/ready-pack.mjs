@@ -1,6 +1,6 @@
 /* A finished part of the city as a file: whatever the build of it leaves behind — plain objects, lists, maps, typed arrays,
    functions with a maker (made.mjs) — written by pack() when the site is built (tools/ready.mjs) and
-   read on a phone: unpack() beside the page (src/core/helper-worker.mjs), restore() in it. What comes out is what went in,
+   read at a visit: unpack() beside the page (src/core/helper-worker.mjs), restore() in it. What comes out is what went in,
    to the bit, and one object met in two places is one object again.
 
    The file: 'DPR1', the length of the head, the head, the blocks one after another, all in gzip (the browser unpacks it

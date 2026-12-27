@@ -9,6 +9,8 @@ import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
 import { MP, enablePlay, loadModels, modelSamples, prepareUi, warmSamples } from './game/mp.js';
 import { wearSoon } from './game/wardrobe.js';
+import { soundsSoon } from './game/sfx.js';
+import { carSoon } from './game/vehicles.js';
 import { askPics, makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
@@ -35,8 +37,10 @@ import { STILL, coverStill } from './render/culling.js';
 import { SUN_MAPS } from './render/sun-cascades.js';
 import { OCC, openOcclusion } from './render/occlusion.js';
 import { ORDER } from './render/order.js';
+import { KEPT } from './render/kept.js';
 import { PACE } from './render/gputime.js';
 import { UNITS } from './render/units.js';
+import { UPLOADS } from './render/uploads.js';
 import { RELEASE, releaseCanvases, sendGeometry } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { PACK } from './render/pack.js';
@@ -143,6 +147,12 @@ const step = (key, text, share = 1, reported = false) => {
 (async () => {
   try {
     const before = new Set(scene.children);   // the lights, the sky and the pools of the game: not the city (src/render/batch.js)
+    /* The helpers beside the page (src/core/helpers.js), and the parts of the city that come finished, if the site has them
+       (src/core/ready.js): asked for before the hundred megabytes of the models. A helper unpacks them while the page
+       paints the textures and plans the houses, which do not stand on the ground, and the heights come after that. Where
+       there is no such file they come first: the helpers cut the ground to them meanwhile (src/world/ground-jobs.js) */
+    openHelpers(); askReady('streets', streetNames); const groundLast = askReady('ground') || !!TOOL.ready;
+    askFacades();   // a job of the helper that has the streets, or of one with nothing to do: the ground is needed first
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = TOOL.lean ? Promise.resolve() : loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
@@ -153,11 +163,6 @@ const step = (key, text, share = 1, reported = false) => {
     let stage = null;
     const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
     if (!TOUCH && !TOOL.lean) models.then(lobby);
-    // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
-    // paints the textures and plans the houses, which do not stand on it. A phone gets the ground and the streets finished,
-    // if the site has them (src/core/ready.js): there a helper unpacks them meanwhile, and the heights come last
-    openHelpers(); askReady('streets', streetNames); const groundLast = askReady('ground') || !!TOOL.ready;
-    askFacades();   // a job of the helper that has the streets: the ground is needed first
     const did = part => loading.did(part);   // the parts of the steps, for the report of a phone
     const cutGround = async () => {
       const laid = await takeReady('ground', async v => { did('ждал файл'); const made = groundIn(v); await terrainInit(made.heights); await startGround(made); });
@@ -219,7 +224,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
     if (!TOOL.lean) await makePics();
-    await atlasesHere();   // painted by a helper on a phone (src/render/atlases.js)
+    await atlasesHere();   // painted by a helper (src/render/atlases.js)
     if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); loading.within('ждал шейдер', PACK_CITY.wait); loading.within('отправлял картинки', PACK_CITY.send); did('всё сжатие'); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
@@ -236,7 +241,7 @@ const step = (key, text, share = 1, reported = false) => {
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
-    enablePlay(); if (!TOOL.lean) wearSoon();
-    window.__city = { glass: glassState, GRASS, WIRES, OCC, ORDER, PACE, UNITS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    enablePlay(); if (!TOOL.lean) { if (!TOUCH) { soundsSoon(); carSoon(); } wearSoon(); }
+    window.__city = { glass: glassState, GRASS, WIRES, OCC, ORDER, KEPT, PACE, UNITS, UPLOADS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

@@ -3213,6 +3213,16 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
   .car-tip, .car-hud, #joy, .t-util, #touch > .t-btn { will-change: transform; }
 }
 
+/* the record of a fight (src/game/frame-record.js): one line, a button on a touch screen */
+#frameRec {
+  position: fixed; z-index: 199; left: 50%; top: calc(104px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); box-sizing: border-box; max-width: min(760px, calc(100vw - 20px));
+  padding: 6px 12px; border-radius: 8px; color: #ebe7de; background: rgba(20, 26, 31, .88); font-size: 13px; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+#frameRec[hidden] { display: none; }
+#frameRec.on { color: #ffb4a8; }
+#frameRec.done { pointer-events: auto; cursor: pointer; }
+#frameRec textarea { display: block; width: min(700px, 80vw); box-sizing: border-box; margin-top: 6px; font: inherit; font-size: 12px; }
+@media (pointer: coarse) { #frameRec.on { min-height: 40px; pointer-events: auto; } }
 /* the check of the video card (src/game/gpu-test.js): the line while it runs, the table after it */
 .gpu-bare body > :not(#view, #gpuTest), .gpu-bare body > :not(#view, #gpuTest) * { visibility: hidden !important; }
 #gpuTest {

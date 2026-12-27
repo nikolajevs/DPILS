@@ -10,6 +10,7 @@ import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.m
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { FS, noHouse } from '../src/fortress/works.mjs';
+import { RIGAS, townOf } from '../src/fortress/town-houses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -93,7 +94,7 @@ for (const p of homes.values()) {
     if (p.ser) {
       assert.ok([0, 1, 2, 3].includes(w.panes), `no window divisions in ${p.id}`);
       if (!w.panes) assert.equal(w.cw, 15, 'continuous glass belongs to a stairwell');
-    } else if (p.town) {   // a house inside the fortress: its windows as described (src/fortress/town-houses.mjs), each on one storey
+    } else if (p.town) {   // a house inside the fortress or on Rīgas iela: its windows as described (src/fortress/town-houses.mjs), each on one storey
       assert.ok([1, 2, 3].includes(w.panes), `no window divisions in ${p.id}`);
       assert.ok(w.y0 > p.yb + w.cf * p.fh && w.y1 < p.yb + (w.cf + 1) * p.fh, `a window across a floor in ${p.id}`);
     } else {
@@ -141,6 +142,12 @@ for (const p of homes.values()) {
     }
     flights++;
   }
+}
+// Rīgas iela (src/landmarks/rigas-data.mjs): every description finds its house, and all but Rīgas iela 59E, too small for a stair, open
+{
+  const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
+  assert.equal(found.size, RIGAS.length);
+  const shut = RIGAS.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
 

@@ -1,15 +1,15 @@
 // src/render/order-list.mjs: the draws put the other way round give the same picture and the same depth, and work out fewer points.
 import assert from 'node:assert/strict';
 import { CustomBlending, NormalBlending } from 'three';
-import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from '../src/render/order-list.mjs';
+import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } from '../src/render/order-list.mjs';
 
 let seed = 7; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647), pick = a => a[Math.floor(rnd() * a.length)];
 const PX = 60, camera = {};
 /* A thing of the city: the fragments it leaves in each point of a small screen, in the order its triangles are drawn
    (near: 0 … 1 the depth, a: how much of it covers) */
 let made = 0;
-function thing(renderOrder, { cover, near = () => rnd(), soft = false, hand = false, batched = false, ...m }) {
-  const material = { depthTest: true, depthWrite: true, colorWrite: true, alphaTest: 0, transparent: false, blending: soft ? CustomBlending : NormalBlending, userData: { whole: soft }, ...m };
+function thing(renderOrder, { cover, near = () => rnd(), soft = false, hand = false, batched = false, twice = false, ...m }) {
+  const material = { depthTest: true, depthWrite: true, colorWrite: true, alphaTest: 0, transparent: false, blending: soft ? CustomBlending : NormalBlending, userData: { whole: soft, twice }, prog: made % 3, ...m };
   const frags = Array.from({ length: PX }, () => Array.from({ length: rnd() < cover ? 1 + Math.floor(rnd() * 3) : 0 }, () => ({ z: near(), a: soft && rnd() < 0.4 ? rnd() : 1 })));
   return { id: ++made, renderOrder, material, geometry: {}, group: null, object: { parent: hand ? camera : null, isBatchedMesh: batched, frags, color: made + rnd() } };
 }
@@ -28,6 +28,7 @@ function city() {
   if (rnd() < 0.5) L.push(thing(-29.8, { cover: 0.3, near: far, ...none }));
   L.push(thing(-29, { cover: 0.2, alphaTest: 0.5 }));
   for (let i = 0; i < 8; i++) L.push(thing(0, { cover: 0.15, alphaTest: pick([0, 0, 0.5]) }));
+  for (let i = 0; i < 3; i++) L.push(thing(0, { cover: 0.4, twice: true }));   // the crowns of the trees: leaves behind leaves
   L.push(thing(0, { cover: 0.2, hand: true, near: () => 0.001 * rnd() }), thing(0, { cover: 0.2, soft: true, ...flat }), thing(50, { cover: 0.3, ...none }));
   return L;
 }
@@ -36,18 +37,22 @@ function play(list) {
   const color = new Array(PX).fill(0), depth = new Array(PX).fill(1), stencil = new Array(PX).fill(0); let work = 0;
   for (const { object, material: m, mark = NONE, place = 0 } of list) for (let p = 0; p < PX; p++) for (const f of object.frags[p]) {
     if (m.core && f.a < 1) continue;
-    const s = stencil[p], pass = mark === NONE || mark === MARK || (mark === EMPTY || mark === SHUT ? s === place : place >= s); if (!pass) continue;
+    if (mark === FILL) { if (f.z === depth[p]) { work++; color[p] = object.color; } continue; }   // the very depth of the shape before it
+    const s = stencil[p], pass = mark === NONE || mark === MARK || mark === SHAPE || (mark === EMPTY || mark === SHUT ? s === place : place >= s); if (!pass) continue;
     if (!m.wipe && m.depthTest && f.z > depth[p]) continue;
-    if (mark === MARK || mark === LAYER) stencil[p] = place; else if (mark === SHUT) stencil[p] = 0;
+    if (mark === MARK || mark === LAYER || mark === SHAPE) stencil[p] = place; else if (mark === SHUT) stencil[p] = 0;
     if (m.depthWrite && mark !== SHUT) depth[p] = f.z;
-    if (m.colorWrite && mark !== AGAIN) { work++; color[p] = color[p] * (1 - f.a) + object.color * f.a; }
+    if (m.colorWrite && mark !== AGAIN && mark !== SHAPE) { work++; color[p] = color[p] * (1 - f.a) + object.color * f.a; }
   }
   return { color, depth, work };
 }
-let before = 0, after = 0, seen = 0; const RUNS = 400;
+let before = 0, after = 0, once = 0, seen = 0; const RUNS = 400;
+const program = m => m.prog, turns = q => { let n = 0, last; for (const it of q) if (it.mark === MARK && !it.material.userData.twice && it.material.depthWrite && it.renderOrder === 0 && it.object.parent !== camera && !(it.material.alphaTest > 0)) { if (it.material.prog !== last) n++; last = it.material.prog; } return n; };
 for (let i = 0; i < RUNS; i++) {
   const L = city(), was = play(L), q = [...L];
-  assert.equal(arrange(q, { inHand, wipe, core }), true);
+  assert.equal(arrange(q, { inHand, wipe, core, program }), true);
+  assert.ok(turns(q) <= 3, 'each program is put on once for all that is solid');
+  { const w = [...L]; arrange(w, { inHand, wipe, core, once: true }); once += play(w).work; for (const it of L) it.mark = it.place = undefined; arrange(q.splice(0, Infinity, ...L) && q, { inHand, wipe, core, program }); }
   for (const it of L) assert.equal(q.filter(x => x === it).length, 1, 'every draw stays, once');
   /* Where the sheet after the last street takes a thing away, the streets before it find the depth of the thing there, and what was
      painted together with its depth is gone: a sliver at the edge of the fortress, left out here */
@@ -56,6 +61,7 @@ for (let i = 0; i < RUNS; i++) {
   before += was.work; after += now.work;
 }
 assert.ok(seen > RUNS * PX * 0.8, `${seen} points compared`);
+assert.ok(after < once, `the crowns drawn twice work out fewer points: ${after} against ${once}`);
 assert.ok(after < before * 0.62, `fewer points worked out: ${after} of ${before}`);
 
 // what it does not know it leaves alone

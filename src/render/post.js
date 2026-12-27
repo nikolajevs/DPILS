@@ -28,8 +28,12 @@ import { mirrorPass } from './mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
-import { look, unseen } from './out-of-view.js';
+import { look, offScreen, unseen } from './out-of-view.js';
+import { KEPT, into, offer, settle, start } from './kept.js';
+import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
+import { cloudsReady } from './clouds.js';
+import { PART, part } from './parts.js';
 import { unitsFrame } from './units.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
@@ -65,13 +69,16 @@ const NOZ = '6e4';
    The centre is therefore pinned to one texel of its 2×2 block (uv0) and every tap rebuilds its position from the
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
-uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
-uniform vec3 uLightView; uniform vec3 uUp; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
+uniform highp sampler2D tHalf; uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
+uniform vec3 uLightView; uniform vec3 uUp; uniform float uSunContact;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
-// a blade of grass (alpha under 0: src/world/grass.js): too thin and too many to shade what is beside them tap by tap
-bool blade(vec2 uv) { return uGrass > 0.5 && textureLod(tScene, uv, 0.0).a < 0.0; }
+// the point seen at uv, from the depth at half the size (HALF_FRAG); w: a blade of grass, too thin and too many to shade what is beside them tap by tap
+vec4 tapAt(vec2 uv) {
+  ivec2 i = min(ivec2(max(uv, 0.0) * 0.5 / uPx), textureSize(tHalf, 0) - 1); float s = texelFetch(tHalf, i, 0).x, z = abs(s);
+  return vec4(((vec2(2 * i) + 0.5) * uPx * 2.0 - 1.0) * uProj.zw * z, z, s < 0.0 ? 1.0 : 0.0);
+}
+vec3 posT(vec2 uv) { return tapAt(uv).xyz; }
 /* What lies under a point hides from it no more than the light has counted already: the lower half of the surroundings
    is the ground as the sun falls on it (surroundings, src/render/lighting.js). Without this every wall, step and kerb
    stood in the shade on a black foot, dark three times over, once by each of the spirals below, for the pavement that
@@ -91,8 +98,8 @@ float sunContact(vec3 p, vec3 n) {
     if (q.z <= uProj.x) break;
     vec2 uv = q.xy / (q.z * uProj.zw) * 0.5 + 0.5;
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
-    vec3 delta = posT(uv) - q;
-    if (delta.z < -0.005 && dot(n, delta) > 0.004 && !blade(uv)) {
+    vec4 tap = tapAt(uv); vec3 delta = tap.xyz - q;
+    if (delta.z < -0.005 && dot(n, delta) > 0.004 && tap.w < 0.5) {
       // The visible face of a planter can be its whole width in front of the point touched by the ray.
       hit = max(hit, (1.0 - t * t * t) * (1.0 - smoothstep(0.46, 1.15, -delta.z)));
     }
@@ -148,8 +155,8 @@ void main() {
     float phiC = ign(gl_FragCoord.xy + 17.0) * 6.2831853, sumC = 0.0;
     for (int i = 0; i < 8; i++) {
       float a = (float(i) + 0.5) / 8.0, ang = float(i) * 2.3999632 + phiC;
-      vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; if (blade(uv)) { grass += 0.3; continue; }
-      vec3 v = posT(uv) - P;
+      vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; vec4 tap = tapAt(uv); if (tap.w > 0.5) { grass += 0.3; continue; }
+      vec3 v = tap.xyz - P;
       float vv = dot(v, v), f = max(Rc * Rc - vv, 0.0);
       sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0) * under(v, vv);
     }
@@ -157,7 +164,17 @@ void main() {
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
   contact *= 1.0 - 0.88 * sunContact(P, n);
-  gl_FragColor = vec4(ao, P.z, contact, blade(uv0) ? 1.0 : min(grass, 1.0));
+  gl_FragColor = vec4(ao, P.z, contact, tapAt(uv0).w > 0.5 ? 1.0 : min(grass, 1.0));
+}`;
+/* The distance of the picture's points at half the size, one of each 2 × 2 (the one the AO is worked out for), less than 0 for
+   a blade of grass (its alpha in the scene: src/world/grass.js). The spirals and the ray to the sun read some thirty points
+   a pixel, all over a circle that turns from pixel to pixel: out of the full depth, 7 MB, and the scene beside it, 14 MB, nearly
+   every read went to the memory of the card. Here all they ask for is 1.7 MB and lies in its cache: 1.5–2.2 ms a frame
+   became 1.0–1.3 on an RTX 3050 at 1920 × 912 (2026-12-27), with the same shades. */
+const HALF_FRAG = `uniform highp sampler2D tDepth; uniform highp sampler2D tScene; uniform vec4 uProj; uniform float uGrass;
+void main() {
+  ivec2 i = ivec2(gl_FragCoord.xy) * 2; float z = uProj.x * uProj.y / (uProj.y - texelFetch(tDepth, i, 0).x * (uProj.y - uProj.x));
+  gl_FragColor = vec4(uGrass > 0.5 && texelFetch(tScene, i, 0).a < 0.0 ? -z : z, 0.0, 0.0, 1.0);
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
    pass hid it on open ground, but where a wall meets the pavement every column caught the crease differently and the
@@ -417,11 +434,12 @@ const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VE
 const PROJ = new THREE.Vector4(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // All targets stay at the scene's resolution or below. Only the last pass goes to the larger canvas.
-const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
-let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale;
+const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
+let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
+  matHalf = fsMat(HALF_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uGrass: { value: 0 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), tHalf: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
@@ -443,12 +461,13 @@ function ppTargets() {
   PP.end = edge || upscale ? PP.pic : null;
 }
 function allocateTargets(w, h, msaa) {
-  for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
+  for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
   PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o, { stencilBuffer: ORDER.able, resolveStencilBuffer: false }));
   PP.rt.depthTexture = depthOf(w, h);
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
+  PP.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
 }
@@ -459,10 +478,14 @@ function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(t
 // main thread. An object shown again gets its matrices in the first frame it is drawn in (updateMatrix marks them).
 // Rechecked each frame as LOD and pool counts change. As with the mirror pass, the scene graph and parent links stay
 // intact outside the synchronous render.
-const drawList = [];
+// What stands still in the city is not walked at all while the view holds (src/render/kept.js): it joins the list of the draws
+// once three has made it. The shadows are drawn next, and they take in what the eye does not see: from casters.
+const drawList = [], casters = [];
+function forEye(o, keep) { if (!keep || !offer(o)) drawList.push(o); }
 function renderCity() {
-  const all = scene.children;
-  drawList.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  const all = scene.children, keep = KEPT.able && !KEPT.off;
+  drawList.length = casters.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  if (keep) { syncBatches(); start(); }
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
     if (o.isMesh && !o.children.length) {
@@ -470,29 +493,35 @@ function renderCity() {
       if (o.isInstancedMesh && o.count === 0) continue;
     }
     if (unseen(o)) { if (o.userData.placed) o.updateMatrixWorld(); continue; }   // src/render/out-of-view.js
-    drawList.push(o);
+    if (offScreen(o)) { o.updateMatrixWorld(); continue; }
+    casters.push(o);
+    if (keep && o.userData.spread) { for (const c of o.children) if (c.visible) forEye(c, keep); } else forEye(o, keep);
   }
-  orderFrame();   // what covers the most is drawn first (src/render/order.js)
+  if (keep) settle();
+  orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null);   // what covers the most is drawn first (src/render/order.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
+  cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   waterDepthOn(!!(GFX.ssr || GFX.ao || GFX.bloom));   // the mirror, the shade in the corners and the glare of the sun read it
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   ppTargets();
+  part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
-  grassFrame(q.grass);
-  renderer.setRenderTarget(PP.rt); renderCity();
+  part(PART.grass); grassFrame(q.grass);
+  part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {
-    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
-    u.tScene.value = PP.rt.texture; u.uGrass.value = GRASS.tiles ? 1 : 0;
+    const d = matHalf.uniforms; d.tDepth.value = PP.rt.depthTexture; d.tScene.value = PP.rt.texture; d.uGrass.value = GRASS.tiles ? 1 : 0;
+    fsPass(matHalf, PP.half);
+    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.tHalf.value = PP.half.texture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
     { const m = camera.matrixWorldInverse.elements; u.uUp.value.set(m[4], m[5], -m[6]); }   // in these passes +z points into the scene
     u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
     fsPass(matAO, PP.ao);
@@ -567,7 +596,7 @@ const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTa
 /* The passes, each with the target it draws into and the setting that turns it on. A phone at «низкая» draws
    none of them but matFinal, and it compiles its programs one after another: there only those in use are asked for. One that
    the player turns on in the settings is compiled by its first frame. */
-const PASSES = POST ? [[matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
+const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }

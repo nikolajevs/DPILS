@@ -75,7 +75,7 @@ function cut(L, y0, y1, holes, extra = []) {
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb);
+  lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb, plan.town ? -Infinity : undefined);   // a door on the street may stand under the level of the house, with its steps inside
   if (LITE) addHouse(plan, gb, fa - gb, fa - gb + plan.ceil + 0.15);   // what of its rooms shows through its windows
   houseBarriers(plan, fa, wallSegment);
   const walk = houseBody(plan, G, gb, b, fa, SINK, seed); while (!walk.next().done);   // in one go: it is short
