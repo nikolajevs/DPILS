@@ -65,6 +65,18 @@ function orderFrame(kept = null) {
   list = l; const sort = l.sort;
   l.sort = function (a, b) { if (OCC.main) more?.(l.opaque); sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; means.program = ORDER.apart ? null : programOf; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; meet(l.opaque); meet(l.transparent); ORDER.chosen = performance.now(); } };
 }
+/* A layer of the ground is drawn by a batch and, where a piece of it stayed alone, as a mesh, both by one material: three
+   sorts by its number (src/render/batch.js). At every change from the one to the other three worked out the program of the
+   material anew, its key of some hundred parts and its list of uniforms, only to find the one it had a moment ago. Here what
+   three keeps of a material is put aside for each of the two and put back. */
+const TWO = ['currentProgram', 'uniformsList', 'batching', 'batchingColor', 'vertexAlphas', 'vertexTangents'];
+const aside = new WeakMap();   // material → [as a mesh, as a batch]
+function turnTo(m, batch) {
+  const p = renderer.properties.get(m); if (p.batching === undefined || p.batching === batch) return;
+  let a = aside.get(m); if (!a) aside.set(m, a = [null, null]);
+  const o = a[+!batch] ||= {}, n = a[+batch]; for (const k of TWO) o[k] = p[k];
+  o.lights = p.lightsStateVersion; o.version = p.__version; if (n && n.lights === p.lightsStateVersion && n.version === p.__version) for (const k of TWO) p[k] = n[k];
+}
 if (ORDER.able) {
   const draw = renderer.renderBufferDirect, GL = renderer.getContext(); let before = null;   // the material drawn last
   // the materials are shared, the places are not: the stencil is set draw by draw, walking along the list with three
@@ -83,7 +95,7 @@ if (ORDER.able) {
     if (shape !== U.shape.value) {   // three sends the uniforms of a material once, when it comes after another: after itself it is told here
       U.shape.value = shape; const program = material === before && renderer.properties.get(material).currentProgram; if (program) program.getUniforms().setValue(GL, 'uShape', shape);
     }
-    before = material;
+    before = material; if (mark === LAYER || mark === OVER) turnTo(material, object.isBatchedMesh === true);
     if (mark === NONE) material.stencilWrite = false;
     else if (mark === FILL) { material.stencilWrite = material.depthWrite = false; material.depthFunc = THREE.EqualDepth; GL.disable(GL.SAMPLE_ALPHA_TO_COVERAGE); }   // the samples of a leaf are told by the depth
     else {

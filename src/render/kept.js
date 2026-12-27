@@ -12,7 +12,7 @@ import { camera } from './renderer.js';
    of the 7.5 a frame took the processor by Unity Square, and the list was nearly always the one of the frame before
    (an RTX 3050 laptop, 1920 × 912, 2026-12-27).
 
-   Here that is asked of a view a little wider than the eye's (TURN each way, from anywhere within GO of the eye), and
+   Here that is asked of a view a little wider than the eye's (TURN each way and more where the look is turning to, from anywhere within GO of the eye), and
    the answer is good until the eye looks out of that view, until the houses hide something else (OCC.stamp,
    src/render/occlusion.js), or until something of the city comes, goes, or is shown or hidden (the same things offered in the
    same order; BATCH.turned: the pieces of the batches). A player who runs asks some ten times a second; one who turns fast, every
@@ -26,18 +26,24 @@ import { camera } from './renderer.js';
    A phone and the built-in graphics (LITE) go without: the card is what holds them, and the wider view costs it.
    KEPT.off = true (window.__city.KEPT): all of it through three again, to compare. */
 const KEPT = { able: ORDER.able && !LITE, off: false, frames: 0, asked: 0, things: 0 };
-const TURN = 2.5 * Math.PI / 180, GO = 0.75;   // GO: metres
+/* The view is wider still on the side the look is turning to: by where it will be in LEAD seconds, or a turn would leave a
+   view of a fixed width behind every other frame */
+const TURN = 2 * Math.PI / 180, GO = 0.75, LEAD = 0.15, MOST = 14 * Math.PI / 180;   // GO: metres
 const offered = [], before = [], pool = [];
 let items = [];
 const seenAs = { stamp: -1, on: false, turned: -1, fov: 0, aspect: 0, far: 0 };
 const WIDE = new THREE.Frustum(), E0 = new THREE.Vector3(1e9, 0, 0), E = new THREE.Vector3(), F = new THREE.Vector3(), V = new THREE.Vector3(), PM = new THREE.Matrix4();
 
-// the frustum f of the eye, wider: its sides leant outwards by TURN, all of it GO metres farther out
+const F1 = new THREE.Vector3(), DF = new THREE.Vector3(); let at = 0;   // where the look was the frame before; how fast it turns, a second
+function turning() {
+  const now = performance.now(), dt = Math.max(0.004, (now - at) / 1000); at = now; F.set(0, 0, -1).transformDirection(camera.matrixWorld);
+  V.copy(F).sub(F1).divideScalar(dt); DF.lerp(V, Math.min(1, dt / 0.03)); F1.copy(F);
+}
+// the frustum f of the eye, wider: its sides leant outwards, all of it GO metres farther out
 function widen(f) {
-  F.set(0, 0, -1).transformDirection(camera.matrixWorld);
   for (let i = 0; i < 6; i++) {
     const p = f.planes[i], q = WIDE.planes[i]; q.copy(p);
-    if (i < 4) { V.copy(F).addScaledVector(p.normal, -F.dot(p.normal)).normalize(); q.normal.multiplyScalar(Math.cos(TURN)).addScaledVector(V, Math.sin(TURN)); q.constant = -q.normal.dot(E); }
+    if (i < 4) { V.copy(F).addScaledVector(p.normal, -F.dot(p.normal)).normalize(); const lean = Math.min(MOST, TURN + LEAD * Math.max(0, -DF.dot(p.normal))); q.normal.multiplyScalar(Math.cos(lean)).addScaledVector(V, Math.sin(lean)); q.constant = -q.normal.dot(E); }
     q.constant += GO;
   }
 }
@@ -56,7 +62,7 @@ const start = () => { offered.length = 0; };
 function offer(o) { const s = o.still; if (!s || !s.fits() || o.children.length) return false; offered.push(o); return true; }
 // all of them have been offered: what of them is in view → items, as three lists them
 function settle() {
-  E.setFromMatrixPosition(camera.matrixWorld); const f = frustumOf(camera), s = seenAs; KEPT.frames++;
+  E.setFromMatrixPosition(camera.matrixWorld); const f = frustumOf(camera), s = seenAs; KEPT.frames++; turning();
   let same = s.stamp === OCC.stamp && s.on === OCC.on && s.turned === BATCH.turned && s.fov === camera.fov && s.aspect === camera.aspect && Math.abs(s.far - camera.far) < 1 && offered.length === before.length && inside();
   for (let i = 0; same && i < offered.length; i++) same = offered[i] === before[i];
   if (!same) {

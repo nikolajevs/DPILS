@@ -313,7 +313,9 @@ function sync() {
     }
   }
 }
-{ const prev = scene.onBeforeRender; scene.onBeforeRender = function (...a) { sync(); return prev.apply(this, a); }; }
+let fresh = false;   // asked for already before this picture (renderCity, src/render/post.js)
+function syncBatches() { sync(); fresh = true; }
+{ const prev = scene.onBeforeRender; scene.onBeforeRender = function (...a) { if (fresh) fresh = false; else sync(); return prev.apply(this, a); }; }
 
 // a stand-in drawn on its own again (and the stand-ins under it, which move with it): its geometry copied back out
 // of the batch, its instance hidden for good
@@ -329,4 +331,4 @@ function giveBack(o) {
 }
 const isStandIn = o => PROXY.has(o);
 
-export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, sync as syncBatches, toBatch, unbatch };
+export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, syncBatches, toBatch, unbatch };
