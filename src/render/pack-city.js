@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { renderer, scene } from './renderer.js';
 import { mayPack, tested } from './pack.js';
+import { noteAsked } from './programs.js';
 import { fits, levelsOf, packer } from './packer.mjs';
 
 /* ---------- the pictures of the city, packed where they lie ----------
@@ -19,7 +20,7 @@ import { fits, levelsOf, packer } from './packer.mjs';
    may be painted again. A picture that does come again is sent whole into a texture of its own (needsUpdate). */
 const LEAST = 512 * 1024;   // texels
 const NORMAL = /normal|bump|N$/, KEEP = /^t(Terr|Patch|Det|Lamp|Sh)|^u(Grain|Kit)$/;
-const STAT = { packed: 0, before: 0, after: 0 }, DONE = new WeakSet();
+const STAT = { packed: 0, before: 0, after: 0, wait: 0, send: 0 }, DONE = new WeakSet();
 const gl = renderer.getContext();
 
 function pictures() {
@@ -44,17 +45,18 @@ function shape(t, names) {
 const PARAMS = ['TEXTURE_MIN_FILTER', 'TEXTURE_MAG_FILTER', 'TEXTURE_WRAP_S', 'TEXTURE_WRAP_T', 'TEXTURE_WRAP_R'].map(n => gl[n]), ANI = gl.getExtension('EXT_texture_filter_anisotropic');
 let P = null;
 // its two programs, among the longest of the page, asked for while the city is being built — once the card is known to pack
-function askPack() { const t = tested(); if (!mayPack() || !t[1] || P) return; P = packer(gl, ...t); if (P.ok) { P.ask(0); P.ask(1); } }
+function askPack() { const t = tested(); if (!mayPack() || !t[1] || P) return; P = packer(gl, ...t); if (P.ok) for (const k of [0, 1]) { P.ask(k); noteAsked('сжатие'); } }
 async function packCity(early = false) {
   if (!mayPack()) return;
   // the worker of the models has tested the card by now: a second test compiled the program of the normal maps, the longest of all, which the city has no use for
   P ||= packer(gl, ...tested()); renderer.resetState(); if (!P.ok) return;
+  if (early) { const t = performance.now(); P.ready(0); P.ready(1); STAT.wait += performance.now() - t; }
   const all = pictures(), users = new Map();   // the texture of the card → how many of three draw it: two of one image share it, and three keeps count of that by itself
   const later = t => early && !DONE.has(t) && t.version > 0 && t.image && !t.isRenderTargetTexture && !t.isDataTexture && t.image.width * t.image.height >= LEAST && fits(...SIZE(t)) && renderer.properties.get(t).__version !== t.version;   // big, and not on the card yet
   for (const t of all.keys()) { const g = renderer.properties.get(t).__webglTexture; if (g) users.set(g, (users.get(g) || 0) + 1); }
   for (const [t, names] of all) {
     if (DONE.has(t)) continue;
-    if (later(t)) { renderer.initTexture(t); const g = renderer.properties.get(t).__webglTexture; users.set(g, [...all.keys()].filter(x => x.source === t.source).length); }
+    if (later(t)) { const from = performance.now(); renderer.initTexture(t); STAT.send += performance.now() - from; const g = renderer.properties.get(t).__webglTexture; users.set(g, [...all.keys()].filter(x => x.source === t.source).length); }
     const s = shape(t, names), old = s && s.p.__webglTexture; if (!s || users.get(old) > 1) continue;
     const [w, h] = SIZE(t); if (!fits(w, h) || w * h < LEAST) continue;
     const o = { w, h, n: levelsOf(w, h), layers: s.layers, srgb: s.srgb }, keep = [...PARAMS, ...(ANI ? [ANI.TEXTURE_MAX_ANISOTROPY_EXT] : [])].map(n => [n, gl.getTexParameter(s.b, n)]);

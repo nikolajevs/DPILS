@@ -106,7 +106,11 @@ const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader
     }`)
   .replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)', 'brkTilt')); };
 const plastered = s => skinned(s, LAYER.plaster, 2.6, 0.7);   // the plain and the rendered walls of the landmarks near the eye
-const lmStd = (opts, key, patch) => std(opts, key, s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); });
+function lmStd(opts, key, patch) {
+  const all = s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); }; all.key = patch ? patch.key || key : 'lm';   // (one shader for all without a patch: std)
+  return std(opts, key, all);
+}
+plastered.key = 'lm-plastered';
 async function buildLandmarks() {
   const [dc, dorm, dglow] = lmTiles(); await rest(); const [sc, sglow] = lmSigns(), WT = []; const [ocf, ocg] = lmOCFacade();
   for (let k = 0; k < 8; k++) { await rest(); WT.push(lmWallTex(k)); }
@@ -115,6 +119,7 @@ async function buildLandmarks() {
     s.vertexShader = 'attribute float aLit; varying float vLit;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
     s.fragmentShader = 'varying float vLit;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit;');
   };
+  litPatch.key = 'lm-lit';
   LMM.ash = lmStd({ vertexColors: true, map: ashT, roughness: 0.92, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: ashT, emissiveIntensity: 0 }, 'lm-ash', plastered);
   LMM.ren = lmStd({ vertexColors: true, map: renT, roughness: 0.9, metalness: 0 }, 'lm-ren', plastered);
   LMM.duw = lmStd({ vertexColors: true, map: WT[2], roughness: 0.9, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: WT[2], emissiveIntensity: 0 }, 'lm-duw', plastered);

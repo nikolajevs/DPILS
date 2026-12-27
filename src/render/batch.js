@@ -8,7 +8,7 @@ import { RUN, runStarts } from './runs.mjs';
 import { LITE } from './device.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
-import { BAKED, twin } from './world-space.js';
+import { AS_BATCH, BAKED, batchDepth, batchTwin, twin } from './world-space.js';
 import { bakeTerrain, unbakeTerrain } from '../world/bake.js';
 import { terrainH } from '../world/terrain.js';
 
@@ -54,7 +54,7 @@ import { terrainH } from '../world/terrain.js';
   else { THREE.ShaderChunk.batching_pars_vertex = pars.slice(k); THREE.ShaderChunk.batching_vertex = '#ifdef USE_BATCHING\n\tconst mat4 batchingMatrix = mat4( 1.0 );\n#endif\n'; }
 }
 
-const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0, bake: 0 };   // ms: the work of batchStatic, wall: with its pauses; bake: of it, the heights of the ground
+const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0, bake: 0, send: 0 };   // ms: the work of batchStatic, wall: with its pauses; bake: of it, the heights of the ground; send: of it, the arrays on their way to the video card
 const BATCHES = [];   // { bm, px: the stand-ins, vis: the visibility each instance has now (null: given back) }
 const PROXY = new WeakMap();   // stand-in → [its batch, its instance, where its geometry lies in the batch]
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
@@ -255,15 +255,16 @@ async function batchStatic(before) {
     for (const g of new Set(G.list.map(o => o.geometry))) uses.set(g, (uses.get(g) || 0) + 1);
   }
   for (const G of taken) {
-    const m = G.list[0].material, o0 = G.list[0], bakes = BAKED && !m.userData.noTerr;
+    const m = G.list[0].material, o0 = G.list[0], bakes = BAKED && !m.userData.noTerr, as = BAKED && !layered(m);   // as: by the program of the meshes with the heights in them (./world-space.js)
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, runs: null, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
-    const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (the same material under another number; what is painted without depth keeps its number: three sorts by it)
+    const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : as ? batchTwin(m, bakes, renderer) : twin(m));   // (the same material under another number; what is painted without depth keeps its number: three sorts by it)
     bm.setGeometryAt = putGeometry;
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;
     bm.customDepthMaterial = o0.customDepthMaterial; bm.customDistanceMaterial = o0.customDistanceMaterial;
+    if (as) { bm.isBatchedMesh = AS_BATCH; bm.customDepthMaterial = batchDepth(m, o0.customDepthMaterial, renderer); }
     const step = renderer.extensions.has('WEBGL_multi_draw') ? RUN : Infinity, runs = [], bytes = nv > 65535 ? 4 : 2;   // bytes: of an index, as BatchedMesh makes them
     const B = { bm, px: [], vis: [], run: [0], own: new Float32Array(6 * G.list.length), box: null, at: [], cnt: [], occ: -1, back: m.transparent, bakes };
     for (const o of G.list) {
@@ -288,7 +289,7 @@ async function batchStatic(before) {
     for (const g of geos.keys()) if (!keep.has(g)) g.dispose();
     for (const o of G.list) o.geometry = EMPTY;
     bm.boundingBox = box3(around(B.own, new Float32Array(6), 0), 0); bm.boundingSphere = bm.boundingBox.getBoundingSphere(new THREE.Sphere());
-    releaseOnUpload(bm.geometry, true); sendGeometry(bm.geometry);   // at once: till the first frame the page held all of them, 430 MB
+    releaseOnUpload(bm.geometry, true); { const t = performance.now(); sendGeometry(bm.geometry); STAT.send += performance.now() - t; }   // at once: till the first frame the page held all of them, 430 MB
     scene.add(bm); BATCHES.push(B);
     STAT.batches++; STAT.pieces += G.list.length;
   }

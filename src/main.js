@@ -198,7 +198,7 @@ const step = (key, text, share = 1, reported = false) => {
     did('маршруты и машины'); await groundDepth(() => { if (!cutting()) closeHelpers(); }); did('глубина'); shaders();   // their copies of the heights (75 MB each) go before the grids come, if they are done
     buildersDone(); COL.trim();   // what only the building of the city needed (docs/graphics.md «Память»)
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene); did('нарезка'); closeHelpers();   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
-    await batchStatic(before); did('сборка');   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    await batchStatic(before); loading.within('из неё отправка на видеокарту', BATCH.send); did('сборка');   // the still pieces of one material drawn by one call each (src/render/batch.js)
     coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
     if (TERR.on) {   // what is left is culled by its sphere, which knows nothing of the lift of the terrain
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry && o.layers.mask && !Object.hasOwn(o, 'intersectsFrustum')) ms.push(o); });
@@ -219,7 +219,7 @@ const step = (key, text, share = 1, reported = false) => {
     // stopped it for a second and a half
     if (!TOOL.lean) await makePics();
     await atlasesHere();   // painted by a helper on a phone (src/render/atlases.js)
-    if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
+    if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); loading.within('ждал шейдер', PACK_CITY.wait); loading.within('отправлял картинки', PACK_CITY.send); did('всё сжатие'); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
     await warmSamples(false);
