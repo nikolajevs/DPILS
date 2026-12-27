@@ -32,14 +32,25 @@ const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
 const BUF = new Map(), PEAK = new Map();   // the decoded recordings; the moment of the loudest sample of each in its first 80 ms (s)
+/* loadSounds(ctx): all of them, at the first fight. soundsSoon(): the same as soon as the city is built, for a page that waits in the
+   lobby. The files came and were decoded, and the takes of glass were worked out (10 ms of the page's own time each), in
+   the first seconds of the first fight, with everything else that is new there (2026-12-27). No sound may play before the
+   player has touched the page, but a context that only works offline may decode; RATE: what nearly every computer plays
+   at. One that plays at another starts over with its own. */
+const RATE = 48000;
+let from = null, turn = 0;   // from: the context they are decoded for
+function soundsSoon() { if (!from) try { loadSounds(new window.OfflineAudioContext(1, 1, RATE)); } catch (e) { /* at the first fight then */ } }
 function loadSounds(ctx) {
-  if (BUF.size || !ctx) return;
-  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
+  if (!ctx || from && from.sampleRate === ctx.sampleRate) return;
+  from = ctx; const me = ++turn; BUF.clear(); PEAK.clear();
+  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { if (me !== turn) return; BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
   for (const n of NAMES) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
   // the takes of breaking glass, one at a time between other work (10 ms at most each)
   const todo = Object.entries(glassTakes).flatMap(([n, [k, make]]) => { GLASS_N.set(n.slice(6), k); return Array.from({ length: k }, (_, i) => [n + '-' + i, make]); });
-  const next = () => { const t = todo.shift(); if (!t) return; const d = t[1](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); BUF.set(t[0], b); setTimeout(next, 15); };
+  // and the clicks of the hands on a gun or a grenade
+  const clicks = Object.keys(ACT);
+  const next = () => { if (me !== turn) return; const t = todo.shift(); if (!t) { const k = clicks.pop(); if (k) { actBuf(ctx, k); setTimeout(next, 15); } return; } const d = t[1](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); BUF.set(t[0], b); setTimeout(next, 15); };
   setTimeout(next, 50);
 }
 const GLASS_N = new Map();   // how many takes of each kind there are
@@ -1125,4 +1136,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, soundsSoon, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

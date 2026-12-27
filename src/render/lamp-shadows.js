@@ -66,6 +66,8 @@ function addMoverInstances(src, cap, r) {
   const p = new THREE.InstancedMesh(src.geometry, src.material, cap); p.count = 0; p.castShadow = true; p.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   proxies.push({ src, p, r });
 }
+// one of such a kind out of the scene: they are far from the eye while the city loads, and none would throw a shadow in its first frame (mp.js warmSamples)
+const moverSample = () => proxies.slice(0, 1).map(({ src }) => { const m = new THREE.InstancedMesh(src.geometry, src.material, 1); m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); return m; });
 const worldDepth = new Map();
 // every frame, of what is shown now: the bones of the players (src/game/bones.js) and the guns not in hand are passed by
 function prep(m) {
@@ -345,4 +347,4 @@ float sunMoving() {
   THREE.ShaderChunk.lights_fragment_begin = src.replace(SUNLINE, SUNLINE + '\n\t\tdirectLight.color *= receiveShadow ? sunMoving() : 1.0;');
 }
 
-export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, moverReach, setLampShadows };
+export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, moverReach, moverSample, setLampShadows };

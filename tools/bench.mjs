@@ -6,7 +6,7 @@
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
         GFX='{"far":5000}' …                   the player's own choices in the graphics (src/render/lighting.js KNOBS)
-        HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 … the hour of the city (DAY=0: its clock stands), how many fight, the page of a weak card, 60 frames a second (for the hitches)
+        HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 COLD=1 … the hour of the city (DAY=0: its clock stands; COLD=1: the driver has seen none of the programs), how many fight, the page of a weak card, 60 frames a second (for the hitches)
 
      GET  /__bench/status             {ready, renderer, errs}
      GET  /__bench/errs               the errors and warnings of the console since the last call
@@ -23,6 +23,9 @@
                                       (POST: a body of JS, a walk say, runs in the page for as long as it takes)
      POST /__bench/spikes?ms=16       body: JS run in the page (a walk) while its processor is watched: every stretch of work longer
                                       than ms, and what it was spent on
+     GET  /__bench/firsts               with FIRSTS=1: what the card drew for the first time after the load
+     POST /__bench/play[?trace]       body: the steps of a player (see play below): the frames that came late in each; the trace
+                                      of it at /__bench/lasttrace
      POST /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto), body: JS run
                                       meanwhile; &reload: from the moment a page loaded anew joins the fight; &hops=x,z,yaw;x,z,yaw: the player put
                                       there one after another, as by respawns
@@ -58,9 +61,9 @@ newGame();
 const me = () => [...game.players.values()].find(p => !p.bot);
 /* near: so many bots kept in front of the player, 7 to 25 m away (/at?near=): the fighters beside him are the dearest things of
    a fight, and by chance there are none */
-let near = 0;
+let near = 0, safe = true;   // safe: nobody can hurt him; else he is hurt, and healed at once
 setInterval(() => {
-  const p = me(); if (!p) return; p.hp = 100; p.protectUntil = Date.now() + 60000; if (!near) return;
+  const p = me(); if (!p) return; p.hp = 100; p.protectUntil = safe ? Date.now() + 60000 : 0; if (!near) return;
   let i = 0; for (const b of game.players.values()) {
     if (!b.bot || i >= near) continue; if (!b.alive) continue; const a = p.yaw + (i % 5 - 2) * 0.22 + 0.05 * Math.sin(Date.now() / 1500 + i), d = 7 + 18 * i / Math.max(1, near - 1);
     b.x = p.x - Math.sin(a) * d; b.z = p.z - Math.cos(a) * d; b.y = world.ground(b.x, b.z) + 1.7; b.hp = 100; b.protectUntil = Date.now() + 60000; i++;
@@ -76,6 +79,7 @@ const srv = http.createServer(async (req, res) => {
   try {
     if (what === '/__bench/status') return json(res, { ready, renderer, errs: errs.length });
     if (what === '/__bench/errs') return json(res, errs.splice(0));
+    if (what === '/__bench/firsts') return json(res, await page.evaluate(() => (window.__firsts || []).splice(0)));
     if (what.startsWith('/__bench/')) {
       if (!ready) return json(res, { error: 'not ready' }, 503);
       if (what === '/__bench/shot') { const b = await serial(() => page.screenshot({ type: 'png', timeout: 120000 })); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(b); }
@@ -90,6 +94,7 @@ const srv = http.createServer(async (req, res) => {
         });
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(text);
       }
+      if (what === '/__bench/play') { const steps = JSON.parse(await body(req)); return json(res, await serial(() => play(steps, u.searchParams.has('trace')))); }
       if (what === '/__bench/draws') return json(res, await serial(() => page.evaluate(PAGE_FN.draws, 30)));
       if (what === '/__bench/same') return json(res, await serial(() => page.evaluate(PAGE_FN.same)));
       if (what === '/__bench/walk') return json(res, await serial(async () => { const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])); await at(q); await page.waitForTimeout(1500); return page.evaluate(PAGE_FN.walk, q); }));
@@ -97,6 +102,7 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/eval') { const code = await body(req); return json(res, { result: await serial(() => page.evaluate(code)) }); }
       if (what === '/__bench/profile') { const code = await body(req); return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000, code))); }
       if (what === '/__bench/spikes') { const code = await body(req); return json(res, await serial(() => spikes(code, +u.searchParams.get('ms') || 16))); }
+      if (what === '/__bench/lasttrace') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(lastTrace || '{}'); }
       if (what === '/__bench/trace') { const code = await body(req), b = await serial(() => trace(+u.searchParams.get('ms') || 3000, code, u.searchParams.has('reload'), (u.searchParams.get('hops') || '').split(';').filter(Boolean))); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
       if (what === '/__bench/reload') return json(res, await serial(enter));
       return json(res, { error: 'unknown endpoint' }, 404);
@@ -126,6 +132,39 @@ const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); pa
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
 await page.addInitScript(([lite, gfx]) => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); if (gfx) localStorage.setItem('dpils.gfx', JSON.stringify({ level: 'auto', own: JSON.parse(gfx), fps: 0 })); } catch (e) {} }, [process.env.LITE || '', process.env.GFX || '']);
+
+/* COLD=1: every program is one the driver of the card has never seen, as at the first visit after a new version of the page.
+   The driver keeps what it has made of a program on the disk, by its code, and after a few runs of the bench everything is
+   there: the first shot, the first blast went smoothly here while they stopped the game of the player for half a second
+   (2026-12-27). A number of this run's own goes into every program, in a test that never holds */
+if (process.env.COLD) await page.addInitScript(salt => {
+  const put = WebGL2RenderingContext.prototype.shaderSource, kinds = new WeakMap(), make = WebGL2RenderingContext.prototype.createShader;
+  WebGL2RenderingContext.prototype.createShader = function (t) { const s = make.call(this, t); if (s) kinds.set(s, t); return s; };
+  WebGL2RenderingContext.prototype.shaderSource = function (s, src) {
+    const at = src.lastIndexOf('void main'), open = at < 0 || !src.startsWith('#version 300') ? -1 : src.indexOf('{', at); if (open > 0) src = src.slice(0, open + 1) + (kinds.get(s) === 0x8b30 ? ` if (gl_FragCoord.x < -${salt}) discard; ` : ` if (float(gl_VertexID) < -${salt}) { gl_Position = vec4(${salt}); return; } `) + src.slice(open + 1);
+    put.call(this, s, src);
+  };
+}, (1 + Math.random() * 1e4).toFixed(5));
+
+/* FIRSTS=1: which programs meet the card for the first time after the load. Asked for and linked is not yet built: Direct3D
+   makes a variant of a program at its first draw with vertices of these kinds into a picture of this kind, in the process
+   of the card with everything waiting. GET /__bench/firsts: [the second of the page, the program, its vertices, the pictures] of each
+   such first since the page was ready (or since the last reading) */
+if (process.env.FIRSTS) await page.addInitScript(() => {
+  const G = WebGL2RenderingContext.prototype, src = new WeakMap(), of = new WeakMap(), names = new WeakMap(), ids = new WeakMap(), cheap = new Set(), seen = new Set(), out = window.__firsts = []; let gl = null, prog = null, vao = null, fb = null, n = 0;
+  const id = o => { if (!o) return 0; let k = ids.get(o); if (!k) ids.set(o, k = ++n); return k; }, wrap = (o, f, pre) => { const was = o[f]; o[f] = function (...a) { pre.call(this, a); return was.apply(this, a); }; };
+  wrap(G, 'shaderSource', a => src.set(a[0], a[1])); wrap(G, 'attachShader', a => { const l = of.get(a[0]) || []; l.push(a[1]); of.set(a[0], l); });
+  wrap(G, 'useProgram', a => { prog = a[0]; }); wrap(G, 'bindVertexArray', a => { vao = a[0]; }); wrap(G, 'bindFramebuffer', a => { if (a[0] !== 0x8ca8) fb = a[1]; });
+  const nameOf = p => { let k = names.get(p); if (!k) { const v = (of.get(p) || []).map(s => src.get(s) || '').join('\n'), g = r => (v.match(r) || [])[1] || ''; k = `${g(/SHADER_TYPE (\w+)/)} ${g(/SHADER_NAME (\S+)/)} ${[...new Set([...v.matchAll(/^#define (USE_\w+|DEPTH_PACKING \d+|NO_\w+|ALPHATEST|DOUBLE_SIDED|FLIP_SIDED)/gm)].map(m => m[1].replace('USE_', '')))].join(' ')} · ${[...v.matchAll(/^\s*(?:uniform|attribute|in) \w+(?: \w+)? (u[A-Z]\w+|a[A-Z]\w+)/gm)].map(m => m[1]).slice(-8).join(' ')}`; names.set(p, k); } return k; };
+  const note = c => {
+    if (!prog || c.canvas?.id !== 'view' && c.canvas?.width < 300) return; const q = id(prog) + '/' + id(vao) + '/' + id(fb); if (cheap.has(q)) return; cheap.add(q); gl = c;
+    const at = [], m = c.getProgramParameter(prog, 0x8b89) || 0; for (let i = 0; i < m; i++) { const a = c.getActiveAttrib(prog, i); if (!a || a.name.startsWith('gl_')) continue; const l = c.getAttribLocation(prog, a.name), on = c.getVertexAttrib(l, 0x8622); at.push(a.name + ':' + (on ? [c.getVertexAttrib(l, 0x8623), c.getVertexAttrib(l, 0x8625).toString(16), c.getVertexAttrib(l, 0x886a) ? 'n' : '', c.getVertexAttrib(l, 0x88fe) ? 'i' : ''].join('') : '-')); }
+    let to = 'screen'; if (fb) { to = ''; for (let i = 0; i < 4; i++) { const t = c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8cd0); if (t) to += [c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8211), c.getFramebufferAttachmentParameter(0x8ca9, 0x8ce0 + i, 0x8212)].map(x => x.toString(16)).join('x') + ' '; } to ||= 'depth'; }
+    const key = id(prog) + '|' + at.sort().join(' ') + '|' + to; if (seen.has(key)) return; seen.add(key); if (window.__city) out.push([+(performance.now() / 1000).toFixed(2), window.__city.STATE.warmView ? 'covered' : window.__city.STATE.mp ? 'fight' : 'lobby', nameOf(prog), at.join(' '), to]);
+  };
+  for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) wrap(G, f, function () { note(this); });
+  const ge = G.getExtension; G.getExtension = function (n) { const e = ge.call(this, n), c = this; if (e && /multi_draw/i.test(n) && !e.__w) { e.__w = 1; for (const f of ['multiDrawArraysWEBGL', 'multiDrawElementsWEBGL', 'multiDrawArraysInstancedWEBGL', 'multiDrawElementsInstancedWEBGL']) { const was = e[f]; e[f] = function (...a) { note(c); return was.apply(e, a); }; } } return e; };
+});
 
 async function at(q) {
   if (q.near != null) near = +q.near;
@@ -171,6 +210,22 @@ async function spikes(code, least) {
   const mean = list => { const m = new Map(); for (const s of list) for (const [k, v] of s.whole) m.set(k, (m.get(k) || 0) + v / list.length); return m; }, A = mean(mid), Z = mean(top);
   const more = [...Z].map(([k, v]) => [k, +(v - (A.get(k) || 0)).toFixed(2), +(A.get(k) || 0).toFixed(2)]).sort((a, b) => b[1] - a[1]).slice(0, 60);
   return { result, spikes: out, frames: fr.length, mid: mid.length && +mid[mid.length >> 1].ms.toFixed(1), top: top.length && +top[0].ms.toFixed(1), more };
+}
+/* What a player does, step by step, and the frames that came late in each: steps ['mark', name], ['wait', ms], ['key', code],
+   ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text]. Of a page just loaded it tells what the game gets
+   ready only when it is first needed. traced: with what the process of the card did in the late ones */
+let lastTrace = null;
+async function play(steps, traced) {
+  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8'] });
+  await page.evaluate(() => { const L = window.__late = { mark: '', list: [], on: true, seen: {} }; let last = 0; const step = now => { const d = now - last; if (last) { const s = L.seen[L.mark] ||= { frames: 0, longest: 0 }; s.frames++; s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([L.mark, Math.round(d), Math.round(window.__city.PERF.last), window.__city.renderer.info.programs.length]); performance.mark('LATE ' + L.mark + ' ' + Math.round(d)); } } last = now; if (L.on) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  for (const [what, v] of steps) {
+    if (what === 'mark') await page.evaluate(m => { window.__late.mark = m; performance.mark('STEP ' + m); }, v);
+    else if (what === 'wait') await page.waitForTimeout(v); else if (what === 'key') await page.keyboard.press(v);
+    else if (what === 'down') await page.mouse.down(); else if (what === 'up') await page.mouse.up(); else if (what === 'wheel') await page.mouse.wheel(0, v);
+    else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
+  }
+  const out = await page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; }); safe = true; near = 0;
+  if (traced) lastTrace = await browser.stopTracing(); return out;
 }
 // code: run in the page meanwhile; anew: the page loaded again and the fight joined with the trace running, for what happens in the first minute only
 async function trace(ms, code, anew, hops) {
