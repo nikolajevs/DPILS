@@ -23,7 +23,9 @@
                                       (POST: a body of JS, a walk say, runs in the page for as long as it takes)
      POST /__bench/spikes?ms=16       body: JS run in the page (a walk) while its processor is watched: every stretch of work longer
                                       than ms, and what it was spent on
-     GET  /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto)
+     POST /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto), body: JS run
+                                      meanwhile; &reload: from the moment a page loaded anew joins the fight; &hops=x,z,yaw;x,z,yaw: the player put
+                                      there one after another, as by respawns
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
 
    One page at a time: two of them share the card, and both numbers are wrong. */
@@ -95,7 +97,7 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/eval') { const code = await body(req); return json(res, { result: await serial(() => page.evaluate(code)) }); }
       if (what === '/__bench/profile') { const code = await body(req); return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000, code))); }
       if (what === '/__bench/spikes') { const code = await body(req); return json(res, await serial(() => spikes(code, +u.searchParams.get('ms') || 16))); }
-      if (what === '/__bench/trace') { const b = await serial(() => trace(+u.searchParams.get('ms') || 3000)); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
+      if (what === '/__bench/trace') { const code = await body(req), b = await serial(() => trace(+u.searchParams.get('ms') || 3000, code, u.searchParams.has('reload'), (u.searchParams.get('hops') || '').split(';').filter(Boolean))); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
       if (what === '/__bench/reload') return json(res, await serial(enter));
       return json(res, { error: 'unknown endpoint' }, 404);
     }
@@ -170,19 +172,23 @@ async function spikes(code, least) {
   const more = [...Z].map(([k, v]) => [k, +(v - (A.get(k) || 0)).toFixed(2), +(A.get(k) || 0).toFixed(2)]).sort((a, b) => b[1] - a[1]).slice(0, 60);
   return { result, spikes: out, frames: fr.length, mid: mid.length && +mid[mid.length >> 1].ms.toFixed(1), top: top.length && +top[0].ms.toFixed(1), more };
 }
-async function trace(ms) {
-  await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'toplevel.flow'] });
-  await page.waitForTimeout(ms); return browser.stopTracing();
+// code: run in the page meanwhile; anew: the page loaded again and the fight joined with the trace running, for what happens in the first minute only
+async function trace(ms, code, anew, hops) {
+  const start = () => browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'viz', 'devtools.timeline', 'blink.user_timing'] });
+  if (anew) { await load(); await start(); await join(); ready = true; } else await start();
+  const jump = async () => { for (const h of hops) { await page.waitForTimeout(ms / (hops.length + 1)); const [x, z, yaw] = h.split(','); await at({ x, z, yaw }); } };
+  await Promise.all([page.waitForTimeout(ms), code ? page.evaluate(code) : 0, jump()]); return browser.stopTracing();
 }
-async function enter() {
+async function load() {
   ready = false; const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__city || /^Ошибка/.test(document.getElementById('progress')?.textContent || ''), null, { timeout: 600000, polling: 100 });
-  const ms = Date.now() - t0;
+  return Date.now() - t0;
+}
+async function join() {
   await page.click('#chOnline'); await page.click('#goPlay');
   await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 200 });
-  await page.waitForTimeout(2500); await at({ x: -1479, z: 1296, yaw: 326 });
-  ready = true; return { ms };
 }
+async function enter() { const ms = await load(); await join(); await page.waitForTimeout(2500); await at({ x: -1479, z: 1296, yaw: 326 }); ready = true; return { ms }; }
 const r = await enter();
 console.log(`bench: ready on http://127.0.0.1:${PORT} — ${renderer} — loaded in ${(r.ms / 1000).toFixed(1)} s`);
