@@ -21,7 +21,7 @@ const FL = 2.7, LO = 6.8, CH = 3.14, TER = 2.53, YARD = 2.05;   // the floors: t
 const CU = 17.3, RC = 5.4, SQ = 5.6, SP = 8.4, AISLE = 10.2;   // the middle of the dome, half the width of the vaults, of the square under the dome (= the radius of the drum); where the vaults spring, the ceiling of the aisles
 const DRUM = 19.6, RISE = 4.6, AP = 32, AX = 30.4, AR = 8.07;   // the inside: where the dome springs, how high it is; the apse: its middle inside, outside, its radius outside
 const W = 13.65, P0 = -5.6, PV = 7.9, WALL = 5, BACK = 29.2, CW = 7.6, SAC = 13.4, SU = 33.1;   // the outline: half its width, the front and half the width of the portico, the wall behind the porch, the end of the aisles, half the width of the chancel, of the sacristies, their end
-const PORCH = 10;   // the ceiling of the porch
+const PORCH = 10, DEEP = 0.35;   // the ceiling of the porch; how deep in the walls the glass stands
 
 const arc = Array.from({ length: 15 }, (_, i) => { const a = Math.asin(CW / AR) * (i / 7 - 1); return [AX + AR * Math.cos(a), AR * Math.sin(a)]; });
 const OUTER = [[P0, -PV], [0, -PV], [0, -W], [BACK, -W], [BACK, -SAC], [SU, -SAC], ...arc, [SU, SAC], [BACK, SAC], [BACK, W], [0, W], [0, PV], [P0, PV]];
@@ -29,6 +29,7 @@ const OUTER = [[P0, -PV], [0, -PV], [0, -W], [BACK, -W], [BACK, -SAC], [SU, -SAC
 /* ---------- the roofs ---------- */
 const lerp = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, p] = T[i - 1], [b, q] = T[i]; return p + (q - p) * (x - a) / (b - a); } return T[T.length - 1][1]; };
 const DOME = [[0, 30], [1.9, 29.4], [1.9, 26.8], [2.6, 26.8], [2.6, 25], [3, 24.86], [3.5, 24.46], [4, 23.99], [4.5, 23.52], [5, 22.95], [5.5, 22.22], [6, 21.42], [6.5, 20.47], [6.9, 19.6], [7.05, 19.5]];   // [from the axis, height]
+const DOME_R = DOME.slice(4).reverse().slice(1);   // the same as an outline from its foot up
 const ridge = a => 14.62 - 0.265 * a;   // the roof of the nave and the aisles, a from the ridge
 const SIDE = [[0, 14.62], [7, 12.76], [CW, 11.1]], END = [[0, 14.6], [2.6, 14.35], [3.6, 14.1], [4.6, 13.5], [5.6, 12.6], [6.6, 11.45], [AR, 10.9]];   // the roof of the chancel at its sides, round the apse
 function roofAt(u, v) {
@@ -39,7 +40,7 @@ function roofAt(u, v) {
   return 8.3 - 0.2 * (a - CW);
 }
 
-const KIT = voidHouse({ name: 'St Peter', F, OUTER, roofAt, floor: FL, deep: 0.35, low: -2, high: 36 }), { voids, things, ramps, rooms, doors, wins, walks, world, hollow, room, thing, block, post, slope, stairs, door, win, isOpen, faces, stops, pane, rec, upTo, rampRec } = KIT;
+const KIT = voidHouse({ name: 'St Peter', F, OUTER, roofAt, floor: FL, deep: DEEP, low: -2, high: 36 }), { voids, things, ramps, rooms, doors, wins, walks, world, hollow, room, thing, block, post, slope, stairs, door, win, isOpen, faces, stops, pane, rec, upTo, rampRec } = KIT;
 const SD = [-1, 1];   // the two sides
 
 /* ---------- the porch: open to the street between its piers ---------- */
@@ -161,4 +162,4 @@ PLAN.posts = [
 // the plan of the house in the data (records: those of citydata.js), or null when they have another one there
 function peteraPlan(records, dec) { const r = records && records[ID]; if (records && !(r && r[7])) return null; const p = r && dec(r[7]); return p && !(Math.abs(p[0] - outer[0]) < 30 && Math.abs(p[1] - outer[1]) < 30) ? null : PLAN; }
 
-export { AISLE, AP, AR, AX, BACK, BAYS, BELL, CH, COLONNADE, COLUMNS, COL_Y, CU, CW, DRUM, DRUM_R, EDGE, F, FL, FRONT, HALF, ID, LO, OUTER, P0, PIERS, PITCH, PORCH, PV, QUAD, RC, RISE, SAC, SOLID, SP, SQ, SU, TER, TERRACE, W, WALL, YARD, arcAt, barrel, domeIn, doors, edges, faces, holds, isOpen, pane, pendentive, peteraPlan, ramps, roofAt, rooms, slopeY, stops, stuff, things, treads, voids, walks, wins, world };
+export { AISLE, AP, AR, AX, BACK, DEEP, BAYS, BELL, CH, COLONNADE, COLUMNS, COL_Y, CU, CW, DOME_R, DRUM, DRUM_R, EDGE, F, FL, FRONT, HALF, ID, LO, OUTER, P0, PIERS, PITCH, PORCH, PV, QUAD, RC, RISE, SAC, SIDE, END, SOLID, SP, SQ, SU, TER, TERRACE, W, WALL, YARD, arcAt, barrel, boxRing, domeIn, doors, edges, faces, holds, isOpen, lerp, pane, pendentive, peteraPlan, ramps, ridge, roofAt, rooms, slopeY, stops, stuff, things, treads, voids, walks, wins, world };
