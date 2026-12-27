@@ -32,7 +32,7 @@ const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_0
 const BUF = new Map(), PEAK = new Map();   // the decoded recordings; the moment of the loudest sample of each in its first 80 ms (s)
 // Fixed slots, with a silent guard at the end of each take. Split once at the
 // context's sample rate, so a change of pitch can never play the next take.
-const BANKS = { boots: [14, 0.5], hardware: [8, 0.5], report: [2, 1.8], songbirds: [4, 2.5], meadow: [4, 2.4] };
+const BANKS = { boots: [14, 0.5], hardware: [8, 0.5], report: [2, 1.8], songbirds: [4, 2.5] };
 const loading = new Set();
 let glassStarted = false;
 function storeSound(ctx, name, buf) {
@@ -60,7 +60,7 @@ function loadSounds(ctx) {
   }
   for (const n of ['boots', 'hardware', 'report', 'blast', ...NAMES]) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
-  for (const n of ['leaves', 'courtyard', 'river', 'rain', 'songbirds', 'meadow']) grab(n, 'mp3');
+  for (const n of ['leaves', 'courtyard', 'river', 'rain', 'songbirds']) grab(n, 'mp3');
   if (glassStarted) return;
   glassStarted = true;
   // the takes of breaking glass, one at a time between other work (10 ms at most each)
@@ -95,7 +95,7 @@ function pl(ctx, out, buf, o = {}) {
     g.gain.setValueAtTime(peak, t + o.cut * 0.42);
     g.gain.linearRampToValueAtTime(0, t + o.cut);
   }
-  s.start(t);
+  s.start(t, o.offset || 0);
   if (o.cut) s.stop(t + o.cut);
 }
 const lpFor = d => Math.min(18000, 16000 / (1 + d * 0.06));   // the air eats the highs with distance
@@ -782,11 +782,17 @@ function nadeBounce(ctx, out, kind = 'ground', vol = 1, d = 0, pan = 0, mat = nu
   if (metal && Math.random() < 0.5) snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.4, pan, lp, delay: delay + 0.05, rate: 1.4 + Math.random() * 0.4 });
   return played;
 }
-// a grenade plunging into the water: the hollow 'bloop' of the cavity closing over it (a sine falling from the mouth of
-// the hole's ring), the slap of the hit and a few drops falling back. No recording of water is in the sets: always
-// synthesised; vol carries the speed it went in with and the distance, the sound arrives at d / 340.
+// Draw short swells from the bubbly part of the river loop. The slowest
+// playback and longest release belong to a plunge or a deep stroke.
+function wash(ctx, out, vol, d, pan, depth) {
+  return snd(ctx, out, 'river', { vol, pan, delay: d / 340, offset: 2.45 + Math.random() * 3.2,
+    rate: 1.24 - 0.55 * depth + Math.random() * 0.21, lp: Math.min(lpFor(d), 9200 - 4800 * depth),
+    attack: 0.009 + 0.03 * depth, cut: 0.24 + 0.52 * depth, send: 0.11 });
+}
+// A plunge: a short hollow impact, spray and the wash falling back.
 function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
   try {
+    if (wash(ctx, out, vol * 1.12, d, pan, 0.9)) vol *= 0.51;
     const t = ctx.currentTime + d / 340, lp = lpFor(d), f0 = 520 + Math.random() * 220;
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
     o.frequency.setValueAtTime(f0, t + 0.02); o.frequency.exponentialRampToValueAtTime(f0 * 0.32, t + 0.14);
@@ -800,10 +806,11 @@ function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
 }
 // the water round a body moving in it (src/game/player.js, mp.js ownSteps and remoteSteps): swim — one stroke of the
 // arms, the swell of the water pushed and its wash back, a drop or two off the hand; otherwise a step in the shallows,
-// the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower). Always synthesised
+// the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower).
 function waterSound(ctx, out, vol = 0.2, d = 0, pan = 0, swim = false, deep = 0) {
   try {
     const lp = lpFor(d), at = d / 340;
+    if (wash(ctx, out, vol * 1.31, d, pan, swim ? 1 : deep)) vol *= 0.63;
     if (swim) {
       noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 520 + Math.random() * 160), q: 0.9, vol: vol * 0.55, dur: 0.55, attack: 0.16, delay: at, pan });   // the pull
       noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1300 + Math.random() * 500), q: 1.2, vol: vol * 0.3, dur: 0.32, attack: 0.05, delay: at + 0.3, pan });   // the wash
@@ -815,7 +822,6 @@ function waterSound(ctx, out, vol = 0.2, d = 0, pan = 0, swim = false, deep = 0)
     noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2000 + Math.random() * 1500), q: 1.5, vol: vol * 0.15, dur: 0.08, attack: 0.004, delay: at + 0.06, pan });
   } catch (e) {}
 }
-// a spent case touching down: the thin ring of brass on stone — three decaying partials of a small metal body,
 // Each physical bounce triggers just one impact. A soft surface swallows the ring.
 function shellTink(ctx, out, vol = 0.2, d = 0, pan = 0, hard = true) {
   try {

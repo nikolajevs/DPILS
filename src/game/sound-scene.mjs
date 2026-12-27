@@ -28,11 +28,10 @@ function landscape(e, time, gust, rain) {
   const wild = unit(e.trees * 0.8 + e.open * 0.32 + e.water * 0.32) * quiet;
   return {
     courtyard: (0.024 + e.road * 0.092 + e.bld * 0.095) * [1, 0.76, 0.37][time],
-    leaves: e.trees * (0.043 + 0.115 * gust * gust) * (1 - 0.37 * e.road),
+    leaves: e.trees * (0.043 + 0.115 * gust * gust) * (1 - 0.37 * e.road) * [1, 0.94, 0.68][time],
     river: 0.129 * e.water,
     rain: rain * 0.155,
     bird: time === 2 || !e.perch ? 0 : wild * (time === 1 ? 0.49 : 1),
-    cricket: time === 0 ? 0 : wild * (time === 1 ? 0.46 : 1),
   };
 }
 

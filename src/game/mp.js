@@ -61,7 +61,7 @@ import { MEET, rideShift } from './ride-shot.mjs';
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { fuelMap } from './petrol.js';
 import { serviceMap } from './breakdown.js';
-import { carInit, carGas, carWear, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carSample } from './vehicles.js';
+import { carInit, carGas, carWear, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSeal, carShake, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { raiseHedges } from '../landmarks/hedges.js';
 import { lazyLeft, lookAhead } from '../landmarks/lazy-tiles.js';
@@ -591,7 +591,7 @@ function roomTick(now) {
   }
   // A thin slab between storeys can fall between two samples of the bullet ray.
   const roof = headroom(o[0], o[2], o[1] - 0.35) < o[1] + 30 || wallPath(o, [0, 1, 0], 30) < 30;
-  try { ambRoom(setRoom(actx, actx.master, walls, roof)); } catch (err) {}
+  try { ambRoom(setRoom(actx, actx.master, walls, roof), carSeal()); } catch (err) {}
 }
 function occluded(x, y, z) {
   const e = camera.matrixWorld.elements;

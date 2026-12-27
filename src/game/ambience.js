@@ -11,7 +11,7 @@ import { playSound, soundBuf } from './sfx.js';
    and public transport share the outdoor filter. The game master already has the game
    volume, the blast low-pass, the limiter and the phone's mute on it. */
 let ctx = null, master = null, outside = null, N = null, last = null;
-let probeT = 0, panT = 0, birdT = 2, cricketT = 1, lapT = 0, hushUntil = 0, sheltered = 0;
+let probeT = 0, panT = 0, birdT = 2, lapT = 0, hushUntil = 0, sheltered = 0;
 const glide = (param, v, tau = 0.35) => param.setTargetAtTime(v, ctx.currentTime, tau);
 const level = (node, v, tau) => glide(node.g.gain, v, tau);
 function noiseBuffer(c, secs, brown) {
@@ -52,15 +52,16 @@ function start(c) {
       left: layer(brown, 'bandpass', 240, 0.65, -0.78), right: layer(brown, 'bandpass', 320, 0.6, 0.78),
       leaves: layer(white, 'bandpass', 2400, 0.75), water: layer(white, 'bandpass', 840, 0.7),
       wash: layer(brown, 'bandpass', 480, 0.8), traffic: layer(brown, 'lowpass', 170, -3),
-      transit: [null, null], beds: {}, calls: [], lastTake: {} };
+      transit: [null, null], beds: {}, calls: [], lastTake: null };
     N.right.s.playbackRate.value = 0.872; N.leaves.s.playbackRate.value = 0.73;
     N.wash.s.playbackRate.value = 1.19; N.traffic.s.playbackRate.value = 0.65;
   } catch (e) { ctx = null; master = N = null; }
 }
-function ambRoom(room) {
+function ambRoom(room, seal = 0) {
   if (!N) return;
-  sheltered = room.inside;
-  glide(outside.frequency, room.cutoff, 0.16); glide(N.shelter.gain, room.outside, 0.19);
+  sheltered = Math.max(room.inside, seal);
+  glide(outside.frequency, Math.min(room.cutoff, 17500 * 0.092 ** seal), 0.16);
+  glide(N.shelter.gain, room.outside * (1 - 0.52 * seal), 0.19);
 }
 // Only the surroundings give way to a close report. No change to footsteps or chat.
 // Repeated shots hold the dip instead of stacking more and more gain reductions.
@@ -92,17 +93,17 @@ function surroundings(mix) {
   }
 }
 
-// A call stays on its tree or in one patch of grass as the camera turns.
+// A call stays on its tree as the camera turns.
 // Change the phrase, pitch, rest and position independently.
-function call(name, x, z, gain) {
-  const prev = N.lastTake[name];
+function bird(x, z, gain) {
+  const prev = N.lastTake;
   let take = Math.floor(Math.random() * (prev == null ? 4 : 3));
-  if (take >= prev) take++;
-  const b = soundBuf(name + '-' + take);
+  if (prev != null && take >= prev) take++;
+  const b = soundBuf('songbirds-' + take);
   if (!b) return;
-  N.lastTake[name] = take;
+  N.lastTake = take;
   const s = ctx.createBufferSource(), p = ctx.createStereoPanner(), g = ctx.createGain();
-  s.buffer = b; s.playbackRate.value = (name === 'meadow' ? 0.83 : 0.90) + Math.random() * 0.21;
+  s.buffer = b; s.playbackRate.value = 0.90 + Math.random() * 0.21;
   g.gain.value = 0; s.connect(g); g.connect(p); p.connect(outside);
   N.calls.push({ x, z, s, p, g, gain, end: ctx.currentTime + b.duration / s.playbackRate.value });
   s.start();
@@ -220,12 +221,7 @@ function ambTick(dt, ear, vehicles, storm = null) {
   if (sheltered > 0.65 || SET.ambVol === 0 || ctx.currentTime < hushUntil) return;
   if (e.mix.bird > 0.12 && (birdT -= dt) <= 0) {
     birdT = (4.8 + Math.random() * 10) / Math.max(0.46, e.mix.bird);
-    call('songbirds', ...e.perch, 0.129 * e.mix.bird);
-  }
-  if (e.mix.cricket > 0.1 && (cricketT -= dt) <= 0) {
-    cricketT = 1.7 + Math.random() * 4.1;
-    const a = Math.random() * Math.PI * 2;
-    call('meadow', ear[12] + Math.cos(a) * 9, ear[14] + Math.sin(a) * 9, 0.084 * e.mix.cricket);
+    bird(...e.perch, 0.129 * e.mix.bird);
   }
 }
 function quiet() {
@@ -235,7 +231,7 @@ function quiet() {
   glide(N.gate.gain, 0, 0.045);
   for (const voice of [N.left, N.right, N.leaves, N.water, N.wash, N.traffic, ...Object.values(N.beds), ...N.calls]) voice.s.stop(ctx.currentTime + 0.3);
   transitMix(0, null, 0); transitMix(1, null, 0);
-  probeT = panT = lapT = hushUntil = sheltered = 0; birdT = 2; cricketT = 1;
+  probeT = panT = lapT = hushUntil = sheltered = 0; birdT = 2;
   N = last = master = outside = null;
 }
 const ambStatus = () => ({ on: !!N, sheltered, ...(last || {}) });

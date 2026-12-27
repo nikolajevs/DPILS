@@ -977,6 +977,10 @@ function rideAim() {
 const rideSpeed = () => (CAR.ride ? CAR.ride.v : null);   // of a passenger's car: it spoils his aim (rideSpread); null — not a passenger
 const carSeatOf = id => crew.get(id) || null;   // [the car, the seat: 0 — the wheel] of a player in a car
 const carSelf = () => (CAR.me ? [CAR.me, 0] : CAR.ride ? [CAR.ride, CAR.seat] : null);   // your own
+function carSeal() {
+  const c = CAR.me || CAR.ride;
+  return c && CAR.view ? cabinSeal(c, !CAR_SPEC[c.kind].saddle) : 0;
+}
 const carOutside = () => driving() && !CAR.view;   // the view from behind the car: you see yourself in it (mirror-self.js)
 
 /* ---------- the sound: the engines, the tyres, the wind; the doors, the knocks ----------
@@ -1501,4 +1505,4 @@ const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carWear(m) { const c = cars.get(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside };
+export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside, carSeal };
