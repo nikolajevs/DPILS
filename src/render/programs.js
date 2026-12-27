@@ -161,10 +161,13 @@ function compileSome(objs, i, cam, ms = Infinity, stopAt = Infinity) {
    it: a stand-in with the flag of a batch.
    Where the programs are compiled one after another (settle), only LINE of them wait at a time: whatever else the page
    has to ask the video card for in the middle of the build waits for all of them. They are read in warmUp.
+   shortLine: while the finished pieces of the city are sent (batchStatic), one at a time. Whatever is sent lies in a buffer
+   of 16 MB till that process has come to it, and a full buffer stops the page: behind six programs a Mali-G76 stood
+   still for 11 s of the 15 that step took (2026-12-27).
    roots: the scene, and what joins it later (the samples of the players and the guns); target(): sets the target the
    scene is drawn into; first: what else to ask for, once ([a function, …]). */
 const QUEUE = 12, LINE = 6;
-const early = { seen: new Set(), shadows: new Set(), queue: [], on: false, over: false, run: null };
+const early = { seen: new Set(), shadows: new Set(), queue: [], on: false, over: false, run: null, line: LINE };
 /* What a program depends on in a geometry: which attributes it has, not what lies in them. By the time a request gets
    its turn a batch may have taken the geometry of its piece (o.geometry = EMPTY), and a program without the normals was
    compiled for nothing: 35 of them on a phone. So the request keeps the names alone, and none of the arrays. */
@@ -200,18 +203,19 @@ function inBatches(materials) {
   for (const m of materials) { const o = new THREE.Mesh(g, m); o.receiveShadow = o.userData.batched = true; root.add(o); }
   return root;
 }
+const shortLine = on => { early.line = on ? 1 : LINE; };
 const pump = () => { if (!early.on && early.run) { early.on = true; early.run(); } };
 // programs of something that is not in the scene, asked for in the same line: f() compiles a few of them. Once the line is closed (warmUp) it does nothing
 function askMore(f) { if (!early.over) { early.queue.push(f); pump(); } }
 async function pumpEarly(cam, target, nextFrame) {
-  const side = beside(renderer), most = side ? QUEUE : LINE;
+  const side = beside(renderer);
   while (!early.over) {
     await nextFrame(); if (early.over) break;
     if (!side) settle(renderer);
     const list = renderer.info.programs; let ready = 0; while (ready < list.length && isDone(list[ready], renderer)) ready++;
     if (side) touch(list, ready, 4, renderer);
     if (!early.queue.length) { if (ready >= list.length && (!side || list.every(p => touched.has(p)))) break; continue; }
-    const t0 = performance.now();
+    const t0 = performance.now(), most = side ? QUEUE : early.line;
     try { while (early.queue.length && list.length < ready + most && performance.now() - t0 < 8) { target(); early.queue.shift()(); if (!side) settle(renderer); } }
     finally { renderer.setRenderTarget(null); }
   }
@@ -240,4 +244,4 @@ async function finishFirstDraw(nextFrame) {
 // asked for by hand (src/render/pack-city.js): only noted in the line, for the report
 function noteAsked(name) { if (!beside(renderer)) settle(renderer, name); }
 
-export { SHADER_LOG, STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, noteAsked, whenDone, whenReady };
+export { SHADER_LOG, STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, noteAsked, shortLine, whenDone, whenReady };

@@ -564,9 +564,13 @@ function renderFrame() {
 const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTarget(PP.rt); };
 // after a step of the build: the programs of what it has drawn, asked for at once
 // (src/render/programs.js askEarly); more: groups that join the scene later
-const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => PP.smooth]] : [];
+/* The passes, each with the target it draws into and the setting that turns it on. A phone at «низкая» draws
+   none of them but matFinal, and it compiles its programs one after another: there only those in use are asked for. One that
+   the player turns on in the settings is compiled by its first frame. */
+const PASSES = POST ? [[matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
+  [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
-function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
+function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame, only) {
   endEarly();

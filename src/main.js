@@ -29,7 +29,7 @@ import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
-import { finishFirstDraw, inBatches } from './render/programs.js';
+import { finishFirstDraw, inBatches, shortLine } from './render/programs.js';
 import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { STILL, coverStill } from './render/culling.js';
 import { SUN_MAPS } from './render/sun-cascades.js';
@@ -199,7 +199,7 @@ const step = (key, text, share = 1, reported = false) => {
     did('маршруты и машины'); await groundDepth(() => { if (!cutting()) closeHelpers(); }); did('глубина'); shaders();   // their copies of the heights (75 MB each) go before the grids come, if they are done
     buildersDone(); COL.trim();   // what only the building of the city needed (docs/graphics.md «Память»)
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene); did('нарезка'); closeHelpers();   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
-    await batchStatic(before); loading.within('из неё отправка на видеокарту', BATCH.send); did('сборка');   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    shortLine(true); await batchStatic(before); shortLine(false); loading.within('из неё отправка на видеокарту', BATCH.send); did('сборка');   // the still pieces of one material drawn by one call each (src/render/batch.js)
     coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
     if (TERR.on) {   // what is left is culled by its sphere, which knows nothing of the lift of the terrain
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry && o.layers.mask && !Object.hasOwn(o, 'intersectsFrustum')) ms.push(o); });

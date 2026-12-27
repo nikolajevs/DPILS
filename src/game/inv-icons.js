@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { TOUCH } from '../render/device.js';
 import { askMore, whenDone } from '../render/programs.js';
 import { renderer } from '../render/renderer.js';
+import { PICS, picFile } from '../render/small-files.mjs';
 import { worldSpace } from '../render/world-space.js';
 import { prop } from './props.js';
 import { gunSource } from './avatar.js';
@@ -12,14 +14,16 @@ import { akReady } from './viewmodel.js';
    with the muzzle to the right, the items three quarters from above, on a transparent ground, lit by a little studio of
    three lights — and the pixels are kept as a picture (an object URL). Taken in the build of the page, all together
    (makePics), or when the panel first wants what had not come by then; until a picture is ready (or if a model never comes) the SVG of the slot stands in.
+   A phone takes the same pictures from files (tools/pics.mjs, made again after a change of the studio or the views here): it
+   compiles its programs one after another, and seventeen of them were for these shots alone.
    Keys: 'g0'…'g8' — the guns in the order of WEAPONS (mp.js), the item kinds ('nade', 'smoke', 'napalm', 'med',
    'sight', 'mro', 'optic', 'ammo' — the crate, the picture of every box of rounds 'a0'…'a8', inventory.js setPic). */
-const KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'nade', 'smoke', 'napalm', 'med', 'sight', 'mro', 'optic', 'ammo'];
+const KEYS = Object.keys(PICS);
 const SIZE = { gun: [480, 150], item: [192, 192] };   // ≈3× the size they are shown at: sharp on a dense screen
 // where the camera looks from (towards the middle of the model): the guns from their right side (+z, the muzzle, goes
 // to the right of the picture), a little from above; the items three quarters, the optic more from the side (a tube)
 const VIEW = { gun: [-1, 0.16, -0.05], item: [0.85, 0.8, 1.15], optic: [1.25, 0.55, 0.45], sight: [1.1, 0.6, -0.8], mro: [1.1, 0.45, -0.8] };
-const pics = new Map(), subs = new Set();
+const pics = new Map(TOUCH ? KEYS.map(k => [k, picFile(k)]) : []), subs = new Set();
 let stage = null, busy = false;
 
 function studio() {
@@ -100,8 +104,7 @@ async function shoot(j) {
   return true;
 }
 /* The programs of the pictures, asked for as soon as the models have come, in the line of the build
-   (src/render/programs.js askMore): a phone compiles its programs one after another, and seventeen more of them at the
-   shot stopped the page. Each model waits in the studio, posed, for makePics. */
+   (src/render/programs.js askMore). Each model waits in the studio, posed, for makePics. */
 const staged = new Map();   // key → its pose, compiled or being compiled
 function stageOne(key) {
   if (pics.has(key) || staged.has(key)) return [];
@@ -119,6 +122,7 @@ function askPics() { for (const key of KEYS) askMore(() => stageOne(key)); }
    (src/main.js, after the shaders of the city: nothing waits for the video card then); the panel asks again for what had
    not come by then. */
 async function makePics() {
+  if (TOUCH) { if (!busy) for (const url of pics.values()) new Image().src = url; busy = true; return; }   // the files, before the panel is first opened
   if (busy) return; busy = true;
   try {
     const fresh = []; for (const key of KEYS) fresh.push(...stageOne(key));
