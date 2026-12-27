@@ -5,7 +5,7 @@ import { SER_COLS, SER_DRAWS, SER_ROWS, WX, paintSeries } from '../buildings/ser
 import { lrGive } from '../landmarks/tiles.js';
 import { canvasArray } from './array-texture.js';
 import { atlasWork } from './atlas-work.mjs';
-import { LITE, TOUCH } from './device.js';
+import { LITE } from './device.js';
 import { ATLAS_ROWS, facadePhotos, paintFacades } from './facade-atlas.mjs';
 import { ANISO } from './renderer.js';
 import { paintRoofs } from './roof-atlas.mjs';
@@ -20,7 +20,7 @@ import { toTex } from './textures.js';
    Where there is no helper, or it cannot paint, the page does the same work.
 
    tools/ready.mjs compares two loads of the page variable by variable: there the page paints, whichever came first. */
-const BESIDE = TOUCH && !window.__tool?.ready, SIZE = LITE ? 256 : 512;   // the side of a roof tile, pixels (roof-atlas.mjs)
+const BESIDE = !window.__tool?.ready, SIZE = LITE ? 256 : 512;   // the side of a roof tile, pixels (roof-atlas.mjs)
 const numbers = m => { m = { do: 'atlas', base: document.baseURI, ...m }; return ask(m).then(r => r.out, () => atlasWork(m)); };
 let first = null, later = [], here = [];   // the facades asked for ahead; the atlases still to ask for; those on their way to their places
 const coming = p => { p.catch(() => {}); here.push(p); };   // whoever waits for it hears of the error

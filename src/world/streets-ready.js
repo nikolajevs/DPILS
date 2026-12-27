@@ -4,7 +4,6 @@ import { wallsReady } from '../buildings/roofs.js';
 import { known } from '../core/made.mjs';
 import { fineOf, snap } from '../core/ready.js';
 import { bbox } from '../core/util.js';
-import { TOUCH } from '../render/device.js';
 import { cutComp } from './cutting.js';
 import { BRIDGES, BRSEG, TERR } from './terrain.js';
 import { ovPrep } from './overpass.js';
@@ -30,7 +29,6 @@ const names = () => known('cutComp', cutComp);   // the functions the walks keep
 /* A phone that built the streets itself: their points put on the grid of the file (snap), so that both ways give the same
    city to the bit */
 function streetsSettle() {
-  if (!TOUCH) return;
   const on = a => snap(a, POINT), at = x => Math.round(x * POINT) / POINT + 0;
   for (const l of LINES) { on(l.pts); if (l.dp) on(l.dp); l.bb = bbox(l.pts); }
   for (const k in GRIDS) GRIDS[k].redo(at);

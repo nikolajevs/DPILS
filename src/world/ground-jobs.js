@@ -54,7 +54,9 @@ function cutMeshes(parts) {
 
 /* The grid of squares over the city, NX × NZ of them, cut until it lies on the ground: in bands of its rows side by side,
    which then tell each other the sides they split on the lines between them, and are put together again, each point on
-   those lines once → a function that gives the promise of { flat, tris, dip }. closer: where it lies closer (subTrisJob) */
+   those lines once (as many bands with any number of helpers: the order of the points hangs on it, and the ground of a
+   phone and of a computer are one file, tools/ready.mjs) → a function that gives the promise of { flat, tris, dip }. closer: where it lies closer (subTrisJob) */
+const BANDS = 8;
 function cutGrid(NX, NZ, tol, closer = null) {
   const X = i => -HX + i * 2 * HX / NX, Z = j => -HY + j * 2 * HY / NZ;
   const rows = (j0, j1) => {
@@ -62,7 +64,7 @@ function cutGrid(NX, NZ, tol, closer = null) {
     for (let j = 0; j < j1 - j0; j++) for (let i = 0; i < NX; i++) { const k = j * (NX + 1) + i; tris.push(k, k + NX + 1, k + 1, k + 1, k + NX + 1, k + NX + 2); }
     return { flat, tris, tol, closer };
   };
-  const K = Math.min(NZ, Math.max(1, 2 * helpers())), at = k => Math.round(k * NZ / K);
+  const K = Math.min(NZ, BANDS), at = k => Math.round(k * NZ / K);
   const first = Array.from({ length: K }, (_, k) => ask({ do: 'band', key: k, ...rows(at(k), at(k + 1)), lines: [k ? Z(at(k)) : null, k < K - 1 ? Z(at(k + 1)) : null].filter(z => z !== null) }));
   const bands = first.map(async (p, k) => {
     const me = await p, marks = []; if (k) marks.push((await first[k - 1]).out.marks.at(-1)); if (k < K - 1) marks.push((await first[k + 1]).out.marks[0]);

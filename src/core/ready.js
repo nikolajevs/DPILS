@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { TOUCH } from '../render/device.js';
 import { ask } from './helpers.js';
 import { readyAt, refuse } from './ready-at.js';
 import { columns, restore, triangles } from './ready-pack.mjs';
@@ -33,7 +32,7 @@ async function takeReady(part, lay) {
    1 / 1024 of a metre, metres along a line and the like to 1 / 4096. Whoever builds one on a phone snaps it, and a city
    built by the phone is the same as a finished one to the bit. A computer keeps its own numbers. */
 const FINE = { position: 1024 }, fineOf = name => FINE[name] || 4096;
-function snap(a, q) { if (TOUCH) for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * q) / q + 0; return a; }   // + 0: no −0
+function snap(a, q) { for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * q) / q + 0; return a; }   // + 0: no −0
 function snapGeo(g) { for (const k in g.attributes) { const a = g.attributes[k].array; if (a instanceof Float32Array) snap(a, fineOf(k)); } return g; }
 // a geometry as plain data, and back
 const geoOut = g => ({ at: Object.entries(g.attributes).map(([k, a]) => [k, a.itemSize, a.normalized, columns(a.array, a.itemSize, a.array instanceof Float32Array ? fineOf(k) : 0)]), index: triangles(g.index.array) });

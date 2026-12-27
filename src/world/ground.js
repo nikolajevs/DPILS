@@ -291,7 +291,7 @@ let baseCut = null, areaCut = null;
    its middle, it lies to within FINE, and so do the areas of the map within the walls */
 const TOWN = 330, FINE = 0.1, inTown = b => FORT.ok && Math.hypot((b[0] + b[2]) / 2 - FORT.cx, (b[1] + b[3]) / 2 - FORT.cz) + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 < FORT.R;
 async function startGround(made = null, kept = null) {
-  const own = (get, keep) => async i => { const c = TOUCH ? settled(await get(i)) : await get(i); if (kept) keep(c, i); return c; };
+  const own = (get, keep) => async i => { const c = settled(await get(i)); if (kept) keep(c, i); return c; };
   if (TERR.on) { giveGround(); baseCut = made ? () => made.base : own(cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null), c => { kept.base = c; }); }
   for (const a of C.a) { const rings = a.slice(1).map(dec); if (a[0] === 0 && FORT.ok && fortPond(rings[0])) continue; const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
   AREAS.sort((p, q) => AREA_ORDER.indexOf(p.cls) - AREA_ORDER.indexOf(q.cls));

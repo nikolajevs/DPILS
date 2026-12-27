@@ -143,6 +143,12 @@ const step = (key, text, share = 1, reported = false) => {
 (async () => {
   try {
     const before = new Set(scene.children);   // the lights, the sky and the pools of the game: not the city (src/render/batch.js)
+    /* The helpers beside the page (src/core/helpers.js), and the parts of the city that come finished, if the site has them
+       (src/core/ready.js): asked for before the hundred megabytes of the models. A helper unpacks them while the page
+       paints the textures and plans the houses, which do not stand on the ground, and the heights come after that. Where
+       there is no such file they come first: the helpers cut the ground to them meanwhile (src/world/ground-jobs.js) */
+    openHelpers(); askReady('streets', streetNames); const groundLast = askReady('ground') || !!TOOL.ready;
+    askFacades();   // a job of the helper that has the streets, or of one with nothing to do: the ground is needed first
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = TOOL.lean ? Promise.resolve() : loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
@@ -153,11 +159,6 @@ const step = (key, text, share = 1, reported = false) => {
     let stage = null;
     const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
     if (!TOUCH && !TOOL.lean) models.then(lobby);
-    // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
-    // paints the textures and plans the houses, which do not stand on it. A phone gets the ground and the streets finished,
-    // if the site has them (src/core/ready.js): there a helper unpacks them meanwhile, and the heights come last
-    openHelpers(); askReady('streets', streetNames); const groundLast = askReady('ground') || !!TOOL.ready;
-    askFacades();   // a job of the helper that has the streets: the ground is needed first
     const did = part => loading.did(part);   // the parts of the steps, for the report of a phone
     const cutGround = async () => {
       const laid = await takeReady('ground', async v => { did('ждал файл'); const made = groundIn(v); await terrainInit(made.heights); await startGround(made); });
@@ -174,7 +175,7 @@ const step = (key, text, share = 1, reported = false) => {
        phone the longest programs of all, of the houses and the streets, before the first of them stands. */
     const samples = () => (TOOL.lean ? [] : modelSamples()), ask = roots => askShaders(before, loading.frame, roots), shaders = () => ask([scene, ...samples()]);
     shaders(); models.then(() => ask(samples()));
-    if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
+    ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
     did('шейдеры'); await planHalls(); did('планы магазинов');
     await step('ground', 'Заливаю Даугаву и озёра…'); if (groundLast) groundLaid = await cutGround(); await buildGround(); did('земля');
     await TOOL.ready?.('ground', groundLaid, () => pack(groundOut())); askAtlases(); shaders();   // ready: tools/ready.mjs
@@ -206,7 +207,7 @@ const step = (key, text, share = 1, reported = false) => {
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
     buildGrass();   // the blades around the eye (src/world/grass.js)
-    if (TOUCH) askPack();   // the programs of packCity below
+    askPack();   // the programs of packCity below
     openOcclusion(); shaders();   // from now on the houses hide what is behind them (src/render/occlusion.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);
@@ -219,7 +220,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
     if (!TOOL.lean) await makePics();
-    await atlasesHere();   // painted by a helper on a phone (src/render/atlases.js)
+    await atlasesHere();   // painted by a helper (src/render/atlases.js)
     if (TOUCH) { await step('pack', 'Сжимаю картинки города…'); await packCity(true); loading.within('ждал шейдер', PACK_CITY.wait); loading.within('отправлял картинки', PACK_CITY.send); did('всё сжатие'); }   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
