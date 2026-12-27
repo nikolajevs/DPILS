@@ -57,7 +57,8 @@ async function begin() {
 // what ran the longest in a frame the browser calls long, when it was not the frame of the game itself
 function script(e) {
   const s = [...(e.scripts || [])].sort((a, b) => b.duration - a.duration)[0]; if (!s || s.duration < 15) return '';
-  const what = s.sourceFunctionName || s.invoker || ''; return /frame$|requestAnimationFrame/.test(what) ? '' : `${what} ${Math.round(s.duration)} мс`;
+  const by = s.invoker || '', name = s.sourceFunctionName || ''; if (/FrameRequestCallback|requestAnimationFrame/.test(by) || /frame$/.test(name)) return '';   // the frame itself: its parts are told already
+  return `${by || name} ${Math.round(s.duration)} мс${s.sourceCharPosition >= 0 ? ` (${name || '?'} @${s.sourceCharPosition})` : ''}`;   // on the site the names are one letter long: the place in the file tells which it is
 }
 function began(now) {
   const r = run, k = ++r.i % MOST; r.gap[k] = r.last ? now - r.last : r.tick; r.last = now; r.at[k] = (performance.now() - r.t0) / 1000; r.told[k] = REC.told; REC.told = 0; r.page[k] = 0; r.start = performance.now();

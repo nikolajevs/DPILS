@@ -11,12 +11,13 @@ import { netSample } from './perf.js';
 import { NET } from './net-clock.mjs';
 import { tableAfter } from '../../server/wire.mjs';
 import { worldSpace } from '../render/world-space.js';
-import { addMover, lampRush } from '../render/lamp-shadows.js';
+import { addMover, lampRush, moverSample } from '../render/lamp-shadows.js';
 import { unseen } from '../render/out-of-view.js';
 import { REC } from '../render/parts.js';
+import { warmHud, warming } from '../ui/warm-hud.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
-import { farLevel } from './far-models.js';
+import { farLevel, farSamples } from './far-models.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
@@ -285,9 +286,11 @@ function modelSamples() {
 }
 // on: the samples into the scene just before its warm-up, their textures (and those of the arms) to the GPU, one at a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
+const bared = [];   // what the first frame draws though it is hidden: [the object, whether it was shown, whether it is left out off screen]
+const bare = root => root.traverse(o => { if (o.isLight) return; bared.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
 async function warmSamples(on) {
   if (!samples) return;
-  if (!on) { samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; if (warmed) farP.then(() => worn(warmed)); return; }
+  if (!on) { bared.splice(0).forEach(([o, seen, cull]) => { o.visible = seen; o.frustumCulled = cull; }); samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; if (warmed) farP.then(() => worn(warmed)); return; }
   warmed = samples.userData.chars;
   // ANGLE still builds input layouts on the first actual draw. Draw the samples and their moving shadows
   // in front of the camera in the hidden first frame, before the player connects to a server.
@@ -298,6 +301,12 @@ async function warmSamples(on) {
   camera.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
   for (const t of tex) { await rest(); renderer.initTexture(t); }
   samples.add(modelSamples()[1]);
+  /* Shown and in the view is not enough: the guns not in hand, the flash of a shot, the altars, the dome and the cars were hidden,
+     and the camera of the load hangs 150 m up, over the top of the map of moving shadows, so no shadow of a fighter was
+     drawn. Each met the card in the middle of a fight, 30–160 ms at a driver that had not seen it (2026-12-27). Now all of
+     them are drawn, out of the view or not. */
+  samples.add(...farSamples(), ...moverSample());   // and the light model that throws the shadow of a fighter
+  bare(samples); if (vm && !STATE.touch) bare(vm.group);
 }
 // the ready animated model instead of the simple figure (the chosen character; the boxes remain if the file did not come)
 function attachAvatar(r) {
@@ -1613,13 +1622,13 @@ function enterFight() {
   msg.textContent = 'Готовлю место появления…';
   try { loadSounds(ac()); } catch (e) {}   // start the requests while the spawn is still covered
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
-  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon');
+  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon'); warmHud();
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
     if (n === 2) { drawMini(); mapTick(100); }   // build the index and the map tiles near the spawn before the HUD appears
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
-    else calm = dt < WARM_CALM && !lazyLeft(true) ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
+    else calm = dt < WARM_CALM && !lazyLeft(true) && !warming() ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
     if (vm) vm.setWeapon(MP.weapon);
     lampRush(false); STATE.warmView = false;

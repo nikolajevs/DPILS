@@ -221,15 +221,17 @@ function mapTarget() {
 /* The programs of the map, asked for with those of the city (src/main.js, before warmUp waits for them all). The first map
    compiled only what lies round the eye of the load: the grounds of the works and the fortress, the kerbs of another make
    and the cut round an item came later, one by one, each in the frame of a spawn that needed it. */
+let samples = null;   // one of each program, for firstMap
 function askGrass() {
   if (!POST) return;
   mapTarget(); if (!layers) findLayers(); footMeshes();
   const seen = new Set(), list = [band, solid, cutMesh()], was = renderer.getRenderTarget();
   for (const [o, m] of [...layers.map(l => [l.o, l.m]), ...stones.map(o => [o, NONE])]) {
     const k = m.uuid + (o.isBatchedMesh ? 'b' : '') + Object.keys(o.geometry.attributes).sort(); if (seen.has(k)) continue; seen.add(k);
-    const s = shallow(o); s.children = []; s.material = m; list.push(s);
+    const s = shallow(o); s.children = []; s.material = m; s.visible = true; list.push(s);
   }
   try { top.children = list; renderer.setRenderTarget(rt); renderer.compile(top, cam); } finally { top.children = []; renderer.setRenderTarget(was); }
+  samples = list;
 }
 function drawMap(x, z) {
   const t0 = performance.now();
@@ -456,6 +458,19 @@ function grassFrame(R = 34) {
 }
 // at the end of the load: the meshes, for the warm-up of the shaders (src/main.js); then the first map, for the programs of its layers
 function buildGrass() { if (POST && !LV) build(); }
-function firstMap() { if (POST) drawMap(camera.position.x, camera.position.z); }
+/* Asked for is not yet built: the map is two pictures at once, and for those Direct3D builds each program again at its first
+   draw, 40–60 ms in the process of the card with everything waiting. That came in the middle of a fight, one by one, when an item or a
+   blast cut the grass or a respawn met a ground of another kind (2026-12-27). So one triangle of each is drawn here, then the
+   map itself over them. */
+function firstMap() {
+  if (!POST) return; mapTarget();
+  for (const s of samples || []) {
+    if (!s.geometry.index && !s.geometry.attributes.position?.count) fillGeo(s, [cx, 0, cz, cx + 1, 0, cz, cx, 0, cz + 1], new Float32Array(3 * (s === cut ? 2 : 1)), ...(s === cut ? [2] : []));
+    s.frustumCulled = false; if (Object.hasOwn(s, 'intersectsFrustum')) delete s.intersectsFrustum;
+    if (s.isBatchedMesh) { s.onBeforeRender = () => {}; s._multiDrawStarts = new Int32Array(1); s._multiDrawCounts = Int32Array.of(3); s._multiDrawCount = 1; }
+  }
+  if (samples) draw(samples, true); samples = null;
+  drawMap(camera.position.x, camera.position.z);
+}
 
 export { STAT as GRASS, askGrass, buildGrass, firstMap, grassBack, grassCut, grassFrame };
