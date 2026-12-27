@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { renderer, scene } from './renderer.js';
-import { isStandIn, toBatch } from './batch.js';
+import { isStandIn, layered, toBatch } from './batch.js';
+import { AS_BATCH, BAKED, batchDepth, batchTwin } from './world-space.js';
 import { SLICE } from '../core/pause.js';
 
 /* ---------- shader programs compiled beside the page ----------
@@ -28,14 +29,25 @@ const STAT = { early: 0, all: 0, left: 0, wait: 0 };   // how many programs were
    can be looked at without waiting: once it has passed, so has all that was asked for before it.
    settle(target): a fence behind the programs asked for since the last call; what stands before a passed one is done.
    A finished program still has to be put together at the first question about it, and the page stood still for that,
-   30 ms for each of 273 on the same phone. validateProgram asks for the same and never waits, so it goes before the fence. */
+   30 ms for each of 273 on the same phone. validateProgram asks for the same and never waits, so it goes before the fence.
+   How long each took, as near as a page that looks once a frame can tell, is kept for the report of the phone (SHADER_LOG,
+   by its name left out of the comparison of tools/ready.mjs): what was uploaded to the video card in the meantime stood in the same line. */
 const beside = target => target.extensions.has('KHR_parallel_shader_compile');
 const asked = new WeakSet(), linked = new WeakSet(), fences = new WeakMap();   // fences: renderer → [{ sync, list }], the oldest first
-function settle(target) {
+const nameOf = p => { const k = p.cacheKey.split(',').pop(); return /^[\w|-]{2,40}$/.test(k) ? k.replace(/\|.*/, '') : p.name || p.type; };
+const SHADER_LOG = { last: 0, busy: 0, list: [] };   // when the last one was seen done, how long the line was busy, [name, ms] of each
+function timed(passed) {
+  if (!passed.length) return;
+  const t = performance.now(), ms = t - Math.max(SHADER_LOG.last, passed[0].at), names = passed.flatMap(f => f.names); SHADER_LOG.last = t; SHADER_LOG.busy += ms;
+  for (const n of names) SHADER_LOG.list.push([n, ms / names.length]);
+}
+function settle(target, extra = '') {   // extra: what else has been asked for, no program of three
   const gl = target.getContext(), lost = gl.isContextLost(); let q = fences.get(target); if (!q) fences.set(target, q = []);
   const list = (target.info.programs || []).filter(p => !asked.has(p));
-  if (list.length) { for (const p of list) { asked.add(p); if (!lost) gl.validateProgram(p.program); } q.push({ sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), list }); gl.flush(); }
-  while (q.length && (lost || !q[0].sync || gl.getSyncParameter(q[0].sync, gl.SYNC_STATUS) === gl.SIGNALED)) { const f = q.shift(); if (f.sync) gl.deleteSync(f.sync); for (const p of f.list) linked.add(p); }
+  if (list.length || extra) { for (const p of list) { asked.add(p); if (!lost) gl.validateProgram(p.program); } q.push({ sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), list, at: performance.now(), names: extra ? [extra, ...list.map(nameOf)] : list.map(nameOf) }); gl.flush(); }
+  const passed = [];
+  while (q.length && (lost || !q[0].sync || gl.getSyncParameter(q[0].sync, gl.SYNC_STATUS) === gl.SIGNALED)) { const f = q.shift(); if (f.sync) gl.deleteSync(f.sync); for (const p of f.list) linked.add(p); passed.push(f); }
+  if (target === renderer) timed(passed);
 }
 const isDone = (p, target) => (beside(target) ? p.isReady() : linked.has(p));
 function touch(list, n, ms, target) {
@@ -174,6 +186,7 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
     const s = Object.create(o); s.children = []; s.geometry = shell(o.geometry);
     if (b === 1) { s.isBatchedMesh = true; s._colorsTexture = null; }
     let fresh = false; for (const m of materialsOf(o)) { const k = comboKey(s, m); if (!early.seen.has(k)) { early.seen.add(k); fresh = true; } }
+    if (b === 1 && BAKED && !layered(o.material)) { const m = o.material; s.isBatchedMesh = AS_BATCH; if (fresh) s.material = batchTwin(m, !m.userData.noTerr, renderer); s.customDepthMaterial = batchDepth(m, o.customDepthMaterial, renderer); }   // as batchStatic does
     if (fresh) early.queue.push(() => { const all = scene.children; scene.children = all.filter(o => o.isLight).concat([s]); try { renderer.compile(scene, cam); } finally { scene.children = all; } });
     if (o.isMesh && renderer.shadowMap.enabled) for (const d of shadowSamples(s, early.shadows)) early.queue.push(() => compileSamples(renderer, scene, cam, [d]));
   });
@@ -224,4 +237,7 @@ async function finishFirstDraw(nextFrame) {
   } finally { gl.deleteSync(sync); }
 }
 
-export { STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, whenDone, whenReady };
+// asked for by hand (src/render/pack-city.js): only noted in the line, for the report
+function noteAsked(name) { if (!beside(renderer)) settle(renderer, name); }
+
+export { SHADER_LOG, STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, noteAsked, whenDone, whenReady };

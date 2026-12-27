@@ -59,4 +59,17 @@ function bakedDepth(m, own) {
   if (own) return bakedTwin(own); if (!(m.alphaTest > 0 || m.alphaMap || m.alphaToCoverage)) return bakedTwin(plainDepth);
   let d = holed.get(m); if (!d) holed.set(m, d = new THREE.MeshDepthMaterial()); return bakedTwin(d);
 }
-export { BAKED, BAKED_GLSL, NO_LIFT, OWN_Y, SLOPE_ATTR, bakedDepth, bakedTwin, onePass, twin, worldSpace };
+/* The material of a batch where the heights are in the vertices (BAKED). A batch gives every piece the identity matrix
+   (./batch.js), so but for the word USE_BATCHING its shaders are those of a mesh with the heights in it, and the video
+   card of a phone compiled each of the longest programs of the city twice. three writes that word, and asks for another
+   program, only of an object whose isBatchedMesh is true to the letter (three 0.187, WebGLPrograms getParameters); it
+   draws the ranges of any that is not false. So such a batch says 1 (AS_BATCH), and its material keeps the note of three
+   that it is a batch's: without it three would work the program out anew at every draw. tools/batch-program-test.mjs. */
+const AS_BATCH = 1;
+function batchTwin(m, lifted, renderer) {   // lifted: with the heights in it, as bakedTwin
+  const t = twin(m, { uuid: { value: THREE.MathUtils.generateUUID() }, ...(lifted ? { defines: { value: { ...m.defines, TERR_BAKED: '' } } } : {}) });
+  Object.defineProperty(renderer.properties.get(t), 'batching', { get: () => true, set() {}, configurable: true }); return t;
+}
+const batchDepths = new WeakMap();
+function batchDepth(m, own, renderer) { const d = bakedDepth(m, own); let t = batchDepths.get(d); if (!t) batchDepths.set(d, t = batchTwin(d, false, renderer)); return t; }
+export { AS_BATCH, BAKED, BAKED_GLSL, NO_LIFT, OWN_Y, SLOPE_ATTR, bakedDepth, bakedTwin, batchDepth, batchTwin, onePass, twin, worldSpace };

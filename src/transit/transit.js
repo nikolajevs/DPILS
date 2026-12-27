@@ -206,7 +206,7 @@ async function buildTransit() {
   // under it (at the north end of Vienības tilts the street under the deck lies 5 m below it). std's own hook keeps its
   // key and compile step, so the lift is switched off here by hand (else it was added twice: the buses flew)
   const bodyMat = worldSpace(std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle'));
-  { const bc = bodyMat.onBeforeCompile, off = { value: new THREE.Vector4(0, 0, 0, 0) }; bodyMat.onBeforeCompile = (s, r) => { bc(s, r); s.uniforms.uTerrA = off; }; bodyMat.customProgramCacheKey = () => 'vehicle-rigid'; }
+  { const bc = bodyMat.onBeforeCompile, off = { value: new THREE.Vector4(0, 0, 0, 0) }; bodyMat.onBeforeCompile = (s, r) => { bc(s, r); s.uniforms.uTerrA = off; }; }   // (the shader is that of any plain material: the key of std)
   const glowMat = worldSpace(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true }));
   const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);

@@ -92,6 +92,7 @@ const loading = {
     if (v > shown) move([[0.25, v]]);
   },
   /** A part of the step is done: the time since the one before it goes to its name (the report of the phones). */
+  within(part, ms) { if (step) parts.push([step.text.replace(/[:…].*$/, ''), part, ms]); },   // of the part to come: how much of it went to something
   did(part) { const t = performance.now(); if (step) parts.push([step.text.replace(/[:…].*$/, ''), part, t - since]); since = t; },
   /** Finish the bar before the ready event shows the main menu. */
   async done() {

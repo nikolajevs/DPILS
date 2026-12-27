@@ -15,15 +15,14 @@
    How near they come (measured on the pictures of the models, whole pictures compared): colours 48–51 dB, roughness and metal 37–50 dB,
    normals within half a degree. ASTC and EAC come as near or nearer on each of them.
 
-   packer(gl, only, sure) → { ok, kind, ask, encode, store }. ok: this card can, and a test picture came back as it was. only:
+   packer(gl, only, sure) → { ok, kind, ask, ready, encode, store }. ready(k) waits for a program asked for. ok: this card can, and a test picture came back as it was. only:
    'bc' or 'astc', no other format. sure: the test has been passed on this page, it is not done again. It runs in a worker for the models (pack-worker.mjs) and in the renderer of the city for its own
    pictures (pack-city.js). */
-import { ASTC, EAC } from './pack-astc.mjs';
+import { COLOUR, SLOPES } from './pack-astc.mjs';
 
 const VERT = '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }';
-/* What of the shader differs with the format (that of a phone: pack-astc.mjs): weight(k), how far the step k is on the way
-   from one end to the other, 0…64; most(), the last step; nearest(e), an end as the format can say it; pack(a, b, S), the
-   bits; whole(c), a block of one colour, where there is such a thing */
+/* The shaders of a computer (those of a phone: pack-astc.mjs). weight(k): how far the step k is on the way from one end to
+   the other, 0…64; most(): the last step; nearest(e): an end as the format can say it; pack(a, b, S): the bits */
 const BC7 = `
 const float W[16] = float[16](0.0, 4.0, 9.0, 13.0, 17.0, 21.0, 26.0, 30.0, 34.0, 38.0, 43.0, 47.0, 51.0, 55.0, 60.0, 64.0);
 float weight(int k) { return W[k]; }
@@ -41,13 +40,13 @@ uvec4 pack(vec4 a, vec4 b, int S[16]) {
   for (int i = 8; i < 16; i++) hi |= uint(S[i]) << (4 * (i - 8));
   return uvec4(64u | p.x << 7 | q.x << 14 | p.y << 21 | q.y << 28, q.y >> 4 | p.z << 3 | q.z << 10 | p.w << 17 | q.w << 24 | (A.x & 1u) << 31, lo, hi);
 }`;
-const FRAG = (layers, code) => `#version 300 es
+const FRAG = layers => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
 uniform ${layers ? 'sampler2DArray' : 'sampler2D'} tPic; uniform int uLod, uLayer; uniform bool uSrgb;
 out uvec4 block;
 vec4 P[16];
 float solid;   // 1: nothing of the block is see-through, and its alpha has to stay 255
-${code}
+${BC7}
 // the step of every texel between the ends; → the sum of the squared errors
 float steps(vec4 a, vec4 b, out int S[16]) {
   vec4 d = b - a; float l = max(dot(d, d), 1e-6), sum = 0.0;
@@ -66,7 +65,7 @@ void main() {
     if (uSrgb) c.rgb = mix(c.rgb * 12.92, 1.055 * pow(max(c.rgb, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c.rgb));   // the sampler has made it linear
     c = floor(c * 255.0 + 0.5); P[i] = c; m += c; if (c.a < 255.0) solid = 0.0;
   }
-  m /= 16.0;${code.includes('whole(') ? '\n  bool one = true; for (int i = 1; i < 16; i++) if (P[i] != P[0]) one = false;\n  if (one) { block = whole(P[0]); return; }' : ''}
+  m /= 16.0;
   mat4 C = mat4(0.0);
   for (int i = 0; i < 16; i++) { vec4 d = P[i] - m; C += outerProduct(d, d); }
   vec4 v = C[0]; if (C[1][1] > C[0][0]) v = C[1]; if (C[2][2] > max(C[0][0], C[1][1])) v = C[2]; if (C[3][3] > max(C[0][0], max(C[1][1], C[2][2]))) v = C[3];
@@ -99,12 +98,12 @@ uvec2 half5(vec2 pick) {
   }
   return b;
 }`;
-const FRAG_NORMAL = code => `#version 300 es
+const FRAG_NORMAL = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D tPic; uniform int uLod;
 out uvec4 block;
 vec2 P[16];   // x and y, 0…255
-${code}
+${BC5}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy) * 4, last = textureSize(tPic, uLod) - 1;
   for (int i = 0; i < 16; i++) { vec3 n = texelFetch(tPic, min(at + ivec2(i & 3, i >> 2), last), uLod).xyz * 2.0 - 1.0; float l = length(n); n = l > 1e-3 ? n / l : vec3(0.0, 0.0, 1.0); P[i] = (n.xy * 0.5 + 0.5) * 255.0; }
@@ -118,8 +117,8 @@ const fits = (w, h) => w % 4 === 0 && h % 4 === 0;
 // the formats this card can read: 'bc' (a computer) or 'astc' (a phone); one that has both takes the first, or only
 function formats(gl, only) {
   const e = n => gl.getExtension(n), bp = e('EXT_texture_compression_bptc'), rg = e('EXT_texture_compression_rgtc'), as = e('WEBGL_compressed_texture_astc'), et = e('WEBGL_compressed_texture_etc');
-  if (bp && rg && only !== 'astc') return { kind: 'bc', colour: BC7, half: BC5, plain: bp.COMPRESSED_RGBA_BPTC_UNORM_EXT, srgb: bp.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT, normal: rg.COMPRESSED_RED_GREEN_RGTC2_EXT };
-  if (as && et && only !== 'bc') return { kind: 'astc', colour: ASTC, half: EAC, plain: as.COMPRESSED_RGBA_ASTC_4x4_KHR, srgb: as.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, normal: et.COMPRESSED_RG11_EAC };
+  if (bp && rg && only !== 'astc') return { kind: 'bc', shader: k => (k === 2 ? FRAG_NORMAL : FRAG(k)), plain: bp.COMPRESSED_RGBA_BPTC_UNORM_EXT, srgb: bp.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT, normal: rg.COMPRESSED_RED_GREEN_RGTC2_EXT };
+  if (as && et && only !== 'bc') return { kind: 'astc', shader: k => (k === 2 ? SLOPES : COLOUR(k)), plain: as.COMPRESSED_RGBA_ASTC_4x4_KHR, srgb: as.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, normal: et.COMPRESSED_RG11_EAC };
   return null;
 }
 function packer(gl, only = '', sure = false) {
@@ -129,13 +128,13 @@ function packer(gl, only = '', sure = false) {
   function ask(kind) {   // 0: a picture, 1: layers of them, 2: a normal map
     if (asked[kind]) return asked[kind];
     const p = gl.createProgram();
-    for (const [t, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, kind === 2 ? FRAG_NORMAL(F.half) : FRAG(kind, F.colour)]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); gl.deleteShader(s); }
+    for (const [t, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, F.shader(kind)]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); gl.deleteShader(s); }
     gl.linkProgram(p); return (asked[kind] = p);
   }
   function program(kind) {
     if (progs[kind]) return progs[kind];
     const p = ask(kind); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(F.kind + ': ' + gl.getProgramInfoLog(p));
-    const u = n => gl.getUniformLocation(p, n); return (progs[kind] = { p, lod: u('uLod'), layer: u('uLayer'), srgb: u('uSrgb'), vao: gl.createVertexArray() });
+    const u = n => gl.getUniformLocation(p, n); return (progs[kind] = { p, lod: u('uLod'), layer: u('uLayer'), srgb: u('uSrgb'), all: u('uAll'), vao: gl.createVertexArray() });
   }
   /* The picture in the texture tex, w × h, of n levels (and layers: 0 for a plain picture), into a new buffer of the video card →
      { buf, bytes, parts: [{ level, layer, w, h, at, n }] }. srgb: the texture is SRGB8_ALPHA8; normal: it is a normal map */
@@ -148,7 +147,7 @@ function packer(gl, only = '', sure = false) {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_COPY);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(target, tex);
-    gl.useProgram(q.p); gl.bindVertexArray(q.vao); gl.uniform1i(q.srgb, srgb ? 1 : 0);
+    gl.useProgram(q.p); gl.bindVertexArray(q.vao); gl.uniform1i(q.srgb, srgb ? 1 : 0); gl.uniform1i(q.all, 16);
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.SCISSOR_TEST, gl.CULL_FACE]) gl.disable(c); gl.colorMask(true, true, true, true);
     for (const p of parts) {
       gl.viewport(0, 0, blocks(p.w), blocks(p.h)); gl.uniform1i(q.lod, p.level); gl.uniform1i(q.layer, p.layer);
@@ -195,7 +194,7 @@ function packer(gl, only = '', sure = false) {
   }
   let ok = sure; if (gl.isContextLost()) return { ok: false };
   if (!sure) { while (gl.getError()) if (gl.isContextLost()) return { ok: false }; try { ok = test(); } catch (e) { console.warn(e.message); } }
-  return { ok, kind: F.kind, ask, encode, store };
+  return { ok, kind: F.kind, ask, ready: program, encode, store };
 }
 
 export { fits, levelsOf, packer };
