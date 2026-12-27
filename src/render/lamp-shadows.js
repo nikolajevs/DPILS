@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIGHTDIR, U, camera, renderer } from './renderer.js';
 import { mirrorShow } from './mirror.js';
+import { PART, part } from './parts.js';
 import './sun-cascades.js';   // hooks the shadow renderer before this module does, so its hook also takes the maps drawn here
 import { LAMP_REACH, lampSlot, lampTable } from '../world/lamp-light.js';
 import { terrainH } from '../world/terrain.js';
@@ -230,7 +231,7 @@ function frameShadows(scene) {
     for (const w of todo) {
       const t0 = performance.now(), sl = slots[w], [i, j] = tileOf(w);
       clearRect(RT_S, i * TILE, j * TILE, TILE, TILE);
-      hideMovers(); try { FACES.length = 0; FACES.push(sl); draw(STILL, FACES, scene); } finally { showMovers(); }
+      part(PART.lamps); hideMovers(); try { FACES.length = 0; FACES.push(sl); draw(STILL, FACES, scene); } finally { showMovers(); part(PART.movers); }
       sl.drawn = true; sl.fresh = true; STAT.still++; STAT.stillMs = performance.now() - t0;
     }
   }
@@ -262,8 +263,10 @@ function frameShadows(scene) {
    for the main camera: the city cubes of src/render/cityprobe.js read what it left). What moves is hidden from every
    other pass of shadows — the sun's cascades are kept between frames. */
 sm.render = function (lights, scene, cam) {
+  if (cam === camera) part(PART.sun);
   hideMovers(); try { orig.call(sm, lights, scene, cam); } finally { showMovers(); }
   if (cam !== camera || !sm.enabled) return;
+  part(PART.movers);
   frameShadows(scene);
 };
 

@@ -13,6 +13,7 @@ import { tableAfter } from '../../server/wire.mjs';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { unseen } from '../render/out-of-view.js';
+import { REC } from '../render/parts.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel } from './far-models.js';
@@ -1707,7 +1708,7 @@ function join() {
   MP.ws = ws; MP.started = false; MP.quiet = 0; MP.quietAt = performance.now(); MP.toldAt = 0; NET.reset();
   ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, net: 1, sid: pageId, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.binaryType = 'arraybuffer';
-  ws.onmessage = e => { MP.quiet = 0; if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
+  ws.onmessage = e => { MP.quiet = 0; if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } const t0 = REC.on ? performance.now() : 0; try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } if (t0) REC.told += performance.now() - t0; };   // REC: a record of the fight (frame-record.js)
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
   ws.onclose = linkLost;
   setTimeout(() => { if (MP.ws === ws && !MP.started) { msg.textContent = 'Не удалось подключиться: сервер не отвечает.'; linkLost(); } }, JOIN_WAIT);

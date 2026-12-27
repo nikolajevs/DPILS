@@ -6,13 +6,15 @@
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
         GFX='{"far":5000}' …                   the player's own choices in the graphics (src/render/lighting.js KNOBS)
-        HOUR=4.27 BOTS=64 LITE=1 CAP=1 …        the hour of the city, how many fight, the page of a weak card, 60 frames a second (for the hitches)
+        HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 … the hour of the city (DAY=0: its clock stands), how many fight, the page of a weak card, 60 frames a second (for the hitches)
 
      GET  /__bench/status             {ready, renderer, errs}
      GET  /__bench/errs               the errors and warnings of the console since the last call
-     POST /__bench/at?x=&z=&yaw=      the player put there (yaw: the course of the F3 panel, degrees), pitch=, hour=
+     POST /__bench/at?x=&z=&yaw=      the player put there (yaw: the course of the F3 panel, degrees), pitch=, hour=,
+                                      near=: so many bots kept in front of him
      GET  /__bench/frame?ms=2000      the frame as it is: the work of the card and of the processor
      GET  /__bench/walk?x=&z=&tx=&tz=[&v=6&ms=20000]   the player runs there with his head turning: how the frames spread
+     GET  /__bench/record?s=10        the record of the game itself (F4), standing, or with x=&z=&tx=&tz= on the run: its text
      GET  /__bench/draws              the work of the card on each kind of draw
      GET  /__bench/same               one instant drawn with each switch that puts back an older way: how many points differ
      GET  /__bench/shot               PNG of the screen
@@ -39,8 +41,10 @@ const from = f => import(pathToFileURL(path.join(ROOT, f)).href);
 const { createGame } = await from('server/game.mjs'), { loadWorld } = await from('server/world.mjs'), { BOT_HUBS } = await from('server/combat.mjs');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
 
-// a day a thousand years long: its clock stands at HOUR
-const LEN = 3.2e13; let hour = +(process.env.HOUR || 4.27);
+/* The clock of the city runs as on the site, a day in two hours: the sun and the moon go on, and their shadow maps are drawn
+   again and again. DAY=0: a day a thousand years long, the clock stands at HOUR. (It stood always at first, and the numbers
+   were better than any player had: 2026-12-27.) */
+const LEN = process.env.DAY === '0' ? 3.2e13 : 7.2e6; let hour = +(process.env.HOUR || 4.27);
 const dayOff = () => Date.now() - hour / 24 * LEN;
 const world = loadWorld();
 let game = null;
@@ -50,7 +54,16 @@ function newGame() {
 }
 newGame();
 const me = () => [...game.players.values()].find(p => !p.bot);
-setInterval(() => { const p = me(); if (p) { p.hp = 100; p.protectUntil = Date.now() + 60000; } }, 200);
+/* near: so many bots kept in front of the player, 7 to 25 m away (/at?near=): the fighters beside him are the dearest things of
+   a fight, and by chance there are none */
+let near = 0;
+setInterval(() => {
+  const p = me(); if (!p) return; p.hp = 100; p.protectUntil = Date.now() + 60000; if (!near) return;
+  let i = 0; for (const b of game.players.values()) {
+    if (!b.bot || i >= near) continue; if (!b.alive) continue; const a = p.yaw + (i % 5 - 2) * 0.22 + 0.05 * Math.sin(Date.now() / 1500 + i), d = 7 + 18 * i / Math.max(1, near - 1);
+    b.x = p.x - Math.sin(a) * d; b.z = p.z - Math.cos(a) * d; b.y = world.ground(b.x, b.z) + 1.7; b.hp = 100; b.protectUntil = Date.now() + 60000; i++;
+  }
+}, 50);
 
 let page = null, ready = false, renderer = '', busy = Promise.resolve();
 const errs = [], serial = fn => { const p = busy.then(fn); busy = p.catch(() => {}); return p; };
@@ -65,6 +78,16 @@ const srv = http.createServer(async (req, res) => {
       if (!ready) return json(res, { error: 'not ready' }, 503);
       if (what === '/__bench/shot') { const b = await serial(() => page.screenshot({ type: 'png', timeout: 120000 })); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(b); }
       if (what === '/__bench/frame') return json(res, await serial(() => page.evaluate(PAGE_FN.frame, +u.searchParams.get('ms') || 2000)));
+      if (what === '/__bench/record') {
+        const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])), text = await serial(async () => {
+          if (q.x !== undefined) { await at(q); await page.waitForTimeout(1500); }
+          await page.keyboard.press('F4'); await page.waitForSelector('#frameRec.on', { timeout: 10000 });
+          await (q.tx === undefined ? page.waitForTimeout((q.s || 10) * 1000) : page.evaluate(PAGE_FN.walk, { ...q, ms: (q.s || 10) * 1000 }));
+          await page.keyboard.press('F4'); await page.waitForSelector('#frameRec.done', { timeout: 20000 }); const line = await page.textContent('#frameRec');
+          await page.keyboard.press('F4'); await page.waitForFunction(() => window.__copied); return line + '\n\n' + await page.evaluate(() => { const t = window.__copied; window.__copied = ''; return t; });
+        });
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(text);
+      }
       if (what === '/__bench/draws') return json(res, await serial(() => page.evaluate(PAGE_FN.draws, 30)));
       if (what === '/__bench/same') return json(res, await serial(() => page.evaluate(PAGE_FN.same)));
       if (what === '/__bench/walk') return json(res, await serial(async () => { const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])); await at(q); await page.waitForTimeout(1500); return page.evaluate(PAGE_FN.walk, q); }));
@@ -103,6 +126,7 @@ page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0,
 await page.addInitScript(([lite, gfx]) => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); if (gfx) localStorage.setItem('dpils.gfx', JSON.stringify({ level: 'auto', own: JSON.parse(gfx), fps: 0 })); } catch (e) {} }, [process.env.LITE || '', process.env.GFX || '']);
 
 async function at(q) {
+  if (q.near != null) near = +q.near;
   if (q.hour != null) { hour = +q.hour; await page.evaluate(([f, len]) => window.__city.setCycle(f, len), [hour / 24, LEN]); }
   if (q.x == null) return { ok: true };
   const x = +q.x, z = +q.z, yaw = -(+q.yaw || 0) * Math.PI / 180, p = me();

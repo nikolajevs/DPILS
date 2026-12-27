@@ -191,4 +191,4 @@ function show(box, out) {
   box.append(el('b', null, 'Проверка видеокарты'), el('p', null, head), list, field, bar);
 }
 
-export { gpuTest };
+export { gpuTest, probe };
