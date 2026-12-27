@@ -51,7 +51,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, hide, reduceMotion } from '../core/env.js';
-import { hearReload, motionCue, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
+import { MUSKET_CUES, hearReload, motionCue, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
 import { hitCue, kitSound, gameLimiter, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
@@ -1476,7 +1476,7 @@ function onMsg(m) {
       if (body && m.by !== MP.id) { const s = spot(m.at[0], m.at[1], m.at[2]); if (s.d < 40) try { hitSound(ac(), actx.master, 'body', 0.6 * 4 / (4 + s.d) * (1 - s.d / 40), s.d, s.pan); } catch (e) {} } break; }   // the bullet reached a body: cut the tracer, bleed there; a bystander hears the impact (the shooter gets 'hit')
     case 'rl': {
       const rr = remotes.get(m.id);
-      if (rr && rr.buf.length && !rr.fallT && !MP.dead) rr.reloadSound = hearReload(m.w, m.dry, performance.now());
+      if (rr && rr.buf.length && !rr.fallT && !MP.dead) rr.reloadSound = m.mus ? hearReload(m.w, m.dry, performance.now(), MUSKET.reloadMs, MUSKET_CUES) : hearReload(m.w, m.dry, performance.now());
       break;
     }
     case 'hit': statEvent('hit', m); hitT = performance.now(); try { hitCue(ac(), actx.master, m.head, m.kill); } catch (e) {} { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst

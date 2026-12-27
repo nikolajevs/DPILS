@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import sharp from 'sharp';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RIGS, standardRig } from './char-rig.mjs';
+import { RIGS, curlFingers, standardRig } from './char-rig.mjs';
 
 const [BODY, MUSKET] = process.argv.slice(2);
 if (!BODY || !MUSKET) { console.error('usage: node tools/guard.mjs <body.glb> <musket.glb>'); process.exit(1); }
@@ -56,6 +56,7 @@ const PAINT = {
     const tin = (x > 0.72 && y < 0.45) || (x > 0.66 && y > 0.48 && y < 0.6);   // the canteen and its rim, the number on it
     if (tin && b > r * 1.1 || (x > 0.75 && x < 0.95 && y > 0.09 && y < 0.27)) return TIN.map(c => c * (0.85 + 0.4 * Math.min(0.5, lum(r, g, b))));
     if (b > r * 1.15 && x < 0.6) return [186, 186, 186];   // the number on the bread bag
+    if (r > 110 && g > 0.7 * r && b < 0.6 * r) { const l = lum(r, g, b); return [150 * l, 116 * l, 52 * l]; }   // the plate on the crossed belts: brass, not yellow paint
     return [r, g, b];
   },
   Pack: (r, g, b, x, y) => (x > 0.68 && x < 0.8 && y > 0.52 && y < 0.65 && Math.min(r, g, b) > 35 ? [104, 70, 14] : [r, g, b]),   // the number on the knapsack
@@ -129,9 +130,25 @@ async function soldier() {
   rig.addChild(doc.createNode('Guard').setMesh(doc.createMesh('Guard').addPrimitive(prim)).setSkin(skin));
   for (const [, m] of mats) m.dispose();
 
-  clips(doc, ninja);
+  clips(doc, ninja); closeHands(doc); curlFingers(doc);
   await doc.transform(dedup(), prune({ keepExtras: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   const out = path.join(OUT, 'Guard.glb'); await io.write(out, doc); console.log('wrote', out, I.length / 3, 'triangles, clips', root.listAnimations().map(a => a.getName()).join(','));
+}
+
+// the ninja's hands lie half open on a thick handguard; round the thin stock of a musket the fingers close further: every
+// joint of the index turns GRIP times as far from its rest (curlFingers lays the other three by it), the thumb a little
+const GRIP = { index: 1.9, thumb: 1.15 };
+function closeHands(doc) {
+  const root = doc.getRoot(), e = [], q = new THREE.Quaternion(), rest = new THREE.Quaternion(), ax = new THREE.Vector3(), seen = new Set();
+  for (const a of root.listAnimations()) for (const c of a.listChannels()) {
+    const n = c.getTargetNode(), k = GRIP[(/^(index|thumb)_0\d_[lr]$/.exec(n.getName()) || [])[1]], out = c.getSampler().getOutput(); if (!k || seen.has(out)) continue; seen.add(out);
+    rest.fromArray(n.getRotation());
+    for (let i = 0; i < out.getCount(); i++) {
+      q.copy(rest).invert().multiply(new THREE.Quaternion().fromArray(out.getElement(i, e))); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      const s = Math.hypot(q.x, q.y, q.z), t = 2 * Math.atan2(s, q.w); if (s < 1e-6) continue;
+      out.setElement(i, q.setFromAxisAngle(ax.set(q.x / s, q.y / s, q.z / s), Math.min(1.75, t * k)).premultiply(rest).toArray());
+    }
+  }
 }
 
 /* ---------- the clips of another body on the standard skeleton ---------- */

@@ -506,9 +506,9 @@ function muzzleSmoke(x, y, z, d, heat = 0) {
 function powderSmoke(x, y, z, d) {
   const c = lit(0xe4e2dc);
   for (let i = 0; i < 9; i++) {
-    const k = i / 8, v = 0.5 + 1.5 * k, at = 0.1 + 0.9 * k;
+    const k = i / 8, v = 0.25 + 0.7 * k, at = 0.1 + 1.3 * k;
     puff(x + d[0] * at + rnd(-0.08, 0.08), y + d[1] * at + rnd(-0.06, 0.08), z + d[2] * at + rnd(-0.08, 0.08),
-      d[0] * v + rnd(-0.2, 0.2), rnd(0.08, 0.3), d[2] * v + rnd(-0.2, 0.2), rnd(1.6, 3.2), rnd(0.18, 0.3), rnd(1.1, 1.9), c, rnd(0.3, 0.45), 0.03);
+      d[0] * v + rnd(-0.2, 0.2), rnd(0.08, 0.3), d[2] * v + rnd(-0.2, 0.2), rnd(1.8, 3.4), rnd(0.25, 0.45), rnd(1, 1.7), c, rnd(0.45, 0.65), 0.03);
   }
   for (let i = 0; i < 2; i++) puff(x - d[0] * 1.1, y - d[1] * 1.1 + 0.05, z - d[2] * 1.1, rnd(-0.15, 0.15), rnd(0.5, 0.9), rnd(-0.15, 0.15), rnd(0.7, 1.2), 0.06, 0.5, c, 0.35, 0.1);
 }

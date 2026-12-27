@@ -61,9 +61,9 @@ const CHARS = {
   // the bots only: not in the game panel nor in the lobby (CHAR_KEYS), the server puts them on its bots (server/game.mjs)
   bw: { file: 'models/Bundeswehr.glb', name: 'Солдат бундесвера', height: 1.8, turn: Math.PI, bot: true },
   mask: { file: 'models/Mask.glb', name: 'Боец в маске', height: 1.78, turn: Math.PI, bot: true },
-  // the guard of the fortress (server/garrison.mjs), 2 m with his shako. gun: what he holds whatever the number of the gun
+  // the guard of the fortress (server/garrison.mjs). height: with his shako, so that his head is where the others' is. gun: what he holds whatever the number of the gun
   // in the messages; late: only where a server has such a guard
-  guard: { file: 'models/Guard.glb', name: 'Солдат гарнизона', height: 2, turn: Math.PI, bot: true, late: true, gun: 9 },
+  guard: { file: 'models/Guard.glb', name: 'Солдат гарнизона', height: 1.87, turn: Math.PI, bot: true, late: true, gun: 9 },
 };
 const ALL_CHARS = Object.keys(CHARS), CHAR_KEYS = ALL_CHARS.filter(k => !CHARS[k].bot);   // all the figures; those a player can pick
 const parseChar = s => (typeof s === 'string' && CHARS[s] ? s : '');

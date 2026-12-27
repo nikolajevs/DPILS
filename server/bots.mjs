@@ -1133,6 +1133,7 @@ export function createBrain(g) {
         const event = !!(g.storm || sg || hl || (g.nearCargo && g.nearCargo(p)));
         if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (b.guard && b.goal[3].gate !== undefined) b.rest = guardStop(p, now); else if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
         if (b.rest && (now > b.rest.until || event || b.path || now - b.hurtAt < 3000)) b.rest = null;
+        if (b.rest && b.guard && b.guard.k === 'post') { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) > 1) b.rest = null; }   // shoved off his post: back to it
         if (b.guard && b.guard.k === 'post' && !b.rest && !b.path && !event && now - b.hurtAt >= 3000) { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) < 0.8) b.rest = guardStop(p, now); }   // on his post already
         const stale = !b.rest && (!b.path || b.pi >= b.path.length || now - b.wpAt > 60000);
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so

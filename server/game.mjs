@@ -902,7 +902,7 @@ export function createGame(opts) {
     if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
     if (p.reserve[wi] <= 0) return false;
     p.reloadDone = t0 + (p.musket ? MUSKET.reloadMs : reloadMs(wi, p.mag[wi])) * reloadMul(p); p.reloadW = wi;
-    const m = { t: 'rl', id: p.id, w: wi, dry: p.mag[wi] ? undefined : 1 };   // who stands near and sees him hears the magazine
+    const m = { t: 'rl', id: p.id, w: wi, mus: p.musket ? 1 : undefined, dry: p.mag[wi] ? undefined : 1 };   // who stands near and sees him hears the magazine
     for (const q of players.values()) if (q.conn && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < RELOAD_HEAR && (!opts.dac || q.dac?.seen.has(p.id) || ally(p, q))) send(q, m);
     return true;
   }
