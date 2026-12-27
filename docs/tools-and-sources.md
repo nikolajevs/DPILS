@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/facades-miera-aizpilsetas-01a2b84b` | Манеж Valkas 4B, пятиэтажка и улица у Miera iela | `src/landmarks/`, `src/buildings/`, `src/world/streets.js`, `docs/city-places.md`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 
