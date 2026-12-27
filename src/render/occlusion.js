@@ -30,8 +30,9 @@ import { detAmp } from '../world/terrain.js';
    the schools and the shops draw, nor one with a passage through it), closed all round (shut: not raised on posts, not
    a shed of the detail tiles), up to its eaves; not an open hall. The homes are hollow and near the eye their glass and
    doors stand open (OPEN_R, src/render/materials.js), so a home hides only from farther than that.
-   localStorage 'dpils-nohorizon' set to 1, or __city.OCC.off = true, draws all (to compare). */
-const OCC = { on: false, main: false, shadow: false, off: false, hidden: null, stamp: 0, boxes: 0, houses: 0, asked: 0, ms: 0, open: 0, held: 0, frames: 0 };   // stamp: the number of the answer; held: the frames it held for
+   localStorage 'dpils-nohorizon' set to 1, or __city.OCC.off = true, draws all (to compare); OCC.whole = true all of the
+   rooms (openings.mjs). */
+const OCC = { on: false, main: false, shadow: false, off: false, whole: false, hidden: null, stamp: 0, boxes: 0, houses: 0, asked: 0, ms: 0, open: 0, held: 0, frames: 0 };   // stamp: the number of the answer; held: the frames it held for
 try { OCC.off = localStorage.getItem('dpils-nohorizon') === '1'; } catch (e) {}
 
 const lists = []; let count = 0, sealed = false;

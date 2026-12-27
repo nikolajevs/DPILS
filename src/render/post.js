@@ -25,6 +25,7 @@ import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
 import { look, unseen } from './out-of-view.js';
@@ -33,7 +34,7 @@ import { unitsFrame } from './units.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf } from './film.js';
-import { TOUCH } from './device.js';
+import { LITE, TOUCH } from './device.js';
 import { WATER_SKY, waterDepthOn, waterSkyU, waterSsr } from '../world/water.js';
 import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
@@ -461,7 +462,7 @@ function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(t
 const drawList = [];
 function renderCity() {
   const all = scene.children;
-  drawList.length = 0; look(); occFrame();   // what the houses hide from the eye is left out (src/render/occlusion.js)
+  drawList.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
     if (o.isMesh && !o.children.length) {
