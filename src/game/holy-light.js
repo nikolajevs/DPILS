@@ -8,6 +8,8 @@ import { LITE } from '../render/device.js';
 import { reduceMotion } from '../core/env.js';
 
 export const BEAM_H = 420, ARC_H = 58;
+export const waveHeight = wave => (265 + 290 * wave) * wave;
+
 // Shared by the columns, crown and connecting streams, including their daylight tint and fallback without HDR.
 export const LIGHT_BASE = `
 uniform float uTime, uNight, uPower;
@@ -284,20 +286,17 @@ export function makeColumn(group, top, index) {
   layer(strips(3, LITE ? 64 : 112), ROSE_VS, ROSE_FS, 20);
   const stars = layer(strips(STARS + SPARKS, 1), STAR_VS, STAR_FS, 21);
 
-  let bell = null;
   return {
-    strike(color) { bell = color; },   // 'bell' can precede the next owner update by a second
-    tick(dt, distance, age, { wave, burst, col }, taking, held) {
+    tick(dt, distance, age, { wave, burst, col, bellColor }, taking, held) {
       // The four columns light in sequence. A late join sees the race where it stands.
       const t = age - 0.21 * index;
       const rise = !reduceMotion && t < 3 ? 100 * t + 49 * t * t : 1000;
       u.uRise.value = rise;
-      u.uFront.value = wave && !reduceMotion ? (265 + 290 * wave) * wave : rise;
-      if (!wave) bell = null;
+      u.uFront.value = wave && !reduceMotion ? waveHeight(wave) : rise;
       // Let the flow speed up as the altar is taken, without a jump in phase. Leave room to see the fight below.
       u.uTime.value += dt * (reduceMotion ? 0.12 : (taking ? 1.65 : 1) + burst * 1.45);
       u.uColor.value.copy(col);
-      u.uThread.value.lerp(bell || taking || col, Math.min(1, dt * 10));
+      u.uThread.value.lerp(bellColor || taking || col, Math.min(1, dt * 10));
       u.uPower.value = (held ? 1.0 : 0.86) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
       u.uWide.value = 1 + 0.0023 * distance;
       const fine = distance < 1100;

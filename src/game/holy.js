@@ -243,7 +243,7 @@ function buildPoint(pt) {
   const motes = new THREE.Points(moteGeo, glow(MOTE_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 0.9 }, uSize: { value: 0.55 }, uH: { value: 9 }, uOpacity: { value: 0.7 } }));
   motes.frustumCulled = false; motes.userData.noProbe = true; base.add(motes);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true;
-  return { group: g, base, ring, column, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0 };
+  return { group: g, base, ring, column, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, bellColor: null };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
 function buildCrown(points) {
@@ -358,9 +358,9 @@ function strike(i, vol, delay) {
 export function holyBell(m) {
   const pt = S.points.find(p => p.i === m.i);
   if (pt?.vis) {
-    const { vis } = pt, color = ownerColor(m.side);
+    const { vis } = pt;
     vis.swing = 1; vis.flash = 1; vis.wave = 0.001; vis.burst = 1;
-    vis.column.strike(color); vis.stream?.strike(color);
+    vis.bellColor = ownerColor(m.side);
   }
   S.flashes.push({ i: m.i, at: performance.now(), side: m.side });
   strike(m.i, 1, 0); strike(m.i, 0.55, 0.85);   // the bell swings twice
@@ -383,7 +383,10 @@ function tickPoint(pt, vis, dt, t) {
   vis.swing = Math.max(0, vis.swing - dt * 0.45);
   vis.flash = Math.max(0, vis.flash - dt * 1.4);
   vis.burst = Math.max(0, vis.burst - dt * 0.6);
-  if (vis.wave > 0) vis.wave = vis.wave + dt * 0.55 >= 1 ? 0 : vis.wave + dt * 0.55;
+  if (vis.wave > 0) {
+    vis.wave += dt * 0.55;
+    if (vis.wave >= 1) { vis.wave = 0; vis.bellColor = null; }
+  }
   const capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
   const d = Math.hypot(pt.x - P.x, pt.z - P.z);
   vis.column.tick(dt, d, t - S.startAt / 1000, vis, capturing ? ownerColor(pt.progSide) : null, !!pt.owner);
