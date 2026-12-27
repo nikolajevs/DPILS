@@ -12,6 +12,7 @@ import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
 import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
+import { onDepoWall } from './depo-plan.mjs';
 import { COVERED, MASONRY, onWorks, wallCover, worksGate } from './works-plan.mjs';
 
 /* The fences and walls of the industrial grounds, from OpenStreetMap through tools/yards.js --industry
@@ -347,7 +348,7 @@ async function lmWorks() {
    wallCover: tools/city-fences.js decides the same, and gives way to a wall they cover in part) */
 let COVER = null;
 function worksSkipLine(cls, pts) {
-  if (cls !== 12) return false;
+  if (cls !== 12) return false; if (onDepoWall(pts)) return true;   // the wall of the yard of Depo: src/landmarks/depo.js
   const Y = window.YARDS, k = (pts.length >> 2) << 1;
   if (onWorks(pts[k], pts[k + 1], Y?.works) || onWorks(pts[k], pts[k + 1], Y?.schoolWorks)) return true;
   if (!Y?.city?.length) return false;
