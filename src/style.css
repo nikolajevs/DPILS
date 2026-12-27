@@ -1583,6 +1583,12 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 .credits-card .credit { overflow: auto; font-size: 13px; line-height: 1.55; color: var(--muted); padding-right: 4px; }
 .credits-card .credit a { color: var(--ink); text-decoration-color: color-mix(in srgb, var(--brick) 55%, transparent); text-underline-offset: 2px; }
 .credits-card .credit a:hover { color: var(--brick); }
+.credits-card .project-note { overflow: auto; font-size: 13px; line-height: 1.55; color: var(--muted); padding-right: 4px; }
+.credits-card .project-note h3, .credits-subtitle { margin: 0 0 6px; color: var(--ink); font-size: 14px; }
+.credits-card .project-note p { margin: 0 0 12px; }
+.credits-card .project-note strong { color: var(--ink); }
+.credits-card .project-note a { color: var(--ink); text-underline-offset: 2px; }
+.credits-subtitle { margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .credits-card { animation: none; } .choice { transition: none; } }
 
 /* ---------- the match of the server and its «Шторм» ----------
