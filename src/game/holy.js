@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
+import { ARC_H, BEAM_H, makeColumn } from './holy-light.js';
 import { edgePoint } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -26,7 +27,7 @@ import { terrainH } from '../world/terrain.js';
 import { $, hide, reduceMotion, write } from '../core/env.js';
 import { HOLY } from '../../server/combat.mjs';
 
-const S = { on: false, id: 0, points: [], hold: null, left: 0, recvAt: 0, capR: HOLY.capR, capMs: HOLY.capMs, holdMs: HOLY.holdMs, buffs: { ...HOLY.buffs }, buffName: { ...HOLY.buffName }, flashes: [], hill: { ...HOLY.hill }, enlisted: 0, crown: null };   // buffs and their labels come with the 'holy' message: the admin panel can tune them live (server/events.mjs)
+const S = { on: false, id: 0, points: [], hold: null, left: 0, recvAt: 0, startAt: 0, capR: HOLY.capR, capMs: HOLY.capMs, holdMs: HOLY.holdMs, buffs: { ...HOLY.buffs }, buffName: { ...HOLY.buffName }, flashes: [], hill: { ...HOLY.hill }, enlisted: 0, crown: null };   // buffs and their labels come with the 'holy' message: the admin panel can tune them live (server/events.mjs)
 let ME = { unit: '' };   // the unit of the server (unitOf in game.mjs): the own team of the players, or the player alone
 export function holyMe(unit) { ME = { unit }; }
 export const holyAudio = { bell: null };   // mp.js wires it to the game's one audio context (bellSound)
@@ -41,74 +42,10 @@ export function holyReloadMul() { return myBuffs().reload ? S.buffs.reload : 1; 
 // the confession of each temple decides the roof of its altar (the order of HOLY.temples)
 const STYLE = ['orth', 'cath', 'luth', 'old'];
 const ICO = { dmg: 'M6 3l12 12M18 3L6 15M4 17l3 3M17 4l3 3', regen: 'M12 5v14M5 12h14', speed: 'M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z', reload: 'M4 12a8 8 0 1 1 2.3 5.7M4 12V7m0 5h5' };
-const BEAM_H = 420, CROWN_H = 80, CROWN_S = 1.5, ARC_H = 58;   // the column of light over an altar, the crown over the hill (and its scale), where the arcs leave the columns
+const CROWN_H = 80, CROWN_S = 1.5;   // the crown over the hill (and its scale)
 const POINT_TOP = CROWN_H + 14;   // the way to the hill hangs over the tips of the crown
 
 /* ---------- the shaders ---------- */
-/* The column of light rises 420 m from the cross of each altar. It is drawn with the depth test like everything else:
-   a house, a tree or a hill in front of it hides it (it used to be drawn over the whole city). Five layers, all of
-   them light: the white-hot core (a fresnel: brightest where you look straight into it) with glints running up it,
-   the coloured veil round it with rings of light rising along it, three ribbons spiralling up between the two, the
-   sparks winding up the column and the star where the column leaves the cross. Far away the core and the veil are
-   widened (tickPoint) so that the column stays a few pixels wide across the city. */
-const BEAM_VS = 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }';
-// the core (uCore 1, added light) and the veil (uCore 0, coloured light): one program for both
-const BEAM_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uFlash; uniform float uSpeed; uniform float uH; uniform float uCore;',
-  'varying vec2 vUv; varying vec3 vN; varying vec3 vV;',
-  'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
-  'void main(){',
-  '  float y = vUv.y, h = y * uH;',
-  '  float fall = pow(clamp(1.0 - y, 0.0, 1.0), mix(1.25, 0.9, uCore)) * smoothstep(0.0, 0.012, y);',
-  '  float edge = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), mix(1.5, 2.2, uCore));',
-  '  float bands = 0.78 + 0.22 * sin(h * 0.32 - uTime * uSpeed);',
-  '  float ring = smoothstep(0.84, 0.97, fract(h / 55.0 - uTime * uSpeed * 0.14)) * (1.0 - smoothstep(0.97, 1.0, fract(h / 55.0 - uTime * uSpeed * 0.14)));',
-  '  vec2 cell = vec2(floor(vUv.x * 14.0), floor(h * 0.45 - uTime * uSpeed * 1.6));',
-  '  float glint = uCore * step(0.92, hash(cell)) * (0.5 + 0.5 * sin(uTime * 9.0 + hash(cell + 3.7) * 40.0));',
-  '  float a = (uOpacity * (bands + ring * (0.7 + 0.5 * (1.0 - uCore)) + glint * 0.7) + uFlash * 0.9) * fall * edge;',
-  '  vec3 base = mix(uColor, uColor * uColor, 0.45 * (1.0 - uCore));',   // the veil a deeper gold (red), so that it holds its colour against a bright sky
-  '  vec3 c = mix(base, vec3(1.0, 0.97, 0.88), uCore * edge * 0.6) * (1.0 + uCore * 0.35 + ring * 0.3 + glint + uFlash * 0.7);',
-  '  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));',
-  '}',
-].join('\n');
-// the three ribbons spiralling up the column, the far side of the spiral fainter
-const HELIX_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uSpeed; uniform float uH;',
-  'varying vec2 vUv;',
-  'void main(){',
-  '  float y = vUv.y, h = y * uH;',
-  '  float fall = pow(clamp(1.0 - y, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.02, y);',
-  '  float s = fract(vUv.x * 3.0 + h / 26.0 - uTime * uSpeed * 0.12);',
-  '  float rib = smoothstep(0.0, 0.05, s) * (1.0 - smoothstep(0.09, 0.2, s));',
-  '  float a = uOpacity * rib * fall * (gl_FrontFacing ? 1.0 : 0.45);',
-  '  if (a < 0.004) discard;',
-  '  gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.35) * 1.4, a);',
-  '}',
-].join('\n');
-// the sparks winding up the column: a spiral each, quicker and wider at the foot, gone by two thirds of the height
-const SPARK_VS = [
-  'attribute vec4 aSeed; uniform float uTime; uniform float uSpeed; uniform float uSize; uniform float uH; uniform float uR; varying float vA;',
-  'void main(){',
-  '  float ph = aSeed.w, h = mod(uTime * (6.0 + 14.0 * aSeed.z) * uSpeed + ph * uH, uH), k = h / uH;',
-  '  float ang = aSeed.x * 6.2832 + uTime * (0.5 + aSeed.y) * 1.1 + h * 0.035, r = uR * (0.3 + aSeed.y) * (1.0 - 0.55 * k);',
-  '  vec4 mv = modelViewMatrix * vec4(cos(ang) * r, h, sin(ang) * r, 1.0); gl_Position = projectionMatrix * mv;',
-  '  gl_PointSize = clamp(uSize * (0.6 + 0.8 * fract(ph * 5.3)) * 300.0 / max(1.0, -mv.z), 1.0, 22.0);',
-  '  vA = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.35, 0.7, k)) * (0.65 + 0.35 * sin(uTime * 8.0 + ph * 50.0));',
-  '}',
-].join('\n');
-// the star where the column leaves the cross: a card turned to the camera, a hot middle, a glow and four slow rays
-const FLARE_VS = 'uniform float uSize; varying vec2 vQ; void main(){ vQ = position.xy; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * uSize; gl_Position = projectionMatrix * mv; }';
-const FLARE_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; varying vec2 vQ;',
-  'void main(){',
-  '  float r = length(vQ), an = atan(vQ.y, vQ.x) + uTime * 0.25;',
-  '  float hot = exp(-r * r * 30.0), halo = exp(-r * 5.0) * 0.55;',
-  '  float rays = (pow(abs(cos(an * 2.0)), 60.0) + 0.45 * pow(abs(cos(an * 2.0 + 0.785)), 90.0)) * exp(-r * 2.6);',
-  '  float a = (hot + halo + rays * 0.8) * uOpacity * (1.0 - smoothstep(0.75, 1.0, r));',
-  '  if (a < 0.004) discard;',
-  '  gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.98, 0.92), hot) * 1.5, a);',
-  '}',
-].join('\n');
 // the ring on the ground: draped over the slope by the terrain height of the city (terrain.js puts terrainH into the
 // common chunk, and onBeforeCompile hands every material its textures); the rim, the ticks, the capture arc, the
 // eight-pointed star, the faint fill and the wave of a capture
@@ -180,8 +117,8 @@ const ARC_FS = [
   '  gl_FragColor = vec4(uColor * (0.9 + 0.6 * pulse), a);',
   '}',
 ].join('\n');
-const glow = (vs, fs, uniforms, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...extra });   // light: added to what is behind (the bright core, the motes)
-const tint = (vs, fs, uniforms, extra) => glow(vs, fs, uniforms, { blending: THREE.NormalBlending, ...extra });   // coloured light that keeps its colour against a bright day sky (the halo, the crown, the arcs)
+const glow = (vs, fs, uniforms, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...extra });   // light added to what is behind the motes
+const tint = (vs, fs, uniforms, extra) => glow(vs, fs, uniforms, { blending: THREE.NormalBlending, ...extra });   // coloured light that keeps its colour against a bright day sky (the crown, the arcs)
 
 /* ---------- the altar: stone, roof, gilding (made once, shared by the four and kept for the next race) ---------- */
 let MAT = null;
@@ -317,21 +254,7 @@ function buildPoint(pt) {
   // the banners
   const clothMat = worldSpace(new THREE.MeshStandardMaterial({ color: CLOTH.clone(), roughness: 0.85, side: THREE.DoubleSide, emissive: 0x000000 }));
   const banners = poles.map(pl => { const b = makeBanner(clothMat); b.position.set(pl.x, pl.y + 5.6, pl.z); b.rotation.y = -pl.a + Math.PI / 2; base.add(b); return b; });
-  // the column of light from the cross into the sky (see the shaders): the core, the veil, the ribbons, the sparks and
-  // the star. Depth-tested: what stands in front of it hides it
-  const beamU = core => ({ uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 }, uFlash: { value: 0 }, uSpeed: { value: 2.2 }, uH: { value: BEAM_H }, uCore: { value: core } });
-  const beamOpt = { side: THREE.DoubleSide };
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, BEAM_H, 20, 1, true), glow(BEAM_VS, BEAM_FS, beamU(1), beamOpt));
-  const halo = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 6.6, BEAM_H, 28, 1, true), tint(BEAM_VS, BEAM_FS, beamU(0), beamOpt));
-  const helix = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3.4, BEAM_H, 36, 1, true), glow(BEAM_VS, HELIX_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.5 }, uSpeed: { value: 1 }, uH: { value: BEAM_H } }, beamOpt));
-  for (const b of [core, halo, helix]) { b.position.y = body.top + BEAM_H / 2; b.renderOrder = 20; b.frustumCulled = false; b.userData.noProbe = true; g.add(b); }
-  const NS = 90, sSeed = new Float32Array(NS * 4);
-  for (let k = 0; k < NS; k++) sSeed.set([Math.random(), Math.random(), Math.random(), Math.random()], k * 4);
-  const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 3), 3)); sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 4));
-  const sparks = new THREE.Points(sparkGeo, glow(SPARK_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 1 }, uSize: { value: 0.9 }, uH: { value: BEAM_H * 0.7 }, uR: { value: 4.2 }, uOpacity: { value: 0.9 } }));
-  sparks.position.y = body.top; sparks.renderOrder = 20; sparks.frustumCulled = false; sparks.userData.noProbe = true; g.add(sparks);
-  const flare = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glow(FLARE_VS, FLARE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.8 }, uSize: { value: 7 } }));
-  flare.position.y = body.top + 0.6; flare.renderOrder = 21; flare.frustumCulled = false; flare.userData.noProbe = true; g.add(flare);
+  const column = makeColumn(g, body.top, pt.i);
   // the ring on the slope, wide enough for the wave of a capture
   const half = R * 2.9 + 1, ringGeo = new THREE.PlaneGeometry(half * 2, half * 2, 64, 64).rotateX(-Math.PI / 2);
   const ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
@@ -346,7 +269,7 @@ function buildPoint(pt) {
   const motes = new THREE.Points(moteGeo, glow(MOTE_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 0.9 }, uSize: { value: 0.55 }, uH: { value: 9 }, uOpacity: { value: 0.7 } }));
   motes.frustumCulled = false; motes.userData.noProbe = true; base.add(motes);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true;
-  return { group: g, base, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
+  return { group: g, base, ring, column, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0 };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
 function crownGeo() {
@@ -426,6 +349,8 @@ export function setHoly(m) {
   const first = !S.on || S.id !== m.id;
   if (S.on && S.id !== m.id) clearHoly();
   S.on = true; S.id = m.id; S.left = m.left; S.recvAt = performance.now(); S.capR = m.capR; S.capMs = m.capMs; S.holdMs = m.holdMs; S.hold = m.hold;
+  // Match the opening to the server's elapsed time, including on a late join. Subsequent beats keep the same clock.
+  if (first) S.startAt = S.recvAt - (m.until - m.t0 - m.left);
   if (m.buffs) S.buffs = m.buffs;
   if (m.buffName) S.buffName = m.buffName;
   if (m.hill) S.hill = m.hill;
@@ -479,7 +404,7 @@ function strike(i, vol, delay) {
 }
 export function holyBell(m) {
   const pt = S.points.find(p => p.i === m.i);
-  if (pt && pt.vis) { pt.vis.swing = 1; pt.vis.flash = 1; pt.vis.wave = 0.001; pt.vis.burst = 1; }
+  if (pt && pt.vis) { pt.vis.swing = 1; pt.vis.flash = 1; pt.vis.wave = 0.001; pt.vis.burst = 1; pt.vis.column.strike(ownerColor(m.side)); }
   S.flashes.push({ i: m.i, at: performance.now(), side: m.side });
   strike(m.i, 1, 0); strike(m.i, 0.55, 0.85);   // the bell swings twice
 }
@@ -503,27 +428,8 @@ function tickPoint(pt, vis, dt, t) {
   vis.burst = Math.max(0, vis.burst - dt * 0.6);
   if (vis.wave > 0) vis.wave = vis.wave + dt * 0.55 >= 1 ? 0 : vis.wave + dt * 0.55;
   const capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
-  const d = Math.hypot(pt.x - P.x, pt.z - P.z), near = Math.max(0.12, Math.min(1, (d - 10) / 45));   // the column fades round you when you stand at it
-  // the column: its core and veil, widened far away so that it stays a few pixels wide across the city. Its clock
-  // runs three times quicker while the altar is being taken (and in the burst of a capture): a phase of its own, so
-  // that the bands and the sparks speed up instead of jumping
-  vis.ph += dt * (reduceMotion ? 0.25 : 1) * ((capturing ? 3 : 1) + vis.burst * 2);
-  for (const [b, op, wide] of [[vis.core, pt.owner ? 0.8 : 0.62, 320], [vis.halo, pt.owner ? 0.62 : 0.5, 380]]) {
-    const u = b.material.uniforms, s = Math.max(1, d / wide);
-    u.uColor.value.copy(vis.col); u.uTime.value = vis.ph; u.uOpacity.value = op * near; u.uFlash.value = vis.flash * near;
-    b.scale.set(s, 1, s);
-  }
-  // the ribbons and the sparks: the near column's finery, faded out across the city where they would only flicker
-  const fine = near * (1 - Math.min(1, Math.max(0, (d - 700) / 900)));
-  const hu = vis.helix.material.uniforms;
-  hu.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); hu.uTime.value = vis.ph; hu.uOpacity.value = (pt.owner ? 0.55 : 0.4) * fine + vis.flash * 0.5 * near;
-  vis.helix.visible = hu.uOpacity.value > 0.004;
-  const su = vis.sparks.material.uniforms;
-  su.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); su.uTime.value = vis.ph; su.uOpacity.value = (0.75 + vis.burst * 0.5) * fine;
-  vis.sparks.visible = su.uOpacity.value > 0.004;
-  const fu = vis.flare.material.uniforms;
-  fu.uColor.value.copy(vis.col); fu.uTime.value = t * (reduceMotion ? 0.25 : 1); fu.uOpacity.value = (pt.owner ? 0.95 : 0.7) * (0.85 + 0.15 * Math.sin(t * 2.3 + pt.i)) * Math.max(0.35, near) + vis.flash;
-  fu.uSize.value = Math.max(7, d / 60) * (1 + vis.flash * 0.6);
+  const d = Math.hypot(pt.x - P.x, pt.z - P.z);
+  vis.column.tick(dt, d, t - S.startAt / 1000, vis, capturing ? ownerColor(pt.progSide) : null, !!pt.owner);
   // the ring
   const ru = vis.ring.material.uniforms;
   ru.uColor.value.copy(vis.col); ru.uProgColor.value.copy(ownerColor(pt.progSide)); ru.uTime.value = t; ru.uProg.value = vis.dispProg; ru.uOwner.value = pt.owner ? 1 : 0;

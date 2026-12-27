@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/hill-light-01a2b7c3` | Световые столбы «Царя горы» на Церковной горке | `src/game/holy.js`, `docs/game.md` (абзац «Царь горы») |
+| Codex | `chatbox/hill-light-01a2b7c3` | Световые столбы «Царя горы» на Церковной горке | `src/game/holy.js`, `src/game/holy-light.js`, `docs/game.md` (абзац «Царь горы») |
 
 ## Автономный цикл улучшений
 
