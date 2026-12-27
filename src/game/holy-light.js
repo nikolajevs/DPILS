@@ -22,7 +22,7 @@ float level(float i) { return i < 0.5 ? 13.0 : (i < 1.5 ? ARC : uRoof); }
 // Premultiplied light. A little extinction behind the coloured parts keeps the gold and the ruby visible against
 // sunlit clouds. The white centre can bloom in HDR. The soft wings are drawn even at the lowest graphics setting.
 const LIGHT = COMMON + `
-vec3 jewel(vec3 c) { return c * c * vec3(1.0, 0.88, 0.67); }
+vec3 jewel(vec3 c) { return c * c * vec3(1.0, 0.74, 0.51); }
 void light(vec3 rgb, float alpha, float strength) {
   rgb *= strength * mix(1.0, 0.5, uNight);
   #ifdef LDR
@@ -62,7 +62,7 @@ void main() {
   float fan = smoothstep(uRoof - 65.0, H, h);
   float w = uWide * (0.32 + 0.68*smoothstep(0.0, 13.0, h)) + 4.35*fan;
   float x = vP.x / w, r = abs(x);
-  float fade = lit(h) * smoothstep(0.0, 1.4, h) * (1.0 - smoothstep(uRoof - 30.0, H, h));
+  float fade = smoothstep(0.0, 1.4, h) * (1.0 - smoothstep(uRoof - 30.0, H, h));
   fade *= 1.0 - smoothstep(10.0, 15.9, r);
   // A slow billow, with long, independently sliding filaments caught in its folds.
   float wind = mist(vec2(x * 0.35 + t * 0.17, h * 0.045 - t * 0.37));
@@ -74,18 +74,19 @@ void main() {
     strands *= mix(0.36 + 2.4*fine*fine, 1.0, smoothstep(0.12, 0.65, fwidth(x)));
   #endif
   float stream = glow((fold + 2.5 * (silk-0.5)) * 0.38) * (0.09 + 1.8*strands);
+  fade *= lit(h + 0.9*r + 16.0*(0.5-silk));
   float plume = glow(r * 0.17) * (0.10 + 0.38*wind*wind + 0.22*strands);
-  float core = glow(r / (0.33 + 0.12*wind + 0.44*beat));
-  float fire = glow(r * 0.72) * (0.9 + 0.3*wind + beat);
+  float core = glow(r / (0.25 + 0.11*wind + 0.32*beat));
+  float fire = glow(r * 0.82) * (0.86 + 0.28*wind + beat);
   vec3 hue = jewel(uColor);
-  vec3 haze = mix(hue, vec3(0.46, 0.28, 1.0), 0.55*smoothstep(3.0, 13.0, r));
-  vec3 col = hue * (1.4*fire + 0.86*stream) + haze * plume;
-  col += mix(uColor, vec3(1.0, 0.96, 0.88), 0.76) * core * (3.2 + 1.6*silk);
+  vec3 haze = mix(hue, vec3(0.42, 0.24, 1.0), 0.68*smoothstep(2.5, 12.0, r));
+  vec3 col = hue * (1.32*fire + 0.67*stream) + haze * plume * 0.81;
+  col += mix(uColor, vec3(1.0, 0.96, 0.88), 0.72) * core * (3.1 + 1.4*silk);
   col += uThread * beat * (fire + plume*2.2);
-  light(col, 0.75*fire + 0.63*stream + 0.59*plume, fade * uPower * (1.0 - 0.55*fan));
+  light(col, 0.96*fire + 0.91*stream + 0.70*plume, fade * uPower * (1.0 - 0.55*fan));
 }`;
 
-// A pair of vertices across each strip. The shader bends the strips in 3D and only the clock moves.
+// Strip coordinates in position: side, fraction along the strip and its index. The shader bends it in 3D.
 function strips(count, segments) {
   const pos = [], indices = [];
   for (let k = 0; k < count; k++) for (let i = 0; i <= segments; i++) {
@@ -105,7 +106,7 @@ const THREAD_VS = COMMON + `
 varying vec4 vLine;
 void main() {
   float i = position.z, s = position.y, t = uTime;
-  float h = s * (uRoof + 74.0), beat = pulse(h);
+  float h = s * (0.32 + 0.68*s) * (uRoof + 74.0), beat = pulse(h);   // finer at the tight turns by the cross
   float pair = floor(i*0.5), twin = mod(i, 2.0);
   float a = pair*2.4 + 0.19*twin + sin(h*0.067 - t*0.62 + i)*0.25;
   a += (h*0.060 + 1.8*log(1.0+h*0.13) - t*0.58) * (pair < 1.5 ? 1.0 : -0.75);
@@ -116,7 +117,7 @@ void main() {
   vec2 side = vec2(eye.y, -eye.x) / max(length(eye), 0.001);
   float width = 0.83 + h*0.004 + length(eye)*0.002;
   p.xz += side * position.x * width;
-  vLine = vec4(position.x, h, i, 1.0-twin*0.56);
+  vLine = vec4(position.x, h, i, (1.0 - twin*0.56) * (1.0 - smoothstep(680.0, 1050.0, length(eye))));
   gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0);
 }`;
 const THREAD_FS = LIGHT + `
@@ -125,7 +126,7 @@ void main(){
   float x = vLine.x, h = vLine.y, seed = vLine.z, t = uTime;
   float u = h*0.108 - t*1.52 + seed*3.3;
   float wave = 0.5 + 0.5*sin(u + 1.5*sin(0.49*u + seed));
-  float hair = glow(x*10.0) + glow((x - 0.32 - 0.12*sin(2.1*u))*22.0)*0.43;
+  float hair = glow(x*8.0) + glow((x - 0.32 - 0.12*sin(2.1*u))*22.0)*0.43;
   float tail = (0.24 + 1.55*wave*wave + pulse(h)) * (1.0 - x*x);
   float fade = lit(h) * smoothstep(0.0, 6.0, h) * (1.0 - smoothstep(uRoof - 26.0, uRoof + 70.0, h));
   vec3 col = jewel(uThread) * (hair + 0.36*glow(x*2.8)) + uThread*hair*wave*1.85;
@@ -141,11 +142,15 @@ void main(){
   float a = TAU*position.y, r = 0.79 + position.x * 0.47;
   float t = uTime * (i == 1.0 ? -0.22 : 0.16);
   float size = i < 0.5 ? 9.0 : (i < 1.5 ? 21.0 : 39.0);
-  float wave = pulse(h), open = smoothstep(-3.0, 27.0, uRise - h);
-  float radius = r * size * (0.32 + 0.68*open) * (1.0 + 0.28*wave);
+  // The passing star leaves the rose aglow for another half second.
+  float after = uFront - h;
+  float wave = smoothstep(-8.0, 6.0, after) * (1.0 - smoothstep(6.0, 136.0 + 0.38*h, after));
+  float open = smoothstep(-3.0, 27.0, uRise - h);
+  float radius = r * size * (0.32 + 0.68*open) * (1.0 + 0.23*wave);
   float tilt = (i == 1.0 ? 0.29 : 0.145)*sin(a + 0.67*t + 1.1*i);
+  if (i > 1.5) tilt *= 1.0 - smoothstep(2.2, 4.1, uWide);
   vec3 p = vec3(cos(a)*radius, h + tilt*radius, sin(a)*radius);
-  vRose = vec4(r, a+t, wave, open);
+  vRose = vec4(r * vec2(cos(a+t), sin(a+t)), wave, open);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);
 }`;
 const ROSE_FS = LIGHT + `
@@ -154,26 +159,28 @@ float stroke(float d, float width, float px) {
   return (1.0 - smoothstep(0.0, width + px, abs(d))) * min(1.0, width*2.0 / px);
 }
 void main() {
-  float r = vRose.x, a = vRose.y, beat = vRose.z;
-  float px = max(fwidth(r), 0.001), detail = 1.0 - smoothstep(0.038, 0.19, px);
-  float petal = abs(cos(4.0*a)), facet = abs(fract(8.0*a/TAU)*2.0-1.0);
-  float rose = stroke(r - (0.49 + 0.40*petal), 0.013, px);
-  rose += stroke(r - (0.89 - 0.25*facet), 0.009, px);
+  float r = length(vRose.xy), a = atan(vRose.y, vRose.x), beat = vRose.z;
+  float px = max(fwidth(r), 0.001), detail = 1.0 - smoothstep(0.044, 0.18, px);
+  float small = 1.0 - smoothstep(0.018, 0.07, length(fwidth(vRose.xy)));
+  float petal = abs(cos(4.0*a)), facet = abs(fract(8.0*a/TAU + 0.5)*2.0-1.0);
+  float rose = stroke(r - (0.48 + 0.41*petal), 0.011, px);
+  rose += stroke(r - (0.49 + 0.30*abs(sin(4.0*a))), 0.009, px);
+  rose += 0.62*stroke(r - (0.77 + 0.14*facet), 0.009, px);
   float diamond = abs(r - 1.0) + facet*0.49;
   float gems = stroke(diamond - 0.135, 0.016, px) + 2.0*glow(diamond*23.0);
   float bars = max(0.0,cos(64.0*a)) * smoothstep(1.025, 1.045, r) * (1.0-smoothstep(1.07, 1.078, r));
-  float rim = stroke(r - 1.0, 0.024, px) + 0.55*stroke(r - 0.913, 0.012, px);
+  float rim = stroke(r - 1.0, 0.019 + 0.014*(1.0-small), px) + 0.55*stroke(r - 0.913, 0.009, px);
   float glint = pow(max(0.0, cos(a*4.0 - uTime*1.6)), 18.0);
-  float pattern = rim + detail*(rose*0.76 + gems + 0.65*bars + stroke(r - 0.48, 0.012, px));
-  float veil = glow((r - 0.97)*10.0) * (0.33 + 0.37*glint) + glow((r-0.7)*6.0)*0.12;
+  float pattern = rim + detail*(rose*0.76 + gems + 0.65*bars*small + stroke(r - 0.48, 0.012, px));
+  float veil = glow((r - 0.97)*10.0) * (0.22 + 0.37*glint + 0.16*(1.0-small)) + glow((r-0.7)*6.0)*0.08;
   float fade = smoothstep(0.32, 0.45, r) * (1.0-smoothstep(1.15, 1.26, r));
-  vec3 col = jewel(uThread) * (veil + pattern) + uThread * pattern * (0.76 + 2.4*glint);
-  light(col, pattern*0.86 + veil, uPower * vRose.w * fade * (1.0 + 1.8*beat));
+  vec3 col = jewel(uThread) * (veil + pattern) + uThread * pattern * (0.47 + 2.55*glint);
+  light(col, pattern*1.26 + veil, uPower * vRose.w * fade * (1.0 + 1.15*beat));
 }`;
 
-// A star at the cross and each rose, one travelling star on the wave and a shower of embers. Quads rather than
-// GL points so the long horizontal rays can leave the frame without clipping the rest of the star.
-const STARS = 5, SPARKS = LITE ? 112 : 280;
+// A star at the cross and each rose, one travelling star on the wave and a shower of embers. Quads let the
+// long horizontal rays leave the frame without clipping the rest of the star.
+const STARS = 5, SPARKS = LITE ? 150 : 410;
 const STAR_VS = COMMON + `
 varying vec2 vQ;
 varying vec2 vStar;
@@ -189,25 +196,26 @@ void main() {
     p.y = h;
     size = vec2(1.62, 0.83)*radius * (1.0 + 0.5*beat);
     power = (i < 0.5 ? 1.0 : 0.64) * (0.92 + 0.08*sin(t*2.2+i)) + 1.65*beat;
+    if (i > 3.5) power *= smoothstep(-1.0, 2.0, h);
     power *= lit(h+0.5) * (1.0 - smoothstep(H-110.0, H, h));
   } else {
     vec3 seed = fract(i * vec3(0.618034,0.754878,0.414214));
     float k = fract(seed.x + (0.035 + seed.y*0.045)*t);
-    float h = k*k*(86.0 + 168.0*seed.z);
+    float h = k*k*(120.0 + 204.0*seed.z);
     float a = seed.y*TAU + t*0.42 + k*3.0;
-    float r = (2.0 + 12.0*seed.z + 0.04*h)*smoothstep(0.0, 7.0, h);
+    float r = (2.0 + 15.0*seed.z + 0.06*h)*smoothstep(0.0, 7.0, h);
     p = vec3(cos(a)*r, h, sin(a)*r);
     float twinkle = pow(0.5+0.5*sin(t*(2.1+seed.x*2.0)+i), 5.0);
     float dist = distance(cameraPosition, p + modelMatrix[3].xyz);
-    float radius = (0.085 + 0.17*seed.y + 0.0026*dist) * (1.0+0.7*twinkle);
-    size = vec2(radius, radius*(1.0+1.68*seed.z));
-    power = (0.45 + twinkle*2.9 + pulse(h)) * lit(h) * smoothstep(0.0, 0.18, k);
+    float radius = (0.046 + 0.082*seed.y + 0.0019*dist) * (1.0 + 0.55*twinkle);
+    size = vec2(radius, radius*(1.0 + 1.15*seed.z));
+    power = (0.58 + twinkle*2.9 + pulse(h)) * lit(h) * smoothstep(0.0, 0.18, k);
     power *= (1.0 - smoothstep(0.64, 1.0, k)) * (1.0 - smoothstep(480.0, 1050.0, dist));
   }
   vQ = vec2(position.x, position.y*2.0-1.0);
   vStar = vec2(star,power);
   vec4 mv = modelViewMatrix * vec4(p,1.0);
-  mv.xy += vQ * size;
+  if (power > 0.0) mv.xy += vQ * size;
   gl_Position = projectionMatrix * mv;
 }`;
 const STAR_FS = LIGHT + `
@@ -226,8 +234,9 @@ void main(){
     core = 3.2*glow(l*18.0) + 1.35*streak + rays;
     haze = 0.77*glow(l*3.25) + 0.38*glow(q.y*32.0)*exp(-q.x*4.0);
   } else {
-    core = 2.1*glow(r*5.8);
-    haze = 0.55*glow(r*2.1);
+    float glint = glow(q.x*26.0)*glow(q.y*2.2) + 0.7*glow(q.y*24.0)*glow(q.x*2.8);
+    core = 3.2*exp(-r*r*38.0) + glint;
+    haze = 0.5*glow(r*4.5);
   }
   float fade = 1.0 - smoothstep(0.68, 1.0, r);
   vec3 col = mix(uThread, vec3(1.0,0.98,0.82),0.38) * core + jewel(uColor)*haze;
@@ -239,7 +248,7 @@ void main(){
 export function makeColumn(group, top, index) {
   const u = {
     uTime: { value: index * 2.37 }, uNight: U.night, uWide: { value: 1 }, uPower: { value: 1 },
-    uFront: { value: 1000 }, uRise: { value: 1000 }, uRoof: { value: 205 + 18*index },
+    uFront: { value: 1000 }, uRise: { value: 1000 }, uRoof: { value: 205 + 18 * index },
     uColor: { value: new THREE.Color() }, uThread: { value: new THREE.Color() },
   };
   const defines = {};
@@ -263,23 +272,22 @@ export function makeColumn(group, top, index) {
   let bell = null;
   return {
     strike(color) { bell = color; },   // 'bell' can precede the next owner update by a second
-    tick(dt, distance, age, vis, taking, held) {
+    tick(dt, distance, age, { wave, burst, col }, taking, held) {
       // The four columns light in sequence. A late join sees the race where it stands.
       const t = age - 0.21 * index;
-      const rising = !reduceMotion && t < 3;
-      const rise = rising ? Math.min(1000, 100*t + 49*t*t) : 1000;
-      const wave = reduceMotion ? 0 : vis.wave;
+      const rise = !reduceMotion && t < 3 ? 100 * t + 49 * t * t : 1000;
       u.uRise.value = rise;
-      u.uFront.value = wave ? (265 + 290*wave)*wave : rise;
-      if (!vis.wave) bell = null;
+      u.uFront.value = wave && !reduceMotion ? (265 + 290 * wave) * wave : rise;
+      if (!wave) bell = null;
       // Let the flow speed up as the altar is taken, without a jump in phase. Leave room to see the fight below.
-      u.uTime.value += dt * (reduceMotion ? 0.12 : (taking ? 1.65 : 1) + vis.burst * 1.45);
-      u.uColor.value.copy(vis.col);
-      u.uThread.value.copy(bell || taking || vis.col);
-      u.uPower.value = (held ? 1.12 : 0.94) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
-      u.uWide.value = 1 + 0.0026 * distance;
-      threads.visible = distance < 1100;
-      stars.geometry.setDrawRange(0, 6 * (STARS + (distance < 1100 ? SPARKS : 0)));
+      u.uTime.value += dt * (reduceMotion ? 0.12 : (taking ? 1.65 : 1) + burst * 1.45);
+      u.uColor.value.copy(col);
+      u.uThread.value.lerp(bell || taking || col, Math.min(1, dt * 10));
+      u.uPower.value = (held ? 1.0 : 0.86) * (0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, 5, 43));
+      u.uWide.value = 1 + 0.0023 * distance;
+      const fine = distance < 1100;
+      threads.visible = fine;
+      stars.geometry.setDrawRange(0, 6 * (STARS + (fine ? SPARKS : 0)));
     },
   };
 }

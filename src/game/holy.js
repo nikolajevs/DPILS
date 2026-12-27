@@ -45,7 +45,7 @@ const ICO = { dmg: 'M6 3l12 12M18 3L6 15M4 17l3 3M17 4l3 3', regen: 'M12 5v14M5 
 const CROWN_H = 80, CROWN_S = 1.5;   // the crown over the hill (and its scale)
 const POINT_TOP = CROWN_H + 14;   // the way to the hill hangs over the tips of the crown
 
-/* ---------- the shaders ---------- */
+/* ---------- the shaders (the columns have their own in holy-light.js) ---------- */
 // the ring on the ground: draped over the slope by the terrain height of the city (terrain.js puts terrainH into the
 // common chunk, and onBeforeCompile hands every material its textures); the rim, the ticks, the capture arc, the
 // eight-pointed star, the faint fill and the wave of a capture
@@ -350,7 +350,7 @@ export function setHoly(m) {
   if (S.on && S.id !== m.id) clearHoly();
   S.on = true; S.id = m.id; S.left = m.left; S.recvAt = performance.now(); S.capR = m.capR; S.capMs = m.capMs; S.holdMs = m.holdMs; S.hold = m.hold;
   // Match the opening to the server's elapsed time, including on a late join. Subsequent beats keep the same clock.
-  if (first) S.startAt = S.recvAt - (m.until - m.t0 - m.left);
+  if (first) S.startAt = S.recvAt - Math.max(0, m.until - m.t0 - m.left || 0);
   if (m.buffs) S.buffs = m.buffs;
   if (m.buffName) S.buffName = m.buffName;
   if (m.hill) S.hill = m.hill;
