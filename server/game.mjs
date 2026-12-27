@@ -1850,8 +1850,8 @@ export function createGame(opts) {
     if (cargo) cargoGone(t, 'end');   // the crate steps aside: the bells are the fight now
     holy = { id: holySeq++, t0: t, until: t + HOLY.durMs, lastStep: t, lastBeat: t, holdSide: null, holdStart: 0,
       points: HOLY.temples.map((tp, i) => ({ i, x: tp.x, z: tp.z, gy: world.ground(tp.x, tp.z), owner: null, name: '', prog: 0, progSide: null, ringAt: 0 })) };
-    // the pilgrims: a share of the bots goes to the hill, the rest keep the city
-    const bots = [...players.values()].filter(p => p.bot && !p.siege);
+    // the pilgrims: a share of the bots goes to the hill, the rest keep the city, the guard its fortress
+    const bots = [...players.values()].filter(p => p.bot && !p.bot.guard && !p.siege);
     for (let i = bots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bots[i], bots[j]] = [bots[j], bots[i]]; }
     const nPil = Math.round(bots.length * HOLY.hill.pilgrims);
     bots.forEach((p, i) => { if (i < nPil) p.bot.pilgrim = holy.id; });
