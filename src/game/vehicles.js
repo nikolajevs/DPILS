@@ -883,9 +883,11 @@ function carDrive(dt) {
   // The round stick normally gives only 71% gas and steering on the diagonal. In drift, let the forward
   // diagonal reach both end stops together, keeping the distance from the centre for fine control.
   const scale = !CAR.dsc && touch.mz > 0 ? Math.hypot(touch.mx, touch.mz) / Math.max(Math.abs(touch.mx), touch.mz) : 1;
-  const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz * scale;
+  const forward = keys.has(SET.keys.forward) || keys.has('ArrowUp'), back = keys.has(SET.keys.back) || keys.has('ArrowDown');
+  const f = Number(forward) - Number(back) + touch.mz * scale;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx * scale;
-  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc };
+  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc,
+    burnout: forward && back && !(c.sub > AQUA.stall) };
   if ((c.sub || 0) > AQUA.stall) { input.thr = 0; input.hand = false; }   // the water over the intake: the engine is dead
   if (CAR.free) setFree(c);
   // stuck: the pedals pressed, and no way made (1.2 m) for a while
@@ -1275,7 +1277,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]], LEAF = [[0.24, 0.34, 0.12], [0.3, 0.38, 0.16]];
 function wheelFx(c, dt) {
   const sp = Math.hypot(c.v, c.vl || 0);
-  if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
+  const spinning = c.rearSlip && (c.rearSlip[0] > 0.2 || c.rearSlip[1] > 0.2);
+  if (!c.g.visible || c.air || (sp < 1.5 && !spinning) || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
   const S = CAR_SPEC[c.kind];
   const W = wheelSpots(c), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
   const vx = fx * c.v + lx * (c.vl || 0), vz = fz * c.v + lz * (c.vl || 0);

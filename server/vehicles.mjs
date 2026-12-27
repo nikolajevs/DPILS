@@ -801,7 +801,7 @@ export function driveStep(c, inp, dt, env) {
   const contacts = wheelSpots(c);
   if (!c.wy) c.wy = contacts.map(([x, z]) => env.ground(x, z, c.y));
   if (!c.loads) { c.loads = [0, 0, 0, 0]; suspensionStep(c, S, c.wy, 0); }
-  const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand, dsc = inp.dsc !== false;
+  const str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand, dsc = inp.dsc !== false;
   c.wearT = (c.wearT || 0) + dt;
   const bent = 1 - 0.08 * clamp(c.dmg || 0, 0, 1), W = driveWear(c, c.v, c.wearT), massK = S.mass / ladenMass(c);   // the bent body costs a little grip, the broken parts the rest (server/breakdown.mjs)
   const lat = dsc ? [DSC.lat, DSC.lat] : [DRIFT.front, DRIFT.rear];   // how much of the side the front and the rear tyres hold
@@ -820,6 +820,12 @@ export function driveStep(c, inp, dt, env) {
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
   const u0 = c.v, speed = Math.hypot(u0, c.vl);
   const dry = W.dead || (c.fuel != null && c.fuel <= 0);
+  // Both pedals at a standstill hold the front brakes. Only releasing the brake under power launches the car.
+  const burnout = !!inp.burnout && !dsc && !hand && !dry && !c.air && speed < 0.6 && Math.abs(c.r) < 0.3 &&
+    frontLoad > 0 && c.loads[2] + c.loads[3] > 0 && W.brake > 0;
+  const thr = burnout ? 1 : clamp(inp.thr || 0, -1, 1);
+  if (c.burnout && !burnout && (thr <= 0 || hand || dry)) c.ws = c.gas = c.shaft = c.shaftV = 0;
+  c.burnout = burnout;
   const slow = clamp((DONUT.full + DONUT.fade - speed) / DONUT.fade, 0, 1);
   const donut = !dsc && !dry && u0 >= 0 && c.gear >= 0
     ? slow * slow * (3 - 2 * slow) * clamp((Math.abs(c.key) - 0.35) / 0.35, 0, 1) * clamp((thr - 0.1) / 0.4, 0, 1) : 0;
@@ -959,7 +965,14 @@ export function driveStep(c, inp, dt, env) {
         c.brakeSlip[2] = c.brakeSlip[3] = 1;
       } else c.brakeSlip = null;
     }
-    if (!c.air) {
+    if (burnout && wheel) {
+      // The rear tyres spin against the road. Keep their inertia, engine load and rev limiter for the launch.
+      c.v = c.vl = c.r = c.wd = 0;
+      const drag = 0.45 * (grip[2] + grip[3]);
+      spinV = c.ws = clamp(c.ws + (drive - drag) * h / J, 0, S.red / kr);
+      rearSlip = rearS;
+      slip = rearS[0] = rearS[1] = clamp((spinV - 0.5) / 4, 0, 1);
+    } else if (!c.air) {
       const loads = c.loads;
       const Ff = grip[0] + grip[1], Fr = grip[2] + grip[3];
       const sd = Math.sin(c.steer), cd = Math.cos(c.steer);

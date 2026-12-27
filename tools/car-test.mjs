@@ -243,6 +243,21 @@ console.log('DSC and the drift:');
   let lamp = 0; const k = at('car_e60', 20); go(k, { thr: 1, str: 1, hand: true }, 0.5); go(k, { thr: 1, str: 1 }, 1, q => { lamp = Math.max(lamp, q.esc); });
   ok(lamp > 0.5 && Math.abs(slipOf(k)) < DSC.hold + 0.1, 'after a flick of the handbrake DSC catches the tail and lights its lamp', f2(lamp) + ', ' + f2(slipOf(k)) + ' rad');
 
+  for (const kind of CAR_KINDS) {
+    const c = car(kind);
+    go(c, { dsc: false, burnout: true }, 2);
+    ok(c.x === 0 && c.z === 0 && c.wheelSpin[0] === 0 && c.rearSpin.every(v => v > 4) && c.slip > 0.8,
+      kind + ' spins the rear tyres with both pedals held in drift', f2(c.ws));
+    go(c, { dsc: false, thr: 1 }, 1);
+    ok(c.v > 1, kind + ' launches on brake release', f2(c.v));
+  }
+  const parked = car('car_e60');
+  go(parked, { burnout: true }, 1);
+  ok(!parked.ws && !parked.v, 'DSC keeps both pedals neutral');
+  go(parked, { dsc: false, burnout: true }, 2);
+  go(parked, { dsc: false }, 1);
+  ok(!parked.v && !parked.ws && !parked.z, 'releasing both pedals ends a burnout without a lurch');
+
   // Start a donut from rest. Measure the actual loop: a car spinning on the spot or spiralling out
   // of the car park can have the right slip angle too. Then link both sides of a figure eight.
   for (const kind of CAR_KINDS) {
