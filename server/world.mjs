@@ -48,7 +48,7 @@ function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 2; i < r.l
 // a ring of the data: deltas in decimetres → absolute metres (src/core/util.js dec)
 function dec(a) { const o = new Float32Array(a.length); let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o[i] = x / 10; o[i + 1] = z / 10; } return o; }
 
-const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
+const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('=', s.indexOf('window.' + k)) + 1).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
 // Also used by the clearance tests, without the terrain and navigation grids.
 export function loadBuildingPlans() {
   const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));

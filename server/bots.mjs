@@ -83,6 +83,12 @@ const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, c
 // in deep water a bot swims as a player does (src/game/player.js SWIM): the feet 1.4 m under the surface, the stroke 2.2 m/s (3.3 the crawl),
 // and a route goes over the water only at that price (a metre of it costs as much as SWIM_COST metres of the ground)
 const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
+/* How it carries itself, after a man at the keys. ACCEL: the most its velocity changes in a second (the player's own MOVE,
+   src/game/player.js: 40 to speed up, 55 to brake), so it leans into a turn and slides to a stop. GAIT_RUN, GAIT_JOG: how
+   long it sprints and how long it gets its breath back; near the place it goes to it slows down. REST: by a place (a shop,
+   a filling station) it stops for a while, looks round one way and another, crouches now and then, shifts a few steps.
+   A bot never stood still outside a fight and ran at one speed from the first minute to the last */
+const ACCEL = 45, GAIT_RUN = [3500, 9000], GAIT_JOG = [1500, 4500], REST = { share: 0.7, ms: [5000, 22000], look: [900, 3200], crouch: 0.22, shift: 0.3 };
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks about for a kit or ammo this often: at ROUTE_GAP twenty of them took every slot, and the attackers stood without a route
@@ -113,7 +119,7 @@ const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR =
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
-const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE), fields: new Map() }); return c; };   // fields: what is known of the parts of a field (fieldMemo)
+const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE), fields: new Map(), warm: { f: 0, k: 0 } }); return c; };   // fields: what is known of the parts of a field (fieldMemo)
 /* The steps between the cells, judged once too: a fence or a wall may stand between two free cells, or slip between the
    samples of one. EDGE[(di + 1) * 3 + dj + 1]: the bit of the step from a cell to its neighbour, −1 when the neighbour keeps
    it (a step is the same both ways); the low four bits of edges say it is judged, the high four that it is shut */
@@ -218,7 +224,7 @@ export function createBrain(g) {
     const e = EDGE[(di + 1) * 3 + dj + 1]; if (e < 0) return shut(i + di, j + dj, -di, -dj);
     const k = cellKey(i, j), v = edges[k]; if (v & 1 << e) return !!(v & 16 << e);
     const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), door = (cellAt(i, j) | cellAt(i + di, j + dj)) & DOOR;   // through a door the jambs are nearer than a body likes: only what stands across counts
-    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !lineFree(ax, az, bx, bz, true);
+    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !(world.clearLine ? world.clearLine(ax, az, bx, bz) : lineFree(ax, az, bx, bz, true));   // (the ground between two dry cells is dry)
     edges[k] |= (no ? 17 : 1) << e; return no;
   }
   const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !shut(i, j, di, dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
@@ -248,6 +254,25 @@ export function createBrain(g) {
       const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (!cellFree(m, i, j)) return false;
       const id = pocketOf(m, i, j); return id ? !m.shut[id] : null;
     } finally { cur = was; if (whole) sliceEnd = end; }
+  }
+  /* The ground of the districts judged ahead, a little at every tick (ms) until it is all known, by all the games of the
+     process together: some 12 s of work for the whole city, which the first minutes after a start used to pay in hitches of
+     up to 100 ms, whenever a bot set out somewhere new. true: there is more to do */
+  const WARM = gridOf(world).warm;
+  function warm(list, ms) {
+    if (WARM.f >= list.length) return false;
+    const was = cur, end = performance.now() + ms, keep = sliceEnd; sliceEnd = end;
+    for (let q = 0; WARM.f < list.length; q++) {
+      cur = list[WARM.f]; const m = fieldMemo();
+      if (WARM.k >= m.n * m.n) { WARM.f++; WARM.k = 0; continue; }
+      const i = m.i0 + Math.floor(WARM.k / m.n), j = m.j0 + WARM.k % m.n;
+      if (cellFree(m, i, j)) {
+        for (const [di, dj] of [[0, 1], [1, -1], [1, 0], [1, 1]]) if (cellFree(m, i + di, j + dj)) shut(i, j, di, dj);
+        if (!m.lab[WARM.k] && !pocketOf(m, i, j)) break;   // the time is up in the middle of a flood: the same place next time
+      }
+      WARM.k++; if (!(q & 7) && performance.now() > end) break;
+    }
+    cur = was; sliceEnd = keep; return true;
   }
   /* the cells of a field a bot can walk to from (x, z): (x, z) → whether the point lies in one of them. The siege puts its
      fighters only where a route leads to the altar (game.mjs siegeSpot): the outer works of the fortress and closed yards
@@ -369,6 +394,27 @@ export function createBrain(g) {
     }
     return false;
   }
+  const filed = (p, b, hx, hz, now) => { if (now - (b.fileAt || 0) >= 250) { b.fileAt = now; b.file = inFile(p, hx, hz); } return b.file; };
+  // a place to go to in the field of the bot (world.spots): not the one it stands by, rather one nobody is at
+  function pickSpot(p, others) {
+    const a = cur || g.area, list = (a.spots || []).filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 45); if (!list.length) return null;
+    let best = null, bs = -1;
+    for (let k = 0; k < 5; k++) { const s = list[Math.floor(Math.random() * list.length)], v = Math.random() * s.w * Math.min(1, freeOf(others, s.x, s.z) / 60); if (v > bs) { bs = v; best = s; } }
+    for (let k = 0; k < 8; k++) { const t = rnd(0, 6.283), r = rnd(4, best.r), x = best.x + Math.cos(t) * r, z = best.z + Math.sin(t) * r; if (inArea(x, z) && world.walkable(x, z) && !wet(x, z) && roomy(x, z)) return [x, z, undefined, best]; }
+    return null;
+  }
+  // the stop at a place: a look one way, then another (the farthest it can see of a few), a crouch, a few steps aside
+  function idle(p, b, now, dt) {
+    const R = b.rest;
+    if (now >= R.next) {
+      R.next = now + rnd(REST.look[0], REST.look[1]); let far = -1;
+      for (let k = 0; k < (b.idle ? 1 : 3); k++) { const y = p.yaw + rnd(-2.4, 2.4), d = b.idle ? 1 : (world.sightPath || world.freePath)([p.x, p.y, p.z], [-Math.sin(y), 0, -Math.cos(y)], 45) * rnd(0.6, 1); if (d > far) { far = d; R.yaw = y; } }
+      R.pitch = rnd(-0.06, 0.09); R.crouch = Math.random() < REST.crouch;
+      if (Math.random() < REST.shift) for (let k = 0; k < 4; k++) { const a = rnd(0, 6.283), r = rnd(1.5, 6), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (inArea(x, z) && lineFree(p.x, p.z, x, z)) { R.to = [x, z]; break; } }
+    }
+    b.crouch = R.crouch;
+    if (R.to) { const d = Math.hypot(R.to[0] - p.x, R.to[1] - p.z); if (d < 0.5 || now > R.next + 2500) R.to = null; else { b.crouch = false; walk(p, R.to[0], R.to[1], Math.min(3.4, 1 + d * 2), dt); if (!b.moving) R.to = null; } } else b.moving = false;
+  }
   // somewhere to walk: mostly towards the enemy half of the arena, sometimes anywhere — the place freest of the others
   function waypoint(p) {
     const sz = g.storm, others = fellows(p); let best = null, bs = -1, n = 0;
@@ -387,12 +433,13 @@ export function createBrain(g) {
     // no bases: go where an enemy is — one that not too many are after already
     const prey = !g.enemyBase(p) && Math.random() < 0.7 ? [...g.players.values()].filter(q => q !== p && q.alive && !g.spares(p, q) && (g.siege || others.filter(o => o.bot.target === q.id || (o.bot.path && o.bot.pathTarget === q.id)).length < APART.hunt)) : [];
     const hunted = prey.length ? prey[Math.floor(Math.random() * prey.length)] : null;
+    if (!hunted && !g.siege && Math.random() < 0.75) { const s = pickSpot(p, others); if (s) return s; }
     for (let k = 0; k < 24; k++) {
       let x, z, id;
       if (hunted && k < 12) { const a = rnd(0, 6.283), r = rnd(APART.ring[0], APART.ring[1]); id = hunted.id; x = hunted.x + Math.cos(a) * r; z = hunted.z + Math.sin(a) * r; }
       else if (Math.random() < 0.6 && g.enemyBase(p)) { const b = g.enemyBase(p); x = b[0] + rnd(-90, 90); z = b[1] + rnd(-90, 90); }
       else { const ar = cur || g.area, a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * (ar.r - 30); x = ar.cx + Math.cos(a) * r; z = ar.cz + Math.sin(a) * r; }
-      if (inArea(x, z) && world.walkable(x, z) && offer(x, z, id)) break;
+      if (inArea(x, z) && world.walkable(x, z) && roomy(x, z) !== false && offer(x, z, id)) break;
       if (hunted && k === 11 && best) break;   // the way to the enemy: no place elsewhere beats it
     }
     return best || [p.x, p.z];
@@ -457,9 +504,26 @@ export function createBrain(g) {
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
       const sx = p.x + Math.cos(a) * step, sz = p.z + Math.sin(a) * step;
-      if (inArea(nx, nz) && stepFree(p.x, p.z, nx, nz, ahead > step) && (ahead <= step || stepFree(p.x, p.z, sx, sz)) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = sx; p.z = sz; b.moving = true; return; }
+      if (inArea(nx, nz) && stepFree(p.x, p.z, nx, nz, ahead > step) && (ahead <= step || stepFree(p.x, p.z, sx, sz)) && !(g.carAt && g.carAt(nx, nz, p))) {
+        b.moving = b.walked = true;
+        // the velocity turns to the new one as fast as ACCEL lets it; where that would run into something, the straight step
+        const [ux, uz] = lean(b, Math.cos(a) * step / dt, Math.sin(a) * step / dt, dt), lx = p.x + ux * dt, lz = p.z + uz * dt;
+        if (Math.hypot(lx - sx, lz - sz) > 0.02 && inArea(lx, lz) && stepFree(p.x, p.z, lx, lz) && !(g.carAt && g.carAt(lx, lz, p)) && (burnt || !fireAt(p, lx, lz, 0.35)) && !(dm && (Math.hypot(lx - dm.cx, lz - dm.cz) < dm.r) !== dSide)) { p.x = lx; p.z = lz; }
+        else { p.x = sx; p.z = sz; }
+        return;
+      }
     }
     b.moving = false;
+  }
+  // the velocity a body at b.vx, b.vz has after dt on its way to (vx, vz)
+  function lean(b, vx, vz, dt) {
+    const dx = vx - (b.vx || 0), dz = vz - (b.vz || 0), d = Math.hypot(dx, dz), k = d > ACCEL * dt ? ACCEL * dt / d : 1;
+    return [(b.vx || 0) + dx * k, (b.vz || 0) + dz * k];
+  }
+  // it did not walk at this tick: it slides to a stop
+  function coast(p, dt) {
+    const b = p.bot, [ux, uz] = lean(b, 0, 0, dt); if (Math.hypot(ux, uz) < 0.5) return;
+    const x = p.x + ux * dt, z = p.z + uz * dt; if (inArea(x, z) && stepFree(p.x, p.z, x, z) && !(g.carAt && g.carAt(x, z, p)) && !fireAt(p, x, z, 0.35) && !g.dome) { p.x = x; p.z = z; b.moving = true; }
   }
   // the body can go straight from (x, z) to (nx, nz): every GAIT metres of the way it can stand. One that is too near to a
   // wall already (a blast, a spawn) may go anywhere but through it, best of all (out) where it can stand
@@ -792,6 +856,7 @@ export function createBrain(g) {
       return;
     }
     if (g.roundOver()) return;
+    const was = [p.x, p.z]; b.walked = false;
     forgetSpared(p, b);
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
@@ -1035,7 +1100,11 @@ export function createBrain(g) {
           if (Math.hypot(fx - p.x, fz - p.z) < 1.1) { b.lad.ph = 'up'; b.lad.feet = Math.max(b.lad.L.g, p.y - (p.eye || 1.7)); b.path = null; }
           else if (now - b.lad.at > 60000) b.lad = null;
         }
-        const stale = !b.path || b.pi >= b.path.length || now - b.wpAt > 60000;
+        // it has come to the place it set out for: a stop there, unless something is on
+        const event = !!(g.storm || sg || hl || (g.nearCargo && g.nearCargo(p)));
+        if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
+        if (b.rest && (now > b.rest.until || event || b.path || now - b.hurtAt < 3000)) b.rest = null;
+        const stale = !b.rest && (!b.path || b.pi >= b.path.length || now - b.wpAt > 60000);
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
         // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
         // stands) took the slot every time and the bots after it never got a route — the attackers stood the whole siege
@@ -1076,20 +1145,31 @@ export function createBrain(g) {
           }
           b.pi = 0; b.wpAt = now;
         }
-        const speed = now - b.threatAt > 5000 ? SPD.sprint : SPD.roam;   // a clear coast: a sprint; near a fight: a jog
-        const nx = b.path && b.path[b.pi];
-        if (nx) { walk(p, nx[0], nx[1], (b.lad ? Math.min(speed, SPD.roam) : speed) * (!sg && inFile(p, nx[0], nx[1]) ? 0.45 : 1), dt); if (reached(p, b, nx)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        // a clear coast: a sprint, and a jog now and then for the breath; near a fight: a jog
+        if (now >= b.gaitAt) { b.run = event || !b.run; b.gaitAt = now + (b.run ? rnd(GAIT_RUN[0], GAIT_RUN[1]) : rnd(GAIT_JOG[0], GAIT_JOG[1])); }
+        const nx = b.path && b.path[b.pi], last = nx && b.pi === b.path.length - 1;
+        if (nx) {
+          const d = Math.hypot(nx[0] - p.x, nx[1] - p.z), next = b.path[b.pi + 1];
+          let v = (now - b.threatAt > 5000 && b.run && !b.lad ? SPD.sprint : SPD.roam) * b.pace * (!sg && filed(p, b, nx[0], nx[1], now) ? 0.45 : 1);
+          if (last ? b.lad || b.goal && b.goal[3] : d < 3) v = Math.min(v, 2.2 + d * (last ? 0.9 : 2.2));   // up to the place, and round a corner it must not cut, slower
+          walk(p, nx[0], nx[1], v, dt); if (reached(p, b, nx)) b.pi++;
+          // it looks where it goes, round the next corner before it is there
+          const k = next && d < 7 ? 1 - d / 7 : 0; aimYaw = Math.atan2(-(nx[0] + (k ? (next[0] - nx[0]) * k : 0) - p.x), -(nx[1] + (k ? (next[1] - nx[1]) * k : 0) - p.z));
+        } else if (b.rest) { idle(p, b, now, dt); aimYaw = b.rest.yaw; }
         // the glance: walking, it looks about now and then — to the side for a moment, then ahead again
         if ((b.glanceT -= dt) <= 0) { b.glanceT = rnd(2.2, 5.5); b.glanceOff = (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.3); b.glanceUntil = now + rnd(500, 1200); }
-        if (now < b.glanceUntil) aimYaw += b.glanceOff;
-        aimPitch = 0;
+        if (now < b.glanceUntil && !b.rest) aimYaw += b.glanceOff;
+        // the hand on the mouse is never quite still
+        aimYaw += 0.05 * Math.sin(now / 830 + p.id) + 0.03 * Math.sin(now / 310 + p.id * 2.4);
+        aimPitch = (b.rest ? b.rest.pitch : -0.02) + 0.03 * Math.sin(now / 1130 + p.id * 1.7);
         if ((b.stuckT -= dt) <= 0) { b.stuckT = 1.5; if (Math.hypot(p.x - b.sx, p.z - b.sz) < 0.6 && !(b.lad && b.lad.ph !== 'go')) b.path = null; b.sx = p.x; b.sz = p.z; }
       }
     }
+    if (!b.walked && !b.lad && (b.vx || b.vz)) coast(p, dt);
     if (b.dodge && !b.stepped) { b.crouch = false; walk(p, p.x, p.z, DODGE.v, dt); }   // it stood
     // turn towards where we look, at the speed of the level
     let dy = aimYaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    if (!(lad && !roof)) { const step = L.turn * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
+    if (!(lad && !roof)) { const step = Math.min(L.turn, 0.6 + Math.abs(dy) * 11) * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
     p.pitch += (aimPitch - p.pitch) * Math.min(1, dt * 6);
     // the ground under the feet: a slope is walked as before, but an edge (or a blast's kick up, or a dodge hop) is a
     // real fall with gravity, and a landing from above the safe height hurts (g.fall — the same rule as for the players).
@@ -1111,6 +1191,9 @@ export function createBrain(g) {
       } else { feet = gNow; b.vy = 0; b.fallTop = 0; }
     }
     p.eye = b.crouch ? 1.1 : 1.7;
+    // its own velocity, for the next step: what a blast threw it by is none, nor is a climb
+    if (b.lad && b.lad.ph !== 'go' || b.kx || b.kz) b.vx = b.vz = 0;
+    else { b.vx = (p.x - was[0]) / dt; b.vz = (p.z - was[1]) / dt; }
     p.y = feet + p.eye;
     p.fallTop = b.lad && b.lad.ph !== 'go' ? p.y : Math.max(p.fallTop ?? p.y, p.y);
     if (landed > FALL.safe) g.fall(p, landed);
@@ -1190,7 +1273,7 @@ export function createBrain(g) {
     const lv = LEVELS[level] ? level : 'normal', role = pickRole(lv);
     g.equip(p, role); p.wep = role;   // born with the favourite gun equipped and in hand, so the variety shows from the first step
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
-      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
+      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, rest: null, pace: rnd(0.93, 1.04), run: Math.random() < 0.6, gaitAt: 0, vx: 0, vz: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
   };
-  return { think, make, route, reachFrom, roomy, noise };
+  return { think, make, route, reachFrom, roomy, warm, noise };
 }

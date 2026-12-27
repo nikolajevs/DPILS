@@ -2200,13 +2200,14 @@ export function createGame(opts) {
   // far: nobody near enough to meet the bot and nothing on its mind (BOT_FAR)
   function farBot(p, t) {
     const k = p.bot;
-    if (k.target || k.alert || k.kx || k.kz || k.vy || t - k.hurtAt < 4000 || (k.heard && t - k.heard.at < 3000) || p.siege || k.pilgrim) return false;
+    if (k.target || k.alert || k.kx || k.kz || k.vy || t - k.hurtAt < 4000 || (k.heard && t - k.heard.at < 3000) || p.siege || k.pilgrim || nearCargo(p)) return false;
     if (t - (k.farAt || 0) >= BOT_FAR.look) { k.farAt = t; k.far = true; for (const q of players.values()) if (!q.bot && q.joined && Math.hypot(q.x - p.x, q.z - p.z) < BOT_FAR.away) { k.far = false; break; } }
     return k.far;
   }
   let botTick = 0;
   function stepBots(dt) {
-    const t = now(), calm = HUBS && !stormFight() && !siegeFight() && !holy && !cargo; botTick++;
+    const t = now(), calm = HUBS && !stormFight() && !siegeFight(); botTick++;
+    if (HUBS) brain.warm(HUBS, opts.warmMs ?? 2);
     for (const p of [...players.values()]) if (p.bot) {
       const k = p.bot; k.owed = (k.owed || 0) + dt; k.idle = !!calm && farBot(p, t);
       if (k.idle && (botTick + p.id) % BOT_FAR.every) continue;
@@ -2287,6 +2288,7 @@ export function createGame(opts) {
     dronesState: () => raid.pub(),   // the public picture of the raid
     stepBullets: () => advanceBullets(now()), stepNades,   // the tests drive the flight by their own clock
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
+    warmBots: ms => !!HUBS && brain.warm(HUBS, ms),   // the ground of the districts judged ahead: true while there is more
     stepBots,   // and the bots' think by the test clock, for the fall test
     stepRegen: () => stepRegen(now()),   // the health that comes back by itself, by the test clock
     stepItems: () => tickItems(now()),   // and the pickups and reload completion, for the bot-tactics tests
