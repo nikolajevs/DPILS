@@ -1,6 +1,6 @@
 // Timing/position checks for browser audio. No audio device or real-time waits.
 import assert from 'node:assert/strict';
-import { hearReload, passEnvelope, reloadCues, reloadStage, strideGear } from '../src/game/combat-audio.mjs';
+import { hearReload, motionCue, passEnvelope, reloadCues, reloadStage, strideGear } from '../src/game/combat-audio.mjs';
 import { reloadMs } from '../server/gunplay.mjs';
 
 function stages(w, dry, step = 16) {
@@ -62,4 +62,43 @@ assert.deepEqual(move(11, 50), []);
 assert.deepEqual(move(0, 50), ['settle']);
 assert.deepEqual(move(10, 7), ['sling']);
 assert.deepEqual(move(5, 6), []);
+
+// Holding a pose or a key must never retrigger a local sound every frame.
+for (const dt of [1 / 144, 1 / 30, 0.05]) {
+  const s = {}, ground = { up: 0, vy: 0, crouch: false };
+  const hear = (p, jump = false) => motionCue(s, p, jump);
+  const hold = (p, jump = false) => Array.from({ length: 40 }, () => hear(p, jump)).filter(Boolean);
+  assert.deepEqual(hold(ground, true), []);   // blocked
+  assert.deepEqual(hold({ ...ground, crouch: true }), ['crouch']);
+  assert.deepEqual(hold(ground), ['stand']);
+  assert.deepEqual(hold({ up: 0.4, vy: -2 }, true), []);   // stepped off an edge
+  hear(ground);
+  assert.deepEqual(hold({ up: 0.2, vy: 6 }), []);   // blast
+  hear(ground);
+  assert.deepEqual(hold({ up: 0.05, vy: 5 }, true), ['jump']);
+  hear(ground);
+  assert.deepEqual(hold({ up: 0.05, vy: 3, wade: 0.45 }, true), ['wetJump']);
+  assert.deepEqual(hold({ swim: true, splash: 5 }), []);   // the impact already has a splash
+  assert.deepEqual(hold(ground), ['drain']);
+  assert.deepEqual(hold({ swim: true }), ['submerge']);
+  hear(ground);
+  const lad = {};
+  assert.deepEqual(hold({ lad }), ['rail']);
+  assert.deepEqual(hold({ lad, mantle: { up: true } }), ['haul']);
+  assert.deepEqual(hold(ground), []);
+  assert.deepEqual(hold({ lad, mantle: { up: false } }), ['rail']);
+  assert.deepEqual(hold({ lad }), []);
+  assert.deepEqual(hold({ up: 0.002, vy: 2.5 }, true), ['pushOff']);
+  for (const quick of [false, true]) {
+    const vault = { quick, t: 0, T: 0.87, a: 0.62 }, heard = [];
+    for (vault.t = dt; vault.t < vault.T; vault.t += dt) {
+      const cue = hear({ vault }, true);
+      if (cue) heard.push(cue);
+    }
+    assert.deepEqual(heard, quick ? ['brace'] : ['brace', 'haul']);
+    assert.equal(hear(ground), null);
+  }
+  assert.equal(hear({ vault: { t: dt, T: 1.4, a: 0.7 } }), 'brace');
+  assert.deepEqual(hold(ground), []);   // server correction interrupted the climb
+}
 console.log('Combat sound timing, direction and movement OK');

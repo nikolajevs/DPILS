@@ -71,4 +71,26 @@ function strideGear(state, speed, dt) {
   return null;
 }
 
-export { hearReload, passEnvelope, reloadCues, reloadStage, strideGear };
+// Local, once per movement. A held key alone is not a jump, and an explosion or
+// a drop can put the feet in the air without a push off the ground.
+function motionCue(s, p, jumpHeld) {
+  let cue = null;
+  const air = p.up > 0.001;
+  if (p.lad) {
+    if (p.mantle && p.mantle !== s.mantle) cue = p.mantle.up ? 'haul' : 'rail';
+    else if (p.lad !== s.lad) cue = 'rail';
+  } else if (p.vault) {
+    const v = p.vault;
+    if (v !== s.vault) cue = 'brace';
+    else if (!v.quick && s.vaultTime < v.a * v.T && v.t >= v.a * v.T) cue = 'haul';
+  } else if (p.swim) {
+    if (!s.swim && !p.splash) cue = 'submerge';
+  } else if (s.swim) cue = 'drain';
+  else if (air && !s.air && p.vy > 0 && jumpHeld) cue = s.lad ? 'pushOff' : p.wade > 0.15 ? 'wetJump' : 'jump';
+  else if (!air && !s.air && !s.vault && !s.lad && !!p.crouch !== !!s.crouch) cue = p.crouch ? 'crouch' : 'stand';
+  s.air = air; s.crouch = p.crouch; s.lad = p.lad; s.mantle = p.mantle; s.swim = p.swim;
+  s.vault = p.vault; s.vaultTime = p.vault ? p.vault.t : 0;
+  return cue;
+}
+
+export { hearReload, motionCue, passEnvelope, reloadCues, reloadStage, strideGear };
