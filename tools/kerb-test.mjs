@@ -11,6 +11,7 @@ async function checkKerbs() {
   const grid = new SegGrid(12), s = grid.s;
   let edges = 0, tracks = 0, samples = 0;
   // The road-side edge of the flat top has the same profile distance on lowered stones too.
+  // The mesh keeps the distances as half floats (src/core/ready.js), a few ten-thousandths off.
   const top = profileP(kerbProfile(0.12, 0.15, new Float32Array(4 * PROF_N)), new Float32Array(PROF_N))[3];
   scene.traverse(o => {
     const g = o.geometry;
@@ -19,7 +20,7 @@ async function checkKerbs() {
     const idx = read(g.index), pos = read(g.attributes.position), k = read(g.attributes.aK);
     for (let i = 0; i < idx.length; i += 3) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2];
-      if (Math.abs(k[2 * a + 1] - top) > 1e-5 || Math.abs(k[2 * c + 1] - top) > 1e-5 || k[2 * b + 1] <= top + 1e-5) continue;
+      if (Math.abs(k[2 * a + 1] - top) > 1e-3 || Math.abs(k[2 * c + 1] - top) > 1e-3 || k[2 * b + 1] <= top + 1e-3) continue;
       const x = pos[3 * a], z = pos[3 * a + 2], y = pos[3 * a + 1], y1 = pos[3 * c + 1];
       const dx = pos[3 * c] - x, dz = pos[3 * c + 2] - z, len = Math.hypot(dx, dz);
       if (len < 0.001) continue;
