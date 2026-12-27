@@ -162,6 +162,14 @@ const TAGS = [
   [0, 822.3, -786.4, 807, -801.5, { apron: [
     [815.9, -789.9], [826.7, -783.9], [821.8, -778.7], [812, -783.1],
   ] }],
+  /* Parādes iela (Mapillary 2020–2024, the orthophoto of LGIA): kerbs with grass behind them; its sidewalks lie apart, on the
+     north by the houses, on the south in the park only (the mapped footways, src/landmarks/parades-street.mjs). The lamps
+     stand in the grass on the north */
+  [988314874, -1366, 1092, -1481.9, 1165.2, { noWalk: true, kerb: true, lamps: 1 }],
+  [988314875, -1481.9, 1165.2, -1581.6, 1227.7, { noWalk: true, kerb: true, lamps: 1 }],
+  [1291002484, -1581.6, 1227.7, -1755.6, 1333.8, { noWalk: true, kerb: true, lamps: 1, hw: 3.8 }],   // cars park on the north side
+  [1291002485, -1755.6, 1333.8, -1803.4, 1362.1, { noWalk: true, kerb: true, lamps: 1 }],
+  [23747957, -1803.4, 1362.1, -1997, 1530.5, { noWalk: true, kerb: true, lamps: 1 }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
      tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the
@@ -199,6 +207,12 @@ const CROSSINGS_LAT = [
   [-1167.9, -1222, true], [-1055.2, -1130.3, true], [-359.1, -1152.9, true], [-326.5, -1199.1, true],
   [-757.1, -1431, false], [-341.9, -1424.9, false], [-796.2, -1380, false], [-255.9, -1409.1, false], [-1151.9, -1328.8, false],
 ];
+// Parādes iela and the streets that cross it, the same way (OSM nodes with crossing:markings=zebra, November 2026)
+const CROSSINGS_PAR = [
+  [-1354.3, 1110.7], [-1349.6, 1099], [-1371.9, 1083.3], [-1372.5, 1096.8], [-1470.7, 1158.2], [-1463, 1171.1], [-1581.6, 1227.7], [-1592.3, 1223.1],
+  [-1604.2, 1230.1], [-1602.6, 1244.9], [-1663.7, 1282.3], [-1687.7, 1308.1], [-1778.5, 1347.4], [-1807, 1356], [-1807.8, 1364.5], [-1913.1, 1427.3],
+  [-1985.4, 1529.8], [-1985.2, 1543.8],
+].map(p => [...p, true]);
 const near = (x, z, a, b) => Math.abs(x - a) < 1.5 && Math.abs(z - b) < 1.5;
 // the tags of the street line pts (flat x, z pairs), or null
 function streetTags(pts) {
@@ -207,4 +221,4 @@ function streetTags(pts) {
   return null;
 }
 
-export { CROSSINGS, CROSSINGS_LAT, SIGNALS, streetTags };
+export { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR, SIGNALS, streetTags };

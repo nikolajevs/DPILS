@@ -373,7 +373,7 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
     for (const run of runs) { hedges.push([kind, h, run.pts, wd]); hs.km += run.L / 1000; }
     hs.ways++; if (photo) hs.photo++; hs.kinds[kind] = (hs.kinds[kind] || 0) + 1;
   }
-  Y.hedges = hedges;
+  Y.hedges = hedges; require('./school-hand.js').byHand(Y);   // Parādes iela: its hedges are set by hand
   const city = [], cityDebug = [];
   fences.forEach((f, k) => { if (!drop.has(k)) { city.push(f); cityDebug.push([debug[k][0], city.length - 1, debug[k][2], debug[k][3]]); } });
   Y.city = city; Y.cityGates = gates.filter(g => city.some(([, , q]) => { for (let i = 0; i + 1 < q.length; i += 2) if (Math.hypot(q[i] - g[0], q[i + 1] - g[1]) < g[4] / 2 + 0.7) return true; return false; }));

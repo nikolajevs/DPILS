@@ -12,6 +12,7 @@ import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
+import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
@@ -24,7 +25,7 @@ import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
-import { CROSSINGS, CROSSINGS_LAT } from './street-tags.js';
+import { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR } from './street-tags.js';
 import { findRings, keepTags, ringFillet, tagsOf } from './roundabouts.js';
 import { roundRoads } from './road-curves.mjs';
 import { stillAxis } from './road-still.js';
@@ -307,7 +308,9 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
+    prWalk(l);   // the sidewalks of Parādes iela
   }
+  for (const p of prPaths()) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
      driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
@@ -969,6 +972,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -986,9 +990,9 @@ async function buildLines() {
         ZR.near(x, z, 2, (id, d, px, pz) => { const k = id * 6, lj = s[k + 4], o = sorted[lj]; if (o.name !== N18 || s[k + 5] !== o.zone || (best && d >= best.d)) return;
           const rx = s[k + 2] - s[k], rz = s[k + 3] - s[k + 1], rl = Math.hypot(rx, rz) || 1; best = { d, x: px, z: pz, tx: rx / rl, tz: rz / rl, hw: o.zone, li: lj }; });
         if (best) out.push(best); } }
-    // around Latgales iela and its roundabouts the same from the crossings OSM maps there, on any street drawn with a zone
-    { const kept = out.filter(Z => !CROSSINGS_LAT.some(([x, z]) => Math.hypot(Z.x - x, Z.z - z) < 6)); out.length = 0; out.push(...kept); }
-    for (const [x, z, marked] of CROSSINGS_LAT) { if (!marked) continue; let best = null;
+    // around Latgales iela and its roundabouts and along Parādes iela the same from the crossings OSM maps there, on any street drawn with a zone
+    { const kept = out.filter(Z => !MAPPED.some(([x, z]) => Math.hypot(Z.x - x, Z.z - z) < 6)); out.length = 0; out.push(...kept); }
+    for (const [x, z, marked] of MAPPED) { if (!marked) continue; let best = null;
       ZR.near(x, z, 2.5, (id, d, px, pz) => { const k = id * 6, lj = s[k + 4], o = sorted[lj]; if (!o.zone || s[k + 5] !== o.zone || (best && d >= best.d)) return;
         const rx = s[k + 2] - s[k], rz = s[k + 3] - s[k + 1], rl = Math.hypot(rx, rz) || 1; best = { d, x: px, z: pz, tx: rx / rl, tz: rz / rl, hw: o.zone, li: lj }; });
       if (best) out.push(best); }
@@ -996,7 +1000,7 @@ async function buildLines() {
   const N18 = C.names.indexOf('18. novembra iela');
   /* the bridges no landmark draws: their decks first, for a footbridge takes the level of the street beside it
      (src/world/small-bridges.js) */
-  const halfOf = l => { const t = l.cls <= 3 && !l.ring ? tagsOf(l.pts) : null; return l.ring ? l.ring.hw : t && t.hw && !t.oneway ? t.hw : LINE[l.cls][0] / 2; };   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
+  const halfOf = l => { const t = l.cls <= 3 && !l.ring ? tagsOf(l.pts) : null; return l.ring ? l.ring.hw : l.hw || (t && t.hw && !t.oneway ? t.hw : LINE[l.cls][0] / 2); };   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
   const decks = new Map();
   for (let li = 0; li < sorted.length; li++) { const l = sorted[li], { cls, pts } = l;
     if (!l.bridge || cls > 9 || !LINE[cls] || vbOnLine(pts) || gubOnLine(pts) || airOnLine(pts) || fortYardLine(cls, pts) || spwTrackLine(cls, pts) || fortBridgeLine(pts) || pondBridgeLine(pts) || smOnLine(pts) || jnOf(pts)) continue;
@@ -1040,7 +1044,7 @@ async function buildLines() {
       let inside = 0; for (let i = 0; i < n - 1; i++) if (inWater((pts[2 * i] + pts[2 * i + 2]) / 2, (pts[2 * i + 1] + pts[2 * i + 3]) / 2)) inside++;
       if (inside > (n - 1) * 0.3) continue;
     }
-    l.bb = bbox(pts); l.w = def[0]; LINES.push(l);
+    l.bb = bbox(pts); l.w = l.lay === undefined ? def[0] : 2 * l.hw; LINES.push(l);
     if (fortYardLine(cls, pts)) continue;
     if (spwTrackLine(cls, pts)) continue;   // the speedway track: lmSpeedway lays the whole track, the line stays on the map
     const tag0 = cls <= 3 && !l.ring ? tagsOf(pts) : null, hw = halfOf(l);
@@ -1188,7 +1192,7 @@ async function buildLines() {
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
-        if (tags && tags.noWalk) { /* no sidewalk drawn on either side: OSM maps them apart as footways, or there are none */ }
+        if (tags && tags.noWalk) { if (tags.kerb) for (const sg of [1, -1]) mark(li, dp, taper ? taper.H.map(h => sg * (h + 0.08)) : sg * (hw + 0.08), 0.12, CURB, 'k'); }   // no sidewalk drawn on either side: OSM maps them apart as footways, or there are none; kerb: grass behind a kerb
         else if (taper) { const H = taper.H; for (const sg of [1, -1]) { if (ws && ws !== sg) continue;
           walkSlabV(walk, extra, li, dp, H.map(h => sg > 0 ? h + 0.1 : -h - 2.7), H.map(h => sg > 0 ? h + 2.7 : -h - 0.1), PAVE, je); mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
         else { if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
@@ -1199,7 +1203,7 @@ async function buildLines() {
         const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
         const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
         if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
-        else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
+        else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else { const kept = g.paves; if (l.lay !== undefined) g.paves = l.lay; ribbon(g, rp, 0, hw, l.col ? hb(l.col) : col, 0, re); g.paves = kept; } }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, taper ? taper.H.map(h => sg * (h - 0.02)) : sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
@@ -1237,7 +1241,7 @@ async function buildLines() {
     if (cls === 8 || cls === 9) tracks.push({ li, id: l.id, cls, pts, dp, je, gbc: STATE.GBC });   // drawn once all the roads are known
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); }
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
-    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
+    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb ? 1.2 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there
     if (railSpan) railUnderpass(extra, railSpan, l);
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides

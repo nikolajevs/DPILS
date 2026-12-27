@@ -67,6 +67,15 @@ function streetExtra(W, x, s, { T, wear, pal }) {
     grille(W, r - 0.03, depth - 0.03, l + 0.03, depth - 0.03, y + 0.06, top); grille(W, l + 0.03, depth - 0.03, l + 0.03, 0, y + 0.06, top); grille(W, r - 0.03, 0, r - 0.03, depth - 0.03, y + 0.06, top);
     for (const h of [top, y + 0.07]) { W.box(l, r, depth - 0.05, depth, h - 0.02, h + 0.025, i); for (const p of [l, r - 0.05]) W.box(p, p + 0.05, 0, depth, h - 0.02, h + 0.025, i, 'lrtb'); }
     for (const p of [l + 0.03, r - 0.03]) W.box(p - b, p + b, depth - 0.05, depth - 0.01, y, top + 0.06, i);
+  } else if (what === 'slat') {   // a balcony with a front of corrugated sheet or of boards under a thin rail
+    const [y, top, w, depth, c] = a, k = plain(W, '#8d8983'), b = W.look(hb(c), KIND.boards, 0.2), i = plain(W, c), l = s - w / 2, r = s + w / 2;
+    W.box(l, r, 0, depth, y - 0.14, y, k); W.box(l, r, depth - 0.03, depth, y - 0.05, top, b, 'fb'); W.rect(l, r, y, top, depth - 0.03, b, 0.7);
+    for (const [p, q] of [[l, -1], [r, 1]]) { W.face([[p, 0, y - 0.05], [p, depth, y - 0.05], [p, depth, top], [p, 0, top]], [q, 0, 0], b, 0.9); W.face([[p, 0, y - 0.05], [p, depth, y - 0.05], [p, depth, top], [p, 0, top]], [-q, 0, 0], b, 0.7); W.box(p - 0.025, p + 0.025, 0, depth, top, top + 0.04, i, 'lrtb'); }
+    W.box(l - 0.02, r + 0.02, depth - 0.05, depth + 0.015, top, top + 0.045, i);
+  } else if (what === 'round') {   // a round column on a square foot, a slab for a capital
+    const [rad, y0, y1, d, c] = a, k = W.look(hb(c || trim), KIND.render, wear * 0.4, pal & 127), n = 14, P = i => { const t = 2 * Math.PI * i / n; return [Math.sin(t) * rad, Math.cos(t) * rad]; };
+    for (let i = 0; i < n; i++) { const p = P(i), q = P(i + 1), m = 2 * Math.PI * (i + 0.5) / n; W.face([[s + p[0], d + p[1], y0], [s + q[0], d + q[1], y0], [s + q[0], d + q[1], y1], [s + p[0], d + p[1], y1]], [Math.sin(m), Math.cos(m), 0], k); }
+    for (const [lo, hi, o] of [[y0 - 1, y0 + 0.2, 0.08], [y1 - 0.18, y1, 0.09]]) W.box(s - rad - o, s + rad + o, 0, d + rad + o, lo, hi, k);
   } else if (what === 'balc') {   // a balcony of stone, balusters under its rail
     const [y, w, depth, c] = a, k = W.look(hb(c || trim), KIND.render, wear * 0.5, pal & 127), l = s - w / 2, r = s + w / 2, t = y + 0.98;
     W.box(l, r, 0, depth, y - 0.2, y, k); W.box(l - 0.05, r + 0.05, 0, depth + 0.05, y - 0.06, y, k); const n = Math.max(2, Math.round(w / 1.7)); for (let j = 0; j < n; j++) console_(W, l + 0.2 + (w - 0.4) * j / (n - 1), y - 0.2, 0.6, depth * 0.8, 0.11, k);
@@ -87,7 +96,7 @@ function streetExtra(W, x, s, { T, wear, pal }) {
     const [y0, y1, w] = a, k = W.look(hb(trim), KIND.render, wear * 0.5, pal & 127), l = s - w / 2, n = Math.max(1, Math.round(w / 2.6));
     W.box(l, l + w, -0.3, 0, y0 - 0.02, y1 - 0.12, k, 'flr'); W.rect(l, l + w, y0, y1, -0.3, k); W.box(l - 0.04, l + w + 0.04, -0.34, 0.06, y1 - 0.12, y1, k); for (let i = 0; i <= n; i++) { const p = l + 0.18 + (w - 0.36) * i / n; W.box(p - 0.2, p + 0.2, -0.36, 0.08, y0 - 0.02, y1 + 0.16, k); }
   } else if (what === 'pedi') {   // a triangle over the cornice
-    const [y0, y1, w] = a, wall = W.look(hb(T.wall), KIND.render, wear * 0.5, pal), k = W.look(hb(T.cornice.c), KIND.render, wear * 0.5, pal & 127); prism(W, s, [[-w / 2, 0], [0, y1 - y0], [w / 2, 0]], y0, wall, k, 0.02, 2.4);
+    const [y0, y1, w, c] = a, wall = W.look(hb(c || T.wall), KIND.render, wear * 0.5, pal), k = W.look(hb(T.cornice.c), KIND.render, wear * 0.5, pal & 127); prism(W, s, [[-w / 2, 0], [0, y1 - y0], [w / 2, 0]], y0, wall, k, 0.02, 2.4);
     W.shut({ s, hw: 0.32, y0: y0 + (y1 - y0) * 0.22, y1: y0 + (y1 - y0) * 0.22 + 0.55, ys: y0 + (y1 - y0) * 0.22 + 0.23, sh: 'round' }, 0.03, SHUT.window, hb(T.win.c), { n: 1 });
   } else if (what === 'gabl') {   // a shaped gable with three arched windows
     const [y0, y1, w] = a, h = y1 - y0, wall = W.look(hb(T.wall), KIND.render, wear * 0.5, pal), k = W.look(hb(trim), KIND.render, wear * 0.5, pal & 127);
