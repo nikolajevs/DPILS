@@ -10,17 +10,17 @@ function view(x, y, z, yaw) {
 }
 const WALL = 0.4, FLOOR = 0.3, REACH = 120;
 // a house of L × W metres turned by a, its corner at (X, Z), with windows and a door in every wall
-function house(X, Z, a, L, W, storeys, at) {
+function house(X, Z, a, L, W, storeys, at, shop) {
   const c = Math.cos(a), s = Math.sin(a), w = (u, v) => [X + u * c - v * s, Z + u * s + v * c], ring = e => [[e, e], [L - e, e], [L - e, W - e], [e, W - e]].flatMap(([u, v]) => w(u, v)), outer = ring(0), inner = ring(WALL), wins = [], doors = [];
   for (let i = 0; i < 4; i++) {
     const x1 = outer[2 * i], z1 = outer[2 * i + 1], x2 = outer[(2 * i + 2) % 8], z2 = outer[(2 * i + 3) % 8], l = Math.hypot(x2 - x1, z2 - z1), tx = (x2 - x1) / l, tz = (z2 - z1) / l, e = { x1, z1, tx, tz, nx: tz, nz: -tx };
     for (let f = 0; f < storeys; f++) for (let k = 1; k + 3 < l; k += 4) if (rnd() < 0.5) wins.push({ ...e, s0: k, s1: k + 1.4, y0: FLOOR + 3 * f + 0.9, y1: FLOOR + 3 * f + 2.3 });
     if (i === 1) doors.push({ ...e, x: x1 + tx * l / 2, z: z1 + tz * l / 2, w: 1.2, ht: 2.1 });
   }
-  const h = addHouse({ outer, inner, wins, doors }, at, FLOOR, FLOOR + 3 * storeys);
+  const h = addHouse({ outer, inner, wins, doors }, at, FLOOR, FLOOR + 3 * storeys, shop);
   // the triangles of a thing in the rooms: a box, as two triangles of its diagonals are enough to have its corners
   const thing = (u, v, y, d) => { const P = []; for (const [i, j, k] of [[0, 0, 0], [1, 0, 0], [1, 1, 1], [0, 1, 1], [0, 0, 1], [1, 1, 0]]) { const [x, z] = w(u + d * i, v + d * j); P.push(x, at + y + d * k, z); } return Float32Array.from(P); };
-  return { h, wins, doors, thing, w, L, W, H: 3 * storeys };
+  return { h, wins, doors, shop, thing, w, L, W, H: 3 * storeys };
 }
 const IX = Uint16Array.of(0, 1, 2, 3, 4, 5);
 const boxOf = P => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { b[i % 3] = Math.min(b[i % 3], P[i]); b[3 + i % 3] = Math.max(b[3 + i % 3], P[i]); } return b; };
@@ -28,7 +28,7 @@ const boxOf = P => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infini
 function through(H, at, e, p, far) {
   for (const [q, door] of [...H.wins.map(q => [q, false]), ...H.doors.map(q => [q, true])]) {
     const ox = door ? q.x : q.x1, oz = door ? q.z : q.z1, a = (e[0] - ox) * q.nx + (e[2] - oz) * q.nz, b = (p[0] - ox) * q.nx + (p[2] - oz) * q.nz; if (a <= 0 || b >= 0) continue;
-    const t = a / (a - b), x = e[0] + (p[0] - e[0]) * t, y = e[1] + (p[1] - e[1]) * t - at, z = e[2] + (p[2] - e[2]) * t, s = (x - ox) * q.tx + (z - oz) * q.tz; if (!door && !far && Math.hypot(x - e[0], y + at - e[1], z - e[2]) > REACH) continue;
+    const t = a / (a - b), x = e[0] + (p[0] - e[0]) * t, y = e[1] + (p[1] - e[1]) * t - at, z = e[2] + (p[2] - e[2]) * t, s = (x - ox) * q.tx + (z - oz) * q.tz; if ((!door || H.shop) && !far && Math.hypot(x - e[0], y + at - e[1], z - e[2]) > REACH) continue;
     if (door ? Math.abs(s) <= q.w / 2 && y >= FLOOR && y <= FLOOR + q.ht : s >= q.s0 && s <= q.s1 && y >= q.y0 && y <= q.y1) return true;
   }
   return false;
@@ -36,7 +36,7 @@ function through(H, at, e, p, far) {
 
 let seen = 0, left = 0, asked = 0;
 for (let n = 0; n < 60; n++) {
-  const at = span(-5, 90), H = house(1500 * n - 40000, span(-3000, 3000), span(0, 6.3), span(12, 60), span(8, 20), 1 + Math.floor(span(0, 5)), at);
+  const at = span(-5, 90), H = house(1500 * n - 40000, span(-3000, 3000), span(0, 6.3), span(12, 60), span(8, 20), 1 + Math.floor(span(0, 5)), at, n % 3 === 0);   // every third is a shop: its doors are shut from afar too
   for (let m = 0; m < 12; m++) {
     const [cx, cz] = H.w(H.L / 2, H.W / 2), a = span(0, 6.3), r = span(0, 160), e = [cx + r * Math.cos(a), at + span(1, 12), cz + r * Math.sin(a)], yaw = Math.atan2(cx - e[0], -(cz - e[2])) + span(-0.5, 0.5), M = view(...e, yaw); look(...e, M, 0.1, REACH, null);
     for (let k = 0; k < 40; k++) {

@@ -1,13 +1,14 @@
 /* ---------- what of the inside of a house shows through its windows and doors ----------
    The rooms of the houses and the shops are drawn near the eye, and from the street almost nothing of them shows: a line of
-   sight into a house goes through one of its openings. By Unity square a third of all the corners a phone worked out in a
-   frame belonged to the shelves of the shops, for 1600 points of the picture (2026-12-27).
+   sight into a house goes through one of its openings. By Unity square every fifth triangle of a phone's frame belonged to
+   the shelves of the shops, for 1600 points of the picture (2026-12-27).
 
    addHouse takes what a house is open at: its doors and windows as the plan has them (src/buildings/houses.mjs, shops-plan.mjs).
    For an eye outside, each opening that is turned to it, in its view and not hidden by other houses is a rectangle on the
    screen, and a run of triangles shows only if its own rectangle on the screen meets one of them. From within the house, or
    from right by its walls, all of it is drawn. The glass of a home is drawn shut from farther than OPEN_R (src/render/
-   materials.js): its rooms do not show through such a window, only what stands in the wall itself, the reveals and the frames.
+   materials.js), and so are the windows and the doors of a shop (its dark sheets, src/buildings/shop-draw.js): the rooms do not
+   show through them, only what stands in the wall itself, the reveals and the frames. The door of a home stands open.
    Used by turnRuns (src/render/culling.js), only on the light page; tools/openings-test.mjs checks it. */
 const EDGE = 0.3;         // metres: an opening is taken wider by this on every side (the reveals, a frame, the sway of the plan)
 const BY = 1.5;           // metres: an eye this near to the house sees all of it
@@ -16,11 +17,11 @@ const cellAt = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL);
 
 /* outer, inner: the rings of its walls; at: the level the heights are counted from (absolute);
    floor, top: of the inside, over it; doors, wins, gaps: of the plan (a door from its middle, heights over the floor);
-   shuts: whether its windows are shut from afar (those of a shop are not) */
-function addHouse({ outer, inner, doors = [], wins = [], gaps = [] }, at, floor, top, shuts = true) {
+   shop: its doors are shut from afar too, as its windows are; the gaps of a wall never */
+function addHouse({ outer, inner, doors = [], wins = [], gaps = [] }, at, floor, top, shop = false) {
   const O = [], put = (x, z, q, s0, s1, y0, y1, far) => O.push(x + q.tx * (s0 - EDGE), z + q.tz * (s0 - EDGE), x + q.tx * (s1 + EDGE), z + q.tz * (s1 + EDGE), at + y0 - EDGE, at + y1 + EDGE, q.nx, q.nz, far);
-  for (const d of doors) put(d.x, d.z, d, -d.w / 2, d.w / 2, Math.min(0, floor, d.lo ?? 0), floor + d.ht, 1);
-  for (const w of [...wins, ...gaps]) put(w.x1, w.z1, w, Math.min(w.s0, w.s1), Math.max(w.s0, w.s1), w.y0, w.y1, shuts && !gaps.includes(w) ? 0 : 1);
+  for (const d of doors) put(d.x, d.z, d, -d.w / 2, d.w / 2, Math.min(0, floor, d.lo ?? 0), floor + d.ht, shop ? 0 : 1);
+  for (const w of [...wins, ...gaps]) put(w.x1, w.z1, w, Math.min(w.s0, w.s1), Math.max(w.s0, w.s1), w.y0, w.y1, gaps.includes(w) ? 1 : 0);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < outer.length; i += 2) { x0 = Math.min(x0, outer[i]); x1 = Math.max(x1, outer[i]); z0 = Math.min(z0, outer[i + 1]); z1 = Math.max(z1, outer[i + 1]); }
   const h = HOUSES.push({ outer, inner, x0, z0, x1, z1, y0: at + Math.min(0, floor) - 0.5, y1: at + top + 0.1, O: Float64Array.from(O), R: new Float64Array(5 * O.length / 9), n: 0, near: 0, all: true, seen: -1 }) - 1;
   for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const k = i * 8192 + j; if (!GRID.has(k)) GRID.set(k, []); GRID.get(k).push(h); }
