@@ -67,6 +67,7 @@
 |---|---|---|
 | `car-squeal` | визг скользящей шины (петля 5 с, ниже 300 Гц срезано) | [Chrysler LHS tire squeal 04](https://freesound.org/people/audible-edge/sounds/71739/), audible-edge |
 | `car-gravel` | шины по гравию (петля 6 с) | [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/), OBXJohn |
+| `car-scrape` | днище, порог или бампер по бордюру (петля 3,2 с): скрежет листа по бетону и гулкий кузов под ним | [Metal Scraping on Concrete](https://freesound.org/people/deleted_user_7146007/sounds/383794/); [metal heavy drag concrete oil drum](https://freesound.org/people/kyles/sounds/452647/), kyles; [Metal scrape on concrete](https://freesound.org/people/Rvgerxini/sounds/488901/), Rvgerxini |
 | `car-crash` | авария снаружи (Peugeot 406 в Ford Ka) | [Car Crash_EXT](https://freesound.org/people/PauliusI/sounds/346299/), PauliusI |
 | `car-crash-in` | та же авария изнутри машины — сильный удар своей машины | [Car Crash_INT](https://freesound.org/people/PauliusI/sounds/346300/), PauliusI |
 | `car-knock` | лязг кузова при сильном ударе (поверх глухого) | [151624](https://freesound.org/people/qubodup/sounds/151624/), qubodup |
@@ -83,7 +84,7 @@
 
 Проверены и не взяты: записи «Жигулей» 1200L (Antti Makkonen, Sounds of Changes, CC BY 4.0) — в «холостом ходе» сетевые тона вместо гармоник мотора, «езда» записана в салоне на одних оборотах; разгоны E39 (YouTube Qc3mPzkAnuc) — шум дороги и ветра; визг шин с OpenGameArt (CC BY 3.0) — щелчок на стыке петли, а `car-squeal` из той же серии записей audible-edge уже есть под CC0.
 
-Петли шин (`car-squeal`, `car-gravel`) выровнены по громкости и сведены по краям, а в файл записаны дважды: игра крутит отрезок от ¼ длины на один период, и отступ декодера MP3 в начале не даёт щелчка на стыке (`LOOPS` в [src/game/vehicles.js](../src/game/vehicles.js)). Разовые звуки начинаются с удара, пик на −1 дБ; всё — моно MP3 96 кбит/с.
+Петли шин и днища (`car-squeal`, `car-gravel`, `car-scrape`) выровнены по громкости и сведены по краям, а в файл записаны дважды: игра крутит отрезок от ¼ длины на один период, и отступ декодера MP3 в начале не даёт щелчка на стыке (`LOOPS` в [src/game/vehicles.js](../src/game/vehicles.js)). Разовые звуки начинаются с удара, пик на −1 дБ; всё — моно MP3 96 кбит/с.
 
 ## Шаги, материалы попадания, взрыв (Kenney)
 

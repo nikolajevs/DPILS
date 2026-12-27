@@ -37,7 +37,8 @@ const area = s => ({ x0: s.x0 - MARGIN, z0: -s.hw - MARGIN, L: s.x1 - s.x0 + 2 *
    own surface right up to the edge, and a strip down the face of the step joins them. Up from the asphalt that face is
    the kerb stone's, 4 cm in front of where the asphalt ends, and its top is 2 cm above the pavement: the strip and the
    upper half go out to it and up to it. Two corners joined by one flat triangle across a pavement edge made the shade
-   hang 14 cm above the road on one side and sink 6 cm into the pavement on the other. */
+   hang 14 cm above the road on one side and sink 6 cm into the pavement on the other.
+   The same grid tells where the floor of the car touches the ground: the scrape of car-belly.mjs is read off it. */
 const CELL = 0.35, STEP = 0.04, BAND = 0.12, LIFT = 0.012, FACE = 0.01, KERB_FACE = 0.04, KERB_TOP = 0.02, PER_CELL = 18;
 const ROAD = 1, WALK = 2, KERB = 3;
 
@@ -58,7 +59,7 @@ export function makeCarContact(s) {
   mesh.userData.noProbe = true;
   const n = (nx + 1) * (nz + 1);
   mesh.userData.grid = {
-    nx, nz, x0, z0, L, W, h: new Float32Array(n), kind: new Uint8Array(n),
+    nx, nz, x0, z0, L, W, lip: KERB_TOP, h: new Float32Array(n), kind: new Uint8Array(n),
     // the step found on each edge, kept for the two cells that share it: [t, h at its start, h at its end, kerb] or null
     across: new Array(nx * (nz + 1)), along: new Array((nx + 1) * nz),
   };
