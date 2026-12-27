@@ -6,7 +6,7 @@ import { scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { rest } from '../core/pause.js';
 import { KIND, PATCH, SHUT, VARIANT, townGlass, townWall } from './town-material.js';
-import { TOWN_DEEP, barsOf, panesOf, townSides } from './town-houses.mjs';
+import { TOWN_DEEP, barsOf, panesOf, townPass, townSides } from './town-houses.mjs';
 import { cotRoof, cotTrim } from './town-cottage.js';
 import { rowEnds, rowRoof, shopFrame, signMesh, streetExtra, streetTrim, zigzag } from './town-street.js';
 
@@ -167,7 +167,7 @@ const ZINC = hb('#7f8486'), IRON = hb('#2c2b2a'), CONC = hb('#8d8a84'), DOOR = '
 function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
   const E = townSides(T, ring), n = E.length, pal = patchOf(T), wear = T.wear ?? 0.2, base = { h: 0, p: 0.05, c: '#7c766d', k: 'plain', ...T.base }, win = { p: 2, c: '#d8d4c8', ...T.win }, lit = T.lit ?? 0.3;
   const kindOf = k => (k === 'rust' ? KIND.scored : k === 'plain' ? KIND.render : KIND[k] ?? KIND.render);
-  let off = (id * 7.31) % 50;
+  let off = (id * 7.31) % 50; const pass = townPass(T, ring);
   for (let i = 0; i < n; i++) {
     const e = E[i], p = E[(i + n - 1) % n], q = E[(i + 1) % n], side = e.side || {}; if (e.L < 0.05) continue;
     const turn = (a, b) => { const cr = a.tx * b.tz - a.tz * b.tx, dt = a.tx * b.tx + a.tz * b.tz; return Math.max(-2, Math.min(2, cr / (1 + dt + 1e-6))); };
@@ -186,6 +186,15 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
       if (o.s - o.hw < 0.05 || o.s + o.hw > e.L - 0.05) continue;
       if (o.ring) { const [w, y0, y1, fill] = o.ring, hw = w / 2, N = { s: o.s, hw, y0, y1, ys: Math.max(y0, y1 - hw), sh: 'round', k: 'niche', tc: o.tc, fill, key: (o.trim || []).includes('akey') }; if (!niches.some(m => Math.abs(m.s - N.s) < 0.5 && Math.abs(m.y0 - N.y0) < 0.5)) niches.push(N); }
       holes.push(o);
+    }
+    if (pass) {   // the driveway through the house: open in the walls it crosses, its own walls and ceiling
+      const [a, b] = [0, 1].map(k => { const p = pass.P[k], q = pass.P[3 - k], dx = q[0] - p[0], dz = q[1] - p[1], den = dx * e.nx + dz * e.nz; if (Math.abs(den) < 0.5 * pass.D) return NaN; const t = ((e.x1 - p[0]) * e.nx + (e.z1 - p[1]) * e.nz) / den; return (p[0] + dx * t - e.x1) * e.tx + (p[1] + dz * t - e.z1) * e.tz; });
+      const s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(e.L, Math.max(a, b));   // the outline may break in the middle of it
+      if (s1 - s0 > 0.05) {
+        const k = W.look(hb('#8d8880'), KIND.render, wear, pal), D = pass.D / 2, h = pass.h; holes.push({ k: 'pass', s: (s0 + s1) / 2, hw: (s1 - s0) / 2, y0: -9, y1: h, ys: h, sh: 'rect' });   // each of the two walls draws the half of it nearer to it
+        for (const [s, q] of [[s0, 1], [s1, -1]]) if (s > 0 && s < e.L) W.face([[s, bs.p, foot], [s, -D, foot], [s, -D, h], [s, bs.p, h]], [q, 0, 0], k, 0.8);
+        W.face([[s0, bs.p, h], [s1, bs.p, h], [s1, -D, h], [s0, -D, h]], [0, 0, -1], k, 0.6);
+      }
     }
     for (const h of holes) h.niche = niches.find(m => Math.abs(m.s - h.s) < m.hw && h.y0 >= m.y0 - 0.05 && (h.y0 + h.y1) / 2 < m.y1) || null;
     const cuts = [...niches, ...holes.filter(h => !h.niche)];
@@ -210,6 +219,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     const NICHE = -0.13, rim = d => (d.y0 < bh ? bs.p : 0);
     for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), m.fill ? W.look(hb(m.fill), KIND.render, wear * 0.7, pal) : wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); if (m.key) W.wedge(m.s, m.y1 - 0.12, 0.2, 0.31, 1.02, 0, 0.15, trimC(m.tc)); }
     for (const h of holes) {
+      if (h.k === 'pass') continue;
       const clad = h.niche ? null : paintAt(h), d0 = h.niche ? NICHE : clad ? clad.out : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche && !clad, face = lookAt(h.s, (h.y0 + h.y1) / 2);
       const side1 = (k, d1) => { if (pl) { W.reveal(h, bs.p, d1, baseL, h.y0, Math.min(bh, h.y1)); if (h.y1 > bh) W.reveal(h, 0, d1, k, bh, h.y1, false); } else W.reveal(h, d0, d1, k); };
       if (h.k === 'blind') { const D = d0 - (h.d || 0.1); side1(face, D); W.plane(h.s - h.hw, h.s + h.hw, h.y0, h.y1, D, [], h.fill ? W.look(hb(h.fill), 0, wear, pal) : face); }
