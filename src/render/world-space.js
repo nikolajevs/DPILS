@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { LITE } from './device.js';
 
 /* A material of an object placed in true world coordinates (a player, a shot, a grenade, the gun in hand): the page
    lifts the vertices of every material by the height of the terrain, which is right for the city built level and wrong
@@ -26,30 +25,48 @@ function onePass(m) {
 }
 // the mark on the program cache key of a material without the lift: its program leaves the lift out (src/world/terrain.js)
 const NO_LIFT = '|NO_TERRAIN';
-/* The still city with the heights already in it (BAKED: a phone and Intel's built-in graphics, LITE in ./device.js). The
-   shaders worked out the height of the ground under every vertex of the city every frame, the same numbers each time;
+/* The still city with the heights already in it (BAKED). The shaders worked out the height of the ground under every vertex of the city every frame, the same numbers each time;
    there it is added to the vertices once, when they go into the batches (src/world/bake.js, ./batch.js), and the
    programs of the batches leave the lift out (TERR_BAKED, src/world/terrain.js). A vertex shader that asks for more than
    the place of its vertex takes one of these before anything else of its own:
    OWN_Y: OWN_Y(y) → y as the geometry had it, metres over the ground (a material with userData.overGround);
    SLOPE_ATTR: aSlope, x and z of the normal of the ground (a material with userData.slope).
-   localStorage 'dpils-nobake' set to 1 leaves the lift in the shaders, as on any other computer (to compare). */
-let BAKED = LITE; try { if (localStorage.getItem('dpils-nobake') === '1') BAKED = false; } catch (e) {}
+   localStorage 'dpils-nobake' set to 1 leaves the lift in the shaders, as it was (to compare). */
+let BAKED = true; try { if (localStorage.getItem('dpils-nobake') === '1') BAKED = false; } catch (e) {}
 const BAKED_GLSL = BAKED ? '#if defined( USE_BATCHING ) && !defined( TERR_BAKED )\n#define TERR_BAKED\n#endif\n' : '';
 const OWN_Y = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute float aLift;\n#define OWN_Y(y) ((y) - aLift)\n#else\n#define OWN_Y(y) (y)\n#endif\n';
 const SLOPE_ATTR = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute vec2 aSlope;\n#endif\n';
 
 /* A material under another number. Some materials of the city draw both batches and meshes of their own. three keeps one
    program per material: at every change from the one to the other and back it worked the program out anew, a score of
-   times a frame. The twin reads everything from its material (its prototype), so a change of colour or light reaches
-   both, and three keeps the program of each. The version is counted on the material itself, whichever of the two is
-   asked for a new program. */
-const twin = (m, more = {}) => Object.create(m, { id: { value: new THREE.Material().id }, version: { get: () => m.version, set: v => { m.version = v; } }, ...more });
+   times a frame. The twin reads everything from its material, so a change of colour or light reaches both, and three keeps
+   the program of each. The version is counted on the material itself, whichever of the two is asked for a new program.
+
+   It reads through getters, one set for all the twins of a kind of material (kindOf), and has the same few fields of its own
+   as any other twin. A twin made of its material (Object.create(m)) is simpler, but then every twin and every such
+   material is an object of a shape of its own for the browser, and three, which reads a hundred fields of the material at
+   every draw, has to look each of them up: with two hundred twins that was 1 ms of the 6 a frame takes the processor
+   (2026-12-27). The getters are written out by name for the same reason; where a page may not do that they look the name up. */
+const KINDS = new WeakMap(), MINE = new Set(['id', '_listeners']), LATE = ['version', 'onBeforeCompile', 'customProgramCacheKey'];   // a kind: the prototype of a material → that of its twins; LATE: what a material may get after its twin was made
+const through = k => {
+  try { return { get: new Function(`return this._of.${k}`), set: new Function('v', `this._of.${k} = v`) }; } catch (e) { return { get() { return this._of[k]; }, set(v) { this._of[k] = v; } }; }
+};
+function kindOf(m) {
+  if (m._of) return Object.getPrototypeOf(m);   // a twin of a twin
+  const base = Object.getPrototypeOf(m); let kind = KINDS.get(base);
+  if (!kind) KINDS.set(base, kind = Object.create(base, { uuid: { get() { return this._uuid || this._of.uuid; } }, defines: { get() { return this._defines || this._of.defines; } }, baked: { get() { return this._baked || this._of.baked; } } }));
+  for (const k of [...LATE, ...Object.getOwnPropertyNames(m)]) if (!MINE.has(k) && !Object.hasOwn(kind, k)) Object.defineProperty(kind, k, through(k));
+  return kind;
+}
+function twin(m, uuid = null, defines = null, baked = false) {
+  const t = Object.create(kindOf(m)); t._of = m; t.id = new THREE.Material().id; t._uuid = uuid; t._defines = defines; t._baked = baked; t._listeners = undefined;
+  return t;
+}
 /* The twin that draws meshes with the heights in them, for what no batch draws (src/world/bake.js bakeMesh); baked tells
    the boxes (src/render/culling.js) that nothing lifts it. Its uuid is its own: the programs are asked for by it (./programs.js). */
 const TWINS = new WeakMap();
 function bakedTwin(m) {
-  let t = TWINS.get(m); if (!t) TWINS.set(m, t = twin(m, { uuid: { value: THREE.MathUtils.generateUUID() }, defines: { value: { ...m.defines, TERR_BAKED: '' } }, baked: { value: true } }));
+  let t = TWINS.get(m); if (!t) TWINS.set(m, t = twin(m, THREE.MathUtils.generateUUID(), { ...m.defines, TERR_BAKED: '' }, true));
   return t;
 }
 /* What draws such a mesh into the shadow maps. three's own depth material is one for everything, and lifts; where a
@@ -67,7 +84,7 @@ function bakedDepth(m, own) {
    that it is a batch's: without it three would work the program out anew at every draw. tools/batch-program-test.mjs. */
 const AS_BATCH = 1;
 function batchTwin(m, lifted, renderer) {   // lifted: with the heights in it, as bakedTwin
-  const t = twin(m, { uuid: { value: THREE.MathUtils.generateUUID() }, ...(lifted ? { defines: { value: { ...m.defines, TERR_BAKED: '' } } } : {}) });
+  const t = twin(m, THREE.MathUtils.generateUUID(), lifted ? { ...m.defines, TERR_BAKED: '' } : null);
   Object.defineProperty(renderer.properties.get(t), 'batching', { get: () => true, set() {}, configurable: true }); return t;
 }
 const batchDepths = new WeakMap();

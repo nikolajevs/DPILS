@@ -3,6 +3,7 @@ import { renderer, scene } from './renderer.js';
 import { isStandIn, layered, toBatch } from './batch.js';
 import { AS_BATCH, BAKED, batchDepth, batchTwin } from './world-space.js';
 import { SLICE } from '../core/pause.js';
+import { shallow } from '../core/shallow.mjs';
 
 /* ---------- shader programs compiled beside the page ----------
    The first draw with a new shader program waits until the GPU has compiled and linked it: three reads its info log
@@ -122,7 +123,7 @@ function shadowSamples(o, seen) {
         if (o.customDepthMaterial.defines) depth.defines = o.customDepthMaterial.defines;   // the heights in the vertices (src/render/world-space.js)
       }
       // Borrow geometry and mesh flags without moving the real object or touching its materials.
-      const sample = Object.create(o);
+      const sample = shallow(o);
       sample.children = []; sample.material = depth;
       out.push(sample);
     }
@@ -186,7 +187,7 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
   for (const root of roots) root.traverse(o => {
     if (!o.layers.mask || isStandIn(o) || !o.material) return;
     const b = o.userData.batched ? 1 : batched.get(o); if (b === -1) return;
-    const s = Object.create(o); s.children = []; s.geometry = shell(o.geometry);
+    const s = shallow(o); s.children = []; s.geometry = shell(o.geometry);
     if (b === 1) { s.isBatchedMesh = true; s._colorsTexture = null; }
     let fresh = false; for (const m of materialsOf(o)) { const k = comboKey(s, m); if (!early.seen.has(k)) { early.seen.add(k); fresh = true; } }
     if (b === 1 && BAKED && !layered(o.material)) { const m = o.material; s.isBatchedMesh = AS_BATCH; if (fresh) s.material = batchTwin(m, !m.userData.noTerr, renderer); s.customDepthMaterial = batchDepth(m, o.customDepthMaterial, renderer); }   // as batchStatic does
@@ -195,7 +196,7 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
   });
   early.run = () => pumpEarly(cam, target, nextFrame).catch(e => console.warn('shaders: ' + e.message)); pump();
 }
-/* Materials that a phone draws in batches alone (src/render/batch.js singles), asked for before the first mesh of them
+/* Materials that are drawn in batches alone (src/render/batch.js singles), asked for before the first mesh of them
    stands: a root for askEarly. Of a geometry a program wants to know only what is here. */
 function inBatches(materials) {
   const g = new THREE.BufferGeometry(), root = new THREE.Group();

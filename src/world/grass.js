@@ -5,6 +5,7 @@ import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { NO_LIFT } from '../render/world-space.js';
 import { LITE } from '../render/device.js';
+import { shallow } from '../core/shallow.mjs';
 import { offsetRing, triangulate } from '../core/util.js';
 import { yardRects } from '../landmarks/gardens.js';
 import { BGRID, BLD, COL } from './data.js';
@@ -226,7 +227,7 @@ function askGrass() {
   const seen = new Set(), list = [band, solid, cutMesh()], was = renderer.getRenderTarget();
   for (const [o, m] of [...layers.map(l => [l.o, l.m]), ...stones.map(o => [o, NONE])]) {
     const k = m.uuid + (o.isBatchedMesh ? 'b' : '') + Object.keys(o.geometry.attributes).sort(); if (seen.has(k)) continue; seen.add(k);
-    const s = Object.create(o); s.children = []; s.material = m; list.push(s);
+    const s = shallow(o); s.children = []; s.material = m; list.push(s);
   }
   try { top.children = list; renderer.setRenderTarget(rt); renderer.compile(top, cam); } finally { top.children = []; renderer.setRenderTarget(was); }
 }
