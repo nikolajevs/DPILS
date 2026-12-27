@@ -87,7 +87,7 @@ function carInit(hooks) {
   Object.assign(H, hooks); breakdownInit(H);
   const near = { audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), own: c => c === CAR.me || c === CAR.ride };
   rollInit({ ...near, ground: carGround });
-  bellyInit({ ...near, paved: tyrePaved, cabin: c => CAR.view && !CAR_SPEC[c.kind].saddle, loop: loopOf,
+  bellyInit({ ...near, cabin: c => CAR.view && !CAR_SPEC[c.kind].saddle, loop: loopOf,
     thud: (vol, lp, pan) => { const A = H.audio(); if (A) playSound(A.ctx, A.out, 'car-thud', { vol, lp, pan, rate: 0.85 + Math.random() * 0.25 }); } });
 }
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
@@ -1433,7 +1433,7 @@ function carTick(dt) {
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c);
     placeCarContact(c.contact, c, near);
-    if (near && c.parts) bellyFx(c, c.contact.userData.grid); else endBelly(c);
+    if (near && c.parts) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);

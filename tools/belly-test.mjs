@@ -56,10 +56,10 @@ console.log('the sound:');
   const node = () => ({ connect() {}, disconnect() { this.off = true; }, frequency: param(), Q: param(), pan: param() }), param = () => ({ value: 0, setTargetAtTime(v) { this.value = v; } });
   const ctx = { get currentTime() { return now; }, createBiquadFilter: node, createStereoPanner: node };
   let mine = true, dist = 0, stone = 1;
-  bellyInit({ audio: () => ({ ctx, out: null }), own: () => mine, cabin: () => false, spot: () => ({ d: dist, pan: 0.3 }), paved: () => stone, thud: v => thuds.push(v),
+  bellyInit({ audio: () => ({ ctx, out: null }), own: () => mine, cabin: () => false, spot: () => ({ d: dist, pan: 0.3 }), thud: v => thuds.push(v),
     loop: (_, name) => { const l = { name, s: { playbackRate: param(), stop() { l.stopped = true; } }, g: { gain: param() } }; loops.push(l); return l; } });
   const car = v => ({ kind: 'car_m3', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v, vl: 0, r: 0, g: { visible: true } });
-  const bump = z => (Math.abs(z) < 0.6 ? 0.18 : 0), run = (c, h, secs) => { for (let i = 0; i < secs * 60; i++) { now += 1 / 60; bellyFx(c, gridOf(c, (x, z) => h(z))); } };
+  const bump = z => (Math.abs(z) < 0.6 ? 0.18 : 0), run = (c, h, secs) => { for (let i = 0; i < secs * 60; i++) { now += 1 / 60; bellyFx(c, gridOf(c, (x, z) => h(z)), () => stone); } };
   let c = car(4); run(c, bump, 0.5); const at4 = loops[0]?.g.gain.value;
   ok(loops.length === 1 && loops[0].name === 'car-scrape' && at4 > 0.2, 'the metal over a kerb: one loop of the scrape', JSON.stringify(loops.map(l => [l.name, l.g.gain.value])));
   ok(thuds.length === 1, 'one thud as it comes down', thuds.length);
