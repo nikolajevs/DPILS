@@ -19,7 +19,11 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
+<<<<<<< HEAD
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
+=======
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
+>>>>>>> origin/main
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
@@ -937,7 +941,7 @@ export function createGame(opts) {
     for (const p of players.values()) {
       if (!p.alive || p.hp >= R.hp) continue;
       const ms = Math.min(1000, t - Math.max(from, p.woundAt + REGEN.delayMs)); if (ms <= 0) continue;
-      p.healAcc += REGEN.perSec * ms / 1000;
+      p.healAcc += regenRate(p.hp) * ms / 1000;
       const add = Math.floor(p.healAcc); if (!add) continue;
       p.healAcc -= add; p.hp = Math.min(R.hp, p.hp + add);
       send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1, regen: 1 });

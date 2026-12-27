@@ -5,6 +5,7 @@ import { fortNoTree } from '../fortress/ground-height.js';
 import { SQ_SPRUCES } from '../landmarks/unity-square.js';
 import { SHOP_TREES } from '../landmarks/shops.js';
 import { VR_TREES } from '../landmarks/vienibas-paving.js';
+import { RG_TREES, rgNoTree } from '../landmarks/rigas-street.mjs';
 import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
 import { fuelNoTree } from '../landmarks/fuel.js';
@@ -69,7 +70,7 @@ async function buildTrees() {
   treeMaterials(leaf); const matTreeFar = farMaterial(imp, hi), farGeo = farQuad();
   // a tree: its kind, the scale of the model across (sc) and up (sy), and a variation v for its tint and turn
   const add = (x, z, type, sc, v, sy = sc * (0.88 + (v * 7 % 1) * 0.3)) => {
-    if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || serviceNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;
+    if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || serviceNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z) || rgNoTree(x, z)) return;
     plant(x, z, type, sc, v, sy);
   };
   const plant = (x, z, type, sc, v, sy) => {
@@ -124,6 +125,7 @@ async function buildTrees() {
   }
   banks.forEach(([x, z, sc], i) => { if (sc > 0.45) add(x, z, 2, sc, rnd(i, 22), sc); else add(x, z, SHRUB, sc * 2.7, rnd(i, 22), sc * 1.75); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
+  RG_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas iela
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
   if (LT) {

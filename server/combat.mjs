@@ -5,10 +5,12 @@ export const RULES = {
   runSpeed: 11, tickHz: 15,
 };
 // the health comes back by itself, to people and bots alike: delayMs after the last damage of any kind (a bullet, a fall, the
-// fire, the storm outside the circle) it grows by perSec hp a second up to RULES.hp; new damage stops it and the wait
-// starts again. Slower than a med kit (50 hp at once), so the kit still decides a fight; the wait is longer than the
-// longest pause of the page's auto kit (autoHealDelay, 5 s), or that kit would never be spent
-export const REGEN = { delayMs: 6000, perSec: 5 };
+// fire, the storm outside the circle) it grows up to RULES.hp; new damage stops it and the wait starts again. The worse
+// the wound the faster it closes: `fast` hp a second near zero, evenly down to `slow` at the full (regenRate) — from 40
+// hp it is 19 s to 70 and 55 s to 100. Much slower than a med kit (50 hp at once), so the kit still decides a fight; the
+// wait is longer than the longest pause of the page's auto kit (autoHealDelay, 5 s), or that kit would never be spent
+export const REGEN = { delayMs: 6000, fast: 3, slow: 0.5 };
+export const regenRate = hp => REGEN.slow + (REGEN.fast - REGEN.slow) * (1 - Math.max(0, Math.min(RULES.hp, hp)) / RULES.hp);
 // the check of the video card on a player's page (quiet, server/game.mjs): protected for ms at most, once in againMs, if he neither fought nor was hurt for calmMs; a step of so many metres ends it; afterMs: what is left of it at a proper end
 export const QUIET = { ms: 120000, againMs: 180000, calmMs: 5000, step: 1.5, afterMs: 3000 };
 // where somebody appears (spawnPick in server/game.mjs), metres. human: a fresh body keeps this far from a living foe

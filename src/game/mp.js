@@ -73,7 +73,7 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, MUSKET, NAPALM, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, MUSKET, NAPALM, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -178,9 +178,10 @@ function autoHealTick(now) {
   if (now - lastHurtAt < SET.autoHealDelay * 1000 || now - autoMedAt < 1500) return;
   if (useMed()) autoMedAt = now;
 }
-// the health bar glows green while the health comes back by itself (REGEN, server/combat.mjs): the server sends every point of it
+// the health bar glows green while the health comes back by itself (REGEN, server/combat.mjs): the server sends every
+// point of it, the last ones 1000 / REGEN.slow ms apart; it goes out at the full and at the next damage
 let regenOff = 0;
-function regenMark() { const s = el('mpStat'); s.dataset.regen = 1; clearTimeout(regenOff); regenOff = setTimeout(() => { delete s.dataset.regen; }, 600); }
+function regenMark(on) { const s = el('mpStat'); clearTimeout(regenOff); if (!on) { delete s.dataset.regen; return; } s.dataset.regen = 1; regenOff = setTimeout(regenMark, 1000 / REGEN.slow + 600); }
 // the HUD's med kit chip carries a small «авто» while the kit is spent by itself
 function medsBadge() { const b = el('mpMedsBox'); if (!b) return; b.dataset.auto = SET.autoHeal ? 1 : 0; b.title = 'Аптечки (' + keyName(SET.keys.med) + ')' + (SET.autoHeal ? ' · автоаптечка при ≤ ' + SET.autoHealAt + ' HP' : ''); }
 STATE.mp = false;
@@ -1481,7 +1482,7 @@ function onMsg(m) {
     }
     case 'hit': statEvent('hit', m); hitT = performance.now(); try { hitCue(ac(), actx.master, m.head, m.kill); } catch (e) {} { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
     case 'hurt': {
-      const dmg = Math.max(0, MP.hp - m.hp);
+      const dmg = Math.max(0, MP.hp - m.hp); regenMark(false);
       statEvent('taken', { dmg }); MP.hp = m.hp; hurtT = lastHurtAt = performance.now();
       if (m.fall) { tone(70, 32, 0.3, 0.5, 'sine'); el('mpHurtDir').hidden = true; }   // a fall: no side to point at and no aim punch, the thud of the landing already sounded
       else if (m.fire) {   // burning in the napalm: no aim punch — the orange edge of the burn and the crackle of it
@@ -1601,7 +1602,7 @@ function onMsg(m) {
     case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
       MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
-    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); kit('med'); } if (m.regen) regenMark(); updatePanel(); break; }   // quiet: the health that comes back by itself, the race's regen and the prize top-up, no kit fanfare
+    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); kit('med'); } if (m.regen) regenMark(m.hp < 100); updatePanel(); break; }   // quiet: the health that comes back by itself, the race's regen and the prize top-up, no kit fanfare
     case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'air': if (voice) voice.answer(m); break;

@@ -14,9 +14,10 @@
    - props and zones: shop-layout.mjs. Heights over the floor. */
 import { WALL_T, area2, bboxOf, edgeDist, floorLevel, footprints, insetOk, offsetRing, pip } from './warehouses.mjs';
 import { layoutMall, layoutMarket } from './shop-layout.mjs';
-import { layoutDiy } from './shop-diy.mjs';
+import { layoutDiy, layoutKsenukai } from './shop-diy.mjs';
 import { WINS } from './shop-wins.mjs';
 import { FRAME, depoAt } from '../landmarks/depo-plan.mjs';
+import { DOORS, KS_FRAME, ksAt } from '../landmarks/ksenukai-plan.mjs';
 
 const FRONT = { w: 4.2, h: 2.9 }, GATE = { w: 4.6, h: 3.6 }, SIDE = { w: 2.6, h: 2.6 }, CEIL = 5.2;
 /* a: the address; p: a point inside; e: the entrance, or pk: the car park the front faces; h: the height the walls are drawn
@@ -59,6 +60,9 @@ const STORES = [
   // the builders' store: in by the western door of the middle part and out into the yard, and from the loading bay in the west; flat: the height is measured, the cadastre's 14 m is not
   { a: 'Stacijas iela 129K', brand: 'depo', kind: 'diy', p: [-1935, -235], h: 9.6, flat: true, ceil: 7.2, frame: FRAME, drop: [[-1845.7, -262.7], [-1917.9, -295.7]],
     lanes: [[depoAt(101.9, -93.35), depoAt(113, -93.35), depoAt(113, 0)], [depoAt(24.1, -73.1), depoAt(24.1, 0)]], lw: [4.6, 4.6], more: [[...depoAt(150.4, -93.35), 4.2], [...depoAt(158, 0), 3]] },
+  // K SENUKAI: two lanes from the gates of the front into the yard behind, the drum of the entrance with a door on either side
+  { a: 'Kraujas iela 2', brand: 'ksenukai', kind: 'diy', p: [-2020, 110], h: 8.6, flat: true, ceil: 6.4, frame: KS_FRAME, drop: [[-1998.8, 75.9]],
+    lanes: [[ksAt(12.3, 0), ksAt(12.3, -42), ksAt(22, -42), ksAt(22, -77.9)], [ksAt(109, 0), ksAt(109, -77.9)]], lw: [4.6, 4.6], more: [...DOORS.map(d => [...ksAt(...d), 2.6]), [...ksAt(29.7, 0), 2.6], [...ksAt(62, -77.9), 2.6]] },
 ];
 const TENANTS = [
   { a: 'Arodu iela 15', p: [-59.5, 576], e: [-52.0, 586.0], pk: [-5.8, 546.7], w: 2.6 },
@@ -178,8 +182,8 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
       if (g) { X.doors.push(g.d); lanes = [g.lane]; } else lanes = [[[D.x, D.z], [D.x - D.nx * 6, D.z - D.nz * 6]]];
     }
     for (const [x, z, w] of S.more || []) { const e = nearestEdge(E, [x, z]), d = place(X, e, along(e, [x, z]), w || SIDE.w, Math.min(SIDE.h, ceil - 0.5), { joint: joints(x, z) }); if (d) X.doors.push(d); }
-    if (!X.doors.length) return; if (S.lanes) X.doors.forEach((d, k) => { d.front = S.kind === 'mall' ? !d.joint : k === 0; });   // front: a gate the visitors go in by, a glass door
-    const F = (S.kind === 'mall' ? layoutMall : S.kind === 'diy' ? layoutDiy : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors, frame: S.frame });
+    if (!X.doors.length) return; if (S.lanes) X.doors.forEach((d, k) => { d.front = S.kind === 'mall' ? !d.joint : k === 0 && S.brand !== 'ksenukai'; });   // front: a gate the visitors go in by, a glass door
+    const F = (S.kind === 'mall' ? layoutMall : S.brand === 'ksenukai' ? layoutKsenukai : S.kind === 'diy' ? layoutDiy : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors, frame: S.frame });
     const wins = windows(S, E, X.doors[0], gw, sc, X.doors);
     // t: how thick the wall is at an opening, where the hall is drawn in from the outline or a step of it was left out
     for (const d of X.doors) d.t = thick(inner, d.x, d.z, d); for (const w of wins) { const s = (w.s0 + w.s1) / 2; w.t = thick(inner, w.x1 + w.tx * s, w.z1 + w.tz * s, w); }

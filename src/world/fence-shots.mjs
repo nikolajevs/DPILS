@@ -7,7 +7,8 @@
    - the fences of the works, the school grounds and the rest of the city (YARDS.works, schoolWorks, city) and their
      gates (src/landmarks/works-plan.mjs worksGate), as src/landmarks/industry.js draws them;
    - the low stone walls of the parks (src/landmarks/parks.js) and the railing before the Olympic centre
-     (src/landmarks/olympic-center.js), as src/world/landmark-fences.mjs describes them;
+     (src/landmarks/olympic-center.js), as src/world/landmark-fences.mjs describes them; the fence of the vacant lot at
+     Rīgas iela 57 (src/landmarks/rigas-street.mjs lotWalls);
    - the grey walls of OpenStreetMap (citydata.js lines of class 12, 2 m) that src/world/streets.js draws: not in the
      fortress, not on the ramparts of Daugavgrīva, not where the fences of yards.js or the low walls of the parks cover them.
    What a crossing does (the owner's rule of 19.12.2026): concrete, brick, stone and render stop a bullet — the panels,
@@ -29,11 +30,13 @@ import { finish } from '../landmarks/fence-finish.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { gfWallSkip } from '../landmarks/griva-outline.mjs';
 import { onDepoWall } from '../landmarks/depo-plan.mjs';
+import { onKsWall } from '../landmarks/ksenukai-plan.mjs';
 import { COVERED, MASONRY, onWorks, wallCover, worksGate } from '../landmarks/works-plan.mjs';
 import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { bayEnergy } from './fence-break.mjs';
 import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landmark-fences.mjs';
+import { LOT_FOOT, lotWalls } from '../landmarks/rigas-street.mjs';
 import { fortYardWalls } from '../fortress/yard-plan.mjs';
 import { padStrips, rampStrips } from '../fortress/ramps.mjs';
 
@@ -71,7 +74,7 @@ function greyWalls(L, Y, dec, PARKS = null) {
     if (l[0] !== 12) continue;
     const pts = dec(l[2]), k = (pts.length >> 2) << 1;
     let fort = false; for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - cx, pts[i + 1] - cz) < R + 40) { fort = true; break; }
-    if (fort || gfWallSkip(pts) || park(pts) || onDepoWall(pts)) continue;
+    if (fort || gfWallSkip(pts) || park(pts) || onDepoWall(pts) || onKsWall(pts)) continue;
     if (onWorks(pts[k], pts[k + 1], Y?.works) || onWorks(pts[k], pts[k + 1], Y?.schoolWorks)) continue;
     if (Y?.city?.length) {
       if (!cover) { cover = new SegGrid(10); for (const [, , p] of (Y.works || []).concat(Y.schoolWorks || [], Y.city)) for (let i = 0; i + 3 < p.length; i += 2) cover.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0); }
@@ -165,6 +168,8 @@ function fenceIndex(data, ground) {
   for (const [ax, az, bx, bz] of parkWalls(PARKS)) line(ax, az, bx, bz, INFILL.stone, 0, PARK_WALL.h, null, PARK_WALL.half, 'stone');
   // the railing of steel frames before the Olympic centre (olympic-center.js): bullets and looks pass it, a grenade does not
   line(...OC_RAIL, null, 0, OC_RAIL_H, null, 0, 'rail');
+  // the painted boards and the wall of blocks round the vacant lot of Rīgas iela 57 (src/landmarks/rigas-lot.js); the stubs of the house under the boards
+  for (const [ax, az, bx, bz, half, h, kind] of lotWalls()) { const brd = kind === 'boards'; line(ax, az, bx, bz, INFILL[kind], brd ? LOT_FOOT : 0, h, brd ? [LOT_FOOT, 'conc', 0.12] : null, brd ? 0 : half, kind); }
   // the tram, the crane truck, the horse and the like in the yards of the fortress (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, h, half, kind, foot = 0] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], foot, h, null, half, kind);
   // the steps and the terraces of its arsenals (src/fortress/ramps.mjs): they hold a grenade, a bullet meets their walls

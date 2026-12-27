@@ -339,12 +339,13 @@ const RIGAS = [
       W: [[1.15, 3, 1.15, { shop: 1, c: '#4c4038' }]],
       D: [[-0.1, 2.9, 1.8, { k: 'door', glass: 1, c: '#3a302a' }]],
       y: [[1.15, 2.7, 1, { trim: ['sill'] }], [5.3, 6.85, 1, { trim: ['sill'] }]],
+      u: [[5.3, 7.1, 1.25, { trim: ['sill'] }]],
       e: [[0.2, 2.3, 1.25, { k: 'door', c: '#5b4a3e' }], [5.3, 6.85, 1, { trim: ['sill'] }]] },
     sides: [
       [-1118.7, 1065.4, -1107.2, 1058.2, 'aWaWBDBaWWa', [1.65, 1.9, 3.7, 3.95, 5.7, 6.9, 7.75, 9.9, 10, 11.8, 11.9], { pipes: [0.1], x: [['balc', 6.65, 4.45, 5, 1.2, '#cfcabb'], ['sign', 2.85, 3.2, 3.8, 3.8, 'HESBURGER', 0, '#c0202a'], ['sign', 11.3, 3.2, 3.8, 3.55, 'HESBURGER', 0, '#c0202a']] }],
       [-1125.3, 1053.9, -1118.7, 1065.4, '', [], { party: 1 }],
       [-1114.1, 1047.1, -1125.3, 1053.9, 'yyey', [2.05, 5.05, 8.05, 11.05], { yard: 1 }],
-      [-1107.2, 1058.2, -1114.1, 1047.1, 'yyyy', [2.05, 5.05, 8.05, 11.05], { yard: 1 }]],
+      [-1107.2, 1058.2, -1114.1, 1047.1, 'u', [8.2], { yard: 1, x: [['sign', 3.8, 5.8, 6.5, 4.5, 'HESBURGER', 0, '#c0202a'], ['sign', 3.9, 2.7, 4.2, 3.9, 'BURGERI', '#f1eee8', '#b3202a']] }]],   // over the vacant lot of 57 (by hand, not in the survey)
     roof: { m: 'seam', c: '#3c3a39', top: 12 } },
   // Rīgas iela 51
   { at: [-11571, 10562], key: 'rig5036', street: 1, wall: '#a4553f', wear: 0.05, patch: '#cbb9a4', under: 'plaster', brick: 1, floors: [0.25, 3.8, 2], H: 8.1, base: { h: -0.25, c: '#8f8b86', k: 'plain', p: 0.05 }, gf: { h: 3.65, c: '#dfd0b8', k: 'plain' }, bands: [[3.8, 0.25, 0.12, '#a4553f'], [4.55, 0.1, 0.06, '#a4553f']], cornice: { h: 0.9, p: 0.4, c: '#a4553f', br: 1 }, trimC: '#a4553f', win: { p: 2, t: 0.7, c: '#a9713e', b: 0 }, lit: 0.45,
@@ -985,7 +986,31 @@ const RIGAS = [
       [-1620.1, 1363.8, -1627.2, 1352.2, 'yyyy', [2.3, 5.3, 8.3, 11.3], { yard: 1 }],
       [-1631.6, 1354.8, -1634.2, 1350.3, '', [], { party: 1 }],
       [-1627.2, 1352.2, -1631.6, 1354.8, '', [], { party: 1 }]],
-    roof: { m: 'seam', c: '#6b6764', top: 11.2 } }
+    roof: { m: 'seam', c: '#6b6764', top: 11.2 } },
+  // the two houses at the gate of the church of St Peter (src/petera/church.js), where its colonnades end: Rīgas iela 39A, its bare gable
+  // to the square with the lily and the name of the town (church.js draws it over the wall), and 39B; the windows to the yard and to the park are by guess
+  { at: [-12865, 11440], key: 'ptA', street: 1, wall: '#efece4', wear: 0.2, patch: '#c9c2b6', under: 'brick', floors: [0.3, 3.15, 2], H: 6.75, base: { h: 0.45, c: '#bdb7ac', k: 'plain', p: 0.06 }, bands: [[3.35, 0.12, 0.05, '#f4f2ec']], cornice: { h: 0.4, p: 0.28, c: '#f4f2ec', br: 0 }, trimC: '#f4f2ec', win: { p: 2, t: 0.72, c: '#f2f0ea', b: 0 }, lit: 0.35,
+    K: {
+      a: [[1.05, 2.6, 1.05, { trim: ['sill'] }], [4.15, 5.7, 1.05, { trim: ['sill'] }]],
+      D: [[0, 2.15, 1.1, { k: 'door', c: '#6b4a34' }], [4.15, 5.7, 1.05, { trim: ['sill'] }]] },
+    sides: [
+      [-1286.5, 1144, -1279.9, 1155, '', [], { party: 1 }],
+      [-1279.9, 1155, -1273.4, 1151.1, 'aa', [2.1, 5.5]],
+      [-1273.4, 1151.1, -1276.1, 1146.6, 'D', [2.6]],
+      [-1276.1, 1146.6, -1285, 1143.1, 'aaa', [1.9, 4.8, 7.7]],
+      [-1285, 1143.1, -1286.5, 1144, '', [], { party: 1 }]],
+    roof: { m: 'seam', c: '#7c4038', top: 7.65 } },
+  { at: [-12445, 11276], key: 'ptB', street: 1, wall: '#efece4', wear: 0.2, patch: '#c9c2b6', under: 'brick', floors: [0.3, 3.15, 2], H: 6.75, base: { h: 0.45, c: '#bdb7ac', k: 'plain', p: 0.06 }, bands: [[3.35, 0.12, 0.05, '#f4f2ec']], cornice: { h: 0.4, p: 0.28, c: '#f4f2ec', br: 0 }, trimC: '#f4f2ec', win: { p: 2, t: 0.72, c: '#f2f0ea', b: 0 }, lit: 0.35,
+    K: {
+      a: [[1.05, 2.6, 1.05, { trim: ['sill'] }], [4.15, 5.7, 1.05, { trim: ['sill'] }]],
+      D: [[0, 2.15, 1.1, { k: 'door', c: '#6b4a34' }], [4.15, 5.7, 1.05, { trim: ['sill'] }]] },
+    sides: [
+      [-1242.9, 1116.6, -1235.4, 1129.3, '', [], { party: 1 }],
+      [-1241.4, 1132.8, -1235.4, 1129.3, 'aa', [1.9, 5]],
+      [-1244.5, 1127.6, -1241.4, 1132.8, 'D', [3]],
+      [-1244.1, 1117.3, -1244.5, 1127.6, 'aaa', [2, 5.1, 8.2]],
+      [-1242.9, 1116.6, -1244.1, 1117.3, '', [], { party: 1 }]],
+    roof: { m: 'seam', c: '#7c4038', top: 7.65 } }
 ];
 
 export { RIGAS };

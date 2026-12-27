@@ -12,6 +12,7 @@ import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
+import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine, smRamp } from './smilsu-overpass.js';
@@ -651,7 +652,7 @@ async function buildLines() {
      kerbs and slabs of the narrower street that carries on from a wider one */
   const ZFL = [], addZone = (x1, z1, x2, z2, li, hw, fl = 0) => { ZR.add(x1, z1, x2, z2, li, hw); ZFL.push(fl); if (hw > zMax) zMax = hw; };
   // a landmark's paved floor over a junction (src/landmarks/vienibas-paving.js): every kerb, raised sidewalk, gutter and marking stops there
-  const PVZ = new SegGrid(30); for (const c of [...VR_CAPS, ...FORT_CAPS]) PVZ.add(c[0], c[1], c[2], c[3], -1, c[4]);
+  const PVZ = new SegGrid(30); for (const c of [...VR_CAPS, ...RG_CAPS, ...FORT_CAPS]) PVZ.add(c[0], c[1], c[2], c[3], -1, c[4]);
   const FIL = new SegGrid(20), FILS = [];   // the rounded corners of the kerbs (corners, below): a segment from the corner to the centre of its arc
   // the polyline p moved off to the side (off: a number, or one per point), mitred at the joints like a ribbon (E as in frame)
   function offPoly(p, off, E = null) {
@@ -852,6 +853,9 @@ async function buildLines() {
       const d = (flip ? -0.02 : 0.02) / len;
       iv.length = 0;
       paving.cuts(piece, a.x - dz * d, a.z + dx * d, dx, dz, iv);
+      if (rgNear(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z))) {   // the floor of Rīgas iela lies over it (src/landmarks/rigas.js)
+        const n = Math.ceil(len / 0.4); for (let k = 0; k < n; k++) if (rgPaved(a.x + dx * (k + 0.5) / n, a.z + dz * (k + 0.5) / n)) iv.push([k / n, (k + 1) / n]);
+      }
       const add = t => {
         const x = a.x + dx * t, z = a.z + dz * t;
         q.push(x, z); y.push(a.y + (b.y - a.y) * t); feet.push(footAt(x, z));
@@ -1246,7 +1250,7 @@ async function buildLines() {
         while (acc < L) {
           const off = ((dual ? dual.H[i] + (dual.H[i + 1] - dual.H[i]) * acc / L : hw) + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
-          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
+          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
         }
         acc -= L;
