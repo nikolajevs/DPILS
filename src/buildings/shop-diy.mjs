@@ -43,4 +43,34 @@ function layoutDiy({ id, inner, doors, lanes, ceil, frame }) {
   return F;
 }
 
-export { layoutDiy };
+/* K SENUKAI, Kraujas iela 2: the front on v = 0, the hall behind it on v < 0 (src/landmarks/ksenukai-plan.mjs). The heavy goods
+   behind the western gate, the tills beside the drum of the entrance, the racks of the sales hall in three blocks, sheets and
+   beams along the back, building materials by the eastern gate */
+const KS_DEPT = [[56, 3, 'remontam'], [70, 1, 'instrumenti'], [84, 0, 'instrumenti'], [98, 4, 'tech'], [106, 2, 'homeS'], [999, 7, 'remontam']];
+function layoutKsenukai({ id, inner, doors, lanes, ceil, frame }) {
+  const F = new Floor({ id, inner, doors, lanes, ceil }), K = KIND, { o, u: [ux, uz], v: [vx, vz] } = frame, at = (u, v) => [o[0] + ux * u + vx * v, o[1] + uz * u + vz * v];
+  const put = (u, v, along, ha, hb, ht, kind, c, gap, m) => { const [x, z] = at(u, v); return along ? F.put(x, z, ux, uz, ha, hb, ht, kind, c, gap, m) : F.put(x, z, vx, vz, ha, hb, ht, kind, c, gap, m); };
+  const rack = (u, v, along, ha, c, sign) => { const p = put(u, v, along, ha, RACK.hb, 5.2, K.high, c, 1.5, 0.5); if (p && sign) p.sign = sign; return p; };
+  // the partition before the heavy goods, two ways through it
+  for (const [a, b] of [[-77, -58], [-51, -22], [-15, -1]]) { const [x, z] = at(38, (a + b) / 2); F.add({ cx: x, cz: z, ux: vx, uz: vz, ha: (b - a) / 2, hb: 0.1, y0: 0, ht: ceil, kind: K.wall, c: 1 }); }
+  for (const u of [28, 33.6]) for (const [a, b] of [[-72, -56], [-51, -36], [-31, -16]]) rack(u, (a + b) / 2, false, (b - a) / 2, u < 30 ? 7 : 6, null);
+  for (const v of [-66, -58, -50]) put(13.4, v, false, 2.6, 0.6, 1.6, K.pallet, 0, 0.8, 0.5);
+  put(33.5, -7, true, 1.6, 0.4, 1.1, K.desk, 1, 0.8, 0.5);
+  // the tills, the trolleys and the desk by the drum
+  for (let k = 0; k < 7; k++) put(80.5 - k * 2.9, -7.6, false, 1.55, 0.55, 1.35, K.till, k % 9, 0.7, 0.5);
+  for (let k = 0; k < 3; k++) put(96.5 + k * 3.4, -1.6, true, 1.5, 0.42, 1.05, K.trolleys, 0, 0.4, 0.25);
+  put(98.5, -8.5, true, 1.8, 0.4, 1.1, K.desk, 1, 0.8, 0.5);
+  // the goods of the week before the entrance
+  for (let u = 85.6; u < 94; u += 3.4) for (const v of [-10, -13.6]) put(u, v, true, 0.6, 0.5, 1.15, K.pallet, 1 + Math.round(u) % 3, 0.9, 0.6);
+  let dept = null;
+  for (let u = 42.5; u < 118; u += 5.6) {
+    const [, c, name] = KS_DEPT.find(d => u < d[0]), first = dept !== name + c; dept = name + c;
+    for (const [i, [a, b]] of [[-29, -14.5], [-48, -33], [-64, -52]].entries()) rack(u, (a + b) / 2, false, (b - a) / 2, c, i === 1 || first ? name : null);
+  }
+  for (let u = 44; u < 104; u += 12.4) rack(u + 3, -71, true, 5.2, 7, 'remontam');
+  for (let u = 45.3; u < 116; u += 11.2) for (const v of [-12.2, -31, -50, -66.5]) put(u, v, true, 0.17, 0.17, ceil, K.column, 0, 0.12, 0.3);
+  F.zones.push({ kind: 'diy' });
+  return F;
+}
+
+export { layoutDiy, layoutKsenukai };

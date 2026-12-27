@@ -5,6 +5,7 @@ import { shrub } from './hedges.js';
 import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { depoStore } from './depo.js';
+import { ksSigns, ksenukaiStore } from './ksenukai.js';
 import { lmRegisterOutline } from './tv-tower.js';
 import { lmBench } from './heat-plant.js';
 import { band, flatPlain, flatRoof, roofFace, tileOf } from '../buildings/walls.js';
@@ -72,6 +73,8 @@ const SHOPS = [
   { id: 'n1707161675', b: 'rimi', n: 'Rimi', a: 'Cietokšņa iela 60, Ditton nams', k: 'ditton', p: [-1335.5, 1006.1], e: [-1321.6, 1047.4] },
   { id: 'n1707171536', b: 'rimi', n: 'mini Rimi', a: 'Viestura iela 10, autoosta', k: 'in', p: [-936.3, 1262.4], pk: [-928.9, 1285.5] },
   { id: 'n8365754782', b: 'rimi', n: 'Rimi', a: 'Smilšu iela 92B', k: 'box', p: [884.7, -488.5], e: [861.9, -482.1] },
+  // K SENUKAI, the builders' store at the ring of Kraujas iela: drawn by ksenukai.js; drop: the roof of its yard
+  { id: 'n8909433421', b: 'ksenukai', n: 'K SENUKAI', a: 'Kraujas iela 2', k: 'box', model: 'ksenukai', p: [-2020, 110], drop: [[-1998.8, 75.9]] },
   // Depo, the builders' store: its walls, its roof and its yard are drawn by depo.js; drop: its canopies, houses of their own in the cadastre
   { id: 'n6833072966', b: 'depo', n: 'Depo', a: 'Stacijas iela 129K', k: 'box', model: 'depo', p: [-1935, -235], drop: [[-1845.7, -262.7], [-1917.9, -295.7]] },
   // OSM shop point plus its separately mapped main door at the east end of the former PROMO trade centre.
@@ -99,6 +102,7 @@ const STY = {
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
   fixprice: { h: 6.2 },   // Kandavas iela 19: the whole building is drawn by magistrComplex, not storeBox
+  ksenukai: { h: 8.6, flat: true },   // Kraujas iela 2: ksenukai.js
   depo: { h: 9.6, flat: true },   // Stacijas iela 129K: depo.js; flat: the height of the lidar, not of the cadastre
   top: { h: 9.0 },   // Arodu iela 21: the whole facade is drawn by topArodu, not storeBox
   // Beta (Šaurā iela 31, photographs sent by the owner of the project): buff brick, big windows in dark frames, a sloping canopy of blue profiled
@@ -196,7 +200,10 @@ function shAtlas() {
     const tx = align === 'center' ? X + (x + w / 2) * PX : X + x * PX, ty = Y + (y + h / 2) * PX;
     for (const [c, s2] of [[g, col], [e, glow], [o, ORM.gloss]]) { c.font = f(); c.textAlign = align; c.textBaseline = 'middle'; if (outline && c === g) { c.lineWidth = sz * 0.08; c.strokeStyle = outline; c.strokeText(s, tx, ty + sz * 0.04); } c.fillStyle = s2; c.fillText(s, tx, ty + sz * 0.04); }
   };
+  // a stroke of the width w along a path of M, L and A (cx, cy, r, from, to in degrees, against the clock) steps
+  const line = (path, w, col, glow) => { for (const [c, s] of [[g, col], [o, ORM.gloss], [e, glow]]) { c.beginPath(); for (const [k, x, y, r, a, b, ccw] of path) { const u = X + x * PX, v = Y + y * PX; if (k === 'M') c.moveTo(u, v); else if (k === 'L') c.lineTo(u, v); else c.arc(u, v, r * PX, a * Math.PI / 180, b * Math.PI / 180, ccw); } c.lineWidth = w * PX; c.lineCap = 'butt'; c.strokeStyle = s; c.stroke(); } };
   const defs = [
+    ...ksSigns({ R, text, line }),   // K SENUKAI (ksenukai.js)
     // a module of a shop's curtain wall: aluminium frame, a transom, the shop inside (lit ceiling, shelves)
     ['glass', 3.0, 3.4, () => { glass(0, 0, 3, 3.4); R(0.06, 0.12, 2.88, 0.12, '#f4efe2', 'glass', '#fff4dc'); for (let k = 0; k < 5; k++) R(0.2 + k * 0.56, 2.0, 0.42, 1.2, ['#6f6253', '#56656d', '#7d5a4c', '#5e6a52', '#7c7461'][k], 'glass', ['#a07a50', '#6a8090', '#b06a4f', '#7a8e60', '#b8a070'][k]);
       for (const x of [0, 1.47, 2.94]) R(x, 0, 0.06, 3.4, '#b9bdc1', 'metal'); for (const y of [0, 0.62, 3.34]) R(0, y, 3, 0.06, '#b9bdc1', 'metal'); }],
@@ -1336,7 +1343,7 @@ function lmShops(K, litPatch) {
   LMM.shFar = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-far', s => { litPatch(s); farPatch(s); });
   KS.det = new LMB(); const far = new LMB(), all = [KS.det, ...builders(K)], was = mark(all);
   for (const S of SHOPS) {
-    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else if (S.model === 'depo') depoStore({ K, KS, CT, flat }, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
+    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else if (S.model === 'depo') depoStore({ K, KS, CT, flat }, p); else if (S.model === 'ksenukai') ksenukaiStore({ K, KS, CT, flat }, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
       let r = new Float32Array(S.o.flat()); if (area2(r) < 0) r = reversed(r);
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
