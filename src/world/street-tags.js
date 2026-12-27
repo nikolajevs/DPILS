@@ -176,10 +176,10 @@ const TAGS = [
      works by the railway at the kerb (sidewalk=right). front: how far from the middle the fences of the houses stand, on the
      right of the way and on its left (tools/fences.mjs). The lamps stand on the side away from the tram */
   [911409165, 163.2, -793.4, 276.3, -684.1, { noWalk: true, kerb: true, hw: 3.2, lamps: -1, front: [9.6, 10.6] }],
-  [911409166, 276.3, -684.1, 419.2, -543.2, { rural: true, gravel: true, hw: 2.9, tol: 0.04, front: [8.7, 11.6] }],
-  [0, 188.6, -512.3, 311.6, -645.3, { rural: true, gravel: true, hw: 2.6, tol: 0.04, front: [7.2, 7.2] }],   // Aglonas, Neretas and Aizputes iela, which end in it: sand too
-  [107431476, 226.3, -458.2, 409.6, -656.6, { rural: true, gravel: true, hw: 2.6, tol: 0.04, front: [7.2, 7.2] }],
-  [107423191, 402.5, -559.7, -8, -133, { rural: true, gravel: true, hw: 2.6, tol: 0.04, front: [7.2, 7.2] }],
+  [911409166, 276.3, -684.1, 419.2, -543.2, { rural: true, gravel: true, hw: 2.9, front: [8.7, 11.6] }],
+  [0, 188.6, -512.3, 311.6, -645.3, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],   // Aglonas, Neretas and Aizputes iela, which end in it: sand too
+  [107431476, 226.3, -458.2, 409.6, -656.6, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],
+  [107423191, 402.5, -559.7, -8, -133, { rural: true, gravel: true, hw: 2.6, front: [7.2, 7.2] }],
   [25999083, 419.2, -543.2, 673.8, -303.8, { noWalk: true, kerb: true, hw: 3.4, centre: true, lamps: -1, front: [9.4, 11.2] }],
   [40338941, 851.9, -136.8, 673.8, -303.8, { noWalk: true, kerb: true, hw: 3.4, lamps: 1, front: [8.1, 13.4] }],
   [128079932, 1056.5, 59.2, 851.9, -136.8, { noWalk: true, kerb: true, hw: 3.4, lamps: 1, front: [8.1, 13.4] }],

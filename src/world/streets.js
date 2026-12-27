@@ -1067,7 +1067,7 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, l.tol || tag0?.tol || 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
+    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
     if (decks.has(li) && cls !== 8 && dp.length >= 4) dp = lapEnds(dp, 0.06);   // over the street at its ends: the ground showed through the hair of a gap between the two
     const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
     if (sm) dp = sm.p;

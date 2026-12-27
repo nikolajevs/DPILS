@@ -46,7 +46,6 @@ function vkWalk(l) {
   const p = l.pts; if (l.cls !== 6 || l.lay !== undefined || p[0] < 120 || p[0] > 1700 || p[1] < -860 || p[1] > 740) return;
   let s0 = Infinity, s1 = -Infinity, d = 0; for (let i = 0; i < p.length; i += 2) { const q = along(p[i], p[i + 1]); if (Math.abs(q[1]) > REACH) return; s0 = Math.min(s0, q[0]); s1 = Math.max(s1, q[0]); d += 2 * q[1] / p.length; }
   const m = (s0 + s1) / 2, w = s1 - s0 > 4 ? WALKS.find(w => m >= w[0] && m <= w[1] && Math.sign(d) === w[2]) : null;   // a short one leads across the verge to a crossing
-  l.tol = 0.04;   // cut finer than the other paths (densify, src/world/terrain.js): a path over the crest of a slope sank under the grass
   l.hw = w ? w[3] : 0.9; l.lay = w && w[4] ? SLAB : FLAT; l.col = w && w[4] ? PAVERS : ASPHALT;
 }
 /* What is paved besides, laid by the streets in the same way: from (s, d) to (s, d), half its width, the pattern and the colour. The
@@ -56,7 +55,15 @@ const PATHS = [
   [[471, -5.2], [499, -5.2], 1.7, 9, '#85796b'],   // the slope of cobbles under 34
   [[1467, -11.6], [1508.5, -11.6], 3.4, 8, '#7d7e7a'], [[1514, -11.6], [1552.5, -11.6], 3.4, 8, '#7d7e7a'], [[1569, -11.6], [1662, -11.6], 3.4, 8, '#7d7e7a'],   // the market before the pavilions
 ];
-const vkPaths = () => PATHS.map(p => { const pts = p.filter(Array.isArray), [hw, lay, col] = p.slice(pts.length); return { cls: 6, pts: pts.flatMap(([s, d]) => at(s, d)), hw, lay, col, tol: 0.04 }; });
+const vkPaths = () => PATHS.map(p => { const pts = p.filter(Array.isArray), [hw, lay, col] = p.slice(pts.length); return { cls: 6, pts: pts.flatMap(([s, d]) => at(s, d)), hw, lay, col }; });
+
+/* Walks and sand get no clearance of their own over the drawn ground, whose chords stand up to 0.35 m over the hollows: grass
+   showed through them in patches. Under this street and the sandy ones that end at it the ground is lowered as under asphalt.
+   CLEAR: [x, z, half a square], for startDepth of src/world/ground.js */
+const CLEAR = [AXIS, [[188.6, -512.3], [311.6, -645.3]], [[226.3, -458.2], [409.6, -656.6]], [[402.5, -559.7], [-8, -133]]].flatMap(line => line.slice(1).flatMap(([x, z], i) => {
+  const [ax, az] = line[i], n = Math.ceil(Math.hypot(x - ax, z - az) / 90);
+  return Array.from({ length: n }, (_, k) => [ax + (x - ax) * (k + 0.5) / n, az + (z - az) * (k + 0.5) / n, Math.max(Math.abs(x - ax), Math.abs(z - az)) / n / 2 + 15]);
+}));
 
 /* The market before the pavilions, opposite Valkas iela 3 and 1: tables of dark red laths on frames of steel, in rows behind the
    hedge, bare on the pictures of March 2020; tents and umbrellas over some of them as on the orthophoto of a summer day.
@@ -73,4 +80,4 @@ const MAST = [1686.4, 9.4, 4.2, -1];
    server (server/world.mjs) put it up from here */
 const vkSolids = () => tables().map(([s, d]) => [...at(s - TABLE.half + 0.1, d), ...at(s + TABLE.half - 0.1, d), TABLE.deep, TABLE.h]);
 
-export { AXIS, LENGTH, MAST, PATHS, TABLE, TENTS, UMBRELLAS, WALKS, along, at, mid, tables, vkPaths, vkSolids, vkWalk };
+export { AXIS, CLEAR, LENGTH, MAST, PATHS, TABLE, TENTS, UMBRELLAS, WALKS, along, at, mid, tables, vkPaths, vkSolids, vkWalk };

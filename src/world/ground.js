@@ -17,6 +17,7 @@ import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
 import { VB, vbP } from './bridge-vienibas.js';
 import { UP } from './underpass.js';
 import { RING_AREAS } from './roundabouts.js';
+import { CLEAR } from '../landmarks/valkas-street.mjs';
 import { scene } from '../render/renderer.js';
 import { Tris, letGo, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause, rest } from '../core/pause.js';
@@ -393,7 +394,7 @@ async function startDepth() {
     const mt = o.material; if (!o.isMesh || !(o.renderOrder > -50 && o.renderOrder < -29.5) || o.renderOrder === -40 || !o.geometry.index || !mt || Array.isArray(mt) || mt.colorWrite === false || mt.transparent || mt === M_MARK) return;   // the markings lie on the asphalt and the sidewalks, which have lowered the grid under them
     const e = o.matrixWorld.elements; list.push({ pos: o.geometry.attributes.position.array, index: o.geometry.index.array, ox: e[12], oy: e[13], oz: e[14], asph: mt === M_ASPH || o.userData.clear === true });   // clear: a paved street that lies on the ground itself, as the asphalt does (Rīgas iela)
   });
-  sagging = sagOf(list, baseSurf && BASESUB, RING_AREAS); baseSurf = null;
+  sagging = sagOf(list, baseSurf && BASESUB, [...RING_AREAS, ...CLEAR]); baseSurf = null;
 }
 // told(): the sums beside the page are done
 async function groundDepth(told) {
