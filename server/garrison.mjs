@@ -5,7 +5,8 @@
 import { lmW } from '../src/landmarks/frame.mjs';
 import { FORT_CIRCLE } from '../src/fortress/fort-circle.mjs';
 import { KON } from '../src/fortress/konstantin.mjs';
-/* max, share: so many guards, but no more than this share of the bots of the server. backMs: a guard who falls comes back
+/* max, share: so many guards, but no more than this share of the bots the server was asked for. Players push out the other
+   bots, never a guard (game.mjs: spareBot, clearAround). backMs: a guard who falls comes back
    later than others: whoever clears a gate has it for a while. A guard who notices an enemy calls the `help` nearest free
    ones within `call` metres, once in callMs. reliefMs: whoever has stood so long is relieved by the next patrol that comes
    by and goes the rounds in its stead. stop: how long a patrol stops at a station; v: its pace, m/s */

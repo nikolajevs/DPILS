@@ -139,6 +139,7 @@ const HOLD = [null,
   { grip: [-0.034, -0.066, -0.025], fore: [0.034, -0.02, 0.33], shift: [0, 0, 0] },   // SCAR-L: the pistol grip, the left hand under the handguard
   { grip: [-0.034, -0.07, -0.015], fore: [0.034, -0.02, 0.29], shift: [0, 0, 0] },   // AR-15: the pistol grip, the left hand under the handguard ahead of the ACOG
   { grip: [-0.034, -0.045, -0.03], fore: [0.034, -0.065, 0.44], shift: [0, 0, 0], draw: [0, 0, -0.07] },   // RG-6: its short pistol grip; the left hand round the vertical fore grip ahead of the drum, far out as the shotgun's pump
+  { grip: [-0.034, -0.02, -0.02], fore: [0.034, 0.0, 0.42], shift: [0, 0, 0.02] },   // the musket of the fortress guard (avatar.js only): round the wrist of the stock, the left hand under the barrel
 ];
 const GIVE = 0.1;   // how far the left shoulder may come forward after the hand (metres)
 const V3 = a => new THREE.Vector3(...a);

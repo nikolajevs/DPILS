@@ -501,6 +501,18 @@ function muzzleSmoke(x, y, z, d, heat = 0) {
   puff(x, y, z, d[0] * 0.7 + rnd(-0.1, 0.1), 0.35, d[2] * 0.7 + rnd(-0.1, 0.1), 0.5, 0.05, 0.22, 0xb9b9b9, 0.22, 0.15);
 }
 
+// black powder: the shot of a musket (the guard of the fortress) hides its muzzle in a white cloud that rolls out along the
+// barrel, slows at once and hangs in the air; a small one jumps up from the pan of the lock. d: along the barrel, unit
+function powderSmoke(x, y, z, d) {
+  const c = lit(0xe4e2dc);
+  for (let i = 0; i < 9; i++) {
+    const k = i / 8, v = 0.5 + 1.5 * k, at = 0.1 + 0.9 * k;
+    puff(x + d[0] * at + rnd(-0.08, 0.08), y + d[1] * at + rnd(-0.06, 0.08), z + d[2] * at + rnd(-0.08, 0.08),
+      d[0] * v + rnd(-0.2, 0.2), rnd(0.08, 0.3), d[2] * v + rnd(-0.2, 0.2), rnd(1.6, 3.2), rnd(0.18, 0.3), rnd(1.1, 1.9), c, rnd(0.3, 0.45), 0.03);
+  }
+  for (let i = 0; i < 2; i++) puff(x - d[0] * 1.1, y - d[1] * 1.1 + 0.05, z - d[2] * 1.1, rnd(-0.15, 0.15), rnd(0.5, 0.9), rnd(-0.15, 0.15), rnd(0.7, 1.2), 0.06, 0.5, c, 0.35, 0.1);
+}
+
 /* ---------- the frame ---------- */
 function tickFx(dt) {
   tickGlass(dt);
@@ -636,4 +648,4 @@ function fxSamples() {
   return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells, puffs];
 }
 
-export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke };
+export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke };

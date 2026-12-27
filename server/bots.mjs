@@ -16,7 +16,7 @@
    fire ladder (ladders.js at the root) onto a flat roof, holds its edge crouched
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
-import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, MUSKET, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 import { GUARD } from './garrison.mjs';
 import { byRound } from './gunplay.mjs';
 import { CAR_SPEC, carVel } from './vehicles.mjs';
@@ -344,7 +344,7 @@ export function createBrain(g) {
   }
   // the rounds of a gun at hand: its reserve and the boxes of it in the pack (a reload opens them, game.mjs openAmmo)
   const spare = (p, w) => p.reserve[w] + p.pack.filter(k => k === ammoKey(w)).length * AMMO_BOX[w];
-  const lowAmmo = p => spare(p, p.wep) <= 0 || g.WEAPONS.reduce((a, W, i) => a + (W.launcher ? 0 : spare(p, i)), 0) < 40;   // the launcher's rounds are not the bots' ammo
+  const lowAmmo = p => (p.musket ? false : spare(p, p.wep) <= 0 || g.WEAPONS.reduce((a, W, i) => a + (W.launcher ? 0 : spare(p, i)), 0) < 40);   // the launcher's rounds are not the bots' ammo
   // a pickup the bot wants and can reach: a kit when hurt and the belt not full, ammo when dry, a grenade when the belt
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
@@ -1266,7 +1266,7 @@ export function createBrain(g) {
     // or one he calls for
     if (b.gl && b.gl.pt) glDone(p, now);
     if (b.gl || glWant(p, q, dist, now, L)) { if (glFire(p, q.x, feetOf(q), q.z, now, L)) return; }
-    const w = p.wep, W = g.WEAPONS[w];
+    const w = p.wep, W = p.musket ? g.wepOf(p, w) : g.WEAPONS[w];
     if (now < b.switchAt || W.launcher) return;   // still bringing the new gun up (the launcher put away)
     // a grenade at a cluster of enemies (or now and then at one), never into one's own feet
     if (L.nades && p.nades > 0 && dist > 10 && dist < 28 && now - p.lastNade > NADE.cooldownMs) {
@@ -1286,7 +1286,7 @@ export function createBrain(g) {
     const dx = q.x - p.x, dz = q.z - p.z, dy2 = aimY - p.y, d3 = Math.hypot(dx, dy2, dz);
     // the hit is judged at the click (the bullet only delays the damage), so no lead is needed — but the bullet falls, so
     // the aim is lifted by its drop. Crouching steadies it, moving and a dodge hop spoil it; the machine gun is hard to hold on the move.
-    const sig = L.sigma * (1 + 0.8 * Math.max(0, 1 - (b.tExpo ?? 1) / 0.6)) * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
+    const sig = L.sigma * (1 + 0.8 * Math.max(0, 1 - (b.tExpo ?? 1) / 0.6)) * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (p.musket ? MUSKET.spread * 0.5 : w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
     const hold = bulletDrop(d3, W.vel || 560, W.drag || 0);   // the same arc the server flies (combat.mjs, drag included): aim this much above the target
     const rays = [];
     for (let i = 0; i < W.pellets; i++) {

@@ -117,6 +117,11 @@ export const WEAPONS = [
   // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
   { name: 'РГ-6', mag: 6, gapMs: 300, pellets: 0, dmg: 0, head: 0, range: 0, vel: GL_VEL, drag: 0, pen: 0, launcher: true },
 ];   // mag: the magazine size (keep src/game/mp.js in step); the reserve and the reload time are below
+// The flintlock of the fortress guard (garrison.mjs, model fp_musket, CC BY 4.0, models/README.md); no player has one. In
+// the messages it goes as the sniper rifle (w: its ball flies by that one's numbers) marked mus, where the name, the sound
+// or the smoke is another's. One heavy ball and a long reload; spread: how much wider than a rifle's a bot's aim is, so
+// past a hundred metres it seldom hits
+export const MUSKET = { w: 2, name: 'Мушкет', mag: 1, dmg: 68, head: 150, range: 220, pen: 0.3, thru: false, reloadMs: 6000, spread: 1.7, rounds: 60, hear: 450 };
 // a bullet through a body: it keeps `keep` of its speed (times 0.62: ~38 % of the damage), tumbles and is spent `far`
 // metres on; one slower than `minF` of its muzzle speed stays in the first body
 export const THRU = { keep: 0.62, far: 25, minF: 0.45 };
