@@ -30,8 +30,8 @@ function* dressWalls(B, plan, fy, edges, holes) {
       }
       a = b; z = q; if (end) break; if (pause(6)) yield;
     }
-    // the posters
-    for (let s = 1.5; s < l.L - 1.4;) {
+    // the posters (of food and clothes: none in a builders' store)
+    for (let s = 1.5; !plan.diy && s < l.L - 1.4;) {
       const [cx, cz] = at(s, 0.5), [ix, iz] = at(s, 0.6), wide = rnd(plan.id + 3, no + Math.round(s * 7)) < 0.6, w = wide ? 1.05 : 0.62, me = { cx, cz, ux: l.ux, uz: l.uz, ha: w + 0.12, hb: 0.42 };
       const back = store && (cx - door.x) * -door.nx + (cz - door.z) * -door.nz > store.v;
       if (back || !pip(ix, iz, plan.inner) || l.H.some(h => h.s1 > s - w - 0.2 && h.s0 < s + w + 0.2) || things.some(q => q !== l.own && touch(me, q, 0))) { s += 0.6; if (pause(1)) yield; continue; }
