@@ -75,12 +75,14 @@ async function probeRenderer(browser) {
 /* The game takes the mouse when a fight begins (requestPointerLock). A headless Chromium on Windows takes the real one then:
    it shuts the cursor of whoever sits at the machine into the rectangle of a window nobody sees, and Windows keeps it there
    even after the browser is killed (27.12.2026, tools/bench.mjs). So no page of the tools gets it: the page is told that it
-   has the lock, with the event that goes with it, and the cursor stays free. Runs in the page before its own scripts. */
+   has the lock, with the event that goes with it, and the cursor stays free. The clipboard is the owner's too: what a page
+   copies is kept in window.__copied. Runs in the page before its own scripts. */
 function freeMouse() {
   let held = null; const tell = to => { if (held !== to) { held = to; setTimeout(() => document.dispatchEvent(new Event('pointerlockchange'))); } };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
   Element.prototype.requestPointerLock = function () { tell(this); return Promise.resolve(); };
   Document.prototype.exitPointerLock = () => tell(null);
+  if (navigator.clipboard) navigator.clipboard.writeText = async t => { window.__copied = t; };
 }
 function guard(b) {
   const context = b.newContext.bind(b);

@@ -17,7 +17,8 @@ import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, VIEW, camera, renderer, scene } from '../render/renderer.js';
 import { frameSize } from '../render/frame-size.mjs';
-import { gpuBegin, gpuEnd, paceFull, paceMark } from '../render/gputime.js';
+import { paceFull, paceMark } from '../render/gputime.js';
+import { PART, REC, cardBegin, cardEnd, part } from '../render/parts.js';
 import { ORDER } from '../render/order.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
@@ -64,6 +65,7 @@ function frame(now, loop = true) {
     due = (now - due > iv ? now : due) + iv;
   }
   const t0 = performance.now();   // CPU frame time: everything below, up to perfSample
+  if (REC.on) { REC.frame(now); part(PART.game); }   // a record of the fight (frame-record.js)
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000), now); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) { if (driving()) carDrive(dt); else step(dt); } }   // at the wheel the car moves the player (vehicles.js)
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
@@ -91,19 +93,20 @@ function frame(now, loop = true) {
   if (Math.abs(camera.far - (far + 100)) > 20 || Math.abs(camera.near - near) > near * 0.05) { camera.far = far + 100; camera.near = near; camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position); detailEye(camera.position);   // the 1 m detail of the ground fades out far from the eye (src/world/terrain.js)
   updateSun();
-  const b0 = performance.now();
-  if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); }
+  const b0 = performance.now(); part(PART.build);
+  if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); REC.lod = true; }
   lazyTick();   // the yards and the fences near the eye, a few milliseconds a frame (src/landmarks/lazy-tiles.js)
   // STATE.still: only the tools set it (tools/quick.mjs), a frame then costs seconds and is drawn when a picture is asked for
   const gpuMeasure = STATE.started;   // GPU frame time (gputime.js): only while the HUD is live — during the build and the intro three streams textures, and the counter is hidden anyway
-  if (gpuMeasure) gpuBegin();
+  part(PART.prep); if (gpuMeasure) cardBegin();
   const d0 = performance.now();
-  try { if (!STATE.still) renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
-  const drawMs = performance.now() - d0;
+  try { if (!STATE.still) renderFrame(); } finally { if (gpuMeasure) cardEnd(); }
+  const drawMs = performance.now() - d0; part(PART.screen);
   camera.updateMatrixWorld(); updateTags(); mpLabels();
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
   if (!STATE.still) paceMark(performance.now() - t0);
   perfSample(performance.now() - t0, drawMs, Math.max(0, ORDER.chosen - d0), d0 - b0);
+  if (REC.on) { part(-1); REC.done(performance.now() - t0); }
 }
 
 export { clock, frame, resize };

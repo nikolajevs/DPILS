@@ -3,6 +3,7 @@ import { POST, U, camera, renderer, scene } from './renderer.js';
 import { OCC } from './occlusion.js';
 import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
 import { EDGE_VERT } from './materials.js';
+import { PART, REC, kindOf, part } from './parts.js';
 import { meet } from './uploads.js';
 import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } from './order-list.mjs';
 
@@ -82,6 +83,7 @@ if (ORDER.able) {
   // the materials are shared, the places are not: the stencil is set draw by draw, walking along the list with three
   renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
     let mark = NONE, place = 0;
+    if (REC.on && OCC.main && cam === camera) part(material === WIPE.material || material === CORE ? PART.ground : kindOf(object, material, camera));
     if (ORDER.on && OCC.main && sc === scene && cam === camera) {
       const q = list.opaque; let i = at;
       while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;

@@ -33,6 +33,7 @@ import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { PART, part } from './parts.js';
 import { unitsFrame } from './units.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
@@ -510,9 +511,10 @@ function renderFrame() {
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   ppTargets();
+  part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
-  grassFrame(q.grass);
-  renderer.setRenderTarget(PP.rt); renderCity();
+  part(PART.grass); grassFrame(q.grass);
+  part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
