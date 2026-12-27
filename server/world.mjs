@@ -322,7 +322,26 @@ export function loadWorld() {
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
   // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress): the map of the water decides there
   const lowLand = [...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
-  function walkable(x, z) {
+  /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
+     the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
+  const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);
+  function nearSolid(x, z) {
+    const i = Math.floor(x / 4), j = Math.floor(z / 4), k = (i + NS / 2) * NS + j + NS / 2; if (i < -NS / 2 || i >= NS / 2 || j < -NS / 2 || j >= NS / 2) return true;
+    if (nearHouse[k]) return nearHouse[k] === 1;
+    const x0 = i * 4 - BODY, z0 = j * 4 - BODY, x1 = x0 + 4 + 2 * BODY, z1 = z0 + 4 + 2 * BODY; let hit = false;
+    for (const [a, c] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (const b of grid.get(cell(a, c)) || []) if (!(b.base > 0) && b.bb[0] <= x1 && b.bb[2] >= x0 && b.bb[1] <= z1 && b.bb[3] >= z0) { hit = true; break; }
+    nearHouse[k] = hit ? 1 : 2; return hit;
+  }
+  const walkable = (x, z) => openAt(x, z) && !(nearSolid(x, z) && AROUND.some(([dx, dz]) => buildingAt(x + dx, z + dz)));
+  /* does the straight line of a body's middle go through a wall: a house, the wall of a hall (wallCross), a fence. For the
+     steps walkable cannot judge: from a place too near to a wall, and through a door */
+  function wallCut(x0, z0, x1, z1) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.2), S = fences.s; let hit = false;
+    for (let i = 1; i <= n; i++) if (buildingAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return true;
+    for (let k = 0, m = Math.max(1, Math.ceil(L / 12)); k < m && !hit; k++) { const t = (k + 0.5) / m; fences.near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, L / m / 2, i => { hit ||= segX(x0, z0, x1, z1, S[6 * i], S[6 * i + 1], S[6 * i + 2], S[6 * i + 3]); }); }
+    return hit || wallCross(x0, z0, x1, z1);
+  }
+  function openAt(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
@@ -368,8 +387,8 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, swimmable, wallCross, wallCut, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
-  city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), fences: F, city }; };
+  city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;
 }

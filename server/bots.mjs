@@ -107,11 +107,16 @@ const NODES = 30000, TURN_NODES = 20000, FRESH = 3000;
    round the origin (±4 km; the city is ±3.5 km), nothing beyond is free. NODE_AT, the node of a cell in the search that
    runs now, is one for the process: the searches run one at a time, and a value under the search's own base is left over
    from an earlier one. */
+const GAIT = 0.5;   // m: the places a body's way is looked at are no farther apart
 const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR = 4, TIGHT = 8;
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
-const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = new Uint8Array(SIDE * SIDE)); return c; };
+const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = { cells: new Uint8Array(SIDE * SIDE), edges: new Uint8Array(SIDE * SIDE) }); return c; };
+/* The steps between the cells, judged once too: a fence or a wall may stand between two free cells, or slip between the
+   samples of one. EDGE[(di + 1) * 3 + dj + 1]: the bit of the step from a cell to its neighbour, −1 when the neighbour keeps
+   it (a step is the same both ways); the low four bits of edges say it is judged, the high four that it is shut */
+const EDGE = [-1, -1, -1, -1, -1, 0, 1, 2, 3];
 let NODE_AT = null, nodeBase = 1;
 
 // g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, spares(a, b), WEAPONS,
@@ -158,11 +163,13 @@ export function createBrain(g) {
   }
   const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
   const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
-  const cells = gridOf(world); let fresh = 0;   // fresh: the cells judged by this search
+  const { cells, edges } = gridOf(world); let fresh = 0;   // fresh: the cells judged by this search
+  const stand = world.openAt || world.walkable;   // the point alone, without the room of a body round it: the corners of a cell
+  const corner = (x, z) => stand(x, z) || wet(x, z);
   function judge(i, j, k) {
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
     if (dp) v = world.walkable(dp[0], dp[1]);
-    else v = standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
+    else v = standOrSwim(x, z) && corner(x + h, z + h) && corner(x - h, z + h) && corner(x + h, z - h) && corner(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
     fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? dp[3] ? DOOR | TIGHT : DOOR : 0);
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
@@ -173,14 +180,37 @@ export function createBrain(g) {
   }
   const cellFree = (m, i, j) => inGrid(i, j) && (m.roam || within(m, i, j)) && (cellAt(i, j) & 3) !== SHUT;
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
-  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return !(world.wallCross && world.wallCross(x0, z0, x1, z1)); };
+  // a body can walk the straight line: no wall across it, and every GAIT metres a place to stand on. A wall keeps a body 0.35 m
+  // off on both sides (a fence 0.55): none fits between two samples. Most lines fail at the coarse look, so it goes first
+  const lineFree = (x0, z0, x1, z1, on = world.walkable) => {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2), m = Math.ceil(d / GAIT);
+    for (let i = 1; i < n; i++) if (!on(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+    if (world.wallCross && world.wallCross(x0, z0, x1, z1)) return false;
+    for (let i = 1; i < m; i++) if (!on(x0 + (x1 - x0) * i / m, z0 + (z1 - z0) * i / m)) return false;
+    return true;
+  };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
+  // the cell a route from (x, z) starts in: the nearest free one with no wall between, else the nearest free one
+  function startCell(x, z) {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = null, bd = 1e9;
+    for (let r = 0; r <= 2 && !best; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !cellOK(i + di, j + dj)) continue;
+      const [a, b] = spot(i + di, j + dj), d = Math.hypot(a - x, b - z); if (d < bd && lineFree(x, z, a, b, standOrSwim)) { bd = d; best = [i + di, j + dj]; }
+    }
+    return best || nearestFree(i, j);
+  }
   // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
   // a way through the rooms of a large house (tight: src/landmarks/hand-plans.mjs) has walls on both sides of it: a step to or from one must not cross any
   const spot = (i, j) => DOORS.get(cellKey(i, j)) || [i * CELL + CELL / 2, j * CELL + CELL / 2];
-  const crossed = (i, j, a, b) => { const p = spot(i, j), q = spot(a, b); return world.wallCross(p[0], p[1], q[0], q[1]); };
-  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !((cellAt(i, j) | cellAt(i + di, j + dj)) & TIGHT && crossed(i, j, i + di, j + dj)) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
+  function shut(i, j, di, dj) {   // the step crosses a wall or a fence
+    const e = EDGE[(di + 1) * 3 + dj + 1]; if (e < 0) return shut(i + di, j + dj, -di, -dj);
+    const k = cellKey(i, j), v = edges[k]; if (v & 1 << e) return !!(v & 16 << e);
+    const [ax, az] = spot(i, j), [bx, bz] = spot(i + di, j + dj), door = (cellAt(i, j) | cellAt(i + di, j + dj)) & DOOR;   // through a door the jambs are nearer than a body likes: only what stands across counts
+    const no = door && world.wallCut ? world.wallCut(ax, az, bx, bz) && !wet(bx, bz) : !lineFree(ax, az, bx, bz, standOrSwim);
+    edges[k] |= (no ? 17 : 1) << e; return no;
+  }
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && !shut(i, j, di, dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)) || !!(cellAt(i, j) & cellAt(i + di, j + dj) & DOOR));
   // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
   // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
   const POCKET = 1500;
@@ -225,7 +255,7 @@ export function createBrain(g) {
   let spent = 0;   // the nodes the searches of this planning turn went through (TURN_NODES)
   function search(m, sx, sz, gx, gz) {
     fresh = 0;
-    const s0 = nearestFree(Math.floor(sx / CELL), Math.floor(sz / CELL)), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
+    const s0 = startCell(sx, sz), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
     const gi = g0[0], gj = g0[1];
     if (s0[0] !== gi || s0[1] !== gj) {   // a goal in a closed pocket the start is not in: no route, and no search
       const pg = pocketOf(m, gi, gj);
@@ -378,26 +408,36 @@ export function createBrain(g) {
   // a step towards (hx, hz) at speed v: the heading is turned aside until the point ahead can be stood on. Bodies pressed
   // against the bot nudge it apart so a squad does not stack into one man; the wider offsets let it slip round a corner.
   function walk(p, hx, hz, v, dt) {
-    const b = p.bot; let sx = 0, sz = 0;
+    const b = p.bot; let ox = 0, oz = 0;
     v *= g.speedMul ? g.speedMul(p) : 1;   // the Lutheran bell hastens the holding side
     if (wet(p.x, p.z) && (world.waterDepth ? world.waterDepth(p.x, p.z) : 9) > SWIM.sub) v = Math.min(v, v >= SPD.sprint ? SWIM.fast : SWIM.speed);   // afloat: the stroke
     for (const q of g.players.values()) {
       if (q === p || !q.alive) continue;
       const dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz;
-      if (d2 < 1.44 && d2 > 1e-6) { const d = Math.sqrt(d2); sx += dx / d * (1.2 - d); sz += dz / d * (1.2 - d); }
+      if (d2 < 1.44 && d2 > 1e-6) { const d = Math.sqrt(d2); ox += dx / d * (1.2 - d); oz += dz / d * (1.2 - d); }
     }
-    if (b.dodge) { hx = p.x + b.dodge[0] * 10; hz = p.z + b.dodge[1] * 10; v = Math.max(v, DODGE.v); b.stepped = true; } else { hx += sx * 2; hz += sz * 2; }   // out of the way of a car first
+    if (b.dodge) { hx = p.x + b.dodge[0] * 10; hz = p.z + b.dodge[1] * 10; v = Math.max(v, DODGE.v); b.stepped = true; } else { hx += ox * 2; hz += oz * 2; }   // out of the way of a car first
     const want = Math.atan2(hz - p.z, hx - p.x);
     const dm = g.dome;   // the siege's dome: no step across it, in or out (the players are held by the server's 'state' check)
     const dSide = dm ? Math.hypot(p.x - dm.cx, p.z - dm.cz) < dm.r : false;
     const burnt = !!fireAt(p);   // out of the fire, no step goes into it (the bot walks round the patch); in it, any step out will do
-    for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
-      const a = want + off, nx = p.x + Math.cos(a) * v * dt * 2.5, nz = p.z + Math.sin(a) * v * dt * 2.5;
+    // it looks ahead 2.5 steps and turns aside in time; where that much is not free on any side, the step itself will do
+    const step = Math.min(v * dt, Math.max(0.05, Math.hypot(hx - p.x, hz - p.z)));
+    for (const ahead of [v * dt * 2.5, step]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
+      const a = want + off, nx = p.x + Math.cos(a) * ahead, nz = p.z + Math.sin(a) * ahead;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
-      if (standOrSwim(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
+      const sx = p.x + Math.cos(a) * step, sz = p.z + Math.sin(a) * step;
+      if (inArea(nx, nz) && stepFree(p.x, p.z, nx, nz, ahead > step) && (ahead <= step || stepFree(p.x, p.z, sx, sz)) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = sx; p.z = sz; b.moving = true; return; }
     }
     b.moving = false;
+  }
+  // the body can go straight from (x, z) to (nx, nz): every GAIT metres of the way it can stand. One that is too near to a
+  // wall already (a blast, a spawn) may go anywhere but through it, best of all (out) where it can stand
+  function stepFree(x, z, nx, nz, out = false) {
+    if (!standOrSwim(x, z) && world.wallCut) return (!out || standOrSwim(nx, nz)) && (!world.wallCut(x, z, nx, nz) || !!world.buildingAt(x, z));   // in the wall itself: out of it
+    for (let n = Math.ceil(Math.hypot(nx - x, nz - z) / GAIT), i = n; i > 0; i--) if (!standOrSwim(x + (nx - x) * i / n, z + (nz - z) * i / n)) return false;
+    return true;
   }
   // a smoke screen between the eyes hides what is beyond it: the sight line goes through SMOKE.hide metres or more of
   // the screens' dense cores as they stand now (smokeCore of combat.mjs — the page draws the same screen, src/game/nades.js,
@@ -703,6 +743,12 @@ export function createBrain(g) {
     if (b.alert && sparedNow(p, b.alert.id)) { b.alert = null; b.alertCover = null; }
   }
 
+  // the point of the route is passed: within 3 m of it, but the corner is cut only where the way to the next one is free
+  function reached(p, b, at) {
+    const d = Math.hypot(at[0] - p.x, at[1] - p.z), next = b.path[b.pi + 1]; if (d >= 3) return false;
+    if (d < 0.5) return true;
+    return next ? lineFree(p.x, p.z, next[0], next[1], standOrSwim) : !b.lad;
+  }
   // the post of a bot of the garrison: they spread round the garden
   function siegePost(p) { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; return [SIEGE.altar.x + Math.cos(a) * r, SIEGE.altar.z + Math.sin(a) * r]; }
 
@@ -720,7 +766,7 @@ export function createBrain(g) {
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
-      if (!lad && world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
+      if (!lad && world.walkable(nx, nz) && stepFree(p.x, p.z, nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
       const kd = Math.exp(-5 * dt); b.kx *= kd; b.kz *= kd;
       if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
     }
@@ -1002,7 +1048,7 @@ export function createBrain(g) {
         }
         const speed = now - b.threatAt > 5000 ? SPD.sprint : SPD.roam;   // a clear coast: a sprint; near a fight: a jog
         const nx = b.path && b.path[b.pi];
-        if (nx) { walk(p, nx[0], nx[1], (b.lad ? Math.min(speed, SPD.roam) : speed) * (!sg && inFile(p, nx[0], nx[1]) ? 0.45 : 1), dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < (b.lad && b.pi === b.path.length - 1 ? 0.5 : 3)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        if (nx) { walk(p, nx[0], nx[1], (b.lad ? Math.min(speed, SPD.roam) : speed) * (!sg && inFile(p, nx[0], nx[1]) ? 0.45 : 1), dt); if (reached(p, b, nx)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
         // the glance: walking, it looks about now and then — to the side for a moment, then ahead again
         if ((b.glanceT -= dt) <= 0) { b.glanceT = rnd(2.2, 5.5); b.glanceOff = (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.3); b.glanceUntil = now + rnd(500, 1200); }
         if (now < b.glanceUntil) aimYaw += b.glanceOff;
