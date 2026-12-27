@@ -55,4 +55,4 @@ const free = (u, v, r) => boxes.every(o => Math.abs(u - o.u) > o.a + r || Math.a
   g.spawn(p); put(80, -130); out.length = 0; p.protectUntil = clock + 20000; run(BORDER.warnMs + 6000); ok(!got('shot').length, 'nobody is shot under the protection of the spawn'); p.protectUntil = 0;
   run(400); const s = got('shot')[0]; ok(s && Math.hypot(...bdUV(s.o[0], s.o[2])) > 60, 'deep in the wood the shot comes out of the fog', JSON.stringify(s?.o)); g.stop();
 }
-console.log(fail ? `border-test: ${fail} failed` : 'border-test: all passed'); process.exit(fail ? 1 : 0);
+console.log(fail ? `border-test: ${fail} failed` : 'border-test: all passed'); process.exitCode = fail ? 1 : 0;
