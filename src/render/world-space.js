@@ -59,8 +59,9 @@ function kindOf(m) {
   return kind;
 }
 function twin(m, uuid = null, defines = null, baked = false) {
-  const t = Object.create(kindOf(m)); t._of = m; t.id = new THREE.Material().id; t._uuid = uuid; t._defines = defines; t._baked = baked; t._listeners = undefined;
-  return t;
+  // not listed among its keys: what walks through all the page holds (tools/ready.mjs) meets the material itself
+  const own = { _of: m, id: new THREE.Material().id, _uuid: uuid, _defines: defines, _baked: baked, _listeners: undefined };
+  return Object.create(kindOf(m), Object.fromEntries(Object.entries(own).map(([k, value]) => [k, { value, writable: true, configurable: true }])));
 }
 /* The twin that draws meshes with the heights in them, for what no batch draws (src/world/bake.js bakeMesh); baked tells
    the boxes (src/render/culling.js) that nothing lifts it. Its uuid is its own: the programs are asked for by it (./programs.js). */
