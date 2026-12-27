@@ -46,13 +46,17 @@ export function bellyTouch(c, g) {
 }
 
 /* how the touch sounds: sp — how fast the metal goes over the stone (m/s), hard — stone or asphalt, not earth. Pressed
-   harder it is louder, dragged faster louder, higher and brighter; seal — how closed the cabin round the listener is
-   (vehicle-audio.mjs, 0: outside): there it comes through the floor, without its highs */
-export const scrapeOf = (deep, sp, hard, seal = 0) => ({
-  vol: (hard ? 0.7 : 0.45) * Math.min(1, 0.35 + deep / 0.06) * Math.sqrt(Math.min(1, sp / 7)),
-  rate: (hard ? 0.74 : 0.6) + Math.min(0.5, sp / 26),
-  lp: Math.min(12000 - 8800 * seal, hard ? 1500 + 800 * sp : 500 + 60 * sp),
-});
+   harder it is louder, dragged faster louder, higher and brighter; past 13 km/h the stone grows no louder, or it would
+   drown the engine. seal — how closed the cabin round the listener is (vehicle-audio.mjs, 0: outside): there it comes
+   through the floor, without its highs */
+export const scrapeOf = (deep, sp, hard, seal = 0) => {
+  const press = Math.min(1, 0.35 + deep / 0.06);
+  return hard
+    ? { vol: 0.7 * press * Math.sqrt(Math.min(0.52, sp / 7)), rate: 0.84 + Math.min(0.4, sp / 28), lp: Math.min(14000 - 10800 * seal, 5000 + 1500 * sp) }
+    : { vol: 0.45 * press * Math.sqrt(Math.min(1, sp / 7)), rate: 0.6 + Math.min(0.5, sp / 26), lp: Math.min(12000 - 8800 * seal, 500 + 60 * sp) };
+};
+// the blow of the first touch, no louder past 14 km/h
+const blowOf = (deep, sp) => Math.min(0.45, 0.06 + 0.02 * Math.min(4, sp) + 2 * deep);
 const HEARD = 70, SLOWEST = 0.25, AGAIN = 0.35;   // m; m/s; s without a touch after which the next one is a new blow
 
 let hooks = null;
@@ -79,7 +83,7 @@ export function bellyFx(c, g, paved) {
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), x = c.x + fx * T.x - fz * T.z, z = c.z + fz * T.x + fx * T.z;
     const own = hooks.own(c), s = own ? { d: 0, pan: 0 } : hooks.spot(x, T.y, z), far = Math.max(0, 1 - s.d / HEARD) ** 2;
     const hard = T.step || paved(x, z, T.y) > 0, q = scrapeOf(T.deep, sp, hard, own ? hooks.seal(c) : 0);
-    if (t - n.t > AGAIN && sp > 0.8 && far > 0) hooks.thud(Math.min(0.45, 0.06 + 0.02 * sp + 2 * T.deep) * far, Math.min(3000, 500 + 180 * sp) / (1 + s.d * 0.05), s.pan);
+    if (t - n.t > AGAIN && sp > 0.8 && far > 0) hooks.thud(blowOf(T.deep, sp) * far, Math.min(3000, 500 + 180 * sp) / (1 + s.d * 0.05), s.pan);
     n.t = t;
     const name = hard ? 'hard' : 'soft', l = n[name] ??= hooks.loop(ctx, hard ? 'car-scrape' : 'car-gravel', n.f), o = n[hard ? 'soft' : 'hard'];
     n.f.frequency.setTargetAtTime(q.lp / (1 + s.d * 0.04), t, 0.03); n.p.pan.setTargetAtTime(s.pan, t, 0.05);
