@@ -7,7 +7,7 @@ import { terrainH } from '../world/terrain.js';
 import { rest } from '../core/pause.js';
 import { KIND, PATCH, SHUT, VARIANT, townGlass, townWall } from './town-material.js';
 import { TOWN_DEEP, barsOf, panesOf, townPass, townSides } from './town-houses.mjs';
-import { cotRoof, cotTrim } from './town-cottage.js';
+import { cotDormer, cotRoof, cotTrim } from './town-cottage.js';
 import { rowEnds, rowRoof, shopFrame, signMesh, streetExtra, streetTrim, zigzag } from './town-street.js';
 
 /* ---------- the houses inside the fortress and on Rīgas iela, drawn from their descriptions (town-houses.mjs) ----------
@@ -304,9 +304,10 @@ function townTop({ T, ring, id }, B, G, roof) {
     const along = u1 - u0 >= v1 - v0, len = along ? u1 - u0 : v1 - v0, wid = along ? v1 - v0 : u1 - u0, m = Math.floor((len - wid * 0.8) / 15); if (wid < 7) return;
     for (let j = 0; j < m; j++) { const t = (j + 0.5) / m * (len - wid * 0.8) - (len - wid * 0.8) / 2 + (rnd(id, 310 + k * 9 + j) - 0.5) * 4, q = (rnd(id, 330 + k * 9 + j) < 0.5 ? -1 : 1) * 0.9, [x, z] = along ? at((u0 + u1) / 2 + t, (v0 + v1) / 2 + q) : at((u0 + u1) / 2 + q, (v0 + v1) / 2 + t); chim(x, z, 0.7 + 0.6 * rnd(id, 350 + k * 9 + j), 0.62, 1.5, rnd(id, 370 + k * 9 + j) < 0.35 ? '#b9b1a2' : 'brick'); }
   });
-  for (const [x, z, kind, w = 1.7] of r.dorm || []) {
+  for (const [x, z, kind, w = 1.7, wc] of r.dorm || []) {
     let e = null, bd = 9; for (const q of E) { const d = Math.abs((x - q.x1) * q.nx + (z - q.z1) * q.nz), s = (x - q.x1) * q.tx + (z - q.z1) * q.tz; if (s > 0 && s < q.L && d < bd) { bd = d; e = { q, s }; } } if (!e) continue;
     const { q, s } = e, d0 = 1.1, y0 = foot + d0 * rise1, hw = w / 2, P = (a, d, y) => [q.x1 + q.tx * (s + a) - q.nx * d, y, q.z1 + q.tz * (s + a) - q.nz * d], c = hb(r.c || '#85847e'), rise = kind === 'round' ? hw : hw * 0.75, back = (rise + 0.4) / rise1, wood = hb('#4d4238'), M = 10;
+    if (kind === 'box') { cotDormer(q, s, w, { hAt: yAt, top: roof.y, wall: hb(wc || T.wall), kind: info(wc ? KIND.boards : KIND[T.k] ?? KIND.render), roof: c, plain: info(KIND.plain) }, quad); continue; }
     const prof = Array.from({ length: kind === 'round' ? M + 1 : 3 }, (_, k) => { if (kind !== 'round') return [(k - 1) * hw, k === 1 ? rise : 0]; const a = Math.PI * k / M; return [-Math.cos(a) * hw, Math.sin(a) * rise]; });
     quad([P(-hw, d0, y0 - 0.1), P(hw, d0, y0 - 0.1), P(hw, d0, y0 + 0.35), P(-hw, d0, y0 + 0.35)], [q.nx, 0, q.nz], wood, info(KIND.boards), [[0, 0], [w, 0], [w, 0.4], [0, 0.4]]);
     for (let k = 0; k + 1 < prof.length; k++) { const [a, h0] = prof[k], [b, h1] = prof[k + 1], l = Math.hypot(b - a, h1 - h0), nn = [-(h1 - h0) / l, (b - a) / l];

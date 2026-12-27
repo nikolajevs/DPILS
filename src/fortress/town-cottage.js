@@ -91,5 +91,24 @@ function shutters(W, h, d) {
     for (const [lo, hi] of [[h.y0 + f, m - f / 2], [m + f / 2, h.y1 - f]]) W.rect(l + f, r - f, lo, hi, d + 0.05, p);
   }
 }
+/* A dormer of a house of this kind: a front with a window standing on the slope, its cheeks and a flat roof that leans back until
+   it meets the slope. q: the side of the house it faces, s: its middle along it, w: its width; o: hAt (x, z → the height of the
+   roof), top (the ridge), the colours wall and roof with the kinds kind and plain; quad: the drawer of townTop */
+function cotDormer(q, s, w, o, quad) {
+  const at = (a, d) => [q.x1 + q.tx * (s + a) - q.nx * d, q.z1 + q.tz * (s + a) - q.nz * d], P = (a, d, y) => { const [x, z] = at(a, d); return [x, y, z]; }, h = d => o.hAt(...at(0, d));
+  const D = 0.75, y0 = h(D), y1 = Math.min(y0 + 1.55, o.top - 0.15); if (y1 - y0 < 0.7) return;
+  const lean = d => y1 + 0.1 * (d - D); let e = D + 0.4; while (e < 6 && h(e) < lean(e) - 0.02) e += 0.1;
+  const hw = w / 2, N = [q.nx, 0, q.nz], front = (a0, a1, lo, hi, d, c) => quad([P(a0, D - d, lo), P(a1, D - d, lo), P(a1, D - d, hi), P(a0, D - d, hi)], N, c, d ? o.plain : o.kind, [[a0, lo], [a1, lo], [a1, hi], [a0, hi]]);
+  front(-hw, hw, y0 - 0.15, y1, 0, o.wall);
+  for (const k of [-1, 1]) quad([P(k * hw, D, y0 - 0.15), P(k * hw, D, y1), P(k * hw, e, lean(e)), P(k * hw, e, h(e) - 0.15)], [q.tx * k, 0, q.tz * k], o.wall, o.kind, [[0, y0], [0, y1], [e, y1], [e, h(e)]]);
+  // the window: a white frame, the panes and a post in the middle
+  const g = Math.max(0.35, Math.min(0.8, hw - 0.45)), lo = y0 + 0.28, hi = y1 - 0.2, WHITE = hb('#ece9e2'), GLASS = hb('#2c3740'); front(-g - 0.08, g + 0.08, lo - 0.08, hi + 0.08, 0.02, WHITE);
+  for (const [a, b] of g > 0.5 ? [[-g, -0.03], [0.03, g]] : [[-g, g]]) front(a, b, lo, hi, 0.03, GLASS);
+  // the roof with its rim
+  const r = hw + 0.25, f = D - 0.3, T = [P(-r, f, lean(f) + 0.1), P(r, f, lean(f) + 0.1), P(r, e + 0.2, lean(e) + 0.1), P(-r, e + 0.2, lean(e) + 0.1)]; quad(T, [q.nx * 0.1, 0.99, q.nz * 0.1], o.roof, o.plain, [[0, 0], [w, 0], [w, e], [0, e]]);
+  quad([P(-r, f, lean(f) - 0.05), P(r, f, lean(f) - 0.05), P(r, f, lean(f) + 0.1), P(-r, f, lean(f) + 0.1)], N, o.roof, o.plain, [[0, 0], [w, 0], [w, 0.1], [0, 0.1]]);
+  quad([P(-r, f, lean(f) - 0.05), P(r, f, lean(f) - 0.05), P(r, D, lean(D) - 0.05), P(-r, D, lean(D) - 0.05)], [0, -1, 0], o.roof, o.plain, [[0, 0], [w, 0], [w, 0.3], [0, 0.3]]);
+  for (const k of [-1, 1]) quad([P(k * r, f, lean(f) - 0.05), P(k * r, e, lean(e) - 0.05), P(k * r, e, lean(e) + 0.1), P(k * r, f, lean(f) + 0.1)], [q.tx * k, 0, q.tz * k], o.roof, o.plain, [[0, 0], [e, 0], [e, 0.1], [0, 0.1]]);
+}
 
-export { cotRoof, cotTrim, shutters };
+export { cotDormer, cotRoof, cotTrim, shutters };
