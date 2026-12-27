@@ -106,7 +106,7 @@ const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; th
 // time is given in ms by the game (g.slice, game.mjs: more of it in the storm, when all of them run at once; none given: no limit): whoever is cut short tries again at his next
 // turn, and what is judged so far is kept
 // NODES: a search that has not found its goal by then has none to find (the longest found, 830 m round the city, took 20 thousand)
-const NODES = 30000, TURN_NODES = 20000;
+const NODES = 30000, TURN_NODES = 20000, GAIN = 8;   // GAIN, cells: a way cut short is worth going when it leads this much nearer
 
 /* The cells of the routes, 4 m each, judged once and for all: 0 not yet, else DRY or WET (free; its middle on the ground or
    in the water) or SHUT, DOOR when a way through a wall goes by it, and NARROW when there is no room for the whole cell but
@@ -316,8 +316,8 @@ export function createBrain(g) {
     const s0 = startCell(sx, sz), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
     const gi = g0[0], gj = g0[1];
     if (s0[0] !== gi || s0[1] !== gj) {   // a goal in a closed pocket the start is not in: no route, and no search
-      const pg = pocketOf(m, gi, gj), ps = pg && pocketOf(m, s0[0], s0[1]);
-      if (pg !== ps && (m.shut[pg] || m.shut[ps] || m.apart.has(pg + ',' + ps))) return null;
+      const pg = pocketOf(m, gi, gj), ps = partOf(m, at(m, s0[0], s0[1]));   // the part of the start as far as it is known: out of a closed one the search runs dry by itself
+      if (pg && pg !== ps && (m.shut[pg] || m.shut[ps] || m.apart.has(pg + ',' + ps))) return null;
     }
     if (!NODE_AT) NODE_AT = new Int32Array(SIDE * SIDE); else if (nodeBase > 2e9) { NODE_AT.fill(0); nodeBase = 1; }
     const base = nodeBase; let nn = 0, hn = 0;
@@ -326,11 +326,12 @@ export function createBrain(g) {
     const pop = () => { const top = hN[0]; hn--; if (hn) { hF[0] = hF[hn]; hN[0] = hN[hn]; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let mm = c; if (l < hn && hF[l] < hF[mm]) mm = l; if (r < hn && hF[r] < hF[mm]) mm = r; if (mm === c) break; const tf = hF[mm], tn = hN[mm]; hF[mm] = hF[c]; hN[mm] = hN[c]; hF[c] = tf; hN[c] = tn; c = mm; } } return top; };
     const hh = (i, j) => Math.hypot(i - gi, j - gj);
     const st = node(s0[0], s0[1], cellKey(s0[0], s0[1])); nG[st] = 0; push(hh(s0[0], s0[1]), st);
-    let n = 0, goal = -1;
+    let n = 0, goal = -1, near = st, nearH = hh(s0[0], s0[1]) - GAIN;   // near: the node nearest to the goal, once it is GAIN cells nearer than the start
     while (hn && n++ < NODES && !((n & 15) === 0 && late())) {
       const v = pop(); if (nClosed[v]) continue; nClosed[v] = 1;
       const i = nI[v], j = nJ[v], gv = nG[v];
       if (i === gi && j === gj) { goal = v; break; }
+      const h = hh(i, j); if (h < nearH) { nearH = h; near = v; }
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         const ni = i + di, nj = j + dj, nk = cellKey(ni, nj); if ((!di && !dj) || !cellFree(m, ni, nj)) continue;
         const ng = gv + (di && dj ? 1.41 : 1) * ((cells[nk] & 3) === WET ? SWIM_COST : cells[nk] & NARROW ? NARROW_COST : 1);
@@ -340,9 +341,11 @@ export function createBrain(g) {
       }
     }
     nodeBase = base + nn; spent += n;
-    const ps = partOf(m, at(m, s0[0], s0[1])), pg = partOf(m, at(m, gi, gj));
-    if (goal < 0) { if (!hn && ps && pg && ps !== pg) { m.apart.add(pg + ',' + ps); m.apart.add(ps + ',' + pg); } return null; }
-    if (ps && pg && ps !== pg) m.up[ps] = pg;
+    const ps = goal < 0 && !hn ? pocketOf(m, s0[0], s0[1]) : partOf(m, at(m, s0[0], s0[1])), pg = partOf(m, at(m, gi, gj));
+    if (goal < 0 && !hn) { if (ps && pg && ps !== pg) { m.apart.add(pg + ',' + ps); m.apart.add(ps + ',' + pg); } return null; }
+    if (goal < 0 && near === st) return null;
+    if (goal < 0) goal = near;   // cut short, by the time or by NODES: the way as far as it is known, the rest is planned from there
+    else if (ps && pg && ps !== pg) m.up[ps] = pg;
     const way = [];   // from the goal back to the start, with the points the steps go round by
     for (let v = goal, next = null, nextDoor = 0; v >= 0; v = nFrom[v]) {
       const [x, z] = spot(nI[v], nJ[v]), door = cellAt(nI[v], nJ[v]) & DOOR;
@@ -548,13 +551,13 @@ export function createBrain(g) {
     for (const ahead of [Math.max(step, Math.min(v * dt * 2.5, 1.25)), step]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, 3, -3]) {
       const a = want + off, nx = p.x + Math.cos(a) * ahead, nz = p.z + Math.sin(a) * ahead;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
-      if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
       const sx = p.x + Math.cos(a) * step, sz = p.z + Math.sin(a) * step;
+      if (!burnt && (fireAt(p, nx, nz, 0.35) || ahead > step && fireAt(p, sx, sz, 0.35))) continue;
       if (inArea(nx, nz) && stepFree(p.x, p.z, nx, nz, ahead > step) && (ahead <= step || stepFree(p.x, p.z, sx, sz)) && !(g.carAt && g.carAt(nx, nz, p))) {
         b.moving = b.walked = true;
-        // the velocity turns to the new one as fast as ACCEL lets it; where that would run into something, the straight step
+        // the velocity turns to the new one as fast as ACCEL lets it; where that would run into something, and out of a fire, the straight step
         const [ux, uz] = lean(b, Math.cos(a) * step / dt, Math.sin(a) * step / dt, dt), lx = p.x + ux * dt, lz = p.z + uz * dt;
-        if (Math.hypot(lx - sx, lz - sz) > 0.02 && inArea(lx, lz) && stepFree(p.x, p.z, lx, lz) && !(g.carAt && g.carAt(lx, lz, p)) && (burnt || !fireAt(p, lx, lz, 0.35)) && !(dm && (Math.hypot(lx - dm.cx, lz - dm.cz) < dm.r) !== dSide)) { p.x = lx; p.z = lz; }
+        if (!burnt && Math.hypot(lx - sx, lz - sz) > 0.02 && inArea(lx, lz) && stepFree(p.x, p.z, lx, lz) && !(g.carAt && g.carAt(lx, lz, p)) && !fireAt(p, lx, lz, 0.35) && !(dm && (Math.hypot(lx - dm.cx, lz - dm.cz) < dm.r) !== dSide)) { p.x = lx; p.z = lz; }
         else { p.x = sx; p.z = sz; }
         return;
       }
@@ -1148,6 +1151,8 @@ export function createBrain(g) {
         }
         // it has come to the place it set out for: a stop there, unless something is on
         const event = !!(g.storm || sg || hl || (g.nearCargo && g.nearCargo(p)));
+        const short = b.path && b.pi >= b.path.length && b.goal && Math.hypot(b.goal[0] - p.x, b.goal[1] - p.z) > 16;   // the search was cut short of the place: on to it from here
+        if (short && b.goal[3] && !b.lad && !event) { b.path = null; if (!b.guard) b.again = b.goal; b.goal = null; }
         if (b.path && b.pi >= b.path.length && b.goal && b.goal[3] && !b.lad && !event) { b.path = null; if (b.guard && b.goal[3].gate !== undefined) b.rest = guardStop(p, now); else if (Math.random() < REST.share) b.rest = { until: now + rnd(REST.ms[0], REST.ms[1]), next: 0, yaw: p.yaw, pitch: 0 }; b.goal = null; }
         if (b.rest && (now > b.rest.until || event || b.path || now - b.hurtAt < 3000)) b.rest = null;
         if (b.rest && b.guard && b.guard.k === 'post') { const s = world.garrison.posts[b.guard.i]; if (Math.hypot(s.x - p.x, s.z - p.z) > 1) b.rest = null; }   // shoved off his post: back to it
@@ -1189,7 +1194,8 @@ export function createBrain(g) {
           spent = 0;
           for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { 
             const t = k === 0 && (goal || b.again) || waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t;
-            b.again = null; if (!b.path && late()) { if (!goal && !t[2]) b.again = t; break; }   // cut short: the same place next time, the ground on the way is known by then
+            const tried = b.again === t ? b.tries : 0; b.again = null;
+            if (!b.path && late()) { if (!goal && !t[2] && tried < 3) { b.again = t; b.tries = tried + 1; } break; }   // cut short: the same place next time, the ground on the way is known by then
           }
           if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
             const last = b.path && b.path[b.path.length - 1];

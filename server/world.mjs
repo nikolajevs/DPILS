@@ -374,7 +374,7 @@ export function loadWorld({ pageWalls = true } = {}) {
     }
     if (met(fences, x0, z0, x1, z1, 0.55, false) || met(hallSegs, x0, z0, x1, z1, BODY, false) || met(yard, x0, z0, x1, z1, 0.45, true)) return false;
     const ux = (x1 - x0) / L * BODY, uz = (z1 - z0) / L * BODY;
-    for (let n = Math.ceil(L / 0.4), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
+    for (let n = Math.ceil(L / 0.2), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
     return true;
   }
   /* does the straight line of a body's middle go through a wall: a house, the wall of a hall (wallCross), a fence. For the
