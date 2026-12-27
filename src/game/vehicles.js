@@ -43,6 +43,7 @@ import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
 import { farCar, farCarSample, farKind } from './car-far.js';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
+import { bellyFx, bellyInit, endBelly } from './car-belly.mjs';
 import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
@@ -82,7 +83,13 @@ import { onBridge } from '../fortress/works.mjs';
    off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
-function carInit(hooks) { Object.assign(H, hooks); breakdownInit(H); rollInit({ audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), ground: carGround, own: c => c === CAR.me || c === CAR.ride }); }
+function carInit(hooks) {
+  Object.assign(H, hooks); breakdownInit(H);
+  const near = { audio: () => H.audio(), spot: (x, y, z) => H.spot(x, y, z), own: c => c === CAR.me || c === CAR.ride };
+  rollInit({ ...near, ground: carGround });
+  bellyInit({ ...near, paved: tyrePaved, cabin: c => CAR.view && !CAR_SPEC[c.kind].saddle, loop: loopOf,
+    thud: (vol, lp, pan) => { const A = H.audio(); if (A) playSound(A.ctx, A.out, 'car-thud', { vol, lp, pan, rate: 0.85 + Math.random() * 0.25 }); } });
+}
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
@@ -214,7 +221,7 @@ function removeCar(id) {
   if (CAR.ride === c) leaveRide();
   disposeCarLights(c); dropDents(c); hornOff(c); if (CAR.horn === c) CAR.horn = null;
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
-  engineStop(c.eng); c.eng = null; endRoll(c); cars.delete(id); rebuildCrew();
+  engineStop(c.eng); c.eng = null; endRoll(c); endBelly(c); cars.delete(id); rebuildCrew();
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
@@ -992,8 +999,8 @@ const carOutside = () => driving() && !CAR.view;   // the view from behind the c
    before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
    gravel (car-gravel) under the wheels off it as fast as they roll and scrub, the roar of the asphalt at speed; the
    wind past the own car. A knock: the thud of the springs, the clank of the body, a real crash heard from inside a
-   car (car-crash-in). */
-const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349,   // s: one period of each loop (tools/car-sounds.py writes it twice)
+   car (car-crash-in). The floor dragged over a kerb: car-belly.mjs. */
+const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-scrape': 3.2, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349,   // s: one period of each loop (tools/car-sounds.py writes it twice)
   'car-e60-on-5200': 0.59927, 'car-e60-on-6000': 0.84506, 'car-e60-on-6800': 2.43177, 'car-e60-on-7500': 2.41683, 'car-e60-on-8100': 2.41964,
   'car-e60-off-5400': 1.18125, 'car-e60-off-6200': 2.43068, 'car-e60-off-7000': 0.57537 };
 /* the recorded engines (sounds/README.md, CC BY 3.0), each loop at steady revs: [its name, its revs, its level against
@@ -1426,6 +1433,7 @@ function carTick(dt) {
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c);
     placeCarContact(c.contact, c, near);
+    if (near && c.parts) bellyFx(c, c.contact.userData.grid); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);
