@@ -100,7 +100,8 @@ function fortressGround(gates, LAND, site, zero) {
   return { ground, over, top: (x, z) => over(x, z) ? Math.max(ground(x, z), exact(x, z, 1e3)) : ground(x, z), stops: fortStops(), ways: gateWays(), solid: inGateHouse };
 }
 
-export function loadWorld() {
+// pageWalls false: without the walls only the page has (tools/page-walls.mjs, which finds them)
+export function loadWorld({ pageWalls = true } = {}) {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes, shops } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
   const file = b => { const bb = b.bb; B.push(b); for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); } return b; };
@@ -303,6 +304,10 @@ export function loadWorld() {
   // walks round them, as a player is stopped by them (src/landmarks/parks.js, olympic-center.js)
   for (const [ax, az, bx, bz] of parkWalls(PK)) yard.add(ax, az, bx, bz, PARK_WALL.half, 0);
   fences.add(...OC_RAIL, 0, 0);
+  // the walls that only the models of the page put up: porches, shelters of the stops, landmarks, rails of the junction
+  // (page-walls.json, written by tools/page-walls.mjs). They stand in the way of the bots, not of the bullets
+  const ofPage = new SegGrid(20);
+  if (pageWalls) { const P = JSON.parse(read('server/page-walls.json')); for (let k = 0; k < P.length; k += 5) { const w = P.slice(k, k + 5).map(v => v / 100); yard.add(...w, 0); if (Math.hypot(w[2] - w[0], w[3] - w[1]) > 0.3) ofPage.add(...w, 0); } }
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
@@ -378,6 +383,7 @@ export function loadWorld() {
     const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.2), S = fences.s; let hit = false;
     for (let i = 1; i <= n; i++) if (buildingAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return true;
     for (let k = 0, m = Math.max(1, Math.ceil(L / 12)); k < m && !hit; k++) { const t = (k + 0.5) / m; fences.near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, L / m / 2, i => { hit ||= segX(x0, z0, x1, z1, S[6 * i], S[6 * i + 1], S[6 * i + 2], S[6 * i + 3]); }); }
+    ofPage.near((x0 + x1) / 2, (z0 + z1) / 2, L / 2, i => { const P = ofPage.s; hit ||= segX(x0, z0, x1, z1, P[6 * i], P[6 * i + 1], P[6 * i + 2], P[6 * i + 3]); });
     return hit || wallCross(x0, z0, x1, z1);
   }
   function openAt(x, z) {
