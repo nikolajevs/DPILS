@@ -17,11 +17,11 @@ import { boxRing, edges, holds, slopeY, voidHouse } from '../landmarks/void-kit.
    narthex, the pulpit on the left, the chancel with the high altar in the apse. The stairs to the loft, the chapels behind the
    piers and the two sacristies are laid out by the windows: no plan of the house was found. */
 const ID = 9610, F = [-1274.15, 1115.3, -0.5095, -0.8606];
-const FL = 2.7, LO = 6.8, CH = 3.18, TER = 2.53, YARD = 2.05;   // the floors: the church, its loft, the chancel; the terrace before it, the ground round it
+const FL = 2.7, LO = 6.8, CH = 3.14, TER = 2.53, YARD = 2.05;   // the floors: the church, its loft, the chancel; the terrace before it, the ground round it
 const CU = 17.3, RC = 5.4, SQ = 5.6, SP = 8.4, AISLE = 10.2;   // the middle of the dome, half the width of the vaults, of the square under the dome (= the radius of the drum); where the vaults spring, the ceiling of the aisles
 const DRUM = 19.6, RISE = 4.6, AP = 32, AX = 30.4, AR = 8.07;   // the inside: where the dome springs, how high it is; the apse: its middle inside, outside, its radius outside
 const W = 13.65, P0 = -5.6, PV = 7.9, WALL = 5, BACK = 29.2, CW = 7.6, SAC = 13.4, SU = 33.1;   // the outline: half its width, the front and half the width of the portico, the wall behind the porch, the end of the aisles, half the width of the chancel, of the sacristies, their end
-const PORCH = 9.2;   // the ceiling of the porch
+const PORCH = 10;   // the ceiling of the porch
 
 const arc = Array.from({ length: 15 }, (_, i) => { const a = Math.asin(CW / AR) * (i / 7 - 1); return [AX + AR * Math.cos(a), AR * Math.sin(a)]; });
 const OUTER = [[P0, -PV], [0, -PV], [0, -W], [BACK, -W], [BACK, -SAC], [SU, -SAC], ...arc, [SU, SAC], [BACK, SAC], [BACK, W], [0, W], [0, PV], [P0, PV]];
@@ -41,7 +41,6 @@ function roofAt(u, v) {
 
 const KIT = voidHouse({ name: 'St Peter', F, OUTER, roofAt, floor: FL, deep: 0.35, low: -2, high: 36 }), { voids, things, ramps, rooms, doors, wins, walks, world, hollow, room, thing, block, post, slope, stairs, door, win, isOpen, faces, stops, pane, rec, upTo, rampRec } = KIT;
 const SD = [-1, 1];   // the two sides
-const round = (ax, c, y, r) => (u, v) => y + Math.sqrt(Math.max(0, r * r - ((ax === 'u' ? v : u) - c) ** 2));   // the round head of an opening in a wall across the axis ax
 
 /* ---------- the porch: open to the street between its piers ---------- */
 hollow(boxRing(P0 - 0.05, 0.05, -PV - 0.05, PV + 0.05), FL, PORCH, { kind: 'porch' }); hollow(boxRing(-0.05, WALL, -W - 0.05, W + 0.05), FL, PORCH, { kind: 'porch' });
@@ -76,19 +75,19 @@ for (const [v, w, h] of FRONT) door('u', 5.6, v, w, FL, h, { leaf: 'front' });
 for (const [v, w] of [[0, 2.2], [-4, 1.9], [4, 1.9]]) door('u', 9.55, v, w, FL, 3.2, { leaf: 'glazed' });
 for (const s of SD) {
   door('v', 7.8 * s, 7.75, 1.3, FL, 2.3); door('v', 7.8 * s, 7.75, 1.2, LO, 2.2);
-  door('u', 9.55, 3.9 * s, 1.9, LO, 2.75, { leaf: null, top: round('u', 3.9 * s, LO + 1.8, 0.95) });
-  door('u', 22.95, 10.9 * s, 2, FL, 4, { leaf: null, top: round('u', 10.9 * s, FL + 3, 1) }); door('v', 6 * s, 25.7, 2, FL, 4, { leaf: null, top: round('v', 25.7, FL + 3, 1) });
+  door('u', 9.55, 3.9 * s, 1.9, LO, 2.75, { leaf: null, arch: 0.95 });
+  door('u', 22.95, 10.9 * s, 2, FL, 4, { leaf: null, arch: 1 }); door('v', 6 * s, 25.7, 2, FL, 4, { leaf: null, arch: 1 });
   door('u', 29, 10.4 * s, 1.1, FL, 2.2); door('v', 6.8 * s, 30.9, 1.1, CH, 2.1, { reach: 3 });
   door('v', 13.1 * s, 31, 1.1, FL, 2.2, { leaf: 'street', g: YARD });
 }
 // the arch over the loft where the organ stands
-door('u', 9.55, 0, 3.7, LO, 3.35, { leaf: null, top: (u, v) => LO + 2 + 1.35 * Math.sqrt(Math.max(0, 1 - (v / 1.85) ** 2)) });
+door('u', 9.55, 0, 3.7, LO, 3.35, { leaf: null, arch: 1.35 });
 
 /* ---------- the windows: round heads, small panes in dark frames ---------- */
 const BAYS = [8.3, 12.8, 17.3, 21.8, 26.3];
 for (const s of SD) {
-  for (const u of BAYS) win('v', W * s, s, u, 1.5, 4, 9.2, 'aisle', [3, 8], { arch: 0.75, top: round('v', u, 8.45, 0.75) });
-  win('u', WALL, -1, 10.6 * s, 1.2, 4, 7.7, 'porch', [3, 6], { arch: 0.6, top: round('u', 10.6 * s, 7.1, 0.6) });
+  for (const u of BAYS) win('v', W * s, s, u, 1.5, 4, 9.2, 'aisle', [3, 8], { arch: 0.75 });
+  win('u', WALL, -1, 10.6 * s, 1.2, 4, 7.7, 'porch', [3, 6], { arch: 0.6 }); win('u', SU, 1, 10.6 * s, 0.9, 3.95, 5.75, 'sacristy', [2, 4], { arch: 0.45 });
 }
 // a window in a curved wall: its middle (u, v) in the outer face, the way out (nu, nv), t to the room behind it
 function curved(u, v, nu, nv, w, y0, y1, t, look, grid, o) {
@@ -108,7 +107,7 @@ for (const a of SD) for (const s of SD) COLUMNS.push([CU + a * 6.15, s * 4.72, 0
 for (const u of [29.4, 31.6]) for (const s of SD) COLUMNS.push([u, s * 4.82, 0.42, CH]);
 for (const [u, v, r, y] of COLUMNS) post(u, v, r, y, SP - 0.1);
 // the steps up to the chancel, down into the sacristies; the platform of the high altar
-for (const [u, y] of [[27.7, FL + 0.16], [28.05, FL + 0.32], [28.4, CH]]) block(u, 28.95, -RC, RC, FL, y, { low: true }); for (const s of SD) block(30.2, 31.6, Math.min(8.2 * s, 8.75 * s), Math.max(8.2 * s, 8.75 * s), FL, FL + 0.24, { low: true });
+for (const [u, y] of [[27.7, FL + 0.15], [28.05, FL + 0.3], [28.4, CH]]) block(u, 28.95, -RC, RC, FL, y, { low: true }); for (const s of SD) block(30.2, 31.6, Math.min(8.2 * s, 8.75 * s), Math.max(8.2 * s, 8.75 * s), FL, FL + 0.24, { low: true });
 block(34.1, 36.8, -2.3, 2.3, CH, CH + 0.16, { low: true });
 // the loft: its floor goes on into the hall, a balcony in the middle; the parapet
 const EDGE = [[11.75, -RC], [11.75, -2.35], [12.6, -2.35], [12.6, 2.35], [11.75, 2.35], [11.75, RC]];

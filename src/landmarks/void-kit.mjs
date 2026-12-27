@@ -76,17 +76,19 @@ function voidHouse({ name, F, OUTER, COURT = null, roofAt, ROOFS = [], floor, de
     if (hi - lo > reach || hi - lo < 0.05) throw new Error(`${name}: no wall at ${ax} ${at}, ${c}, ${y}: ${lo} … ${hi}`);
     return { lo, hi, out: outLo ? -1 : outHi ? 1 : 0 };
   }
-  // o.top: the round head of its opening, a height over (u, v); o.reach: the thickest wall it goes through
+  // the round head of an opening at c in a wall across the axis ax: half an ellipse w wide that rises by arch up to y1
+  const headOf = (ax, c, w, y1, arch) => (u, v) => y1 - arch + arch * Math.sqrt(Math.max(0, 1 - (((ax === 'u' ? v : u) - c) / (w / 2)) ** 2));
+  // o.arch: how much its round head rises, up to y0 + h (none: level); o.reach: the thickest wall it goes through
   function door(ax, at, c, w, y0 = floor, h = 2.25, o = {}) {
     const { lo, hi, out } = o.span || facesAt(ax, at, c, y0 + 1, o.reach || 2.2), box = ax === 'u' ? [lo, hi, c - w / 2, c + w / 2] : [c - w / 2, c + w / 2, lo, hi], d = { ax, lo, hi, c, w, y0, y1: y0 + h, out, leaf: 'wood', ...o };
-    hollow(boxRing(...box), y0, y0 + h, { kind: 'door', door: d, top: o.top }); doors.push(d);
+    hollow(boxRing(...box), y0, y0 + h, { kind: 'door', door: d, top: o.arch && headOf(ax, c, w, y0 + h, o.arch) }); doors.push(d);
     if (out && o.g != null) porches.push({ d, n: Math.max(0, Math.ceil((y0 - o.g) / 0.17 - 1e-6) - 1), g: o.g });
     return d;
   }
 
   /* ---------- the windows ----------
      win(ax, at, n, c, w, y0, y1): in the outer face at of a wall that crosses the axis ax, its outside towards n; look: how it
-     is glazed, [columns, rows] of panes in bars of steel. Where no room lies behind it, it is only a picture (blind) */
+     is glazed, [columns, rows] of panes in bars of steel; o.arch: its round head, as a door's. Where no room lies behind it, it is only a picture (blind) */
   function win(ax, at, n, c, w, y0, y1, look, grid, o = {}) {
     let q = null; if (!o.blind) for (const a of voids) {
       if (a.kind !== 'room' || y0 < a.y0 || y1 > a.y1 || !inside1(a, ax, c - w / 2) || !inside1(a, ax, c + w / 2)) continue;
@@ -94,7 +96,7 @@ function voidHouse({ name, F, OUTER, COURT = null, roofAt, ROOFS = [], floor, de
     }
     const W = { ax, at, n, c, w, y0, y1, look, grid, deep, t: q ? q.d : 0, room: q && q.a.room, u: ax === 'u' ? at : c, v: ax === 'u' ? c : at, nu: ax === 'u' ? n : 0, nv: ax === 'u' ? 0 : n, ...o };
     if (!q && !o.blind) throw new Error(`${name}: a window onto no room at ${ax} ${at}, ${c}, ${y0}`);
-    if (q) { const [p, r] = [at, at - n * q.d].sort((x, y) => x - y); hollow(ax === 'u' ? boxRing(p, r, c - w / 2, c + w / 2) : boxRing(c - w / 2, c + w / 2, p, r), y0, y1, { kind: 'win', win: W, top: o.top }); }
+    if (q) { const [p, r] = [at, at - n * q.d].sort((x, y) => x - y); hollow(ax === 'u' ? boxRing(p, r, c - w / 2, c + w / 2) : boxRing(c - w / 2, c + w / 2, p, r), y0, y1, { kind: 'win', win: W, top: o.arch && headOf(ax, c, w, y1, o.arch) }); }
     wins.push(W); return W;
   }
 
