@@ -147,7 +147,7 @@ const SOLID = [...COLONNADE.map(([u, v]) => ({ ring: world(boxRing(u - 0.32, u +
 const outer = world(OUTER), low = d => d.y0 < CH + 0.1, gap = (u, v, w, out) => rec({ ax: 'u', lo: u - 0.05, hi: u + 0.05, c: v, w, y0: 0, y1: 0, out });
 const PLAN = {
   id: ID, key: 'petera', house: true, hand: true, landmark: true, tight: true, f: F, floor: FL, yb: 0, h: 14.6, ceil: FL + 3.8, fh: 4.1, floors: 2, outer, inner: outer, drop: [9727], solids: SOLID,
-  doors: [gap(P0, 0, 5, -1), ...SD.map(s => gap(P0, 5.2 * s, 3.2, -1)), ...doors.filter(d => d.out && low(d)).map(rec)], navs: doors.filter(d => !d.out && low(d)).map(rec).concat([gap(27.45, 0, 2.4)]),
+  doors: [gap(P0, 0, 5, -1), ...SD.map(s => gap(P0, 5.2 * s, 3.2, -1)), ...doors.filter(d => d.out && low(d)).map(rec)], navs: doors.filter(d => !d.out && low(d)).map(rec).concat([gap(27.45, 0, 2.4), ...SD.map(s => rec({ ax: 'v', lo: 8 * s - 0.05, hi: 8 * s + 0.05, c: 2.5, w: 4, y0: 0, y1: 0 }))]),   // before the altar; along the porch to either side
   wins: wins.map(pane), parts: [], furn: [], flights: [], rails: [], pits: []
 };
 PLAN.botWalls = KIT.botWalls;
