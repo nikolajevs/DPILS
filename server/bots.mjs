@@ -137,7 +137,8 @@ export function createBrain(g) {
   // its final point lies; an arena keeps its edge (the circle lies inside it). The area is read live and per bot
   // (g.areaOf, else g.area): the pilgrims of the «Царь горы» fight within Church Hill while they are there (game.mjs),
   // the rest keep the field of the game. think() sets the bot's own field (cur) before it walks or plans a route
-  const roam = () => !!(g.field && g.storm);
+  let fixed = false;   // the question is about one field, whatever the storm does (reachFrom)
+  const roam = () => !fixed && !!(g.field && g.storm);
   let cur = null; const { cells, edges, fields } = gridOf(world);
   const areaFor = p => (g.areaOf ? g.areaOf(p) : g.area);
   const inArea = (x, z) => { const a = cur || g.area; return roam() || Math.hypot(x - a.cx, z - a.cz) < a.r - 8; };
@@ -291,14 +292,14 @@ export function createBrain(g) {
      fighters only where a route leads to the altar (game.mjs siegeSpot): the outer works of the fortress and closed yards
      are pockets of their own. One flood for all of them */
   function reachFrom(x, z, field) {
-    const was = cur; cur = field; const m = fieldMemo(), s0 = nearestFree(Math.floor(x / CELL), Math.floor(z / CELL)), seen = new Set();
+    const was = cur; cur = field; fixed = true; const m = fieldMemo(), s0 = nearestFree(Math.floor(x / CELL), Math.floor(z / CELL)), seen = new Set();
     if (s0) {
       seen.add(cellKey(s0[0], s0[1])); const q = [s0[0], s0[1]];
       for (let h = 0; h < q.length; h += 2) for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k) && stepOK(m, q[h], q[h + 1], di, dj)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
       }
     }
-    cur = was;
+    cur = was; fixed = false;
     return (px, pz) => seen.has(cellKey(Math.floor(px / CELL), Math.floor(pz / CELL)));
   }
   // the nodes of the search: the cell, the cost so far, where it came from, closed; the heap: the estimate and the node.

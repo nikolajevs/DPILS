@@ -467,10 +467,11 @@ export function createGame(opts) {
     return best ? [best[0], best[1], Math.random() * 6.283] : [...walkSpot(A.cx, A.cz), 0];
   }
   // the duty of a bot in the guard of the fortress, null: there are guards enough. Who has one keeps it past his death
+  const guardShare = n => Math.min(GUARD.max, Math.round(n * GUARD.share));   // of a population of n
   function dutyFor(p) {
     if (!FORT) return null;
     const bots = [...players.values()].filter(q => q.bot && q !== p), on = bots.map(q => q.bot.guard).filter(Boolean);
-    if (on.length >= Math.min(GUARD.max, Math.round(Math.max(botTarget, bots.length + 1) * GUARD.share))) return null;   // of the population asked for, not of the bots left: players do not thin the guard out
+    if (on.length >= guardShare(Math.max(botTarget, bots.length + 1))) return null;   // of the population asked for, not of the bots left: players do not thin the guard out
     if (p.bot.guard) return { k: p.bot.guard.k, i: p.bot.guard.i };
     const free = DUTIES.find(d => !on.some(G => G.k === d.k && G.i === d.i)); return free ? { ...free } : null;
   }
@@ -1370,7 +1371,8 @@ export function createGame(opts) {
   }
   function setBotTarget(n) {
     botTarget = Math.min(BOT_MAX, n);
-    while (players.size > botTarget && detachBot()) {}
+    const guards = () => [...players.values()].filter(p => p.bot && p.bot.guard);
+    while (players.size > botTarget && detachBot(guards().length > guardShare(botTarget) ? guards().at(-1) : lastBot())) {}   // the guard grows smaller with the population asked for
     fillBots();
     sendBoard();
     return players.size - humans().length;
