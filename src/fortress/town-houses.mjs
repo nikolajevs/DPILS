@@ -1,6 +1,6 @@
-/* ---------- the houses inside the fortress, as they stand ----------
+/* ---------- the houses inside the fortress and those of Rīgas iela, as they stand ----------
    The barracks, the officers' houses and the stores between the ramparts are not drawn by the facade atlas of the city but
-   from a description of each (town-data.mjs), read off street photographs unrolled into straight pictures of the walls:
+   from a description of each (town-data.mjs; those of Rīgas iela: src/landmarks/rigas-data.mjs), read off street photographs unrolled into straight pictures of the walls:
    where every window and door is, how high, the cornice, the base, the colours. This module is shared by the page, the
    game server and the tests: it says which record of the data a description belongs to and where on the walls its
    openings are; src/buildings/houses.mjs cuts the same windows and doors into the plan of the inside, src/fortress/town.js
@@ -12,9 +12,10 @@
      K       the kinds of bays: a letter → its openings [bottom, top, width, options]
      sides   [left end x, z, right end x, z, letters, their middles u, what else stands on the side] */
 import { TOWN } from './town-data.mjs';
+import { RIGAS } from '../landmarks/rigas-data.mjs';
 
 const key = (x, z) => x * 100000 + z;
-const BY = new Map(TOWN.map(T => [key(T.at[0], T.at[1]), T]));
+const BY = new Map([...TOWN, ...RIGAS].map(T => [key(T.at[0], T.at[1]), T]));
 const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(key(r[0], r[1])) || null : null; };
 // the record as described: a rendered house of its real height, never a shed nor a hall of the industry
 function townRecord(rec) {
@@ -55,9 +56,9 @@ function townSides(T, ring) {
   return E;
 }
 // the sashes a window has across, as the panes near the eye and the broken ones count them (house-windows.js, glass.js)
-const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || (2 * o.hw < 0.8 ? 1 : 2 * o.hw > 2.6 ? 3 : (T.win && T.win.p) || 2)));
-// a thin bar across the lower sashes, as the old windows of two sashes have it
-const barsOf = (T, o) => ((o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
+const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || o.shop && Math.round(o.hw / 0.8) || (2 * o.hw < 0.8 ? 1 : 2 * o.hw > 2.6 ? 3 : (T.win && T.win.p) || 2)));
+// a thin bar across the lower sashes, as the old windows of two sashes have it; 2: the glass of a shop front alone, its frame is drawn with the wall
+const barsOf = (T, o) => (o.shop ? 2 : (o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
 const TOWN_DEEP = 0.2;   // how far the sashes stand back from the face of the wall
 
-export { TOWN, TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides };
+export { RIGAS, TOWN, TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides };

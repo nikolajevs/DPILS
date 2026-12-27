@@ -50,6 +50,7 @@ function sashes(w, h) {
   if (h.ser) {
     if (w.panes === 0) { let y = lo + inset; for (let b = lo + 0.0985; ; b += 0.933) { const t = Math.min(b - 0.032, hi - inset); if (t - y > 0.05) out.push([a + inset, e - inset, y, t]); if (b > hi) break; y = Math.max(y, b + 0.032); } return out; }
     if (w.panes === 1) { out.push([a + inset, e - inset, lo + inset, hi - inset]); return out; }
+    if (w.bar === 2) { const p = (e - a) / w.panes; for (let k = 0; k < w.panes; k++) out.push([a + k * p + inset, a + (k + 1) * p - inset, lo + inset, hi - inset]); return out; }   // a shop front: no transom
     const pitch = (e - a - 2 * half) / w.panes, bar = (lo + hi) / 2 + 0.2 * (hi - lo);
     for (let k = 0; k < w.panes; k++) for (const [y0, y1] of [[lo + inset, bar - half], [bar + half, hi - inset]]) out.push([a + 2 * half + k * pitch, a + (k + 1) * pitch, y0, y1]);
     return out;

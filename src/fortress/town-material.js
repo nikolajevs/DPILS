@@ -80,7 +80,7 @@ function townWall() {
 /* What closes the openings: aUv centred on the opening, metres; aInfo.x the panes across + 8 for a home open near the eye
    (house-windows.js draws its sashes there) + 16 × what it is + 128 with a bar across the lower sashes, y the arch of its top (0 none, else 1 + 30 × the height of
    the springing), z a seed 0–31 + 32 × the share of lit rooms 0–7. The rails are those of sash() there. */
-const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4, mesh: 5 };
+const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4, mesh: 5, shop: 6, glassDoor: 7 };   // bars with 5 panes: the railing of a balcony (town-street.js)
 function townGlass() {
   return std({ roughness: 0.8, metalness: 0 }, 'town-glass', s => {
     Object.assign(s.uniforms, PU, MU, { uNight: U.night, uLit: U.lit });
@@ -95,7 +95,15 @@ function townGlass() {
         if (p.y > ys) edge = min(edge, (1.0 - length(vec2(p.x / hs.x, (p.y - ys) / H))) * min(hs.x, H));
       } else edge = min(edge, hs.y - p.y);
       vec3 col = vTc;
-      if (what < 0.5 || (what > 2.5 && what < 3.5)) {
+      if (what > 5.5) {   // the glass of a shop front, of a glazed door: a frame, posts, over a door a rail and its transom
+        float w = 2.0 * hs.x / n, x = mod(p.x + hs.x, w), leaf = step(6.5, what), e = min(edge, min(x, w - x)) - mix(0.055, 0.1, leaf), y = p.y + hs.y;
+        if (leaf > 0.5) { if (hs.y > 1.22) e = min(e, abs(y - 2.2) - 0.06); e = min(e, y - 0.28); }
+        rail = 1.0 - smoothstep(-fw, fw, e); gl = 1.0 - rail;
+        // a lit hall behind: goods on low shelves by the glass, darker to the back
+        vec2 g = vec2(p.x / 0.62 + seed * 9.0, y / 0.55); float goods = step(y, 1.15 + 0.35 * h12(vec2(floor(g.x), seed * 7.0))) * step(leaf, 0.5);
+        vec3 room = mix(vec3(0.030, 0.031, 0.032), vec3(0.075, 0.066, 0.055) * (0.35 + 1.3 * h12(floor(g) + seed * 31.0)), goods * 0.8);
+        col = mix(col * (0.75 + 0.25 * smoothstep(0.0, 0.02, abs(e + 0.03))), room, gl);
+      } else if (what < 0.5 || (what > 2.5 && what < 3.5)) {
         float e = edge - 0.095, pitch = (2.0 * hs.x - 0.095) / n;
         if (n > 1.5) { e = min(e, abs(mod(hs.x - abs(p.x) - 0.0475 + pitch * 0.5, pitch) - pitch * 0.5) - 0.0475); }
         if (arch < 0.5 || arch > 2.5) if (hs.y > 0.55) e = min(e, abs(p.y - hs.y * 0.4) - 0.0475);
@@ -111,8 +119,13 @@ function townGlass() {
         col *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.018 + fw, abs(in1))) - 0.75 * (1.0 - smoothstep(0.006, 0.014 + fw, q.x)) - 0.25 * smoothstep(0.02, 0.0, edge);
         col *= 0.88 + 0.24 * h12(vec2(floor(p.x / 0.11), seed * 91.0));
       } else if (what < 2.5) {   // iron bars over a window
+        if (n > 4.5) {   // the railing of a balcony: thin bars, a row of rings; far off a haze of points
+          vec2 r = vec2((fract(p.x / 0.24) - 0.5) * 0.24, p.y - hs.y * 0.45); float iron = min(abs((fract(p.x / 0.12 + 0.5) - 0.5) * 0.12) - 0.008, abs(length(r) - 0.095) - 0.009);
+          if (fw > 0.02 ? mod(floor(gl_FragCoord.x) + 2.0 * floor(gl_FragCoord.y), 4.0) > 0.5 : iron > 0.0) discard;
+        } else {
         vec2 g = abs(fract(p / vec2(0.15, 0.48) + 0.5) - 0.5) * vec2(0.15, 0.48);
         if (min(g.x - 0.009, g.y - 0.013) > 0.0 || fw > 0.035) discard;
+        }
       } else if (what > 4.5) {   // expanded metal in a frame of steel before a dark hall
         float pitch = (2.0 * hs.x - 0.07) / n, e = edge - 0.07; if (n > 1.5) e = min(e, abs(mod(hs.x - abs(p.x) - 0.035 + pitch * 0.5, pitch) - pitch * 0.5) - 0.04);
         vec2 g = p / vec2(0.075, 0.032); g = abs(fract(vec2(g.x + g.y, g.x - g.y) * 0.5) - 0.5);
@@ -126,8 +139,22 @@ function townGlass() {
       .replace('#include <lights_fragment_maps>', glassLights('gl', 'paneTilt(vec2(sz, floor((p.x + hs.x) / (2.0 * hs.x) * n)), 1.0)'))
       .replace('#include <emissivemap_fragment>', `
       { float share = floor(sz / 32.0) / 7.0, pl = uLit * share;
-        totalEmissiveRadiance += gl * uNight * smoothstep(1.0 - pl, 1.025 - pl, seed) * step(what, 0.5) * roomLight(fract(seed * 7.3), fract(seed * 3.7)) * roomShade(p.x, 0.5 + 0.5 * p.y / hs.y, fw, seed); }`);
+        totalEmissiveRadiance += gl * uNight * smoothstep(1.0 - pl, 1.025 - pl, seed) * (step(what, 0.5) + step(5.5, what)) * roomLight(fract(seed * 7.3), fract(seed * 3.7)) * roomShade(p.x, 0.5 + 0.5 * p.y / hs.y, fw, seed); }`);
   });
 }
 
-export { KIND, PATCH, SHUT, townGlass, townWall };
+/* The name boards (town-street.js): aTint the board, aInfo the letters, aUv in the picture of coverage tText; + 2 along: letters
+   alone, without a board. They shine a little at night. */
+function townSign(text) {
+  return std({ roughness: 0.6, metalness: 0 }, 'town-sign', s => {
+    Object.assign(s.uniforms, { tText: { value: text }, uNight: U.night });
+    VERT(s);
+    s.fragmentShader = 'uniform sampler2D tText; uniform float uNight;\n' + VARY + s.fragmentShader.replace('#include <map_fragment>', `
+      float lone = step(1.5, vTu.x), ink = texture2D(tText, vec2(vTu.x - 2.0 * lone, vTu.y)).r;
+      if (lone > 0.5 && ink < 0.4) discard;
+      diffuseColor.rgb = mix(vTc, pow(vTi / 255.0, vec3(2.2)), max(lone, smoothstep(0.2, 0.8, ink)));`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.45;');
+  });
+}
+
+export { KIND, PATCH, SHUT, townGlass, townSign, townWall };
