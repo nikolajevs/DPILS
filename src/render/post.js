@@ -15,6 +15,7 @@ import { unityLod } from '../unity/house.js';
 import { shopLod } from '../buildings/shop-draw.js';
 import { fuelLod } from '../landmarks/fuel.js';
 import { serviceLod } from '../landmarks/service.js';
+import { benchLod } from '../landmarks/bench.js';
 import { floraLod } from '../landmarks/flora.js';
 import { gardensLod } from '../landmarks/gardens.js';
 import { fencesLod } from '../landmarks/fences.js';
@@ -641,6 +642,7 @@ function updateLod() {
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
   detailLod(x, z, y, q.det * 1.3);   // the details of the other houses, built near only (src/buildings/buildings.js)
+  benchLod(x, z, y, q.det);
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
   gardensLod(x, z, y, q.tree + 60, q.det * 1.6);   // the private yards: their small things a little farther than the near trees (src/landmarks/gardens.js)
   worksLod(x, z, y, q.det * 2.2);   // the fences of the industrial grounds, taller, a little farther (src/landmarks/industry.js)

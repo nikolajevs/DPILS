@@ -68,6 +68,7 @@ import { buildLamps } from './world/lamps.js';
 import { WIRES, buildWires } from './world/wires.js';
 import { buildBuildings, finishBuildings, planHalls } from './buildings/buildings.js';
 import { LSTAT, buildLadders } from './buildings/ladders.js';
+import { buildBenches } from './landmarks/bench.js';
 import { buildLandmarks } from './landmarks/index.js';
 import { initFlora, plantFlora } from './landmarks/flora.js';
 import './landmarks/unity-square.js';
@@ -194,6 +195,7 @@ const step = (key, text, share = 1, reported = false) => {
     await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks(); shrinkCanvases(scene); shaders();
     await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress(); did('сетки');
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
+    buildBenches();
     did('берег'); buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth(); did('глубина');   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
     shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles

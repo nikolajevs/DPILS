@@ -1,3 +1,4 @@
+import { bench } from './bench.js';
 import { STATE } from '../core/state.js';
 import { sphereProf } from './culture-palace.js';
 import { lmHip, lmRegisterOutline } from './tv-tower.js';
@@ -119,10 +120,8 @@ function lmCandelabrum(G, Gl, x, z, y0, rot) {
 }
 // bench with its seat along v; the sitter looks towards +u (face 1) or -u (face -1)
 function lmBench(G, f, u, v, face) {
-  const WOODC = hb('#8a5a36'), IRONC = hb('#2b2f33');
-  for (const dv of [-0.75, 0.75]) { lmBoxL(G, f, u - 0.24, u + 0.24, v + dv - 0.035, v + dv + 0.035, 0, 0.43, IRONC, false); const ub = u - face * 0.25; lmBoxL(G, f, ub - 0.03, ub + 0.03, v + dv - 0.035, v + dv + 0.035, 0.43, 0.88, IRONC, false); }
-  for (let k = 0; k < 3; k++) { const uu = u - 0.16 + k * 0.16; lmBoxL(G, f, uu - 0.065, uu + 0.065, v - 0.9, v + 0.9, 0.43, 0.47, WOODC); }
-  for (let k = 0; k < 2; k++) { const ub = u - face * 0.27; lmBoxL(G, f, ub - 0.025, ub + 0.025, v - 0.9, v + 0.9, 0.55 + k * 0.16, 0.66 + k * 0.16, WOODC); }
+  const [x, z] = lmW(f, u, v);
+  bench(x, z, Math.atan2(face * f[2], -face * f[3]), { length: 1.8 });
 }
 
 export { lmBench, lmCandelabrum, lmSC };

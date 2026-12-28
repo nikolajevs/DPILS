@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lmBar, lmBoxW, lmLathe, lmWF } from './helpers.js';
 import { lmStd } from './index.js';
-import { bandAlong, bench, fillPoly, groundMesh, groundsOf } from './school-grounds.js';
+import { bench } from './bench.js';
+import { bandAlong, fillPoly, groundMesh, groundsOf } from './school-grounds.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { groundMaterial } from '../render/materials.js';
@@ -121,10 +122,10 @@ function lamp(K, x, z, pools) {   // a black cast post with a lantern head; the 
   STATE.GBC = null; pools.push(x, z);
 }
 function binAt(G, x, z) { STATE.GBC = levelAt(x, z); lmLathe(G, x, z, 0, [[0.2, 0], [0.22, 0.7], [0.24, 0.74], [0.02, 0.74]], 10, hb('#3b3f3d')); STATE.GBC = null; }
-function benchFacing(G, x, z) {   // its seat towards the nearest footway
+function benchFacing(x, z) {   // its seat towards the nearest footway
   const p = nearestPath(x, z, 8); let a = ((x * 7.3 + z * 3.1) % 6.283);
   if (p) { a = Math.atan2(p.tz, p.tx); const vx = -Math.sin(a), vz = Math.cos(a); if (vx * (p.px - x) + vz * (p.pz - z) > 0) a += Math.PI; }
-  STATE.GBC = levelAt(x, z); bench(G, x, z, a); STATE.GBC = null;
+  bench(x, z, a);
 }
 function picnic(G, x, z, a) {
   const f = fr(x, z, a), W = hb('#8a5a35'); STATE.GBC = levelAt(x, z);
@@ -317,7 +318,7 @@ function lmParks(K) {
     else if (kind === 'memorial') { if (detail === 'bust') { bust(G, x, z, a, name); NOTREE.push([x, z, 3]); } else if (detail === 'statue') { statue(G, x, z, a); NOTREE.push([x, z, 3.5]); } else if (detail === 'war_memorial') warMemorial(G, x, z, a, park === 13); else stone(G, x, z, detail === 'plaque'); }
     else if (kind === 'artwork') artwork(K, x, z, name, i);
     else if (kind === 'sundial') sundial(G, x, z);
-    else if (kind === 'bench') benchFacing(G, x, z);
+    else if (kind === 'bench') benchFacing(x, z);
     else if (kind === 'picnic_table') { picnic(G, x, z, a); NOTREE.push([x, z, 2]); }
     else if (kind === 'bbq') bbq(G, x, z);
     else if (kind === 'toilets') { toilet(G, x, z, a); NOTREE.push([x, z, 2]); }

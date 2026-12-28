@@ -6,7 +6,8 @@ import { TERR, terrainH, waterLevel, densify } from './terrain.js';
 import { vbLocal } from './bridge-vienibas.js';
 import { LMM } from '../landmarks/index.js';
 import { lmBar, lmLathe, lmWF, lmBoxW } from '../landmarks/helpers.js';
-import { bench, bandAlong, groundMesh } from '../landmarks/school-grounds.js';
+import { bench } from '../landmarks/bench.js';
+import { bandAlong, groundMesh } from '../landmarks/school-grounds.js';
 import { addLight } from './lamp-light.js';
 import { groundMaterial, std } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
@@ -229,7 +230,7 @@ function promenade(ring, N) {
       const i = run[k], ax = pave[2 * k], az = pave[2 * k + 1], bx = pave[2 * k + 2], bz = pave[2 * k + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
       const tx = (bx - ax) / L, tz = (bz - az) / L, [nx, nz] = N[i];
       for (; acc < L; acc += 30) { const x = ax + tx * acc + nx * 2.6, z = az + tz * acc + nz * 2.6; if (!onRoad(x, z, 1)) lampPost(x, z); }
-      for (; bacc < L; bacc += 70) { const x = ax + tx * bacc + nx * 2.4, z = az + tz * bacc + nz * 2.4; STATE.GBC = groundGBC(x, z); bench(PLAIN, x, z, Math.atan2(-nz, -nx));
+      for (; bacc < L; bacc += 70) { const x = ax + tx * bacc + nx * 2.4, z = az + tz * bacc + nz * 2.4; STATE.GBC = groundGBC(x, z); bench(x, z, Math.atan2(-nz, -nx));
         lmLathe(PLAIN, x - tx * 1.4, z - tz * 1.4, 0, [[0.2, 0], [0.22, 0.7], [0.24, 0.74], [0.02, 0.74]], 10, hb('#3b3f3d')); STATE.GBC = null; }
       acc -= L; bacc -= L;
     }

@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/bench-detail-28 | Уличные скамейки | src/landmarks/{bench,school-grounds,heat-plant,rigas,parks}.js, docs/city-places.md |
+| Codex | codex/bench-detail-28 | Уличные скамейки | src/landmarks/{bench,school-grounds,heat-plant,rigas,parks,yards,autoosta,station-yard}.js, src/{main,render/post,world/shore,petera/square}.js, docs/city-places.md |
 
 ## Автономный цикл улучшений
 

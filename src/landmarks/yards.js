@@ -1,6 +1,7 @@
 import { STATE } from '../core/state.js';
 import { lmBar, lmLathe } from './helpers.js';
-import { bench, groundsOf, playground } from './school-grounds.js';
+import { bench } from './bench.js';
+import { groundsOf, playground } from './school-grounds.js';
 import { bbq, picnic } from './parks.js';
 import { SER_DOORS } from '../buildings/series.js';
 import { ROAD, inBuilding } from '../world/data.js';
@@ -79,7 +80,7 @@ function lmYards(K) {
     if (benches.some(b => Math.hypot(b[2] - dx, b[3] - dz) < 8)) continue;
     const s = hash(Math.round(dx) * 17 + Math.round(dz)) < 0.5 ? -1 : 1, x = dx + nz * s * 2.7 + nx * 0.9, z = dz - nx * s * 2.7 + nz * 0.9;   // clear of the porch (series.js serEntrance)
     if (inBuilding(x, z)) continue;
-    bench(G, x, z, Math.atan2(nx, -nz));
+    bench(x, z, Math.atan2(nx, -nz));
   }
 }
 

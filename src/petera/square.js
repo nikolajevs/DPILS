@@ -4,7 +4,7 @@ import { LAY } from '../core/paving.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { LM_TREES } from '../landmarks/core.js';
 import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
-import { bench } from '../landmarks/school-grounds.js';
+import { bench } from '../landmarks/bench.js';
 import { plantFlowers } from '../landmarks/unity-square.js';
 import { scene } from '../render/renderer.js';
 import { M_DIRT, M_PAVE } from '../world/data.js';
@@ -89,7 +89,7 @@ function lmPeteraSquare(K) {
     for (let i = 0; i + 1 < L.length; i++) { const [p, q] = [L[i], L[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], m = Math.max(1, Math.round(l / 0.26)); for (let k = 0; k < m; k++) for (let d = -b.hw + 0.14; d <= b.hw - 0.1; d += 0.25) { const t = (k + rnd() * 0.8) / m, o = d + (rnd() - 0.5) * 0.14; flowers.push([b.kinds[Math.floor(rnd() * b.kinds.length)], p[0] + (q[0] - p[0]) * t + n[0] * o, 0, p[1] + (q[1] - p[1]) * t + n[1] * o, 1 + rnd() * 0.4]); } }
   }
   kerb(G, smooth(RIM, false, 4), 0.14, 0.12, STONE);
-  for (const [x, z, a] of BENCHES) stand(x, z, () => bench(G, x, z, a - Math.PI / 2, hb('#7a3f33')));
+  for (const [x, z, a] of BENCHES) stand(x, z, () => bench(x, z, a - Math.PI / 2, { wood: '#904a39' }));
   stand(HEART.x, HEART.z, () => heart(G)); stand(KIOSK.x, KIOSK.z, () => kiosk(G)); stand(STALL.x, STALL.z, () => stall(G)); stand(...SCULPTURE, () => sculpture(G));
   for (const [x, z, r] of BOWLS) { stand(x, z, () => { lmLathe(G, x, z, 0, [[r * 0.62, 0], [r * 0.62, 0.1], [r * 0.34, 0.18], [r * 0.34, 0.3], [r * 0.9, 0.52], [r, 0.66], [r - 0.07, 0.66], [r - 0.09, 0.56], [0, 0.58]], 16, hb('#b7b1a5')); }); for (let k = 0; k < 14; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * (r - 0.14); flowers.push([k % 3 ? 5 : 4, x + Math.cos(a) * d, 0.56, z + Math.sin(a) * d, 0.9]); } }
   plantFlowers(flowers, rnd); STATE.GBC = was;

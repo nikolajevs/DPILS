@@ -1,3 +1,4 @@
+import { bench } from './bench.js';
 import { GB, polyA } from '../core/geometry.js';
 import { hb, obb, sh, triangulate } from '../core/util.js';
 import { lmBar, lmLathe } from './helpers.js';
@@ -94,12 +95,6 @@ function net(G, o, b, h) {   // posts at the sides and a dark band of net betwee
   const A = P(0, -b - 0.5, h), B = P(0, b + 0.5, h), C2 = P(0, b + 0.5, h - 0.9), D = P(0, -b - 0.5, h - 0.9);
   polyA(G, [A, B, C2, D], NET, o.ux, 0, o.uz); polyA(G, [B, A, D, C2], NET, -o.ux, 0, -o.uz); lmBar(G, A, B, 0.04, hb('#f0f0ec'));
 }
-function bench(G, x, z, a, W = hb('#8a5a35')) {
-  const ux = Math.cos(a), uz = Math.sin(a), P = (u, v, y) => [x + ux * u - uz * v, y, z + uz * u + ux * v];
-  for (const u of [-0.7, 0.7]) { lmBar(G, P(u, -0.2, 0), P(u, -0.2, 0.42), 0.06, DARK); lmBar(G, P(u, 0.2, 0), P(u, 0.2, 0.8), 0.06, DARK); }
-  for (const v of [-0.18, -0.06, 0.06]) lmBar(G, P(-0.85, v, 0.44), P(0.85, v, 0.44), 0.1, W);
-  for (const y of [0.6, 0.74]) lmBar(G, P(-0.85, 0.22, y), P(0.85, 0.22, y), 0.1, W);
-}
 function fitness(G, x, z, a) {   // pull-up bars, parallel bars and a ladder
   const ux = Math.cos(a), uz = Math.sin(a), P = (u, v, y) => [x + ux * u - uz * v, y, z + uz * u + ux * v], C = hb('#2e6fa6'), Y = hb('#e0b53a');
   for (const [u, h] of [[-3, 2.2], [-1.8, 2.5]]) { lmBar(G, P(u, -0.6, 0), P(u, -0.6, h), 0.08, C); lmBar(G, P(u, 0.6, 0), P(u, 0.6, h), 0.08, C); lmBar(G, P(u, -0.6, h), P(u, 0.6, h), 0.04, Y); }
@@ -179,7 +174,7 @@ function groundsOf(G, SD) {
   // things on the ground
   for (const [s, kind, x, z] of SD.points) {
     const a = ((x * 7.3 + z * 3.1) % 6.283);
-    if (kind === 'bench') bench(G, x, z, a);
+    if (kind === 'bench') bench(x, z, a);
     else if (kind === 'fitness_station') fitness(G, x, z, a);
     else if (kind === 'playground') playground(G, x, z, a);
     else if (kind === 'bicycle_parking') for (let k = 0; k < 5; k++) { const ux = Math.cos(a), uz = Math.sin(a), px = x + ux * (k - 2) * 0.8, pz = z + uz * (k - 2) * 0.8; for (let q = 0; q < 6; q++) { const t0 = q / 6 * Math.PI, t1 = (q + 1) / 6 * Math.PI; lmBar(G, [px - uz * Math.cos(t0) * 0.4, 0.05 + Math.sin(t0) * 0.75, pz + ux * Math.cos(t0) * 0.4], [px - uz * Math.cos(t1) * 0.4, 0.05 + Math.sin(t1) * 0.75, pz + ux * Math.cos(t1) * 0.4], 0.05, STEEL); } }
@@ -188,4 +183,4 @@ function groundsOf(G, SD) {
 }
 const schGrounds = G => { if (SD) groundsOf(G, SD); };
 
-export { bandAlong, bench, fillPoly, groundMesh, groundsOf, playground, schGrounds };
+export { bandAlong, fillPoly, groundMesh, groundsOf, playground, schGrounds };
