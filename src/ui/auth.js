@@ -110,8 +110,8 @@ function setMode(m) {
   const reg = mode === 'register';
   tabLogin.setAttribute('aria-pressed', String(!reg));
   tabReg.setAttribute('aria-pressed', String(reg));
-  title.textContent = reg ? 'Новый аккаунт' : 'Вход в игру';
-  hint.textContent = reg ? 'Другие игроки увидят ваш ник в бою.' : 'Войдите под своим игровым ником.';
+  title.textContent = reg ? 'Новый аккаунт' : 'Ваш аккаунт';
+  hint.textContent = reg ? 'Другие игроки увидят ваш ник в бою.' : 'Введите свой игровой ник и пароль.';
   $('authAction').textContent = reg ? 'Создать аккаунт' : 'Войти в игру';
   $('authPassHint').hidden = $('authNameHint').hidden = !reg;
   nameIn.placeholder = reg ? 'Например, DvinskFox' : 'Введите ник';
