@@ -30,8 +30,8 @@ let passGate;
 export const authReady = new Promise(r => { passGate = r; });
 
 const ERRORS = {
-  'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -',
-  'bad-pass': 'Пароль: от 6 до 128 символов.',
+  'bad-name': 'Укажите ник из 2–16 символов хотя бы с одной буквой или цифрой. Допустимы также пробел, точка, дефис и подчёркивание.',
+  'bad-pass': 'Введите пароль от 6 до 128 символов.',
   taken: 'Этот ник уже занят на сервере.',
   'bad-login': 'Неверный ник или пароль.',
   'no-account': 'Аккаунт не найден — войдите заново.',
@@ -40,19 +40,73 @@ const ERRORS = {
   'bad-request': 'Сервер не понял запрос.'
 };
 
+// Keep the gate small. Only fetch another illustration when the player asks for it.
+const views = [
+  ['Николаевские ворота', 'auth'],
+  ['Церковная горка', 'start'],
+  ['Берег Даугавы', 'lobby'],
+];
+let view = 0;
+function changeView(step) {
+  view = (view + step + views.length) % views.length;
+  const [place, art] = views[view];
+  $('authArt').src = './textures/' + art + '-daugavpils.webp';
+  $('authPlace').textContent = place;
+  $('authCount').textContent = String(view + 1).padStart(2, '0');
+  overlay.style.setProperty('--view', view);
+}
+$('authPrev').onclick = () => changeView(-1);
+$('authNext').onclick = () => changeView(1);
+
+function reveal(button, visible) {
+  const field = $(button.getAttribute('aria-controls'));
+  field.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', String(visible));
+  button.title = visible ? 'Скрыть пароль' : button.getAttribute('aria-label');
+}
+const eyes = form.querySelectorAll('.auth-reveal');
+for (const button of eyes) button.onclick = () => reveal(button, button.getAttribute('aria-pressed') !== 'true');
+function resetPasswords() {
+  for (const button of eyes) reveal(button, false);
+  passIn.value = pass2In.value = '';
+}
+
+function clearError() {
+  msg.textContent = '';
+  for (const field of form.querySelectorAll('[aria-invalid]')) {
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  }
+}
+function fieldError(field, message) {
+  msg.textContent = message;
+  field.setAttribute('aria-invalid', 'true');
+  field.setAttribute('aria-describedby', msg.id);
+  field.focus();
+}
+form.addEventListener('input', clearError);
+
 function setMode(m) {
   mode = m === 'register' ? 'register' : 'login';
   const reg = mode === 'register';
-  tabLogin.classList.toggle('on', !reg); tabReg.classList.toggle('on', reg);
-  tabLogin.setAttribute('aria-pressed', String(!reg)); tabReg.setAttribute('aria-pressed', String(reg));
-  title.textContent = reg ? 'Регистрация' : 'Вход';
-  hint.textContent = (mandatory ? 'Аккаунт обязателен: без него игра не начнётся. ' : '') + (reg
-    ? 'Придумайте ник и пароль: ник будет вашим на этом сервере, а результаты боя — в его таблице лидеров.'
-    : 'Войдите с любого устройства — результаты боя останутся в таблице лидеров этого сервера.');
-  goBtn.textContent = reg ? 'Создать аккаунт' : 'Войти';
-  pass2Row.hidden = !reg;
+  tabLogin.setAttribute('aria-pressed', String(!reg));
+  tabReg.setAttribute('aria-pressed', String(reg));
+  title.textContent = reg ? 'Новый аккаунт' : 'Вход в игру';
+  hint.textContent = reg ? 'Ваш ник увидят другие игроки в бою и в таблице лидеров.' : 'Войдите под своим игровым ником.';
+  $('authAction').textContent = reg ? 'Создать аккаунт' : 'Войти в игру';
+  $('authPassHint').hidden = $('authNameHint').hidden = !reg;
+  nameIn.placeholder = reg ? 'Например, DvinskFox' : 'Введите ник';
+  passIn.placeholder = reg ? 'Придумайте пароль' : 'Введите пароль';
   passIn.autocomplete = reg ? 'new-password' : 'current-password';
-  msg.textContent = '';
+  pass2In.required = reg;
+  pass2In.disabled = pass2Row.hidden = !reg;
+  clearError();
+  try { history.replaceState(null, '', '#' + mode); } catch (e) {}
+}
+function switchTab(next) {
+  if (mode === next || goBtn.disabled) return;
+  resetPasswords();
+  setMode(next);
 }
 function open(m, force) {
   mandatory = !!force;
@@ -60,14 +114,15 @@ function open(m, force) {
   setMode(m);
   const a = account();
   if (!nameIn.value) nameIn.value = (a && a.name) || $('mpName').value || '';
-  passIn.value = ''; pass2In.value = '';
+  resetPasswords();
   overlay.hidden = false;
-  $('start').hidden = true;   // the login is a stage of its own: the start card waits behind it until the login succeeds
-  try { history.replaceState(null, '', '#' + mode); } catch (e) {}
-  (nameIn.value ? passIn : nameIn).focus();
+  $('start').hidden = true;
+  overlay.scrollTop = 0;
+  if (!matchMedia('(pointer: coarse)').matches) (nameIn.value ? passIn : nameIn).focus({ preventScroll: true });
 }
 function close() {
   if (mandatory) return;   // the gate has no way out except a successful login or registration
+  resetPasswords();
   overlay.hidden = true;
   $('start').hidden = false;   // show loading progress or, if already loaded, the main menu
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
@@ -100,24 +155,43 @@ async function verify() {
   } catch (e) { /* the server is not answering now: keep the account */ }
 }
 
+function setBusy(busy) {
+  goBtn.disabled = tabLogin.disabled = tabReg.disabled = $('authClose').disabled = busy;
+  nameIn.readOnly = passIn.readOnly = pass2In.readOnly = busy;
+  form.setAttribute('aria-busy', String(busy));
+  $('authAction').textContent = mode === 'register'
+    ? (busy ? 'Создаю аккаунт…' : 'Создать аккаунт')
+    : (busy ? 'Вхожу…' : 'Войти в игру');
+}
+
 form.onsubmit = async e => {
   e.preventDefault();
-  msg.textContent = '';
-  const name = nameIn.value.trim(), pass = passIn.value, base = serverHttp();
-  if (!name) { msg.textContent = 'Введите ник.'; nameIn.focus(); return; }
+  if (goBtn.disabled) return;
+  clearError();
+  const name = nameIn.value.trim(), pass = passIn.value;
+  if (!name) return fieldError(nameIn, 'Введите ник.');
   if (mode === 'register') {
-    if (pass.length < 6) { msg.textContent = ERRORS['bad-pass']; passIn.focus(); return; }
-    if (pass !== pass2In.value) { msg.textContent = 'Пароли не совпадают.'; pass2In.focus(); return; }
-  } else if (!pass) { msg.textContent = 'Введите пароль.'; passIn.focus(); return; }
-  goBtn.disabled = true; msg.textContent = mode === 'register' ? 'Создаю аккаунт…' : 'Вхожу…';
+    // The server strips unsupported characters. Show them as an error before creating a different nick.
+    if (name.length < 2 || !/[\p{L}\p{N}]/u.test(name) || /[^\p{L}\p{N} _.-]/u.test(name)) return fieldError(nameIn, ERRORS['bad-name']);
+    if (pass.length < 6) return fieldError(passIn, ERRORS['bad-pass']);
+    if (!pass2In.value) return fieldError(pass2In, 'Повторите пароль.');
+    if (pass !== pass2In.value) return fieldError(pass2In, 'Пароли не совпадают.');
+  } else if (!pass) return fieldError(passIn, 'Введите пароль.');
+  setBusy(true);
   try {
+    const base = serverHttp();
     const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
     let r;
     try { r = await fetch(base + (mode === 'register' ? '/auth/register' : '/auth/login'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass }), signal: c.signal }); }
     finally { clearTimeout(t); }
     if (r.status === 404) { msg.textContent = 'Сервер ещё не поддерживает аккаунты — его нужно обновить.'; return; }
     const j = await r.json().catch(() => null);
-    if (!r.ok || !j || !j.ok) { msg.textContent = (j && ERRORS[j.error]) || 'Сервер ответил ошибкой (HTTP ' + r.status + ').'; return; }
+    if (!r.ok || !j || !j.ok) {
+      if (j?.error === 'taken' || j?.error === 'bad-name') return fieldError(nameIn, ERRORS[j.error]);
+      if (j?.error === 'bad-pass') return fieldError(passIn, ERRORS[j.error]);
+      msg.textContent = ERRORS[j?.error] || 'Сервер ответил ошибкой (HTTP ' + r.status + ').';
+      return;
+    }
     setAccount({ url: serverUrl(), name: j.name, key: j.key, at: Date.now() });
     $('mpName').value = j.name; changed();
     renderAcct(); mandatory = false; close();
@@ -125,11 +199,11 @@ form.onsubmit = async e => {
     $('mpMsg').textContent = 'Вы вошли как ' + j.name + '. Результаты боя будут в таблице лидеров этого сервера.';
   } catch (err) {
     msg.textContent = 'Сервер не отвечает. Попробуйте ещё раз через минуту.';
-  } finally { goBtn.disabled = false; }
+  } finally { setBusy(false); }
 };
 
-tabLogin.onclick = () => setMode('login');
-tabReg.onclick = () => setMode('register');
+tabLogin.onclick = () => switchTab('login');
+tabReg.onclick = () => switchTab('register');
 $('authClose').onclick = close;
 $('bAuth').onclick = () => {
   if (account()) { clearAccount(); renderAcct(); changed(); $('mpMsg').textContent = 'Вы вышли из аккаунта. Чтобы играть, войдите снова или создайте новый аккаунт.'; open('login', true); }
@@ -139,9 +213,9 @@ $('bAuth').onclick = () => {
 export function requireAccount() {
   open(account() ? 'login' : 'register', true);
 }
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden && !goBtn.disabled) close(); });
 
-setMode('login'); renderAcct(); verify();
+renderAcct(); verify();
 const hash = location.hash.replace('#', '');
 if (hash === 'login' || hash === 'register') open(hash, !account());
 else if (!account()) open('register', true);   // a new visitor creates an account before any game
@@ -149,5 +223,6 @@ if (account()) passGate();   // a saved account is a login already made: the loa
 // a link to #login / #register on the already open page is a same-document navigation: no module runs again
 window.addEventListener('hashchange', () => {
   const h = location.hash.replace('#', '');
+  if (goBtn.disabled) { history.replaceState(null, '', '#' + mode); return; }
   if (h === 'login' || h === 'register') open(h, !account());
 });
