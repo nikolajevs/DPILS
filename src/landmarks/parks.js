@@ -10,7 +10,7 @@ import { loadInto } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { DUBROVIN, TERR, lawnLift, subTris, terrainH } from '../world/terrain.js';
-import { rise, turfMesh } from '../world/dubrovin-lawns.mjs';
+import { turfMesh } from '../world/dubrovin-lawns.mjs';
 import { AREA_SOFT } from '../world/palette.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
@@ -98,15 +98,16 @@ function groundTex(url, mean) {
 // The turf has its own normals and depth, including where the eye looks across a path at grazing
 // incidence. The usual lawn remains underneath, running out at the park boundary and the water.
 function raisedLawn(tex, colour, photo) {
-  const b = new GB(false), ground = (x, z) => terrainH(x, z) + lawnLift(x, z);
-  turfMesh(DUBROVIN, (x, z, d) => {
-    const e = d < 0.4 ? 0.09 : 0.4;
+  const turf = new GB(false), ground = (x, z) => terrainH(x, z) + lawnLift(x, z);
+  turfMesh(DUBROVIN, (x, y, z, d) => {
+    const e = d < 0.4 ? 0.08 : 0.4;
     const nx = ground(x - e, z) - ground(x + e, z), nz = ground(x, z - e) - ground(x, z + e);
     const l = Math.hypot(nx, 2 * e, nz);
-    return b.vert(x, rise(x, z, d), z, nx / l, 2 * e / l, nz / l, d < 0.2 ? sh(colour, 0.69 + 1.55 * d) : colour);
-  }, (a, c, d) => b.tri(a, c, d));
+    const shade = d < 0.2 ? (0.36 - 1.8 * d) * Math.min(1, Math.hypot(nx, nz) / (0.45 * e)) : 0;
+    return turf.vert(x, y, z, nx / l, 2 * e / l, nz / l, shade ? sh(colour, 1 - shade) : colour);
+  }, (a, b, c) => turf.tri(a, b, c));
   const own = { attrs: '', vars: '', pars: '', vert: '' };
-  groundMesh(b, groundMaterial(tex, 1 / 6, 0, 'dubrovin-lawn', photo, own), -39.4);
+  groundMesh(turf, groundMaterial(tex, 1 / 6, 0, 'dubrovin-lawn', photo, own), -39.4);
 }
 
 // ---- park furniture

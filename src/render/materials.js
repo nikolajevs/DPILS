@@ -481,6 +481,8 @@ const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch
    the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
    above, near the eye, it shows between them. */
 const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
+// In the park's tended turf a dry patch still has grass. Keep its roots and ground colour in step.
+const bareScale = key => key === 'dubrovin-lawn' ? 0.44 : 1;
 const GRASS_KEYS = /^(land|base|park-lawn|dubrovin-lawn|spw-lawn|fort-lawn|fort-verge)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
@@ -818,6 +820,4 @@ function interiorMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 
-// In the park's tended turf a dry patch still has grass. Keep its roots and ground colour in step.
-const bareScale = key => key === 'dubrovin-lawn' ? 0.44 : 1;
 export { EDGE_VERT, GRASS_U, MACRO_GLSL, OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, SOFT, WEAR_GLSL, allMats, bareScale, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };

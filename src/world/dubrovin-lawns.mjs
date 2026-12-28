@@ -7,9 +7,8 @@ import { roundRoads } from './road-curves.mjs';
 /* Dubrovin park. The server and page walk on the same turf, over the lidar surface. Store the distance
    to the paving, not the height: a metre lattice can follow a diagonal path to its edge and still give
    it a shoulder only a few centimetres high. The drawing cuts the same triangles across that shoulder. */
-const LIP = 0.38;
+const LIP = 0.32;
 function rise(x, z, d) {
-  if (d <= 0) return 0;
   // Shallow, occasionally worn almost flush at the edge. Broader swells start behind the lip.
   const roll = Math.min(1, d / LIP), t = Math.min(1, d / 3.8);
   const lip = 0.012 + 0.089 * noise2(x / 4.3, z / 4.3) + 0.018 * noise2(z, x);
@@ -44,13 +43,12 @@ function dubrovinLawns(C, parks, dec) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = X + i, z = Z + j;
     if (!pip(x, z, ring)) continue;
-    // Run out much more gradually at the park boundary, the water and the monument steps.
+    // Run out much more gradually at the park boundary and the water.
     let d = Math.min(4, (edgeDist(ring, x, z) - 1) * 0.22);
     if (x > lake[0] - 12 && x < lake[2] + 12 && z > lake[1] - 12 && z < lake[3] + 12) {
       if (pip(x, z, pond)) continue;
       d = Math.min(d, (edgeDist(pond, x, z) - 0.7) * 0.35);
     }
-    for (const [mx, mz, r] of monuments) d = Math.min(d, (Math.hypot(x - mx, z - mz) - r) * 0.27);
     grid.near(x, z, 6, (k, dist) => { d = Math.min(d, dist - grid.s[6 * k + 4] - 0.02); });
     D[j * nx + i] = d;
   }
@@ -62,18 +60,30 @@ function dubrovinLawns(C, parks, dec) {
     return u + v <= 1 ? D[k] * (1 - u - v) + D[k + 1] * u + D[k + nx] * v
       : D[k + nx + 1] * (u + v - 1) + D[k + 1] * (1 - v) + D[k + nx] * (1 - u);
   }
+  function height(x, z, d = distance(x, z)) {
+    if (d <= 0) return 0;
+    // Flatten the same turf under the steps without cutting a rim around each monument.
+    for (const [mx, mz, r] of monuments) {
+      if (Math.abs(x - mx) >= r + 2.5 || Math.abs(z - mz) >= r + 2.5) continue;
+      const t = (Math.hypot(x - mx, z - mz) - r) / 2.5;
+      if (t <= 0) return 0;
+      if (t < 1) return rise(x, z, d) * t * t * (3 - 2 * t);
+    }
+    return rise(x, z, d);
+  }
   function path({ cls, pts, bb }) {
     if (cls !== 6 && cls !== 15 || bb[2] < x0 || bb[0] > x1 || bb[3] < z0 || bb[1] > z1) return false;
     for (let k = 0; k < pts.length; k += 2) if (pip(pts[k], pts[k + 1], ring)) return true;
     return false;
   }
-  return { X, Z, nx, nz, D, path, height: (x, z) => rise(x, z, distance(x, z)) };
+  return { X, Z, nx, nz, D, path, height };
 }
 
 /* Slice the triangles at the foot of the turf and twice up its rounded shoulder. One vertex per
    crossing, shared across both bands and both triangles. Away from the paths keep the metre mesh. */
-function turfMesh({ X, Z, nx, nz, D }, vertex, tri) {
-  const ids = new Int32Array(D.length).fill(-1), cuts = [0, 0.13, LIP, Infinity], split = new Map(), face = [];
+function turfMesh({ X, Z, nx, nz, D, height }, put, tri) {
+  const ids = new Int32Array(D.length).fill(-1), cuts = [0, 0.11, LIP, Infinity], split = new Map(), face = [];
+  const vertex = (x, z, d) => put(x, height(x, z, d), z, d);
   const x = k => X + k % nx, z = k => Z + Math.floor(k / nx);
   const node = k => ids[k] >= 0 ? ids[k] : (ids[k] = vertex(x(k), z(k), D[k]));
   function cross(a, b, i) {
@@ -106,4 +116,4 @@ function turfMesh({ X, Z, nx, nz, D }, vertex, tri) {
   }
 }
 
-export { dubrovinLawns, rise, turfMesh };
+export { dubrovinLawns, turfMesh };

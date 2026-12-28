@@ -136,8 +136,9 @@ export function loadWorld({ pageWalls = true } = {}) {
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
   const works = fortressGround(gates, LAND, site, head.base + ref);   // site: without the works of the fortress
   const PK = glob('parks.js', 'PARKS'), lawns = dubrovinLawns(C, PK, dec);
+  const lawnLift = (x, z) => lawns ? lawns.height(x, z) : 0;
   // with y, the height one asks from, the floor of the tunnel by Vidzemes iela or the embankment over it, as in the gates of the fortress
-  const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y) + (lawns ? lawns.height(x, z) : 0);
+  const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y) + lawnLift(x, z);
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
   const wpolys = C.a.filter(a => a[0] === 0 && !(LAND && fortPond(dec(a[1])))).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
@@ -295,7 +296,10 @@ export function loadWorld({ pageWalls = true } = {}) {
     let y = tops.get(k);
     if (y === undefined) {
       y = Math.abs(x - RA.x) < 28 && Math.abs(z - RA.z) < 28 ? Infinity : -Infinity;
-      for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) y = Math.max(y, works.top(4 * i + a, 4 * j + b) + 0.1);
+      for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) {
+        const px = 4 * i + a, pz = 4 * j + b;
+        y = Math.max(y, works.top(px, pz) + lawnLift(px, pz) + 0.1);
+      }
       tops.set(k, y);
     }
     topKey = k; return topY = y;
