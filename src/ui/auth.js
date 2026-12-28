@@ -40,23 +40,38 @@ const ERRORS = {
   'bad-request': 'Сервер не понял запрос.'
 };
 
-// Keep the gate small. Only fetch another illustration when the player asks for it.
-const views = [
+// Only load the next scene while the account screen is visible. Keep the current picture on
+// screen until the other layer is decoded, including on a slow connection.
+const scenes = [
   ['Николаевские ворота', 'auth'],
   ['Церковная горка', 'start'],
   ['Берег Даугавы', 'lobby'],
 ];
-let view = 0;
-function changeView(step) {
-  view = (view + step + views.length) % views.length;
-  const [place, art] = views[view];
-  $('authArt').src = './textures/' + art + '-daugavpils.webp';
-  $('authPlace').textContent = place;
-  $('authCount').textContent = String(view + 1).padStart(2, '0');
-  overlay.style.setProperty('--view', view);
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const pictures = [$('authArt'), $('authArtAlt')], captions = $('authPlace').children;
+let scene = 0, visible = 0, slideTimer;
+function scheduleSlide() {
+  clearTimeout(slideTimer);
+  slideTimer = null;
+  if (overlay.hidden || document.hidden || motion.matches) return;
+  slideTimer = setTimeout(async () => {
+    const timer = slideTimer, next = 1 - visible;
+    scene = (scene + 1) % scenes.length;
+    const [place, art] = scenes[scene];
+    pictures[next].src = './textures/' + art + '-daugavpils.webp';
+    try { await pictures[next].decode(); }
+    catch { if (timer === slideTimer) scheduleSlide(); return; }
+    if (timer !== slideTimer) return;
+    captions[next].textContent = place;
+    captions[visible].setAttribute('aria-hidden', 'true');
+    captions[next].removeAttribute('aria-hidden');
+    overlay.classList.toggle('auth-alt', next === 1);
+    visible = next;
+    scheduleSlide();
+  }, 15000);
 }
-$('authPrev').onclick = () => changeView(-1);
-$('authNext').onclick = () => changeView(1);
+motion.addEventListener('change', scheduleSlide);
+document.addEventListener('visibilitychange', scheduleSlide);
 
 function reveal(button, visible) {
   const field = $(button.getAttribute('aria-controls'));
@@ -73,16 +88,20 @@ function resetPasswords() {
 
 function clearError() {
   msg.textContent = '';
+  if (msg.parentNode !== form) goBtn.before(msg);
   for (const field of form.querySelectorAll('[aria-invalid]')) {
     field.removeAttribute('aria-invalid');
     field.removeAttribute('aria-describedby');
   }
 }
 function fieldError(field, message) {
+  const group = field.closest('.auth-field');
+  group.append(msg);
   msg.textContent = message;
   field.setAttribute('aria-invalid', 'true');
   field.setAttribute('aria-describedby', msg.id);
-  field.focus();
+  field.focus({ preventScroll: true });
+  group.scrollIntoView({ block: 'nearest' });
 }
 form.addEventListener('input', clearError);
 
@@ -92,7 +111,7 @@ function setMode(m) {
   tabLogin.setAttribute('aria-pressed', String(!reg));
   tabReg.setAttribute('aria-pressed', String(reg));
   title.textContent = reg ? 'Новый аккаунт' : 'Вход в игру';
-  hint.textContent = reg ? 'Ваш ник увидят другие игроки в бою и в таблице лидеров.' : 'Войдите под своим игровым ником.';
+  hint.textContent = reg ? 'Другие игроки увидят ваш ник в бою.' : 'Войдите под своим игровым ником.';
   $('authAction').textContent = reg ? 'Создать аккаунт' : 'Войти в игру';
   $('authPassHint').hidden = $('authNameHint').hidden = !reg;
   nameIn.placeholder = reg ? 'Например, DvinskFox' : 'Введите ник';
@@ -118,12 +137,14 @@ function open(m, force) {
   overlay.hidden = false;
   $('start').hidden = true;
   overlay.scrollTop = 0;
+  scheduleSlide();
   if (!matchMedia('(pointer: coarse)').matches) (nameIn.value ? passIn : nameIn).focus({ preventScroll: true });
 }
 function close() {
   if (mandatory) return;   // the gate has no way out except a successful login or registration
   resetPasswords();
   overlay.hidden = true;
+  scheduleSlide();
   $('start').hidden = false;   // show loading progress or, if already loaded, the main menu
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
