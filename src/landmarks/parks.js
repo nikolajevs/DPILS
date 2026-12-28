@@ -9,7 +9,8 @@ import { groundMaterial } from '../render/materials.js';
 import { loadInto } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
-import { TERR, subTris, terrainH } from '../world/terrain.js';
+import { DUBROVIN, TERR, lawnLift, subTris, terrainH } from '../world/terrain.js';
+import { turfMesh } from '../world/dubrovin-lawns.mjs';
 import { AREA_SOFT } from '../world/palette.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
@@ -47,7 +48,7 @@ function parkNoTree(x, z) {
   return false;
 }
 // the ground level under a free-standing thing, as GBC: it stands upright and level
-const levelAt = (x, z) => { if (!TERR.on) return null; const b = terrainH(x, z); return (X, y, Z) => { const t = terrainH(X, Z); return y <= 0.05 ? Math.min(b, t) - 0.3 - t - y : b - t; }; };
+const levelAt = (x, z) => { if (!TERR.on) return null; const b = terrainH(x, z) + lawnLift(x, z); return (X, y, Z) => { const t = terrainH(X, Z); return y <= 0.05 ? Math.min(b, t) - 0.3 - t - y : b - t; }; };
 // the outlines of the parks as OSM has them: the city data has cut some of them (the pond of Dubrovin park lies in grass)
 const ring = a => { let r = new Float32Array(a); if (r.length > 4 && r[0] === r[r.length - 2] && r[1] === r[r.length - 1]) r = r.slice(0, -2); if (area2(r) < 0) r = reversed(r); return r; };
 const P2 = (a, i) => [a[2 * i], a[2 * i + 1]];
@@ -92,6 +93,21 @@ function groundTex(url, mean) {
   const t = new THREE.Texture(c);   // a plain Texture: both the canvas and the loaded image upload as TexImageSource (a DataTexture would not take the image)
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return loadInto(url, t);   // the pixel's storage let go first, if it was drawn already (src/render/textures.js)
+}
+
+// The turf has its own normals and depth, including where the eye looks across a path at grazing
+// incidence. The usual lawn remains underneath, running out at the park boundary and the water.
+function raisedLawn(tex, colour, photo) {
+  const turf = new GB(false), ground = (x, z) => terrainH(x, z) + lawnLift(x, z);
+  turfMesh(DUBROVIN, (x, y, z, d) => {
+    const e = d < 0.4 ? 0.08 : 0.4;
+    const nx = ground(x - e, z) - ground(x + e, z), nz = ground(x, z - e) - ground(x, z + e);
+    const l = Math.hypot(nx, 2 * e, nz);
+    const shade = d < 0.2 ? (0.36 - 1.8 * d) * Math.min(1, Math.hypot(nx, nz) / (0.45 * e)) : 0;
+    return turf.vert(x, y, z, nx / l, 2 * e / l, nz / l, shade ? sh(colour, 1 - shade) : colour);
+  }, (a, b, c) => turf.tri(a, b, c));
+  const own = { attrs: '', vars: '', pars: '', vert: '' };
+  groundMesh(turf, groundMaterial(tex, 1 / 6, 0, 'dubrovin-lawn', photo, own), -39.4);
 }
 
 // ---- park furniture
@@ -280,10 +296,11 @@ function lmParks(K) {
   groundMesh(surf, groundMaterial(groundTex('textures/ground_dirt.webp', '#4d3d35'), 1 / 5, 0.4, 'park-ground'), -32.6);
   // the lawn under everything: above the city land (-40), below the footways (-37…-33) — the paths stay on top of it;
   // the photograph of grass colours it (the red-channel detail of groundMaterial is switched off, the extra takes the RGB)
-  const lawn = new GB(false);
-  for (const r of PARK_RINGS) fillPoly(lawn, [r], hb('#9ab86a'), AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
-  groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp', '#4a4d34'), 1 / 6, 0, 'park-lawn',
-    'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;'), -39.5);
+  const lawn = new GB(false), colour = hb('#9ab86a'), tex = groundTex('textures/ground_grass.webp', '#4a4d34');
+  const photo = 'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;';
+  for (const r of PARK_RINGS) fillPoly(lawn, [r], colour, AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
+  groundMesh(lawn, groundMaterial(tex, 1 / 6, 0, 'park-lawn', photo), -39.5);
+  if (DUBROVIN) raisedLawn(tex, colour, photo);
   // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
   lowWalls(G);

@@ -6,7 +6,7 @@ import { cutter } from './ground-cut.mjs';
 import { konZone } from './konstantin.mjs';
 import { FS, fortPrep, fortY, landY } from './works.mjs';
 import { lmL } from '../landmarks/frame.mjs';
-import { TERR, terrainH } from '../world/terrain.js';
+import { TERR, lawnLift, terrainH } from '../world/terrain.js';
 import { tunnelY } from '../world/vidzemes-tunnel.mjs';
 
 /* ---- the ground of the fortress on the page: the heights of works.mjs over the height grid of the city ----
@@ -17,7 +17,7 @@ import { tunnelY } from '../world/vidzemes-tunnel.mjs';
 const zeroOf = () => window.TERRAIN.base + TERR.ref;
 const fortReady = () => { if (FORT.ok && !FS.land) fortPrep(window.FORT_LAND, fortGates(), zeroOf()); };
 const fortGround = (x, z, y = null) => { if (!FS.land) return 0; const h = fortY(x, z, y); return h === h ? h - terrainH(x, z) : 0; };
-const groundH = (x, z, y = null) => { const h = FS.land ? fortY(x, z, y) : NaN; return h === h ? h : tunnelY(x, z, y, terrainH(x, z)); };
+const groundH = (x, z, y = null) => { const h = FS.land ? fortY(x, z, y) : NaN; return h === h ? h : tunnelY(x, z, y, terrainH(x, z) + lawnLift(x, z)); };
 const fortLift = (x, z) => { if (!FS.land) return 0; const h = landY(x, z); return h === h ? h - terrainH(x, z) : 0; };
 // what cuts the sheets of the city along the edge of the works (ground-cut.mjs); null without the works
 let cut = null;

@@ -4,6 +4,7 @@ import { PARK_RINGS, onPath, parkNoTree } from './parks.js';
 import { due, pause } from '../core/pause.js';
 import { area2, bbox, hash, pip } from '../core/util.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
+import { lawnLift } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { modelTextures } from '../render/shrink.js';
 import { BAKED } from '../render/world-space.js';
@@ -65,7 +66,7 @@ async function build(flowers) {
     for (let i = 0; i < fn && flowerN < 500 && fsets.length; i++) {
       const p = pts[(i * 12 + 5) % pts.length]; if (!p) break;
       const set = fsets[i % fsets.length], h = hash(p[0] * 3.1 + p[1] * 7.7), s = (0.2 + h * 0.12) / set.top;
-      Q.setFromAxisAngle(UP, h * Math.PI * 2); M.compose(V.set(p[0], 0, p[1]), Q, S.set(s, s, s));
+      Q.setFromAxisAngle(UP, h * Math.PI * 2); M.compose(V.set(p[0], lawnLift(p[0], p[1]), p[1]), Q, S.set(s, s, s));
       set.list.push(M.clone()); flowerN++;
     }
   }

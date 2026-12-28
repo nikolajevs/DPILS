@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, std } from '../render/materials.js';
+import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, bareScale, std } from '../render/materials.js';
 import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
-import { NO_LIFT } from '../render/world-space.js';
+import { NO_LIFT, bakedTwin } from '../render/world-space.js';
 import { LITE } from '../render/device.js';
 import { shallow } from '../core/shallow.mjs';
 import { offsetRing, triangulate } from '../core/util.js';
@@ -80,7 +80,7 @@ void main() {
 #ifdef MOW
   float m = ${own && own.mow || '1.0'}; oC = vec4(1.0, 1.0, 1.0, m); oP = vec4(1.0, m, 1.0, 1.0);
 #elif defined(GROWS)
-  float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uLook.w > 0.5) c = groundMacro(c, vP.xz, k, 1.0);
+  float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uLook.w > 0.0) c = groundMacro(c, vP.xz, k, 1.0, uLook.w);
   vec3 s = uLook.x < 0.0 ? kindOf(k) : uLook.xyz;
   float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path${own ? own.colour : ''}
   vec4 n = texture2D(uMacro, vP.xz * 0.021 + 0.13);
@@ -106,6 +106,7 @@ function layerMat(key, own) {
   if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, soft);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
   if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16], null, soft);
+  if (k === 'dubrovin-lawn') return topMat(true, [0.08, 1, 0.25, bareScale(k)], 0, [0.27, 0.32, 0.16], null, soft);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
   if (k === 'sch-pitch') return topMat(true, [0.04, 1, 0, 1], 6);
   return soft ? topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, soft) : NONE;
@@ -120,7 +121,10 @@ function findLayers() {
     if (!fort && !(o.renderOrder > -51 && o.renderOrder < -29.5)) return;
     if (!fort && !own && (m.colorWrite === false || (m.transparent && !m.isShaderMaterial) || key === 'mark')) return;
     if (!mats.has(key)) mats.set(key, layerMat(key, own));
-    layers.push({ o, m: mats.get(key), n: fort ? 1 : 0, bb: own && own.bb });
+    // Solid batches can share the ordinary mesh shader (AS_BATCH). Keep their baked height
+    // when drawing the grass map too: USE_BATCHING alone would lift their turf a second time.
+    const top = mats.get(key);
+    layers.push({ o, m: m.defines?.TERR_BAKED !== undefined ? bakedTwin(top) : top, n: fort ? 1 : 0, bb: own && own.bb });
   });
   layers.sort((a, b) => a.n - b.n || a.o.renderOrder - b.o.renderOrder);
 }
