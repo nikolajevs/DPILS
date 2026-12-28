@@ -36,7 +36,7 @@ import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
-import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
+import { DUBROVIN, TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
 import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from './climb-tags.mjs';
 import { parkWallSkip } from './landmark-fences.mjs';
@@ -302,7 +302,7 @@ async function buildLines() {
   const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
-  const walkAsph = new GB(false);
+  const walkAsph = new GB(false), pathDepth = new GB(false);
   const PAVE = hb('#8c8881'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map((l, id) => ({ id, cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
@@ -1067,7 +1067,8 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
+    const parkPath = DUBROVIN?.path(l);
+    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, parkPath ? 0.015 : 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
     if (decks.has(li) && cls !== 8 && dp.length >= 4) dp = lapEnds(dp, 0.06);   // over the street at its ends: the ground showed through the hair of a gap between the two
     const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
     if (sm) dp = sm.p;
@@ -1102,6 +1103,9 @@ async function buildLines() {
     const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
     const taper = cls <= 3 && !dual && !sm && !one && !paved && !lanes4 && !onOv && !l.ring && !tags?.walk && !decks.has(li) ? taperOf(li, dp, hw) : null; if (taper) dp = taper.dp;
     let je = sm ? sm.ends : jointEnds(li, dp);
+    // Close the depth between the raised lawns just under the paving. Otherwise the buried ends
+    // of lamps and trees show through the paths, whose ordinary depth lies 20 cm below them.
+    if (parkPath) ribbon(pathDepth, dp, 0, hw + 0.16, lineCol[cls], -0.01, je);
     if (dual && je) for (const e of [0, 1]) {
       if (je[e]?.[2]) dual.H[e ? dual.H.length - 1 : 0] = je[e][2];
     }
@@ -1923,7 +1927,7 @@ async function buildLines() {
   const drawn = b => mat => { const m = b.mesh(mat); return m && snapGeo(m.geometry); };
   [...groups, walk, walkAsph].forEach((b, k) => laySheet(k, drawn(b)));
   drawSmallBridges(extra, sorted);
-  [extra, skirts, kerbs, wear].forEach((b, k) => laySheet(DEPTH_AT + k, drawn(b)));
+  [extra, skirts, kerbs, wear, pathDepth].forEach((b, k) => laySheet(DEPTH_AT + k, drawn(b)));
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
   zCache.clear(); JOBS.length = HATCH.length = 0;   // the callbacks of the walk keep all of this function alive: 45 MB of what only the drawing needs
   LINES.forEach((l, i) => { LINES[i] = lineOf(l); });
@@ -1939,7 +1943,8 @@ async function buildLines() {
 const SHEETS = [
   [() => M_STREAM, -37.5], [() => M_PAVE, -37], [() => M_DIRT, -36], [() => M_BALLAST, -35], [() => M_ASPH, -34], [() => M_MARK, -33],
   [() => M_PAVE, -34.2], [() => M_ASPH, -34.2],
-  [() => matPlain, 0, true, true], [() => matPlain, 0, false, true], [() => kerbMaterial(), 0, true, true], [() => wearMat(), -33.6]];   // extra, skirts, the kerb stones (src/world/kerbs.js), the wear
+  [() => matPlain, 0, true, true], [() => matPlain, 0, false, true], [() => kerbMaterial(), 0, true, true], [() => wearMat(), -33.6],   // extra, skirts, the kerb stones (src/world/kerbs.js), the wear
+  [() => new THREE.MeshBasicMaterial({ colorWrite: false }), -30]];   // pathDepth
 const DEPTH_AT = 8;   // the small bridges lay their copy in the depth buffer before this one
 let laid = [], roadTris = 0;   // the geometries laid, till the streets stand; the indices of the carriageways when their surface was read
 function laySheet(k, geo) {   // geo(the material): its geometry, null: nothing drawn

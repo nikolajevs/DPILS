@@ -418,7 +418,7 @@ uniform sampler2D uMacro;
 float mStr(float a, float b, float w) { return clamp((mix(a, b, w) - 0.5) * inversesqrt(w * w + (1.0 - w) * (1.0 - w)) + 0.5, 0.0, 1.0); }
 float mGreen = 1.0;   // of groundMacro: the share of the ground that is overgrown (src/world/grass.js grows its blades by it)
 float mOld = 0.3;   // the asphalt: how old the stretch is (its cracks show by it)
-${EDGE_GLSL}vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
+${EDGE_GLSL}vec3 groundMacro(vec3 c, vec2 w, float grp, float dt, float bareScale) {
   vec4 s1 = texture2D(uMacro, w * 0.00288);
   vec4 s2 = texture2D(uMacro, mat2(0.866, 0.5, -0.5, 0.866) * w * 0.0103 + 0.31);
 #if ${LITE ? 0 : 1}
@@ -438,7 +438,7 @@ ${EDGE_GLSL}vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
     c *= mix(vec3(1.0), vec3(0.74, 0.96, 0.66), lush * 0.85);
     c *= mix(vec3(1.06, 1.03, 0.86), vec3(0.94, 0.98, 1.1), mid);   // yellower and bluer greens, clump by clump
     c *= (0.8 + 0.4 * mid) * (0.86 + 0.28 * fine);
-    float bare = smoothstep(0.87 - 0.12 * yard, 0.96 - 0.09 * yard, mStr(small, fine, 0.45));
+    float bare = bareScale * smoothstep(0.87 - 0.12 * yard, 0.96 - 0.09 * yard, mStr(small, fine, 0.45));
     c = mix(c, soil, bare * (0.6 + 0.3 * yard)); mGreen = 1.0 - bare;
   } else if (grp < 1.5) {
     float litter = smoothstep(0.35, 0.8, mStr(mid, fine, 0.4));
@@ -481,7 +481,7 @@ const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch
    the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
    above, near the eye, it shows between them. */
 const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
-const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn|fort-verge)$/, GRASS_SHADE = `
+const GRASS_KEYS = /^(land|base|park-lawn|dubrovin-lawn|spw-lawn|fort-lawn|fort-verge)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
         vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
@@ -514,7 +514,7 @@ const HARD_GLSL = {
 function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
-  const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5));`;
+  const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5), ${bareScale(key).toFixed(2)});`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well. Its normal is that of the
   // terrain, so the squares carry in theirs the direction their paving lies in (src/core/paving.js)
@@ -818,4 +818,6 @@ function interiorMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 
-export { EDGE_VERT, GRASS_U, MACRO_GLSL, OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, SOFT, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };
+// In the park's tended turf a dry patch still has grass. Keep its roots and ground colour in step.
+const bareScale = key => key === 'dubrovin-lawn' ? 0.44 : 1;
+export { EDGE_VERT, GRASS_U, MACRO_GLSL, OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, SOFT, WEAR_GLSL, allMats, bareScale, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };

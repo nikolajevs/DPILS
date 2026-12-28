@@ -62,7 +62,48 @@ function dubrovinLawns(C, parks, dec) {
     return u + v <= 1 ? D[k] * (1 - u - v) + D[k + 1] * u + D[k + nx] * v
       : D[k + nx + 1] * (u + v - 1) + D[k + 1] * (1 - v) + D[k + nx] * (1 - u);
   }
-  return { X, Z, nx, nz, D, height: (x, z) => rise(x, z, distance(x, z)) };
+  function path({ cls, pts, bb }) {
+    if (cls !== 6 && cls !== 15 || bb[2] < x0 || bb[0] > x1 || bb[3] < z0 || bb[1] > z1) return false;
+    for (let k = 0; k < pts.length; k += 2) if (pip(pts[k], pts[k + 1], ring)) return true;
+    return false;
+  }
+  return { X, Z, nx, nz, D, path, height: (x, z) => rise(x, z, distance(x, z)) };
 }
 
-export { LIP, dubrovinLawns, rise };
+/* Slice the triangles at the foot of the turf and twice up its rounded shoulder. One vertex per
+   crossing, shared across both bands and both triangles. Away from the paths keep the metre mesh. */
+function turfMesh({ X, Z, nx, nz, D }, vertex, tri) {
+  const ids = new Int32Array(D.length).fill(-1), cuts = [0, 0.13, LIP, Infinity], split = new Map(), face = [];
+  const x = k => X + k % nx, z = k => Z + Math.floor(k / nx);
+  const node = k => ids[k] >= 0 ? ids[k] : (ids[k] = vertex(x(k), z(k), D[k]));
+  function cross(a, b, i) {
+    const key = (Math.min(a, b) * D.length + Math.max(a, b)) * 3 + i;
+    if (split.has(key)) return split.get(key);
+    const d = cuts[i], t = (d - D[a]) / (D[b] - D[a]);
+    const v = vertex(x(a) + t * (x(b) - x(a)), z(a) + t * (z(b) - z(a)), d);
+    split.set(key, v); return v;
+  }
+  function edge(a, b, i) {
+    const lo = cuts[i], hi = cuts[i + 1], u = D[a], v = D[b];
+    if (u >= lo && u <= hi) face.push(node(a));
+    if (u < lo && v > lo) face.push(cross(a, b, i));
+    if (u < hi && v > hi || u > hi && v < hi) face.push(cross(a, b, i + 1));
+    if (u > lo && v < lo) face.push(cross(a, b, i));
+  }
+  function piece(a, b, c) {
+    const min = Math.min(D[a], D[b], D[c]), max = Math.max(D[a], D[b], D[c]);
+    if (max <= 0) return;
+    if (min >= LIP) return tri(node(a), node(b), node(c));
+    for (let i = 0; i < 3; i++) {
+      if (max <= cuts[i] || min >= cuts[i + 1]) continue;
+      face.length = 0; edge(a, b, i); edge(b, c, i); edge(c, a, i);
+      for (let j = 2; j < face.length; j++) tri(face[0], face[j - 1], face[j]);
+    }
+  }
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const k = j * nx + i;
+    piece(k, k + nx, k + 1); piece(k + 1, k + nx, k + nx + 1);
+  }
+}
+
+export { dubrovinLawns, rise, turfMesh };
