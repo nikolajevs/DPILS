@@ -1,3 +1,4 @@
+import { bench } from './bench.js';
 import { lmWF } from './helpers.js';
 import { LMS } from './tiles.js';
 import { LMWHITE } from './core.js';
@@ -25,7 +26,7 @@ function signW(K, pr, pl, y0, y1, name, lit) {   // a sign between two points (r
   K.txt.q(F.at(0, y0, 0), F.at(F.L, y0, 0), F.at(F.L, y1, 0), F.at(0, y1, 0), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit);
 }
 function lmAutoosta(K) {
-  const G = K.plain, PAVE = hb('#9b9893'), KERB = hb('#8c8a86'), YEL = hb('#e2c13c'), ROOF = hb('#d9dcde'), SOFF = hb('#b8bcbf'), STEEL = hb('#5c6266'), ASPH = hb('#6e7072'), WHITE = hb('#e8e6df'), WOOD = hb('#7a5a40');
+  const G = K.plain, PAVE = hb('#9b9893'), KERB = hb('#8c8a86'), YEL = hb('#e2c13c'), ROOF = hb('#d9dcde'), SOFF = hb('#b8bcbf'), STEEL = hb('#5c6266'), ASPH = hb('#6e7072'), WHITE = hb('#e8e6df');
   let r = Float32Array.from(CANOPY.flat()); if (area2(r) < 0) r = reversed(r);
   const [[ax, az], [bx, bz]] = EDGE, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, ox = uz, oz = -ux;   // along the edge (south); out of the platform (east)
   const at = (s, d) => [ax + ux * s + ox * d, az + uz * s + oz * d];
@@ -51,8 +52,7 @@ function lmAutoosta(K) {
   // the posts, 0.5 m in from the edge every 7 m
   for (let s = 2; s <= L - 1; s += 7.2) { const [x, z] = at(s, -0.5); lathe(G, x, z, 0.16, [[0.12, 0], [0.12, 3.44]], 8, 0, STEEL); COL.add(x, z, x + 0.01, z, 0.14, 0); }
   // benches along the building side and bins by the posts
-  for (let s = 6; s <= L - 4; s += 9) { const [x, z] = at(s, -4.2); box(G, x, z, ux, uz, 1.0, 0.22, 0.6, 0.66, WOOD); box(G, x - ox * 0.22, z - oz * 0.22, ux, uz, 1.0, 0.04, 0.66, 1.05, WOOD);
-    for (const e of [-0.85, 0.85]) box(G, x + ux * e, z + uz * e, ux, uz, 0.04, 0.2, 0.16, 0.6, STEEL);
+  for (let s = 6; s <= L - 4; s += 9) { const [x, z] = at(s, -4.2); bench(x, z, Math.atan2(uz, ux), { length: 2, wood: '#8b6446', floor: 0.16 });
     const [bx2, bz2] = at(s + 3.5, -1.0); lathe(G, bx2, bz2, 0.16, [[0.2, 0], [0.22, 0.85], [0.18, 0.9]], 10, 0, hb('#3d4a40')); }
   // the platform edge is a step (0.16 m), not a wall: the walk's step-up climbs it (walkSlab above)
 }

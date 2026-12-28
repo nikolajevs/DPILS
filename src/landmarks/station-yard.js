@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bench } from './bench.js';
 import { lmBar } from './helpers.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
 import { COL, ROAD } from '../world/data.js';
@@ -32,7 +33,7 @@ function lmStationYard(K) {
     for (let s = -L / 2 + 10; s <= L / 2 - 10; s += 30) { const x = bx + ux * s, z = bz + uz * s;
       lathe(G, x, z, 0.35, [[0.09, 0], [0.07, 0.3], [0.05, 4.2]], 6, 0, STEEL); box(G, x + ux * 0.4, z + uz * 0.4, ux, uz, 0.5, 0.12, 4.15, 4.3, DARK);
       box(K.globe, x + ux * 0.75, z + uz * 0.75, ux, uz, 0.16, 0.08, 4.05, 4.15, WHITE, false); addLight(x + ux * 0.75, 4.0, z + uz * 0.75, 1);
-      box(G, x + ux * 8, z + uz * 8, ux, uz, 0.9, 0.22, 0.75, 0.8, hb('#7a5a40')); box(G, x + ux * 8 - uz * 0.2, z + uz * 8 + ux * 0.2, ux, uz, 0.9, 0.03, 0.8, 1.2, hb('#7a5a40'));
+      bench(x + ux * 8, z + uz * 8, Math.atan2(uz, ux), { length: 1.8, wood: '#8b6446', floor: 0.35 });
       COL.add(x, z, x + 0.01, z, 0.12, 0); }
   }
   // the footbridge: its deck and piers; then the steps from their foot up to it

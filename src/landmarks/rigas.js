@@ -10,6 +10,7 @@ import { std } from '../render/materials.js';
 import { GB, polyA } from '../core/geometry.js';
 import { LAY } from '../core/paving.js';
 import { hb, rnd, sh } from '../core/util.js';
+import { bench } from './bench.js';
 import { lmBar, lmLathe } from './helpers.js';
 import { lmRigasLot, lotFloor } from './rigas-lot.js';
 import { ACROSS, BED, BENCH, BIN, BOWL, CANAL, CANAL_WALL, DRAIN, END, LAMP, LID, M_BOX, M_CUBE, M_LAMP, M_RACK, M_TREE, PATCH, RED, SOLO_LENGTH, START, W_NORTH, W_PATH, W_ROAD, W_SOUTH, W_STRIP, W_TREE, YOUNG, at, boxAt, drawn, inLot, mid, off, rgSolids, solo, soloAt, soloDrawn, west } from './rigas-street.mjs';
@@ -30,7 +31,7 @@ function lmRigas(K) {
   for (const b of BED) bed(G, b);
   for (const [s, d, gone] of YOUNG) if (!gone) cage(G, at(s, d));
   for (const [s, d] of LAMP) lamp(K, at(s, d), off(mid(s), drawn(s, 0)));
-  for (const [s, d] of BENCH) bench(G, spot(s, d));
+  for (const [s, d] of BENCH) streetBench(spot(s, d));
   for (const [s, d] of BIN) bin(G, spot(s, d));
   for (const [s, d] of BOWL) bowl(G, at(s, d), s);
   canals(G);
@@ -203,11 +204,8 @@ function darkLamp(K, p, m) {
 }
 
 // a bench of brown planks on black iron, its back to the house
-function bench(G, o) {
-  const WOOD = hb('#6d3b2a'), IRON = hb('#26282a');
-  for (const u of [-0.78, 0.78]) { block(G, o, u - 0.03, u + 0.03, -0.22, 0.2, 0, 0.42, IRON); block(G, o, u - 0.03, u + 0.03, 0.2, 0.26, 0, 0.86, IRON); }
-  for (let k = 0; k < 4; k++) block(G, o, -0.95, 0.95, -0.24 + k * 0.115, -0.14 + k * 0.115, 0.42, 0.46, WOOD);
-  for (let k = 0; k < 3; k++) block(G, o, -0.95, 0.95, 0.16, 0.2, 0.52 + k * 0.12, 0.62 + k * 0.12, WOOD);
+function streetBench(o) {
+  bench(o.x, o.z, Math.atan2(-o.vx, o.vz), { length: 1.9, wood: '#804632' });
   stand(o, -0.95, 0.95, -0.24, 0.26, 0.4);
 }
 function bin(G, o) { const C = hb('#2f3438'); block(G, o, -0.2, 0.2, -0.2, 0.2, 0.06, 0.78, C); block(G, o, -0.24, 0.24, -0.24, 0.24, 0.84, 0.9, sh(C, 1.2)); for (const u of [-0.17, 0.17]) block(G, o, u - 0.02, u + 0.02, -0.16, 0.16, 0.78, 0.84, C); }
