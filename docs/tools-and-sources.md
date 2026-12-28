@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/dubrovin-lawns-01a2be76` | Приподнятая кромка газонов и мягкий рельеф парка Дубровина | `src/landmarks/parks.js`, рельеф и трава в `src/world/`, тесты, `docs/city-places.md` |
+| Codex | `chatbox/dubrovin-lawns-01a2be76` | Приподнятая кромка газонов и мягкий рельеф парка Дубровина | `src/landmarks/parks.js`, рельеф, дорожки и трава в `src/world/`, `src/fortress/ground-height.js`, `src/render/materials.js`, `src/core/{hash.mjs,util.js}`, `server/world.mjs`, тесты, `docs/city-places.md` |
 
 ## Автономный цикл улучшений
 

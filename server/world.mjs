@@ -47,6 +47,7 @@ import { northPatch } from '../src/world/vidzemes-north.mjs';
 import { SIDES, covered, nearTunnel, sideBy, tunnelWays, tunnelY } from '../src/world/vidzemes-tunnel.mjs';
 import { vidzemesPatch } from '../src/world/vidzemes-profile.mjs';
 import { RA, archPatchOffset as patchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
+import { dubrovinLawns } from '../src/world/dubrovin-lawns.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -134,8 +135,9 @@ export function loadWorld({ pageWalls = true } = {}) {
   const site = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
   const works = fortressGround(gates, LAND, site, head.base + ref);   // site: without the works of the fortress
+  const PK = glob('parks.js', 'PARKS'), lawns = dubrovinLawns(C, PK, dec);
   // with y, the height one asks from, the floor of the tunnel by Vidzemes iela or the embankment over it, as in the gates of the fortress
-  const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y);
+  const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y) + (lawns ? lawns.height(x, z) : 0);
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
   const wpolys = C.a.filter(a => a[0] === 0 && !(LAND && fortPond(dec(a[1])))).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
@@ -283,7 +285,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
-  const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z, y));
+  const traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z, y));
   const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, lines: C.l, dec }, traceGround);
   // the highest ground of a square of 4 m, for the looks of the bots (physics.mjs top); under the arch of Rigas iela the
   // ground depends on the height of the asker, so there is none

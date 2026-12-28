@@ -30,6 +30,7 @@ import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
 import { detailTiles, terrainDetail, terrainHeights } from './terrain-code.mjs';
 import { groundShape } from './terrain-tris.mjs';
+import { dubrovinLawns } from './dubrovin-lawns.mjs';
 
 /* ---------- terrain ----------
    The ground rises and falls with the heights of terrain.js (the ground points of the LGIA lidar point clouds on a 5 m
@@ -179,6 +180,8 @@ THREE.Material.prototype.onBeforeCompile = function (s, r) {
   if (String(s.customProgramCacheKey).endsWith(NO_LIFT)) noCity(s, 'NO_TERRAIN', 'NO_TERRAIN');   // in the fragment shader: src/render/lamp-shadows.js, the pieces that shade themselves
 };
 const PATCHES = [];
+let DUBROVIN = null;
+const lawnLift = (x, z) => DUBROVIN ? DUBROVIN.height(x, z) : 0;
 /* The heights of the ground and the cutting of what lies on it: src/world/terrain-tris.mjs, on TERR and PATCHES as they
    are at each call; the helpers beside the page (src/world/ground-jobs.js) run the same code on a copy of them. */
 const { gridH, groundH, fineH, detAmp, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
@@ -253,6 +256,7 @@ async function terrainInit(made = null, kept = null) {
   setPatch(karkluPatch(terrainH));   // Kārklu iela by the Vidzemes roundabout
   setPatch(vidzemesPatch(terrainH));   // Vidzemes iela under the railway at 1. Pasažieru iela
   setPatch(rigasArchPatch());   // Rīgas iela: the ramp below the flood dike and through its arch (src/world/rigas-arch.js)
+  await rest(); DUBROVIN = dubrovinLawns(C, window.PARKS, dec);
   await rest(); fortReady();   // the works of the fortress stand on heights of their own (src/fortress/works.mjs)
 }
 /* The fine detail (terrain.js d: the 1 m lattice of the lidar, smoothed, with the streets levelled, over the bilinear
@@ -382,7 +386,7 @@ function walkLift(x, z, prev = null) {
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
   const y = fortGround(x, z, prev) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
-    + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z, bridge));
+    + floor + bridge + spwGround(x, z) + lawnLift(x, z) + (underArch ? 0 : walkH(x, z, bridge));
   const hall = whFloor(x, z);   // the floor of a hollow warehouse (src/buildings/wh-floor.js), level over the ground inside
   return hall > y ? hall : y;
 }
@@ -473,4 +477,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, fineH, inPatch, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, DUBROVIN, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, fineH, inPatch, lawnLift, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
