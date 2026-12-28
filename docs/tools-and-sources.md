@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/login-ui-01a29a5b | Экран входа и регистрации в стиле лобби, подсказки полей, мобильная вёрстка | index.html, src/ui/auth.js, src/style.css, textures/auth-daugavpils.webp, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
