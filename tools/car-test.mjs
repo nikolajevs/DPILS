@@ -225,6 +225,35 @@ const flat = { ground: () => 0 };
   ok(Math.hypot(c.x - x, c.z - z) > 3, 'a car that met a house backs away from it', f2(Math.hypot(c.x - x, c.z - z)) + ' m');
 }
 
+/* ---------- asphalt: initial response and getting back on the gas ---------- */
+{
+  const lot = { ...flat, road: () => 1, bumps: true };
+  for (const dsc of [true, false]) {
+    const mode = dsc ? ' with DSC' : ' in drift mode';
+    for (const kind of CAR_KINDS) {
+      const c = { ...car(kind), crew: 1 }, input = { thr: 1, dsc };
+      run(c, input, 0.4, lot);
+      const early = c.v * 3.6;
+      run(c, input, 1.6, lot);
+      const speed = c.v * 3.6;
+      ok(early > (dsc ? 3.5 : 4) && speed > (kind === 'car_e60' ? 48 : 23) && Math.abs(c.vl) < 0.05,
+        kind + mode + ' pulls away promptly and straight on asphalt', [early, speed].map(f2).join(' / ') + ' km/h at 0.4 / 2 s');
+    }
+    // At 75 km/h in second a lift used to cause a change to third, then a kickdown when the pedal went back down.
+    for (const fps of [30, 60, 120]) {
+      const c = { ...car('car_e60'), v: 75 / 3.6, gear: 1, crew: 1 };
+      const pedal = (thr, seconds) => {
+        for (let frame = 0; frame < Math.round(seconds * fps); frame++) driveStep(c, { thr, dsc }, 1 / fps, lot);
+        return c.v * 3.6;
+      };
+      const coast = pedal(0, 0.4), held = c.gear === 1 && !c.shiftT;
+      const early = pedal(1, 0.2) - coast, gain = pedal(1, 0.8) - coast;
+      ok(held && early > 1.4 && gain > 17, 'the E60' + mode + ' holds second and pulls again at ' + fps + ' fps',
+        [early, gain].map(f2).join(' / ') + ' km/h gained in 0.2 / 1 s');
+    }
+  }
+}
+
 /* ---------- DSC on and off ---------- */
 console.log('DSC and the drift:');
 {
@@ -542,7 +571,7 @@ console.log('the suspension:');
     'a kerb taller than the bump travel hit at 90–160 km/h is climbed, never a launch ramp',
     kerbHits.map(r => [r.top, r.air, r.v].map(f2).join('/')).join(', '));
 
-  // 0.3 s: the clutch takes up the drive over a third of a second
+  // The first 0.3 s, while the car is still pulling away.
   const overhang = { ground: (x, z) => z > 0 ? -1.5 : 0 };
   const rear = run(car('car_e60'), { thr: 1 }, 0.3, overhang);
   const four = run(car('car_uaz469'), { thr: 1 }, 0.3, overhang);
