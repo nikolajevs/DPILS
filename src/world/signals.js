@@ -10,7 +10,7 @@ import { GB, box, lathe, polyA } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { hb } from '../core/util.js';
 
-/* ---------- traffic lights on 18. novembra iela, and where Kandavas iela crosses Cietokšņa iela ----------
+/* ---------- traffic lights on 18. novembra iela, where Kandavas iela crosses Cietokšņa iela, and on Viestura iela ----------
    The signals OSM maps there (src/world/street-tags.js) within 35 m of each other make one signalled junction or
    crossing, centred on its junction nodes. Every street that leads into it is an approach: a line of the city data seen
    from the junction, 20 m out along it. The traffic that comes in drives on the right: on a two-way street the right half
@@ -22,7 +22,8 @@ import { hb } from '../core/util.js';
    left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
 function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks) {
   // the junctions: signal nodes chained within 35 m
-  const KAN = NAMES.indexOf('Kandavas iela'), lead = name => name === N18 || name === KAN;   // the streets that go first in the cycle: Kandavas iela at Cietokšņa iela
+  const KAN = NAMES.indexOf('Kandavas iela'), VIE = NAMES.indexOf('Viestura iela'); let main = false;   // the streets that go first in the cycle: 18. novembra iela (main), away from it Kandavas and Viestura iela
+  const lead = name => main ? name === N18 : name === KAN || name === VIE;
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
   const groups = new Map(); SIGNALS.forEach((s, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
@@ -84,7 +85,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
       for (let i = 0; i < n - 1; i++) { const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1], l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((L.px - p[2 * i]) * dx + (L.pz - p[2 * i + 1]) * dz) / l2)), d = Math.hypot(L.px - p[2 * i] - dx * t, L.pz - p[2 * i + 1] - dz * t); if (d < bd) { bd = d; sN = cum[i] + t * Math.sqrt(l2); } }
       const at = sv => { let i = 0; while (i < n - 2 && cum[i + 1] < sv) i++; const t = Math.max(0, Math.min(1, (sv - cum[i]) / ((cum[i + 1] - cum[i]) || 1))); return [p[2 * i] + (p[2 * i + 2] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * t]; };
       for (const dir of [1, -1]) { const E = at(Math.max(0, Math.min(cum[n - 1], sN + dir * 20))), ex = E[0] - L.px, ez = E[1] - L.pz, el = Math.hypot(ex, ez); if (el < 8) continue;
-        arms.push({ li: L.li, qx: L.px, qz: L.pz, ux: ex / el, uz: ez / el, hw: L.hw }); }
+        arms.push({ li: L.li, dir, qx: L.px, qz: L.pz, ux: ex / el, uz: ez / el, hw: L.hw }); }
     }
     return arms.sort((a, b) => lines.get(a.li).d - lines.get(b.li).d).filter((a, i, all) =>
       !all.slice(0, i).some(b => sorted[a.li].name === sorted[b.li].name &&
@@ -123,11 +124,11 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   let gi = 0;
   for (const g of groups.values()) {
     const J = g.filter(t => t[2] === 'j'), src = J.length ? J : g, cx = src.reduce((a, t) => a + t[0], 0) / src.length, cz = src.reduce((a, t) => a + t[1], 0) / src.length;
-    const arms = approaches(cx, cz, src); offset = (gi++ * 23 % 60) / 60;   // the junctions out of step with each other
+    const arms = approaches(cx, cz, src); offset = (gi++ * 23 % 60) / 60; main = arms.some(A => sorted[A.li].name === N18);   // the junctions out of step with each other
     for (const A of arms) {
       const rx = A.uz, rz = -A.ux, line = sorted[A.li], o = (A.qx - cx) * rx + (A.qz - cz) * rz;   // right of the drivers coming in
-      if (line.isDual && o < 0) continue;   // the carriageway going out
-      const a = line.isDual ? -A.hw + 0.3 : 0.15, b = A.hw - 0.3;
+      if (line.isDual && o < 0 || line.way && A.dir > 0) continue;   // the carriageway going out
+      const pair = line.isDual || line.way, a = pair ? -A.hw + 0.3 : 0.15, b = A.hw - 0.3;
       // the stop line: past the carriageways it crosses, and before the zebra in front of it
       let dS = 2;
       for (const B of arms) { if (B.li === A.li || Math.abs(B.ux * A.ux + B.uz * A.uz) > 0.8) continue;
@@ -150,9 +151,9 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
          the junction seen from them (ahead, to the left, to the right) give the arrows: one lane takes them all, of two
          the left one goes ahead and left, the right one ahead and right. Over the last 20 m before the stop line the line
          between two lanes is solid. */
-      const nL = line.isDual ? (A.hw >= 3 ? 2 : 1) : (A.hw >= 6 ? 2 : 1), lo = line.isDual ? -A.hw : 0, lw = (line.isDual ? 2 * A.hw : A.hw) / nL;
+      const nL = pair ? (A.hw >= 3 ? 2 : 1) : (A.hw >= 6 ? 2 : 1), lo = pair ? -A.hw : 0, lw = (pair ? 2 * A.hw : A.hw) / nL;
       const dx = -A.ux, dz = -A.uz, lx = dz, lz = -dx; let ahead = false, left = false, right = false;
-      for (const O of arms) { if (O.ux * A.ux + O.uz * A.uz > 0.8) continue; const f = O.ux * dx + O.uz * dz, sd = O.ux * lx + O.uz * lz;
+      for (const O of arms) { if (O.ux * A.ux + O.uz * A.uz > 0.8 || sorted[O.li].way && O.dir < 0) continue; const f = O.ux * dx + O.uz * dz, sd = O.ux * lx + O.uz * lz;
         if (f > 0.7) ahead = true; else if (sd > 0.6) left = true; else if (sd < -0.6) right = true; }
       if (nL === 2) {
         const m = lo + lw;
@@ -193,7 +194,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   sorted.forEach((L, li) => {
     // tertiary and residential side streets: a primary or secondary one is a main road itself (Daugavas and Krāslavas iela,
     // which carry on from the ends of 18. novembra iela)
-    if (L.cls > 3 || L.cls < 2 || L.name === N18 || !L.zone || L.zone < 2 || L.isDual) return;
+    if (L.cls > 3 || L.cls < 2 || L.name === N18 || !L.zone || L.zone < 2 || L.isDual || L.way) return;
     const p = L.pts, n = p.length >> 1, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
     const at = sv => { let i = 0; while (i < n - 2 && cum[i + 1] < sv) i++; const t = Math.max(0, Math.min(1, (sv - cum[i]) / ((cum[i + 1] - cum[i]) || 1))); return [p[2 * i] + (p[2 * i + 2] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * t]; };
     // where it meets the main street (as a distance along it): an end on the carriageway, or a segment across the centre line
@@ -267,7 +268,7 @@ function roundabouts(sorted, ZB, quad, reserve) {
     for (const E of ends) {
       const L = sorted[E.li], q = E.q, m = q.length >> 1, fx = q[q.length - 2], fz = q[q.length - 1];
       // a one-way pair: the two split from one node (their far ends meet) or run side by side under one name
-      const oneway = L.isDual || L.one || ends.some(F => F.li !== E.li && F.e !== E.e && Math.hypot(F.q[0] - q[0], F.q[1] - q[1]) < 60 &&
+      const oneway = L.isDual || L.one || L.way || ends.some(F => F.li !== E.li && F.e !== E.e && Math.hypot(F.q[0] - q[0], F.q[1] - q[1]) < 60 &&
         (Math.hypot(F.q[F.q.length - 2] - fx, F.q[F.q.length - 1] - fz) < 3 || (F.key === E.key && Math.hypot(F.q[0] - q[0], F.q[1] - q[1]) < 40 && F.ox * E.ox + F.oz * E.oz > 0.8)));
       if (oneway && E.e === 0) continue;   // a one-way carriageway leaving the ring
       // out along the street to 0.8 m past the outer edge of the ring
