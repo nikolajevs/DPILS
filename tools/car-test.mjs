@@ -71,8 +71,13 @@ const flat = { ground: () => 0 };
   ok(sedan.v > 9 && sedan.v < 20 && uaz.v > sedan.v + 3.5, 'off the asphalt the sedan is slowed, the UAZ much less', f2(sedan.v) + ' / ' + f2(uaz.v));
   // a wall across the road at z = −30
   const wall = { ground: () => 0, collide: k => { const front = k.z - CAR_SPEC[k.kind].x1; if (front >= -30) return null; const d = -30 - front; k.z += d; return [0, d]; } };
-  c = car(); let knock = 0; for (let t = 0; t < 5; t += 1 / 60) knock = Math.max(knock, driveStep(c, { thr: 1 }, 1 / 60, wall));
-  ok(Math.abs(c.v) < 1 && c.z - S.x1 >= -30.01 && knock > 5, 'a wall stops it, with a knock', f2(c.v) + ' at ' + f2(c.z) + ', knock ' + f2(knock));
+  // Measure from impact. With the gas held, a faster launch also brings the car back to the wall sooner.
+  c = car(); let knock = 0;
+  for (let frame = 0; frame < 5 * 60 && !knock; frame++) knock = driveStep(c, { thr: 1 }, 1 / 60, wall);
+  ok(knock > 5 && c.v <= 0 && c.v > -0.2 * knock && Math.abs(c.z - S.x1 + 30) < 0.05,
+    'a wall stops it, with a small bounce at impact', f2(c.v) + ' at ' + f2(c.z) + ', knock ' + f2(knock));
+  run(c, { thr: 1 }, 0.8, wall);
+  ok(Math.abs(c.v) < 1 && c.z - S.x1 >= -30.01, 'the bounce dies away under power', f2(c.v) + ' at ' + f2(c.z));
   /* the knock of a rigid body: a wall through (0, −30) at the angle th, its corners of the box that went into it say where
      it met the car (as hitPoint does for the circles of the page); only the part of the wall left of x0 is there */
   const barrier = (th, x0 = Infinity) => {
@@ -218,6 +223,35 @@ const flat = { ground: () => 0 };
   ok(!blocked(c), 'a turn into a house leaves no corner in its wall');
   const x = c.x, z = c.z; run(c, { thr: -1, str: -1 }, 3, env);
   ok(Math.hypot(c.x - x, c.z - z) > 3, 'a car that met a house backs away from it', f2(Math.hypot(c.x - x, c.z - z)) + ' m');
+}
+
+/* ---------- asphalt: initial response and getting back on the gas ---------- */
+{
+  const lot = { ...flat, road: () => 1, bumps: true };
+  for (const dsc of [true, false]) {
+    const mode = dsc ? ' with DSC' : ' in drift mode';
+    for (const kind of CAR_KINDS) {
+      const c = { ...car(kind), crew: 1 }, input = { thr: 1, dsc };
+      run(c, input, 0.4, lot);
+      const early = c.v * 3.6;
+      run(c, input, 1.6, lot);
+      const speed = c.v * 3.6;
+      ok(early > (dsc ? 3.5 : 4) && speed > (kind === 'car_e60' ? 48 : 23) && Math.abs(c.vl) < 0.05,
+        kind + mode + ' pulls away promptly and straight on asphalt', [early, speed].map(f2).join(' / ') + ' km/h at 0.4 / 2 s');
+    }
+    // At 75 km/h in second a lift used to cause a change to third, then a kickdown when the pedal went back down.
+    for (const fps of [30, 60, 120]) {
+      const c = { ...car('car_e60'), v: 75 / 3.6, gear: 1, crew: 1 };
+      const pedal = (thr, seconds) => {
+        for (let frame = 0; frame < Math.round(seconds * fps); frame++) driveStep(c, { thr, dsc }, 1 / fps, lot);
+        return c.v * 3.6;
+      };
+      const coast = pedal(0, 0.4), held = c.gear === 1 && !c.shiftT;
+      const early = pedal(1, 0.2) - coast, gain = pedal(1, 0.8) - coast;
+      ok(held && early > 1.4 && gain > 17, 'the E60' + mode + ' holds second and pulls again at ' + fps + ' fps',
+        [early, gain].map(f2).join(' / ') + ' km/h gained in 0.2 / 1 s');
+    }
+  }
 }
 
 /* ---------- DSC on and off ---------- */
@@ -537,7 +571,7 @@ console.log('the suspension:');
     'a kerb taller than the bump travel hit at 90–160 km/h is climbed, never a launch ramp',
     kerbHits.map(r => [r.top, r.air, r.v].map(f2).join('/')).join(', '));
 
-  // 0.3 s: the clutch takes up the drive over a third of a second
+  // The first 0.3 s, while the car is still pulling away.
   const overhang = { ground: (x, z) => z > 0 ? -1.5 : 0 };
   const rear = run(car('car_e60'), { thr: 1 }, 0.3, overhang);
   const four = run(car('car_uaz469'), { thr: 1 }, 0.3, overhang);
