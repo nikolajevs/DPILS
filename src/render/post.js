@@ -25,7 +25,7 @@ import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
 import { terrainH } from '../world/terrain.js';
-import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun } from './renderer.js';
+import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, terrUniforms } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { lookIn } from './culling.js';
@@ -74,6 +74,7 @@ const NOZ = '6e4';
 const AO_FRAG = `${DEPTH_GLSL}
 uniform highp sampler2D tHalf; uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
 uniform vec3 uLightView; uniform vec3 uUp; uniform float uSunContact;
+uniform highp sampler2DShadow tSun; uniform mat4 uViewToSun;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // the point seen at uv, from the depth at half the size (HALF_FRAG); w: a blade of grass, too thin and too many to shade what is beside them tap by tap
@@ -107,15 +108,22 @@ float sunContact(vec3 p, vec3 n) {
       hit = max(hit, (1.0 - t * t * t) * (1.0 - smoothstep(0.46, 1.15, -delta.z)));
     }
   }
+  if (hit <= 0.0) return 0.0;
+  // Only what the near map (the left half of the atlas, src/render/sun-cascades.js) leaves in the sun: the ground beside
+  // a kerb already lay in its shadow, was darkened a second time, and a black band ran along the shady side of every street.
+  vec3 s = (uViewToSun * vec4(vec3(p.xy, -p.z) + (vec3(n.xy, -n.z) + uLightView) * 0.02, 1.0)).xyz;
+  if (all(greaterThan(s, vec3(0.002))) && all(lessThan(s, vec3(0.498, 0.998, 1.0)))) hit *= texture(tSun, s);
   return hit * uSunContact * smoothstep(0.02, 0.18, facing) * (1.0 - smoothstep(10.0, 26.0, p.z));
 }
 void main() {
   vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
   if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 0.0); return; }
-  vec3 P = posAt(uv0);
+  vec3 P = posAt(uv0), P0 = P;
   vec3 l = posAt(uv0 - vec2(uPx.x, 0.0)), r = posAt(uv0 + vec2(uPx.x, 0.0)), dn = posAt(uv0 - vec2(0.0, uPx.y)), up = posAt(uv0 + vec2(0.0, uPx.y));
   vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(dn.z - P.z) < abs(up.z - P.z) ? P - dn : up - P;
   vec3 cn = cross(dy, dx); float cl = length(cn); vec3 n = cl > 1e-12 ? cn / cl : vec3(0.0, 0.0, -1.0);
+  P = posT(uv0);   // the ground where it is seen (HALF_FRAG); the foot of a wall that goes on under it is ground there
+  if (P.z < P0.z * 0.999 && dot(n, uUp) < 0.8) n = uUp;
   // The tap term (v·n)/|v|² is in 1/m, so a crease shades in proportion to 1/R: tuned for the far 18 m spiral, the
   // 1.5 m one near the eye turned the foot of every wall black over a metre-wide band. The R / 18 keeps the far look
   // and makes the darkening of a crease the same at any distance.
@@ -152,6 +160,8 @@ void main() {
   ao *= 0.25 + 0.75 * aoM;
   // contact shadows: a second, tight spiral (35 cm) that darkens the seams where geometry meets — wall bases, curbs,
   // props on the ground. The cascaded sun map cannot resolve such small occluders, so this carries the contact detail.
+  // Its tap term is a cosine too (≤ 1): over |v|² a single tap on the face of a kerb took all the light, and with 0, 1 or 2
+  // of the eight falling on it the foot of the kerb was ragged.
   float contact = 1.0, Rc = 0.35, grass = 0.0;   // grass: the share of the blades round here, the final pass lets both shades go by it
   float rPixC = min(Rc / (P.z * uProj.w) * 0.5 * uAoRes, 0.1 * uAoRes);
   if (rPixC > 0.75) {
@@ -161,23 +171,43 @@ void main() {
       vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; vec4 tap = tapAt(uv); if (tap.w > 0.5) { grass += 0.3; continue; }
       vec3 v = tap.xyz - P;
       float vv = dot(v, v), f = max(Rc * Rc - vv, 0.0);
-      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0) * under(v, vv);
+      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / sqrt(vv + 0.002), 0.0) * under(v, vv);
     }
-    contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
+    contact = max(0.0, 1.0 - sumC * 2.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
-  contact *= 1.0 - 0.88 * sunContact(P, n);
-  gl_FragColor = vec4(ao, P.z, contact, tapAt(uv0).w > 0.5 ? 1.0 : min(grass, 1.0));
+  contact *= 1.0 - 0.7 * sunContact(P, n);   // what the shade of the map takes from sunlit asphalt
+  gl_FragColor = vec4(ao, P0.z, contact, tapAt(uv0).w > 0.5 ? 1.0 : min(grass, 1.0));
 }`;
 /* The distance of the picture's points at half the size, one of each 2 × 2 (the one the AO is worked out for), less than 0 for
-   a blade of grass (its alpha in the scene: src/world/grass.js). The spirals and the ray to the sun read some thirty points
-   a pixel, all over a circle that turns from pixel to pixel: out of the full depth, 7 MB, and the scene beside it, 14 MB, nearly
-   every read went to the memory of the card. Here all they ask for is 1.7 MB and lies in its cache: 1.5–2.2 ms a frame
-   became 1.0–1.3 on an RTX 3050 at 1920 × 912 (2026-12-27), with the same shades. */
-const HALF_FRAG = `uniform highp sampler2D tDepth; uniform highp sampler2D tScene; uniform vec4 uProj; uniform float uGrass;
+   a blade of grass (its alpha in the scene, −1: src/world/grass.js; a blade that takes one, two or three of the four
+   samples of a pixel leaves 0.5, 0 or −0.5 there. Taken for solid things, those threw dark blots on the lawns by the ray to
+   the sun). The spirals and the ray to the sun read some thirty points a pixel, all over a circle that turns from pixel to
+   pixel: out of the full depth, 7 MB, and the scene beside it, 14 MB, nearly every read went to the memory of the card. Here
+   all they ask for is 1.7 MB and lies in its cache: 1.5–2.2 ms a frame became 1.0–1.3 on an RTX 3050 at 1920 × 912
+   (2026-12-27), with the same shades.
+   onGround: no layer of the ground writes depth, only a grid that lies 0.15–0.5 m under what is seen (terrainDepth in
+   src/world/ground.js). To the shade passes a kerb of 15 cm was a wall of half a metre, with a black band 30 cm wide along
+   its foot. What lies under the terrain and is seen all the same is ground: such a point goes back along its ray up to the
+   terrain, or to the slab of a sidewalk, which says in the alpha how high it lies (1 + rise: groundMaterial). The lift
+   fades out where the ground is cut deeper than that (a road under a bridge) and beyond 60–90 m. */
+const HALF_FRAG = `#include <common>
+uniform highp sampler2D tDepth; uniform highp sampler2D tScene; uniform vec4 uProj; uniform float uGrass; uniform vec2 uPx; uniform mat4 uView; uniform vec3 uCamPos;
+float onGround(float z, float a) {
+  if (z > 90.0 || a < 0.98) return z;
+  vec2 q = ((floor(gl_FragCoord.xy) * 2.0 + 0.5) * uPx * 2.0 - 1.0) * uProj.zw;
+  vec3 d = vec3(q, -1.0) * mat3(uView);   // the way of the ray a metre into the view
+  if (d.y > -0.02) return z;
+  vec2 w = uCamPos.xz + d.xz * (z + 0.3 / d.y);
+  float h = clamp(a - 1.0, 0.0, 0.4), up = terrainH(w) + h - uCamPos.y - d.y * z;   // how far under the ground the depth lies
+  up *= smoothstep(0.0, 0.02, up) * (1.0 - smoothstep(0.6, 0.9, up)) * (1.0 - smoothstep(60.0, 90.0, z));
+  return max(z + up / d.y, 0.3 * z);
+}
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy) * 2; float z = uProj.x * uProj.y / (uProj.y - texelFetch(tDepth, i, 0).x * (uProj.y - uProj.x));
-  gl_FragColor = vec4(uGrass > 0.5 && texelFetch(tScene, i, 0).a < 0.0 ? -z : z, 0.0, 0.0, 1.0);
+  float a = texelFetch(tScene, i, 0).a;
+  bool blade = uGrass > 0.5 && (a < 0.0 || abs(abs(a - 0.25) - 0.25) < 0.03);
+  gl_FragColor = vec4(blade ? -z : onGround(z, a), 0.0, 0.0, 1.0);
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
    pass hid it on open ground, but where a wall meets the pavement every column caught the crease differently and the
@@ -403,7 +433,7 @@ void main() {
     col *= mix(vec3(1.0), bounced, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
     // Opaque rooms put their contact strength in the HDR target's spare alpha channel (interiorMaterial).
     // Keep the full outdoor response on everything else, including the street seen through a window.
-    col *= mix(1.0, c, uContact * abs(sceneSample.a) * (1.0 - smoothstep(40.0, 140.0, z)));
+    col *= mix(1.0, c, uContact * min(abs(sceneSample.a), 1.0) * (1.0 - smoothstep(40.0, 140.0, z)));
   }
   if (uSsr > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {   // the mirror, upsampled by depth like the AO
     float z = zAt(vUv); vec3 s = vec3(0.0); float w = 0.0;
@@ -441,8 +471,9 @@ const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, pic: null, sm
 let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matHalf = fsMat(HALF_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uGrass: { value: 0 } });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), tHalf: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 } });
+  matHalf = fsMat(HALF_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uGrass: { value: 0 }, uPx: v2(), uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } });
+  terrUniforms(matHalf);
+  matAO = fsMat(AO_FRAG, { tDepth: t(), tHalf: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tSun: t(), uViewToSun: { value: new THREE.Matrix4() } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
@@ -522,11 +553,13 @@ function renderFrame() {
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {
-    const d = matHalf.uniforms; d.tDepth.value = PP.rt.depthTexture; d.tScene.value = PP.rt.texture; d.uGrass.value = GRASS.tiles ? 1 : 0;
+    const d = matHalf.uniforms; d.tDepth.value = PP.rt.depthTexture; d.tScene.value = PP.rt.texture; d.uGrass.value = GRASS.tiles ? 1 : 0; d.uPx.value.set(1 / PP.w, 1 / PP.h); d.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
     fsPass(matHalf, PP.half);
     const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.tHalf.value = PP.half.texture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
     { const m = camera.matrixWorldInverse.elements; u.uUp.value.set(m[4], m[5], -m[6]); }   // in these passes +z points into the scene
-    u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
+    const map = q.shadow && sun.shadow.map?.depthTexture;
+    if (map) { u.tSun.value = map; u.uViewToSun.value.multiplyMatrices(sun.shadow.getMatrix(0), camera.matrixWorld); }
+    u.uSunContact.value = map ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
     fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
     b.tSrc.value = PP.ao.texture; b.uDir.value.set(1 / PP.ao.width, 0); fsPass(matAoBlur, PP.ao2);

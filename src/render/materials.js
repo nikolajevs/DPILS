@@ -512,10 +512,13 @@ const HARD_GLSL = {
 /* extra: GLSL that may change diffuseColor at the world point vWxz. own: a ground with a shape and normals of its own
    (the works of the fortress, src/fortress/ground.js), which writes depth like any solid: { uniforms, attrs: its own vertex
    attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) };
-   sheet: it lies flat on the ground after all, like the rest */
-function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
+   sheet: it lies flat on the ground after all, like the rest.
+   rise: how high over the ground it lies, metres (the slabs of the sidewalks; asphalt and pavers only): the grounds write no
+   depth, and the shade passes ask the alpha of the frame, 1 + rise, where the surface is (HALF_FRAG, src/render/post.js) */
+function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) {
   const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
+  const raised = hard === 'asph' || hard === 'pave';
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5), ${bareScale(key).toFixed(2)});`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well. Its normal is that of the
@@ -529,7 +532,9 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // by a discard: many a video card gives up on passing over the covered points of a shader that has one, and this ground
   // is most of what lies covered (src/render/order.js)
   const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
-  const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
+  // the photograph once: it was laid a second time, seven times as large, to hide its repeats. groundMacro hides them, and a
+  // leaf of it a metre and a half long was a dark blot on the lawn
+  const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)});`;
   const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); diffuseColor.a = soft;` : '') + (holes ? '\n      if (inMouth(vWxz)) diffuseColor.a = 0.0;' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
@@ -554,6 +559,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
     if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
+    if (raised) s.uniforms.uRise = { value: rise };
     s.vertexShader = SLOPE_ATTR + 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
     if (!own || own.sheet) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `
 #ifdef TERR_BAKED
@@ -571,8 +577,9 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));
 #endif
 `);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
+      .replace('#include <opaque_fragment>', raised ? '#include <opaque_fragment>\n#ifdef USE_FOG\nif (uMirFade.y <= 0.0) gl_FragColor.a += uRise;\n#endif' : '#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${grain ? `normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});` : ''}
