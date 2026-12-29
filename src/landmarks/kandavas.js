@@ -1,8 +1,7 @@
-import { terrainH } from '../world/terrain.js';
-import { TERR } from '../core/env.js';
 import { polyA } from '../core/geometry.js';
 import { hb, sh } from '../core/util.js';
 import { lmLathe } from './helpers.js';
+import { plantFlowers } from './unity-square.js';
 import { WHITE, solidThings, streetThings } from './street-things.js';
 import { BINS, BOX, BOXES, CABINETS, E, FLAGPOLES, ISLETS, PYLON, SIGNS, TENTS, W, kaSolids } from './kandavas-street.mjs';
 
@@ -12,7 +11,7 @@ import { BINS, BOX, BOXES, CABINETS, E, FLAGPOLES, ISLETS, PYLON, SIGNS, TENTS, 
    src/landmarks/kandavas-street.mjs, the railings, the wall of stone and the pickets are data (tools/school-hand.js). Here is what stands
    along it: the signs, the bins, the boxes of flowers between the carriageways, the beds and the figures on both roundabouts, the islets
    of grass between the lanes, the tents of the grill 4K, and the blue cube on the corner of the shop «Komforts» at 15. */
-const LAWN = hb('#5f7a35'), CURB = hb('#a9a69e'), ORANGE = hb('#e2761f'), AMBER = hb('#dba52a'), RUST = hb('#a2482a'), LEAF = hb('#4c6b2d'), GLASS = hb('#7fa3bd'), BAR = hb('#4d6577'), TENT = hb('#a5242a'), GREY = hb('#6d7072');
+const LAWN = hb('#5f7a35'), CURB = hb('#a9a69e'), ORANGE = hb('#b8702a'), AMBER = hb('#bf9331'), RUST = hb('#8e4a2c'), LEAF = hb('#4c6b2d'), GLASS = hb('#7fa3bd'), BAR = hb('#4d6577'), TENT = hb('#a5242a'), GREY = hb('#6d7072');
 // a flat shape laid h over the ground: its corners [x, z] in order, cut into triangles from the first; its edge down to the ground in rim
 function slab(G, P, h, col, rim = null) {
   for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]].map(([x, z]) => [x, h, z]), col, 0, 1, 0);
@@ -25,15 +24,24 @@ function inset(P, w) {
   const side = i => { const p = P[i], q = P[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; let nx = (q[1] - p[1]) / l, nz = (p[0] - q[0]) / l; if (nx * (cx - p[0]) + nz * (cz - p[1]) < 0) { nx = -nx; nz = -nz; } return [nx, nz, nx * p[0] + nz * p[1] + w]; };
   return P.map((_, i) => { const a = side((i + n - 1) % n), b = side(i), det = a[0] * b[1] - a[1] * b[0]; return Math.abs(det) < 0.05 ? [P[i][0] + b[0] * w, P[i][1] + b[1] * w] : [(a[2] * b[1] - a[1] * b[2]) / det, (a[0] * b[2] - a[2] * b[0]) / det]; });
 }
+/* A bed of marigolds in rings of one colour: [how far in from the edge, the kind in LM_FLOWERS (src/landmarks/tiles.js), the colour of the
+   bed far off, where its flowers are not drawn], from the outside in */
+const within = (P, x, z) => { let on = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) on = !on; return on; };
+const flowers = []; let seed = 1961; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function bed(G, P, rings) {
+  slab(G, inset(P, -0.1), 0.05, LEAF, LEAF); const R = rings.map(([w, kind, col], i) => { const Q = w ? inset(P, w) : P; slab(G, Q, 0.1 + 0.02 * i, col, LEAF); return [Q, kind]; });
+  const X = P.map(p => p[0]), Z = P.map(p => p[1]);
+  for (let x = Math.min(...X); x < Math.max(...X); x += 0.27) for (let z = Math.min(...Z); z < Math.max(...Z); z += 0.27) { const a = x + rnd() * 0.16, b = z + rnd() * 0.16, q = R.findLast(([Q]) => within(Q, a, b)); if (q) flowers.push([q[1], a, 0.02, b, 0.85 + rnd() * 0.35]); }
+}
 // a ball of radius r, its middle at the height y
 const ball = (G, x, z, y, r, col) => lmLathe(G, x, z, y - r, Array.from({ length: 9 }, (_, i) => [r * Math.sin(i * Math.PI / 8), r - r * Math.cos(i * Math.PI / 8)]), 12, col);
 
 /* The roundabout of Viestura iela: three rays of orange flowers in the grass and a butterfly of flowers on its frame; that of Vienības iela:
    balls of white metal on thin stems. The places are off the middle of each, east and south (the orthophoto of 2022) */
-const VIESTURA = [-1270.8, 780.4], VIENIBAS = [-1700.8, 1042.3], RAYS = [[[1, 1.5], [8.4, 3.4], [7.6, 5.8]], [[0.6, -1.4], [9.6, -5], [8.2, -7]], [[-0.5, -2.4], [2.6, -10.2], [0.2, -10.2]]], BUTTERFLY = [-1.6, 9], BALLS = [[2.4, 3, 1.9, 0.42], [3.6, 1.6, 1.4, 0.32], [1.5, 1.2, 2.4, 0.5], [0.2, 2.8, 1.2, 0.3]];
+const VIESTURA = [-1270.8, 780.4], VIENIBAS = [-1700.8, 1042.3], RAYS = [[[1, 1.5], [8, 3.2], [7.2, 5.5]], [[0.6, -1.4], [8.3, -4.3], [7.1, -6]], [[-0.5, -2.4], [2.4, -9], [0.2, -9.2]]], BUTTERFLY = [-1.6, 9], BALLS = [[2.4, 3, 1.9, 0.42], [3.6, 1.6, 1.4, 0.32], [1.5, 1.2, 2.4, 0.5], [0.2, 2.8, 1.2, 0.3]];
 function rounds(G) {
   const [vx, vz] = VIESTURA;
-  for (const ray of RAYS) { const P = ray.map(([a, b]) => [vx + a, vz + b]); slab(G, inset(P, -0.12), 0.1, LEAF, LEAF); slab(G, P, 0.16, ORANGE); const c = P.map(([x, z], i) => i ? [x + (P[0][0] - x) * 0.25, z + (P[0][1] - z) * 0.25] : [x, z]); slab(G, inset(c, 0.45), 0.18, AMBER); }
+  for (const ray of RAYS) bed(G, ray.map(([a, b]) => [vx + a, vz + b]), [[0, 3, ORANGE], [0.5, 2, AMBER]]);
   const bx = vx + BUTTERFLY[0], bz = vz + BUTTERFLY[1];   // its wings stand open to the sky, turned to the street
   for (const g of [-1, 1]) for (const [a, h, r, col] of [[0.85, 1.5, 0.8, AMBER], [0.65, 0.75, 0.55, ORANGE]]) lmLathe(G, bx + g * a * 0.86, bz + g * a * -0.5, h - 0.1, [[0, 0], [r, 0.05], [r, 0.16], [0, 0.2]], 14, col);
   lmLathe(G, bx, bz, 0, [[0.09, 0], [0.09, 0.4], [0.14, 0.9], [0.1, 1.9], [0, 2]], 8, RUST);
@@ -61,9 +69,9 @@ function lmKandavas(K) {
   for (const [X, ...q] of FLAGPOLES) of(X).flagpole(...q);
   { const [X, s, d] = PYLON, { box } = of(X); box(s, d, 0.75, 0.16, 0.9, 8, WHITE); for (const g of [-1, 1]) box(s + g * 0.68, d, 0.07, 0.18, 0, 8.1, hb('#c9cdce')); box(s, d, 0.6, 0.17, 6.4, 7.4, hb('#2f6fb3')); }
   const { box } = of(E), [d, a, b, h] = BOX;   // the boxes, a cushion of flowers over each
-  for (const s of BOXES) { box(s, d, a, b, 0, h, hb('#b9b6ad')); for (let i = 0; i < 6; i++) { const u = s - a + (i + 0.5) * a / 3, [x, z] = E.at(u, d + (i % 2 ? 0.06 : -0.05)); lmLathe(G, x, z, h - 0.03, [[0.24, 0], [0.27, 0.1], [0.16, 0.24], [0, 0.28]], 8, i % 3 === 1 ? AMBER : ORANGE); } }
+  for (const s of BOXES) { box(s, d, a, b, 0, h, hb('#b9b6ad')); box(s, d, a - 0.06, b - 0.06, h, h + 0.01, LEAF); for (let u = -a + 0.18; u < a - 0.1; u += 0.2) for (const v of [-0.12, 0.12]) { const [x, z] = E.at(s + u, d + v); flowers.push([3, x, h - 0.04, z, 0.9 + rnd() * 0.4]); } }
   // the bed of flowers in the grass before Cietokšņa iela
-  { const P = [[236, 1.4], [241, 1.6], [242, 3.6], [241, 5.7], [236, 5.9]].map(q => W.at(...q)); slab(G, inset(P, -0.15), 0.08, LEAF, LEAF); slab(G, P, 0.14, ORANGE); slab(G, inset(P, 0.9), 0.17, AMBER); slab(G, inset(P, 1.7), 0.19, RUST); }
+  bed(G, [[236, 1.4], [241, 1.6], [242, 3.6], [241, 5.7], [236, 5.9]].map(q => W.at(...q)), [[0, 3, ORANGE], [0.9, 2, AMBER], [1.7, 0, RUST]]);
   for (const [X, ring] of ISLETS) { const P = ring.map(q => X.at(...q)); slab(G, P, 0.13, CURB, sh(CURB, 0.92)); slab(G, inset(P, 0.16), 0.15, LAWN); }
   for (const [s, e] of TENTS) {   // on four posts, a pointed roof with a valance
     const p = (u, v, y) => { const q = W.at(s + u, e + v); return [q[0], y, q[1]]; }, r = 1.7, C = [[-r, -r], [r, -r], [r, r], [-r, r]], w = of(W);
@@ -72,7 +80,7 @@ function lmKandavas(K) {
     w.box(s, e, 0.6, 0.4, 0.7, 0.75, hb('#6b4a32')); w.box(s, e, 0.06, 0.06, 0, 0.7, GREY); for (const g of [-1, 1]) w.box(s, e + g * 0.75, 0.6, 0.16, 0.4, 0.45, hb('#6b4a32'));
   }
   rounds(G); cube(G);
-  solidThings(kaSolids());
+  plantFlowers(flowers, rnd); solidThings(kaSolids());
 }
 
 export { lmKandavas };
