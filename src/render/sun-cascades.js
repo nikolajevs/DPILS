@@ -31,9 +31,12 @@ import { camera, renderer, sun } from './renderer.js';
    light stands, the grid is fixed in the world, but as the light turns the grid would swing round the origin — a
    kilometre from it each redraw of the running day moved the grid under the eye by some five texels, and every edge of
    every shadow changed its stair at once: the shadows ticked with the redraws. So a map is fitted in the world shifted by
-   a pivot p, and when the light turns from q to q′ the pivot turns with it about the eye: p′ = e + q′q⁻¹(p − e). The grid
-   at the eye stays where it was, a point d metres away moves by d × the angle. While the light stands p stays, so the
-   grid stays fixed in the world as the eye walks. */
+   a pivot p, and when the light turns by t the pivot turns with it about a point c near what the eye looks at: p′ = c + t(p − c).
+   The grid at c stays where it was, a point d metres farther along the light moves by d × the angle. While the light stands p
+   stays, so the grid stays fixed in the world as the eye walks. c is where the look meets the ground, on foot a few metres
+   on, in flight up to half the ball away: about the eye itself the grid under a flight moved by half a texel a redraw, and
+   the light on the crowns below flickered. t is the least turn from the one direction to the other: with the up of the world
+   kept up in the maps they rolled about the light as well, and what lies to the side moved too. */
 const WIDE = 57;   // degrees: the settings give 60–100, the sights 50 and less
 const TURN = 0.2;   // radians
 const SETTLED = 120;   // ms the field of view has stood still
@@ -42,7 +45,7 @@ const sh = sun.shadow, sm = renderer.shadowMap, BOTH = [0, 1];
 // per map: the ball it covers (c, r), its texel (metres), where the eye stood and looked and the direction to the light when it was drawn (at: the time); q, p: the light's frame, the pivot
 const maps = BOTH.map(() => ({ c: new THREE.Vector3(), r: 1, texel: 1, eye: new THREE.Vector3(), look: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), p: new THREE.Vector3(), at: -1e9, placed: false, stale: true, changed: false }));
 const SUN_MAPS = { near: 0, far: 0, sights: 0 };   // how often each was drawn, how often fitted to a sight (window.__city)
-const plan = { sight: false, fov: 66, wide: 66, aspect: 1.6, near: 0.14, far: 360 };   // the view the maps are laid out for; wide: the field of view of the open view
+const plan = { sight: false, fov: 66, wide: 66, aspect: 1.6, near: 0.14, far: 360, high: 1.7 };   // the view the maps are laid out for; wide: the field of view of the open view; high: the eye over the ground
 let faces = BOTH, due = [], last = 1, drawing = false, foreign = true;   // foreign: the maps stand about another place than the eye (a shot of the city cubes)
 
 // the balls about the two slices of a view up to `far` metres, as three cuts it: [the depth of the centre, the radius]
@@ -55,14 +58,14 @@ function balls(fov, aspect, near, far) {
 const stepOf = i => plan.far * (plan.sight ? i ? 0.02 : 0.012 : i ? 0.06 : 0.02);
 
 const D = new THREE.Vector3(), E = new THREE.Vector3(), L = new THREE.Vector3(), UP = new THREE.Vector3(), O = new THREE.Vector3(), V = new THREE.Vector3(), V4 = new THREE.Vector4();
-const QN = new THREE.Quaternion(), QI = new THREE.Quaternion(), M = new THREE.Matrix4(), MI = new THREE.Matrix4();
+const QN = new THREE.Quaternion(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), MI = new THREE.Matrix4();
 /* In place of SunLightShadow's own fit: called by three's shadow renderer just before it clears and draws the maps of
    `faces`. view: the camera of the picture; another one than the eye's (a face of a city cube) gets balls about itself. */
 sh.updateMatrices = function (light, view) {
   if (view === undefined) return;
   D.setFromMatrixPosition(light.matrixWorld).negate().normalize();
   UP.set(0, 1, 0); if (Math.abs(UP.dot(D)) > 0.99) UP.set(0, 0, 1);
-  QN.setFromRotationMatrix(M.lookAt(O, D, UP)); MI.copy(M).transpose();
+  QN.setFromRotationMatrix(M.lookAt(O, D, UP)); D.negate();   // D: from here on towards the light
   E.setFromMatrixPosition(view.matrixWorld); L.set(0, 0, -1).transformDirection(view.matrixWorld);
   const sight = view === camera && plan.sight, far = Math.min(plan.far, view.far), now = performance.now();
   const B = balls(sight ? plan.fov : plan.wide, plan.aspect, plan.near, far);
@@ -72,16 +75,20 @@ sh.updateMatrices = function (light, view) {
     const m = maps[i], c = this.getCamera(i, true), ahead = sight ? B[i][0] : 0;
     this.getViewport(i, true).set(i + inset, inset, 1 - 2 * inset, 1 - 2 * inset);
     m.r = B[i][1] + (sight ? ahead * TURN + stepOf(i) : 0);
-    m.c.copy(E).addScaledVector(L, ahead); m.eye.copy(E); m.look.copy(L); m.dir.copy(D).negate();
-    if (!m.placed || m.q.angleTo(QN) > 0.02) m.p.copy(E);   // the first fit, or a jump of the light (another time, a shot of the city cubes): a grid anew
-    else if (!QN.equals(m.q)) m.p.sub(E).applyQuaternion(QI.copy(m.q).invert()).applyQuaternion(QN).add(E);
-    m.q.copy(QN); m.placed = true;
+    m.c.copy(E).addScaledVector(L, ahead); m.eye.copy(E); m.look.copy(L);
+    if (!m.placed || m.dir.angleTo(D) > 0.02) { m.p.copy(E); m.q.copy(QN); }   // the first fit, or a jump of the light (another time, a shot of the city cubes): a grid anew
+    else if (!m.dir.equals(D)) {
+      Q.setFromUnitVectors(m.dir, D); m.q.premultiply(Q).normalize();
+      V.copy(E); if (view === camera) V.addScaledVector(L, Math.min(0.5 * m.r, plan.high / Math.max(0.2, -L.y)));
+      m.p.sub(V).applyQuaternion(Q).add(V);
+    }
+    m.dir.copy(D); m.placed = true; M.makeRotationFromQuaternion(m.q); MI.copy(M).transpose();
     const r = m.r / (1 - 1 / res), t = m.texel = 2 * r / res;   // half a texel more, for the snapping
     V.copy(m.c).sub(m.p).applyMatrix4(MI);
     const back = B[1][1] + far;   // the casters are drawn from this far towards the light: at sunset a house throws its shadow for hundreds of metres
     const depth = back + m.r + 2;
     V.set(Math.round(V.x / t) * t, Math.round(V.y / t) * t, V.z + back + 1).applyMatrix4(M);
-    c.position.copy(V).add(m.p); c.quaternion.copy(QN);
+    c.position.copy(V).add(m.p); c.quaternion.copy(m.q);
     c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 1; c.far = depth;
     c.coordinateSystem = this.camera.coordinateSystem; c._reversedDepth = this.camera.reversedDepth;
     c.updateProjectionMatrix(); c.updateMatrixWorld();
@@ -135,7 +142,7 @@ function atlas() {
   };
 }
 
-/* Which maps to draw anew for the frame to come. far: how far from the eye the slices of the view reach; light: the
+/* Which maps to draw anew for the frame to come. far: how far from the eye the slices of the view reach; high: how high it is over the ground; light: the
    direction to the sun; turns: whether its turning counts (it shines); all: everything has changed (a jump in time, a
    spawn, another quality level).
    The step of the light between redraws: the shadow of an edge h metres above the ground moves on the ground by up to
@@ -146,7 +153,8 @@ function atlas() {
    redraws are at most 20 a second: on foot at «высокая» (texel ≈ 6 cm) the near map about 3 a second at noon, 6 with
    the sun 30° up and 20 below ~16°. */
 let fov = 0, fovAt = 0;
-function updateMaps(far, light, turns, all) {
+function updateMaps(far, high, light, turns, all) {
+  plan.high = high;
   const now = performance.now(), f = camera.fov;
   if (Math.abs(f - fov) > 0.3) { fov = f; fovAt = now; }
   const still = now - fovAt > SETTLED, wide = f >= WIDE;

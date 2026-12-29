@@ -58,12 +58,28 @@ sun.shadow.radius = 1;
   const src = THREE.ShaderChunk.shadowmap_pars_fragment;
   const fn = 'float getSunShadow(', call = 'float cascadeShadow = getShadow(';
   if (!src.includes(fn) || !src.includes(call)) throw new Error('Sun shadow shader changed (three.js update?)');
-  THREE.ShaderChunk.shadowmap_pars_fragment = src.replace(call, 'float cascadeShadow = sunTent(').replace(fn, `
+  /* SUN_SOFT, metres, set by a shader for the leaves of the trees (src/world/tree-material.js): the mean of the map over a disc
+     so wide instead, always at the same points of it. The tent is 20 cm wide: on a crown it falls on one leaf or beside it. */
+  const DISC = [0.5, 1].flatMap((r, i) => [0, 1, 2].map(k => { const a = (k / 3 + i / 6 + 0.04) * Math.PI * 2; return `vec2(${(r * Math.cos(a)).toFixed(3)}, ${(r * Math.sin(a)).toFixed(3)})`; }));
+  THREE.ShaderChunk.shadowmap_pars_fragment = src.replace(call, `
+        #ifdef SUN_SOFT
+        sunPerM = sunLightShadow.shadowMapSize.y / (2.0 * cascade.w);
+        #endif
+        float cascadeShadow = sunTent(`).replace(fn, `
     #if defined(SHADOWMAP_TYPE_PCF) && !defined(USE_REVERSED_DEPTH_BUFFER)
+    #ifdef SUN_SOFT
+    float sunPerM = 1.0;   // texels of the map to a metre
+    #endif
     float sunTent(sampler2DShadow atlas, vec2 size, float strength, float bias, float radius, vec4 coord) {
       vec3 p = coord.xyz / coord.w;
       p.z += bias;
       if (p.z > 1.0 || any(greaterThan(abs(p.xy - 0.5), vec2(0.5)))) return 1.0;
+      #ifdef SUN_SOFT
+      if (SUN_SOFT > 0.0) {
+        vec2 r = SUN_SOFT * sunPerM / size;
+        return mix(1.0, (${DISC.map(d => `texture(atlas, vec3(p.xy + r * ${d}, p.z))`).join('\n          + ')}) / ${DISC.length.toFixed(1)}, strength);
+      }
+      #endif
       vec2 grid = p.xy * size - 0.5, base = floor(grid) + 0.5, f = fract(grid);
       vec2 a = 3.0 - 2.0 * f, b = 4.0 - a;
       vec2 lo = (base - (1.0 - f) / a) / size, hi = (base + 1.0 + f / b) / size;
