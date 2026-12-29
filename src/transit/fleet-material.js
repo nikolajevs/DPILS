@@ -69,7 +69,7 @@ const SHINE = `#include <emissivemap_fragment>
     else if (kind > 3.5 && kind < 4.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.5), 2.0) > 0.5 ? 3.0 * blink : 0.0);
     else if (kind > 4.5 && kind < 5.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.25), 2.0) > 0.5 ? 3.0 * blink : 0.0);
     else if (kind > 10.5 && kind < 11.5) shine = vec3(0.95, 0.98, 1.0) * (1.1 + 1.4 * n);
-    else if (kind > 11.5 && kind < 12.5) shine = vec3(1.0, 0.9, 0.74) * 0.2 * fAO * n;
+    else if (kind > 11.5 && kind < 12.5) shine = vec3(1.0, 0.86, 0.66) * 0.09 * fAO * n;
     else if (kind > 12.5) shine = vec3(0.12, 0.4, 0.55) * (0.35 + 0.4 * n);
     totalEmissiveRadiance = shine; }
 `;
