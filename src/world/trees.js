@@ -6,6 +6,7 @@ import { SQ_SPRUCES } from '../landmarks/unity-square.js';
 import { SHOP_TREES } from '../landmarks/shops.js';
 import { VR_TREES } from '../landmarks/vienibas-paving.js';
 import { PR_TREES } from '../landmarks/parades-street.mjs';
+import { KV_TREES } from '../landmarks/valdemara-street.mjs';
 import { RG_TREES, rgNoTree } from '../landmarks/rigas-street.mjs';
 import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
@@ -127,7 +128,7 @@ async function buildTrees() {
   }
   banks.forEach(([x, z, sc], i) => { if (sc > 0.45) add(x, z, 2, sc, rnd(i, 22), sc); else add(x, z, SHRUB, sc * 2.7, rnd(i, 22), sc * 1.75); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
-  [...RG_TREES, ...PR_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas and Parādes iela
+  [...RG_TREES, ...PR_TREES, ...KV_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas, Parādes and Krišjāņa Valdemāra iela
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
   if (LT) {

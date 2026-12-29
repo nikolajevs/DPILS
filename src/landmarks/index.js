@@ -46,6 +46,7 @@ import { lmOlympic, ocLedTick } from './olympic-center.js';
 import { lmParades } from './parades.js';
 import { lmRigas } from './rigas.js';
 import { lmValkas } from './valkas.js';
+import { lmValdemara } from './valdemara.js';
 import { lmRenesanse } from './renesanse.js';
 import { lmDUMain } from './du-main.js';
 import { lmDUParades } from './du-parades.js';
@@ -151,7 +152,7 @@ async function buildLandmarks() {
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   const solo = builders(K), was = mark(solo); let n = 0; const did = () => loading.did(`№ ${++n}`);   // how long each takes, by its place in the lists below
   loading.did('краски');
-  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
+  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmValdemara, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
   for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null; did();
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel, lmBorder]) { await rest(); await f(K); did(); }

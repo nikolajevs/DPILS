@@ -14,6 +14,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
+import { CROSSINGS as CROSSINGS_KVA, kvPaths, kvWalk } from '../landmarks/valdemara-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
@@ -309,9 +310,10 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
-    prWalk(l); vkWalk(l);   // the sidewalks of Parādes iela and of Valkas iela
+    prWalk(l); vkWalk(l); l.gone = !kvWalk(l);   // the sidewalks of Parādes iela, of Valkas iela and of Krišjāņa Valdemāra iela
   }
-  for (const p of [...prPaths(), ...vkPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
+  for (const p of [...prPaths(), ...vkPaths(), ...kvPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
+  for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].gone) sorted.splice(i, 1);
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
      driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
@@ -649,7 +651,7 @@ async function buildLines() {
      carriageway of a street that crosses (not the next piece of the same street, nor one running alongside) or a painted
      median. The pedestrian crossings OSM maps as short footways across a main street get a zebra, and the centre and
      lane lines stop at it. */
-  const ZR = new SegGrid(30), ZEB = new SegGrid(20), JOBS = [], HATCH = []; let zMax = 1;   // ZR: carriageways and painted medians
+  const ZR = new SegGrid(30), ZEB = new SegGrid(20), JOBS = [], HATCH = [], STRIPS = []; let zMax = 1;   // ZR: carriageways and painted medians
   const stopZones = new SegGrid(20);
   /* ZFL: per zone, its ends that are the ends of the line (1 the first point, 2 the last). The asphalt ends square there,
      so the capsule does too: a round cap reached past it, into the far side of the road a street ends at and into the
@@ -973,7 +975,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
-    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL];
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_KVA];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -1065,7 +1067,7 @@ async function buildLines() {
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
-    const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
+    const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? Math.max(...[tag0.walk, tag0.walk.left, tag0.walk.right].map(w => w ? w.verge + 2 * w.hw : 0)) : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
     const parkPath = DUBROVIN?.path(l);
     let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, parkPath ? 0.015 : 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
@@ -1196,18 +1198,19 @@ async function buildLines() {
       else if (rural) { if (!tags.gravel) { earthRibbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, je, 2); earthRibbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, je, 1); } }   // a country road: gravel shoulders, no kerb or sidewalk
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
-        const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
+        const lay1 = sg => { const w = wp && ((sg > 0 ? wp.right : wp.left) || wp), pav = !w || w.lay !== undefined;   // left, right: a walk of its own on that side; lay: of pavers in that pattern
+          walkSlab(walk, extra, li, dp, sg * (w ? hw + w.verge + w.hw : hw + 1.4), w ? w.hw : 1.3, pav ? PAVE : ASPH_WALK, je, pav ? walk : walkAsph); if (w) SLABS[SLABS.length - 1].lay = w.lay; mark(li, dp, sg * (hw + 0.08), 0.12, CURB, 'k'); };
         if (tags && tags.noWalk) { if (tags.kerb) for (const sg of [1, -1]) mark(li, dp, taper ? taper.H.map(h => sg * (h + 0.08)) : sg * (hw + 0.08), 0.12, CURB, 'k'); }   // no sidewalk drawn on either side: OSM maps them apart as footways, or there are none; kerb: grass behind a kerb
         else if (taper) { const H = taper.H; for (const sg of [1, -1]) { if (ws && ws !== sg) continue;
           walkSlabV(walk, extra, li, dp, H.map(h => sg > 0 ? h + 0.1 : -h - 2.7), H.map(h => sg > 0 ? h + 2.7 : -h - 0.1), PAVE, je); mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
-        else { if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
-        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } } }
+        else { if (!ws || ws > 0) lay1(1); if (!ws || ws < 0) lay1(-1); } }
       if (cls === 8) { /* laid with the tram tracks, once all the roads are known (src/world/tracks.js) */ }
       else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
         const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
         const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
-        if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
+        if (tags?.strip) { STRIPS.push([rp, hw, re]); carriage(g, rp, tags.strip - hw, hw - tags.strip, col, re); }   // old cobbles between the kerb and the asphalt (Krišjāņa Valdemāra iela)
+        else if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
         else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else { const kept = g.paves; if (l.lay !== undefined) g.paves = l.lay; ribbon(g, rp, 0, hw, l.col ? hb(l.col) : col, 0, re); g.paves = kept; } }
       if (!l.ring && !paved && (cls <= 2 || tags?.centre) && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
@@ -1266,6 +1269,8 @@ async function buildLines() {
       }
     }
   }
+  // the cobbles of the strips under the asphalt of their streets and over the footways that lead across
+  for (const [p, hw, E] of STRIPS) { const g = groups[LINE[6][2]], kept = g.paves; g.paves = 9; ribbon(g, p, 0, hw, hb('#77736c'), 0, E); g.paves = kept; }
   /* The tracks (src/world/tracks.js): where one runs inside a carriageway its rails lie flush in the asphalt (on the
      overpass and along most streets), and so do those of the railway on a level crossing; on a landmark's paved floor
      (Vienības laukums and Vienības iela, src/landmarks/vienibas-paving.js) flush in the pavers, a row of grey setts along
@@ -1875,7 +1880,8 @@ async function buildLines() {
       let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
       const ar = area2(ring); if (Math.abs(ar) < (S.pri ? 0.02 : 2 * 1.5)) continue;   // a scrap under 1.5 m² left between the cuts
       // a strip never a metre wide: a sliver left between two carriageways running side by side, or between a road and the slab of another street
-      let wMax = 0; for (const a of A) { const b = atS(B, a.s); wMax = Math.max(wMax, Math.hypot(a.x - b.x, a.z - b.z)); } if (wMax < 1) continue;
+      // (by the points of both edges: a straight one between two rounded corners has only its ends, where the two edges meet)
+      let wMax = 0; for (const [P, Q] of [[A, B], [B, A]]) for (const a of P) { const b = atS(Q, a.s); wMax = Math.max(wMax, Math.hypot(a.x - b.x, a.z - b.z)); } if (wMax < 1) continue;
       if (ar < 0) ring = reversed(ring);
       /* The top: a ladder between the two edges, each step from a point of one to the next point of either, whichever
          comes first along the line. Earcut over the whole ring fanned a straight run from one far point: slivers up to
@@ -1883,7 +1889,7 @@ async function buildLines() {
          grids sank under them and the hills around showed through. */
       const na = A.length, nb = B.length, v0 = topG.v; topG.ensure(na + nb);
       for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
-      if (topG === walk) { const lay = pavingOf(sorted[S.li].name, p[0], p[1]), at = layWalk(p, A, B); A.forEach((q, k) => topG.laid(v0 + k, ...at(q), lay)); B.forEach((q, k) => topG.laid(v0 + na + k, ...at(q), lay)); }
+      if (topG === walk) { const lay = S.lay ?? pavingOf(sorted[S.li].name, p[0], p[1]), at = layWalk(p, A, B); A.forEach((q, k) => topG.laid(v0 + k, ...at(q), lay)); B.forEach((q, k) => topG.laid(v0 + na + k, ...at(q), lay)); }
       const tri = (a, b, c) => { topG.triUp(v0 + a, v0 + b, v0 + c); const P = j => j < na ? A[j] : B[j - na];
         const u = P(a), v = P(b), w = P(c); paving.add(sides.length, u.x, u.z, v.x, v.z, w.x, w.z); };
       for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)

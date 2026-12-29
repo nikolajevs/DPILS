@@ -23,6 +23,12 @@ const RUNS = [
 const VALKAS = [[927.1, -71, 944.6, -55.1], [950.1, -50.3, 968.2, -33, 974.7, -26.8], [977.6, -24.1, 997.4, -4], [1017.2, 15.6, 1035.1, 33, 1053.1, 50.4, 1056.7, 53.9],
   [1062.4, 59.4, 1078.4, 74.6], [1084.2, 80.1, 1102.2, 97.3, 1118.9, 113.2]].map(p => ['frame', 0.7, p, GREY]);
 RUNS.push(...VALKAS);
+/* Krišjāņa Valdemāra iela (Mapillary, May 2020; at(s, d) of src/landmarks/valdemara-street.mjs): the grey sheets with a gate between the
+   houses 14 and 16, low railings between piers of brick round the kindergarten by Stacijas iela */
+const BRICK = ['brick', '#a9573b', 0.2];
+RUNS.push(['sheet', 2.3, [-1264.2, 1676.9, -1250.9, 1669.2], '#7f8790'], ['bars', 1.1, [-518.7, 1208.1, -609.6, 1261.3, -613.7, 1261, -630.4, 1232.8], '#4d6b52', BRICK],
+  ['bars', 1.1, [-631.2, 1231.6, -646, 1206.6, -562.6, 1153.4, -550.4, 1168.6], '#4d6b52', BRICK],
+  ['bars', 1.1, [-547.6, 1172.2, -518.7, 1208.1], '#4d6b52', BRICK]);
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
 const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];
@@ -33,6 +39,7 @@ const HEDGES = [['clip', 1.1, [-1814.9, 1357, -1880, 1395.4], 0.7], ['clip', 1.1
 HEDGES.push(...[[1147, 165.4, 1166.4, 181.9, 1174.3, 188], [1179.1, 191.6, 1198.9, 206.8, 1202.9, 209.9], [1212.3, 217.4, 1232.1, 232.5, 1252, 247.7], [1254.4, 249.5, 1261.3, 255.1], [1270.6, 262.6, 1284.7, 273.8],
   [1304.4, 289.5, 1309.1, 293.1], [1316.2, 298.6, 1328.9, 308.4], [1352.6, 326.7, 1367.7, 338.4],   // on the side of the shops
   [1230.9, 214.5, 1250.7, 229.6, 1260.3, 236.9], [1267.5, 242.6, 1280, 252.5], [1282.3, 254.4, 1294, 263.8]].map(p => ['clip', 0.9, p, 0.8]));   // before the stalls of the market
+HEDGES.push(['free', 1.9, [-529.6, 1230.1, -519.5, 1223.6, -512, 1218.8], 1.1]);   // Krišjāņa Valdemāra iela by Stacijas iela
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));
