@@ -228,6 +228,7 @@ function stuffOf(s) {
   if (s.kind === 'car') return 'car';
   if (s.kind === 'ground') return hardGround(s.x, s.z) ? 'road' : 'soil';
   const b = s.b; if (!b) return 'conc';   // a roof, a floor, a ceiling
+  if (b.stuff) return b.stuff;   // a thing that says itself what it is made of (src/landmarks/border.js)
   return b.prop ? (b.kind === 5 ? 'wood' : 'conc') : FX_OF[WALL_MAT[b.kind]] || 'conc';
 }
 // the bright ring of a hole through sheet or boards, as lit as the face it is on: the marks are unlit, and a ring of

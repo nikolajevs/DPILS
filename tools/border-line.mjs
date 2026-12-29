@@ -161,12 +161,20 @@ const PATHS = []; for (const c of paths) for (let i = 1; i < c.way.length; i++) 
 // ---- the level of the land under the line, for the fog: every 250 m, the mean of 100 m
 const LAND = {}; for (const S of 'EWNS') LAND[S] = Array.from({ length: 29 }, (_, i) => { const s = Math.max(-K, Math.min(K, -3500 + 250 * i)); let g = 0; for (let k = -5; k <= 5; k++) { const q = Math.max(-K, Math.min(K, s + 10 * k)); g += world.ground(...xzOf(S, q, 40)) / 11; } return +g.toFixed(1); });
 
+/* ---- how much nearer to the city than usual (44 m inside the edge) the line lies there, for the fog: where a post could not
+   stand farther out the fog comes to meet it. Every 250 m, a part of the most within 125 m */
+const BACK = {}; for (const S of 'EWNS') BACK[S] = Array.from({ length: 29 }, (_, i) => { let m = 0; for (let k = -12; k <= 12; k++) { const s = Math.max(-K, Math.min(K, -3500 + 250 * i + 10 * k)); if (Math.abs(s) < K - 60) m = Math.max(m, EDGE - Math.abs(lineAt(S, s)) - 44); } return +(0.7 * m).toFixed(1); });
+// ---- where the line lies on water: [from, to] along the side, no fence but a boom of floats
+const WET = {}; for (const S of 'EWNS') { const L = LINE[S], out = []; let a = null; for (let s = L[0][0]; ; s += 2) { const end = s >= L.at(-1)[0], v = lineAt(S, s), on = !end && (SIDES[S][0] ? wet(v, s) : wet(s, v)); if (on && a === null) a = s; if (!on && a !== null) { if (s - a > 12) out.push([Math.round(a), Math.round(s)]); a = null; } if (end) break; } WET[S] = out; }
+
 const SITES = sites.filter(o => o.O).sort((a, b) => a.S.localeCompare(b.S) || a.O[SIDES[a.S][0]] - b.O[SIDES[b.S][0]]).map(o => [o.kind, +o.O[0].toFixed(2), +o.O[1].toFixed(2), +o.U[0].toFixed(5), +o.U[1].toFixed(5), o.e, o.flip ? 1 : 0, o.drop, o.name || '']);
 const rows = l => l.map(r => '  ' + JSON.stringify(r)).join(',\n');
 writeFileSync(new URL('src/landmarks/border-line.mjs', ROOT), `/* Made by tools/border-line.mjs, not by hand.
    LINE: the line of the quarantine along each side of the map: E and W [z, x], N and S [x, z]. SITES: the posts [kind, x, z, the
    way out of the city x, z, half the road, turned over, the things left out, the street]. PATHS: where a path meets the
-   fence. LAND: the level of the land along each side, every 250 m from −3500 */
+   fence. LAND: the level of the land along each side, every 250 m from −3500. BACK: how
+   much nearer to the city the line lies there, for the fog. WET: where the line lies on water, from and to
+   along the side */
 const LINE = {
 ${[...'ESWN'].map(S => `  ${S}: ${JSON.stringify(LINE[S])}`).join(',\n')}
 };
@@ -175,8 +183,10 @@ ${rows(SITES)}
 ];
 const PATHS = ${JSON.stringify(PATHS)};
 const LAND = ${JSON.stringify(LAND).replace(/"/g, '')};
+const BACK = ${JSON.stringify(BACK).replace(/"/g, '')};
+const WET = ${JSON.stringify(WET).replace(/"/g, '')};
 
-export { LAND, LINE, PATHS, SITES };
+export { BACK, LAND, LINE, PATHS, SITES, WET };
 `);
 for (const o of sites) console.log(`${o.S} ${String(Math.round(o.s ?? (o.s0 + o.s1) / 2)).padStart(5)} ${(o.kind || '—').padEnd(7)} e ${o.e} d ${o.d} cost ${o.cost?.toFixed(1)} ${o.flip ? 'flip ' : ''}drop [${o.drop}] ${o.name || ''}`);
 console.log(report.join('\n')); console.log(`${SITES.length} posts, ${PATHS.length} paths, ${Object.values(LINE).reduce((n, l) => n + l.length, 0)} points`);
