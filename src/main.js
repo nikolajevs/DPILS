@@ -84,6 +84,7 @@ import './landmarks/tv-tower.js';
 import './landmarks/vesma.js';
 import './landmarks/parades.js';
 import './landmarks/valkas.js';
+import './landmarks/imantas.js';
 import './landmarks/valdemara.js';
 import './landmarks/rigas.js';
 import './landmarks/renesanse.js';

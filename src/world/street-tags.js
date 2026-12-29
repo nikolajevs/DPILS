@@ -1,3 +1,5 @@
+import { IMANTAS_PLAN } from '../landmarks/imantas-street.mjs';
+
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
    is a town street or a country road. For 18. novembra iela they were read from OSM through Overpass (November 2026):
@@ -189,6 +191,12 @@ const TAGS = [
   [1081536195, 1507.2, 511.8, 1389.6, 347.5, { noWalk: true, kerb: true, hw: 4.2, lamps: 1 }],
   [1573155220, 1553.7, 575.5, 1507.2, 511.8, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
   [1081536196, 1642.7, 693.8, 1553.7, 575.5, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
+  /* Imantas iela (Mapillary 2019–2021, the orthophoto of LGIA): two one-way carriageways of two lanes, grass between kerbs, its lamps
+     and the walks after a plan of its own (src/landmarks/imantas-street.mjs) */
+  [22735016, -1582.8, 1742.2, -913.7, 1338.7, { lanes: 2, plan: IMANTAS_PLAN }],
+  [519060580, -1371.4, 1605.1, -1589.8, 1737.1, { lanes: 2, plan: IMANTAS_PLAN }],
+  [22735015, -928.3, 1336.7, -1371.4, 1605.1, { lanes: 2, plan: IMANTAS_PLAN }],
+  [551382819, -918.6, 1330.4, -928.3, 1336.7, { lanes: 2, plan: IMANTAS_PLAN }],
   /* Krišjāņa Valdemāra iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): between Vienības iela and the
      park a strip of the old cobbles lies at each kerb, beside the asphalt (strip, of the half width hw), the trees stand in
      it, and the walks reach from the kerb to the walls: of asphalt, or of pavers (lay, the pattern of src/core/paving.js)
@@ -261,4 +269,12 @@ function streetTags(pts) {
   return null;
 }
 
-export { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL, SIGNALS, streetTags };
+// Imantas iela and the streets that cross it, the same way (OSM nodes, December 2026); no markings at the drives by 11 and 4
+const CROSSINGS_IMA = [
+  [-1465.7, 1662.7], [-1461.5, 1669.6], [-1477.4, 1661.5], [-1463.9, 1681.2], [-1475.5, 1678.3], [-1479.8, 1671], [-1385.6, 1614.2], [-1381.4, 1621.5], [-1351.5, 1603.2], [-1356.1, 1595.4],
+  [-1374.1, 1600.6], [-1363.2, 1618.6], [-1255.7, 1545.5], [-1260.2, 1537.9], [-1236.9, 1533.9], [-1241.6, 1526.3], [-1255.3, 1526.6], [-1243.7, 1545.4], [-1144.9, 1478.8], [-1149.8, 1470.8],
+  [-1124.1, 1466], [-1128.8, 1458.2], [-1131.5, 1478.2], [-1142.9, 1459.8], [-1034, 1411.6], [-1038.7, 1403.8], [-1018.8, 1391.8], [-1014.1, 1399.6], [-1020.1, 1411.2], [-1031.7, 1391.8],
+  [-934.5, 1340.7], [-930, 1348.4], [-931.9, 1331.2], [-924.9, 1320.3], [-919.9, 1350.8], [-910.1, 1344.7], [-916.8, 1320.7],
+].map(p => [...p, true]).concat([[-1434.1, 1636, false], [-1503.8, 1703.5, false]]);
+
+export { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL, SIGNALS, streetTags };

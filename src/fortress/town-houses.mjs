@@ -1,6 +1,6 @@
-/* ---------- the houses inside the fortress and those of Rīgas, Parādes, Valkas and Krišjāņa Valdemāra iela, as they stand ----------
+/* ---------- the houses inside the fortress and those of Rīgas, Parādes, Valkas, Imantas and Krišjāņa Valdemāra iela, as they stand ----------
    The barracks, the officers' houses and the stores between the ramparts are not drawn by the facade atlas of the city but
-   from a description of each (town-data.mjs; those of the streets: src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, valdemara-data.mjs), read off street photographs unrolled into straight pictures of the walls:
+   from a description of each (town-data.mjs; those of the streets: src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, imantas-data.mjs, valdemara-data.mjs), read off street photographs unrolled into straight pictures of the walls:
    where every window and door is, how high, the cornice, the base, the colours. This module is shared by the page, the
    game server and the tests: it says which record of the data a description belongs to and where on the walls its
    openings are; src/buildings/houses.mjs cuts the same windows and doors into the plan of the inside, src/fortress/town.js
@@ -15,11 +15,12 @@ import { TOWN } from './town-data.mjs';
 import { RIGAS } from '../landmarks/rigas-data.mjs';
 import { PARADES } from '../landmarks/parades-data.mjs';
 import { VALKAS } from '../landmarks/valkas-data.mjs';
+import { IMANTAS } from '../landmarks/imantas-data.mjs';
 import { VALDEMARA } from '../landmarks/valdemara-data.mjs';
 
-// a record is known by the first corner of its outline (at), and by its first side too where two houses begin at one corner
-const BY = new Map([...TOWN, ...RIGAS, ...PARADES, ...VALKAS, ...VALDEMARA].map(T => [T.at.join(), T]));
-const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(r[0] + ',' + r[1]) || BY.get(r.slice(0, 4).join()) || null : null; };
+// a record is known by the first corner of its outline (at), and by its first side too where two houses begin at one corner, by two sides where they share that one
+const BY = new Map([...TOWN, ...RIGAS, ...PARADES, ...VALKAS, ...IMANTAS, ...VALDEMARA].map(T => [T.at.join(), T]));
+const townOf = rec => { const r = rec && rec[7]; return r && r.length ? BY.get(r[0] + ',' + r[1]) || BY.get(r.slice(0, 4).join()) || BY.get(r.slice(0, 6).join()) || null : null; };
 // the record as described: a rendered house of its real height, never a shed nor a hall of the industry
 function townRecord(rec) {
   const T = townOf(rec); if (!T) return rec;
@@ -75,4 +76,4 @@ const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || o.shop && Math.round(o.
 const barsOf = (T, o) => (o.shop ? 2 : (o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
 const TOWN_DEEP = 0.2;   // how far the sashes stand back from the face of the wall
 
-export { PARADES, RIGAS, TOWN, VALDEMARA, VALKAS, TOWN_DEEP, barsOf, panesOf, passHouse, townOf, townPass, townRecord, townSides };
+export { IMANTAS, PARADES, RIGAS, TOWN, VALDEMARA, VALKAS, TOWN_DEEP, barsOf, panesOf, passHouse, townOf, townPass, townRecord, townSides };

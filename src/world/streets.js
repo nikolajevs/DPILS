@@ -14,6 +14,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
+import { imNoLamp, imPaths, imWalk } from '../landmarks/imantas-street.mjs';
 import { CROSSINGS as CROSSINGS_KVA, kvPaths, kvWalk } from '../landmarks/valdemara-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
@@ -27,7 +28,7 @@ import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
-import { CROSSINGS, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL } from './street-tags.js';
+import { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL } from './street-tags.js';
 import { findRings, keepTags, ringFillet, tagsOf } from './roundabouts.js';
 import { roundRoads } from './road-curves.mjs';
 import { stillAxis } from './road-still.js';
@@ -73,6 +74,7 @@ function frame(p, i, n, E) {
 /* The pattern of the paving of a street (its name) or of a path (by where it starts: the paths of a quarter are of one
    kind): the rounded stones, the bricks in courses or in herringbone, as they are met in the city */
 function pavingOf(name, x, z) {
+  if (NAMES[name] === 'Imantas iela') return LAY.BRICK;   // grey pavers in stretcher bond along the street (Mapillary 2020)
   const h = name >= 0 ? rnd(name, 71) : rnd(Math.floor(x / 350) * 211 + Math.floor(z / 350), 73);
   return h < 0.3 ? LAY.OLD : h < 0.62 ? LAY.BRICK : LAY.HERRING;
 }
@@ -310,9 +312,9 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
-    prWalk(l); vkWalk(l); l.gone = !kvWalk(l);   // the sidewalks of Parādes iela, of Valkas iela and of Krišjāņa Valdemāra iela
+    prWalk(l); vkWalk(l); imWalk(l); l.gone = !kvWalk(l);   // the sidewalks of Parādes, Valkas, Imantas and Krišjāņa Valdemāra iela
   }
-  for (const p of [...prPaths(), ...vkPaths(), ...kvPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
+  for (const p of [...prPaths(), ...vkPaths(), ...imPaths(), ...kvPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
   for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].gone) sorted.splice(i, 1);
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
@@ -569,7 +571,7 @@ async function buildLines() {
       for (let s = 0; s < sl; s += 6) { n++; if (partner(li, pts[i] + tx * s, pts[i + 1] + tz * s, tx, tz)) hit++; } }
     return (l.pairHit = !!n && hit / n >= 0.5);
   }
-  function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
+  function dualOf(li, pts, dp, lanes, plan = null) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
     if (!isPair(li)) return null;
     const forks = [0, 1].map(end => Array.isArray(dp) && dp !== pts ? forkOf(li, end) : null);
     // laid before the distances: it adds points. q: the other carriageway as it will be laid
@@ -610,7 +612,7 @@ async function buildLines() {
     inFork(i => { Ds[i] = D[i]; });   // not smoothed: the double line runs in the middle between them
     /* lanes of 3.25 m where OSM gives their number (where the two carriageways run closer than their width, up to the
        middle between them); otherwise guessed from the distance */
-    const H = Ds.map(d => lanes ? Math.min(lanes * 1.625, Math.max(1.85, d / 2)) : Math.max(1.85, Math.min(3.4, 1.85 + (d - 8) * 0.5)));
+    const H = Ds.map(d => plan ? plan.half : lanes ? Math.min(lanes * 1.625, Math.max(1.85, d / 2)) : Math.max(1.85, Math.min(3.4, 1.85 + (d - 8) * 0.5)));
     inFork((i, w, { hS }) => { H[i] = (1 - w) * hS / 2 + w * H[i]; });   // and from a lane of the road to its own width
     const trm = Ds.map((d, i) => { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const cx = dp[2 * i] - tz / l * side * d / 2, cz = dp[2 * i + 1] + tx / l * side * d / 2; let t = false; TRK.near(cx, cz, Math.max(0.5, d / 2 - 0.6 * H[i]), () => { t = true; }); return t; });
@@ -624,10 +626,12 @@ async function buildLines() {
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < m;) { let j = i; while (j < m && paint[j] === paint[i]) j++;
       if ((i > 0 || j < m) && (cumD[j - 1] - cumD[i]) < 25) for (let k = i; k < j; k++) paint[k] = !paint[k];
       i = j; }
+    const sAt = plan && Ds.map((_, i) => plan.along(dp[2 * i], dp[2 * i + 1])[0]), inn = plan && sAt.map((s, i) => plan.inner(s, Ds[i]));   // a street with a plan of its own: grass between kerbs however narrow, asphalt where it says so
+    if (plan) inn.forEach((v, i) => { paint[i] = v === null; });
     // no sidewalk on the outer side where a tram bed runs alongside instead (the ramp west of the overpass)
     const bed = H.map((h, i) => { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1, o = -side * (h + 1.4);
       let t = false; TRK.near(dp[2 * i] - tz / l * o, dp[2 * i + 1] + tx / l * o, 2.5, () => { t = true; }); return t; });
-    return { side, D: Ds, H, paint, trm, bed };
+    return { side, D: Ds, H, paint, trm, bed, inn, out: plan && sAt.map(s => plan.outer(plan.sideOf(plan.along(dp[0], dp[1])[1]), s)) };
   }
   // the diagonal hatching of a painted median from the edge of the lane (off a) to its middle (off b), s the side of it;
   // no stripe where cut(x, z, tx, tz, ex, ez) says the middle of it (x, z) or its far end (ex, ez) lies in a junction
@@ -975,7 +979,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
-    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_KVA];
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_IMA, ...CROSSINGS_KVA];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -993,7 +997,7 @@ async function buildLines() {
         ZR.near(x, z, 2, (id, d, px, pz) => { const k = id * 6, lj = s[k + 4], o = sorted[lj]; if (o.name !== N18 || s[k + 5] !== o.zone || (best && d >= best.d)) return;
           const rx = s[k + 2] - s[k], rz = s[k + 3] - s[k + 1], rl = Math.hypot(rx, rz) || 1; best = { d, x: px, z: pz, tx: rx / rl, tz: rz / rl, hw: o.zone, li: lj }; });
         if (best) out.push(best); } }
-    // around Latgales iela and its roundabouts, along Parādes iela and Valkas iela the same from the crossings OSM maps there, on any street drawn with a zone
+    // around Latgales iela and its roundabouts, along Parādes, Valkas and Imantas iela the same from the crossings OSM maps there, on any street drawn with a zone
     { const kept = out.filter(Z => !MAPPED.some(([x, z]) => Math.hypot(Z.x - x, Z.z - z) < 6)); out.length = 0; out.push(...kept); }
     for (const [x, z, marked] of MAPPED) { if (!marked) continue; let best = null;
       ZR.near(x, z, 2.5, (id, d, px, pz) => { const k = id * 6, lj = s[k + 4], o = sorted[lj]; if (!o.zone || s[k + 5] !== o.zone || (best && d >= best.d)) return;
@@ -1102,7 +1106,8 @@ async function buildLines() {
     const tags = cls <= 3 && !l.ring ? tagsOf(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway, paved = !!tags && !!tags.paved; l.one = one;
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
     l.plain = !paved && !one && !sm && archPath === pts && !l.ring && !onOv; l.dirt = cls === 7 || rural && !!tags.gravel;   // read by the corners of the lanes
-    const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
+    const plan = tags && tags.plan || null; if (plan) dp = plan.cut(dp);
+    const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes, plan) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
     const taper = cls <= 3 && !dual && !sm && !one && !paved && !lanes4 && !onOv && !l.ring && !tags?.walk && !decks.has(li) ? taperOf(li, dp, hw) : null; if (taper) dp = taper.dp;
     let je = sm ? sm.ends : jointEnds(li, dp);
     // Close the depth between the raised lawns just under the paving. Otherwise the buried ends
@@ -1117,16 +1122,16 @@ async function buildLines() {
     const firstTri = groups[4].ni;
     let hwC = hw;   // the half width that traffic, the tram tracks and the lamps go by
     if (dual) {   // one carriageway of a pair: s is the side of the other one
-      const { side: s, D, H, paint, trm } = dual, m = dp.length >> 1, A = [], B = [];
+      const { side: s, D, H, paint, trm, inn, out } = dual, m = dp.length >> 1, A = [], B = [];
       // a painted median: each carriageway's asphalt reaches 0.3 m past the middle, so the two always meet
-      for (let i = 0; i < m; i++) { const inner = paint[i] ? D[i] / 2 + 0.3 : H[i]; if (s > 0) { A.push(-H[i]); B.push(inner); } else { A.push(-inner); B.push(H[i]); } }
+      for (let i = 0; i < m; i++) { const inner = paint[i] ? D[i] / 2 + 0.3 : inn ? inn[i] : H[i], outer = out ? out[i] : H[i]; if (s > 0) { A.push(-outer); B.push(inner); } else { A.push(-inner); B.push(outer); } }
       carriage(groups[def[2]], dp, A, B, lineCol[cls], je);
       for (let i = 0; i < m - 1; i++) if (paint[i] && paint[i + 1]) {   // a painted median cuts the markings of the streets crossing it; tracks in it lie flush
         const o = j => { const a = Math.max(0, j - 1), c = Math.min(m - 1, j + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1; return [dp[2 * j] - tz / l * s * D[j] / 2, dp[2 * j + 1] + tx / l * s * D[j] / 2]; };
         const p0 = o(i), p1 = o(i + 1);
-        addZone(p0[0], p0[1], p1[0], p1[1], li, Math.max(0.3, (D[i] + D[i + 1]) / 4 - (H[i] + H[i + 1]) / 2 + 0.05));
+        addZone(p0[0], p0[1], p1[0], p1[1], li, Math.max(0.3, (D[i] + D[i + 1]) / 4 - (H[i] + H[i + 1]) / 2 + 0.05), plan ? (i && paint[i - 1] ? 0 : 1) | (i < m - 2 && paint[i + 2] ? 0 : 2) : 0);
         if (trm[i] && trm[i + 1]) MED.add(p0[0], p0[1], p1[0], p1[1], (D[i] + D[i + 1]) / 4, 0); }
-      mark(li, dp, H.map(h => -s * (h - 0.3)), 0.07, WHITE, 'e');                                          // the outer edge line
+      if (!plan) mark(li, dp, H.map(h => -s * (h - 0.3)), 0.07, WHITE, 'e');                                          // the outer edge line
       /* the inner line: half of the double line on a narrow median, the lane's edge where it is wider (hatched up to the
          middle) or not painted; none where tram tracks run in the median */
       const narrow = D.map((d, i) => paint[i] && d - 2 * H[i] < 1.4), off = D.map((d, i) => s * (narrow[i] ? d / 2 - 0.13 : paint[i] ? H[i] - 0.05 : H[i] - 0.3));
@@ -1135,14 +1140,17 @@ async function buildLines() {
       const ease = off.map((o, i) => { if (!paint[i]) return o; let a = 0, k = 0, mix = false;
         for (const dir of [-1, 1]) for (let j = dir < 0 ? i : i + 1; j >= 0 && j < m && paint[j] && Math.abs(cum[j] - cum[i]) <= 7.5; j += dir) { a += Math.abs(off[j]); k++; if (narrow[j] !== narrow[i]) mix = true; }
         return mix ? s * Math.min(a / k, D[i] / 2 - 0.13) : o; });
-      const j0 = JOBS.length; mark(li, dp, ease, 0.065, WHITE, 'c', null, trm.map(t => !t)); for (let j = j0; j < JOBS.length; j++) JOBS[j].inner = true;
-      HATCH.push({ li, p: dp, A: H.map((h, i) => paint[i] && !narrow[i] && !trm[i] ? Math.abs(ease[i]) + 0.15 : 0), B: D.map((d, i) => paint[i] && !narrow[i] && !trm[i] ? d / 2 : 0), s, gbc: STATE.GBC });
+      const j0 = JOBS.length; if (!plan) mark(li, dp, ease, 0.065, WHITE, 'c', null, trm.map(t => !t)); for (let j = j0; j < JOBS.length; j++) JOBS[j].inner = true;
+      if (!plan) HATCH.push({ li, p: dp, A: H.map((h, i) => paint[i] && !narrow[i] && !trm[i] ? Math.abs(ease[i]) + 0.15 : 0), B: D.map((d, i) => paint[i] && !narrow[i] && !trm[i] ? d / 2 : 0), s, gbc: STATE.GBC });
       hwC = H.slice().sort((a, b) => a - b)[H.length >> 1];
       mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], H.map(h => h >= 3));                                      // the line between two lanes, where there are two
       const wk = H.map((h, i) => dual.bed[i] ? h + 0.1 : h + 2.7);   // a sidewalk of no width beside a tram bed
-      walkSlabV(walk, extra, li, dp, H.map((h, i) => s > 0 ? -wk[i] : h + 0.1), H.map((h, i) => s > 0 ? -(h + 0.1) : wk[i]), PAVE, je);
-      mark(li, dp, H.map(h => -s * (h + 0.08)), 0.06, CURB, 'k');
-      mark(li, dp, H.map(h => -s * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at the kerb foot
+      if (plan) for (const w of plan.slabs(dp, plan.sideOf(plan.along(dp[0], dp[1])[1]))) walkSlabV(walk, extra, li, w.p, w.A, w.B, PAVE);
+      else walkSlabV(walk, extra, li, dp, H.map((h, i) => s > 0 ? -wk[i] : h + 0.1), H.map((h, i) => s > 0 ? -(h + 0.1) : wk[i]), PAVE, je);
+      if (inn) { const keep = inn.map(v => v !== null); mark(li, dp, inn.map(v => s * ((v || 1) + 0.08)), 0.06, CURB, 'k', null, keep); mark(li, dp, inn.map(v => s * ((v || 1) - 0.02)), 0.09, GUT, 'g', null, keep); }   // the kerbs of the grass between
+      const HO = out || H;
+      mark(li, dp, HO.map(h => -s * (h + 0.08)), 0.06, CURB, 'k');
+      mark(li, dp, HO.map(h => -s * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at the kerb foot
     } else if (W) {   // 18. novembra iela with four lanes: a double centre line, broken lines between the lanes, the trams in the inner two
       const H = W, four = H.map(h => h >= 6);
       carriage(groups[def[2]], dp, H.map(h => -h), H, lineCol[cls], je);
@@ -1249,20 +1257,21 @@ async function buildLines() {
     if (cls === 8 || cls === 9) tracks.push({ li, id: l.id, cls, pts, dp, je, gbc: STATE.GBC });   // drawn once all the roads are known
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); }
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
-    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb ? 1.2 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there
+    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan ? 1.2 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there
     if (railSpan) railUnderpass(extra, railSpan, l);
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
     if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
       const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
-      const lp = dual ? dp : pts;   // a carriageway of a pair is laid aside from its line at a fork, and its width changes along it
+      if (plan) { if (plan.sideOf(plan.along(dp[0], dp[1])[1]) > 0) for (const [x, z, nx, nz] of plan.lamps()) for (const g of [1, -1]) LAMPS.push(x, z, Math.atan2(-nz * g, nx * g)); }   // in the grass between the two, an arm over either
+      const lp = plan ? [] : dual ? dp : pts;   // a carriageway of a pair is laid aside from its line at a fork, and its width changes along it
       for (let i = 0; i < (lp.length >> 1) - 1; i++) {
         const x1 = lp[2 * i], z1 = lp[2 * i + 1], x2 = lp[2 * i + 2], z2 = lp[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
         const tx = (x2 - x1) / L, tz = (z2 - z1) / L;
         while (acc < L) {
           const off = ((dual ? dual.H[i] + (dual.H[i + 1] - dual.H[i]) * acc / L : hw) + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
-          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
+          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !imNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
         }
         acc -= L;
