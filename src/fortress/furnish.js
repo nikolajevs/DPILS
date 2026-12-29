@@ -10,7 +10,7 @@ import { standing } from './stand.js';
 import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
 import { lmW } from '../landmarks/frame.mjs';
 import { hedge, shrub } from '../landmarks/hedges.js';
-import { tramModel } from '../transit/tram-models.js';
+import { rvz6 } from '../transit/tram-models.js';
 import { wallSegment } from '../buildings/roofs.js';
 import { walkSlab } from '../world/walkgrid.js';
 import { grassCut } from '../world/grass.js';
@@ -42,10 +42,10 @@ function wing(G, f, outer, inner, v0, v1, col) {
 }
 const wheel = (G, P, f, u, v, s, r, w) => fortLatheAx(G, P(u, v, r), [-f[3] * s, 0, f[2] * s], [[0, 0.04], [r * 0.3, 0.02], [r * 0.52, 0.05], [r * 0.6, 0], [r * 0.93, 0], [r, 0.05], [r, w - 0.05], [r * 0.93, w], [0, w]], 16, DARK);
 
-/* The tram RVZ-6 on its piece of track, which the city draws with the streets: the model of the city's trams
+/* The tram RVZ-6 on its piece of track, which the city draws with the streets: the model of the old trams
    (src/transit/tram-models.js) in the brown and yellow it is shown in, its pantograph down */
 function museumTram(K) {
-  const { f } = TRAM, [M] = tramModel('rvz', { top: '#a0834c', roof: '#9c9078', low: '#33181a', side: '#33181a', down: true });
+  const { f } = TRAM, [M] = rvz6({ top: '#a0834c', roof: '#9c9078', low: '#33181a', side: '#33181a', down: true });
   on(f, P => {
     const G = K.cap, k = [], RAIL = 0.17;   // the front of the model is +z, its right side −x: u and v of the frame
     for (let i = 0; i < M.v; i++) {

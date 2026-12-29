@@ -6,24 +6,21 @@ import { TOD } from '../render/lighting.js';
 import { P } from '../game/player.js';
 import { vbGround } from '../world/bridge-vienibas.js';
 import { upUnder } from '../world/underpass.js';
-import { CARROAD, LINES, inBuilding, matPlain } from '../world/data.js';
+import { CARROAD, LINES, inBuilding } from '../world/data.js';
 import { LINE } from '../world/palette.js';
 import { laneRoute, nearOn, routeAt } from './route-match.js';
 import { routes } from './route-work.mjs';
-import { TRN, buildTrains, updateTrains } from './trains.js';
-import { TRAM_LEN, tramModel } from './tram-models.js';
+import { TRN, buildTrains, trainEnds, updateTrains } from './trains.js';
+import { assign } from './blocks.mjs';
+import { buildFleet, fetchFleet, fleetBegin, fleetEnd } from './fleet.js';
+import { FLEET } from './fleet.mjs';
+import { ROWS } from './fleet-material.js';
+import { placeVehicle } from './fleet-place.js';
 import { AO } from '../landmarks/autoosta.js';
-import { BUS, busModel } from './bus-model.js';
-import { std } from '../render/materials.js';
-import { coverMovers } from '../render/culling.js';
-import { addMoverInstances } from '../render/lamp-shadows.js';
-import { worldSpace } from '../render/world-space.js';
-import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
 import { railTop } from '../world/tracks.js';
-import { camera, scene } from '../render/renderer.js';
-import { GB, SegGrid, box } from '../core/geometry.js';
-import { hb } from '../core/util.js';
+import { camera } from '../render/renderer.js';
+import { SegGrid } from '../core/geometry.js';
 import { $, hide } from '../core/env.js';
 import { buildStops, updateStopBoard } from './stops.js';
 
@@ -36,24 +33,25 @@ import { buildStops, updateStopBoard } from './stops.js';
 /* the city's own feed and, after it, the regional and intercity buses (intercity.js, tools/intercity.js: in the same
    format, their routes marked as coaches, their runs cut at the edge of the map) */
 function mergeFeeds(a, b) {
-  if (!a || !b || b.day0 !== a.day0) return a ? { ...a, cityStops: a.stops.length } : null;
+  if (!a || !b || b.day0 !== a.day0) return a ? { ...a, cityStops: a.stops.length, cityServices: a.services.length } : null;
   const nR = a.routes.length, nS = a.stops.length, nH = a.heads.length, nSh = a.shapes.length, nSv = a.services.length, nP = a.patterns.length;
-  return { ...a, cityStops: nS, routes: a.routes.concat(b.routes), stops: a.stops.concat(b.stops), heads: a.heads.concat(b.heads), shapes: a.shapes.concat(b.shapes), services: a.services.concat(b.services),
+  return { ...a, cityStops: nS, cityServices: nSv, routes: a.routes.concat(b.routes), stops: a.stops.concat(b.stops), heads: a.heads.concat(b.heads), shapes: a.shapes.concat(b.shapes), services: a.services.concat(b.services),
     patterns: a.patterns.concat(b.patterns.map(p => [p[0] + nR, p[1] + nSh, p[2] + nH, p[3].map(x => x + nS), p[4], p[5], p[6]])), trips: a.trips.concat(b.trips.map(t => [t[0] + nP, t[1], t[2] + nSv])) };
 }
 const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
 const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
-const TX = { hits: [], solid: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
+const TX = { hits: [], solid: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], period: [], stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [], tick: 0 };
 function rigaNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
   return { day: Date.UTC(g('year'), g('month') - 1, g('day')) / 864e5 - DAY0, sec: g('hour') * 3600 + g('minute') * 60 + g('second') };
 }
-// outside the published period, use the same weekday inside it
-function effDay(d) { if (d > TX.dayMax) d -= Math.ceil((d - TX.dayMax) / 7) * 7; if (d < TX.dayMin) d += Math.ceil((TX.dayMin - d) / 7) * 7; return d; }
-const svcOn = (s, d) => TX.svc[s].has(effDay(d));
+// outside the published period, use the same weekday inside it. Each feed has a period of its own: that of the coaches is
+// half a year, and when it was over they were gone from the roads while the city's own went on
+function effDay(d, [lo, hi]) { if (d > hi) d -= Math.ceil((d - hi) / 7) * 7; if (d < lo) d += Math.ceil((lo - d) / 7) * 7; return d; }
+const svcOn = (s, d) => TX.svc[s].has(effDay(d, TX.period[s < TR.cityServices ? 0 : 1]));
 
 function prepTransit() {
   TX.shapes = TR.shapes.map(enc => {
@@ -61,9 +59,8 @@ function prepTransit() {
     for (let i = 0; i < n; i++) { x += enc[2 * i]; z += enc[2 * i + 1]; pts[2 * i] = x / 10; pts[2 * i + 1] = z / 10; if (i) L += Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]); cum[i] = L; }
     return { pts, cum, len: L };
   });
-  TX.svc = TR.services.map(a => new Set(a)); let mn = 1e9, mx = -1e9;
-  for (const a of TR.services) for (const d of a) { if (d < mn) mn = d; if (d > mx) mx = d; }
-  TX.dayMin = mn; TX.dayMax = mx;
+  TX.svc = TR.services.map(a => new Set(a)); TX.period = [[1e9, -1e9], [1e9, -1e9]];
+  TR.services.forEach((a, i) => { const r = TX.period[i < TR.cityServices ? 0 : 1]; for (const d of a) { r[0] = Math.min(r[0], d); r[1] = Math.max(r[1], d); } });
   TX.pats = TR.patterns.map(p => {
     const [route, shape, head, stops, alongDm, arr, dep] = p, along = alongDm.map(v => v / 10), n = stops.length;
     // timetables give whole minutes: stops listed in the same minute are spread, by distance, over the time to the next one
@@ -81,7 +78,8 @@ function prepTransit() {
   const now = rigaNow(); TX.day = now.day; TX.sec = now.sec; TX.ok = true;
 }
 // where a pattern goes: its last stop; a coach's: where its whole trip ends (its head), as its run is cut at the map's edge
-const destOf = p => p.coach ? TR.heads[p.head] : TR.stops[p.stops[p.stops.length - 1]][0];
+// a city bus cut there too: the end of the name of its line; a stop laid out for a time says so in its name («PAGAIDU»)
+const destOf = p => p.coach ? TR.heads[p.head] : (TR.stops[p.stops[p.stops.length - 1]][0] || TR.heads[p.head].split(/ [-–] /).pop()).replace(/ PAGAIDU$/, '');
 // where a trip is (metres along its route) rel seconds after its start: standing at a stop, then on to the next one
 function tripAlong(t, rel) {
   const p = TX.pats[t.p], mt = p.mt, n = mt.length, a = p.alongU;
@@ -110,7 +108,7 @@ function glide(D, T, t, acc) {
 let finding = null;
 function startRoutes() {
   if (!TR) return;
-  prepTransit();
+  prepTransit(); fetchFleet();
   const tw = [], bw = [], bInfo = [];
   for (const l of LINES) {
     if (l.cls === 9) tw.push({ pts: l.pts });
@@ -161,65 +159,33 @@ function shapeToRoute(sh, R, a) {
   let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= a) lo = m; else hi = m; }
   return R.vu[lo] + (R.vu[hi] - R.vu[lo]) * (a - c[lo]) / ((c[hi] - c[lo]) || 1);
 }
-/* vehicle models, front towards +z; "glow" holds lit windows and lamps. The model's index: 0 the tram 71-623, 1 the
-   city bus (the solo Scania Citywide, bus-model.js), 2 a coach, 3 the tram RVZ-6 (tram-models.js), 4 and 5 the front
-   and the back section of the articulated city bus; each is drawn at its own length */
-const MODEL_LEN = [TRAM_LEN.t623, 12, 12.4, TRAM_LEN.rvz, BUS.artF.len, BUS.artB.len];
-const MODEL_HW = [1.25, 1.27, 1.27, 1.3, 1.27, 1.27];   // their half-widths (the hit boxes below)
-const BUS_OF = { 1: BUS.solo, 4: BUS.artF, 5: BUS.artB };
-// the articulated buses: about a third of the city's runs, the same run always (the timetable names no vehicle)
-const isArtic = t => (t.id * 2654435761 >>> 0) % 100 < 32;
-function vehicleModel(kind) {
-  if (kind === 0 || kind === 3) { const [b, g] = tramModel(kind ? 'rvz' : 't623'); return [b.mesh(matPlain).geometry, g.mesh(matPlain).geometry]; }
-  if (BUS_OF[kind]) { const [body, glow] = busModel(BUS_OF[kind]); return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry]; }
-  const body = new GB(false), glow = new GB(false);
-  const WARM = hb('#d9b27c'), WHITE = hb('#fffaf0'), REDL = hb('#ff2a18'), AMBER = hb('#ffb422'), BLACK = hb('#1c1c1c');
-  const L = MODEL_LEN[kind] / 2, W = MODEL_HW[kind];
-  if (kind === 2) {   // a coach: high floor, tinted windows all along, a coloured band, the luggage lockers below, one door at the front
-    const SILVER = hb('#dfe3e6'), BAND = hb('#e0782b'), LOCK = hb('#b9bec2'), GREY = hb('#9aa0a4');
-    box(body, 0, 0, 0, 1, L, W, 0.35, 1.45, SILVER);
-    for (const z of [-3.2, -0.6, 2.0]) box(body, 0, z, 0, 1, 1.15, W + 0.006, 0.45, 1.35, LOCK);   // locker doors
-    box(body, 0, 0, 0, 1, L + 0.004, W + 0.004, 1.45, 1.62, BAND);
-    box(body, 0, 0, 0, 1, L - 0.02, W - 0.01, 1.62, 2.95, hb('#1f272e')); box(body, 0, 0, 0, 1, L, W, 2.95, 3.55, SILVER);
-    for (const z of [-4.9, -3.0, -1.1, 0.8, 2.7]) box(body, 0, z, 0, 1, 0.08, W + 0.006, 1.62, 2.95, SILVER);
-    box(body, -W - 0.004, L - 1.35, 0, 1, 0.55, 0.01, 0.4, 2.9, GREY);   // the door (on the right, towards the kerb)
-    box(body, 0, -0.5, 0, 1, 3.2, 0.95, 3.55, 3.75, GREY);
-    for (const z of [3.9, -3.0]) box(body, 0, z, 0, 1, 0.6, 1.3, 0.0, 1.0, BLACK);
-    for (let k = -5; k < 4; k++) box(glow, 0, k * 0.95 + 0.5, 0, 1, 0.42, W + 0.012, 1.75, 2.85, WARM, false);
-    box(glow, 0, L + 0.012, 0, 1, 0.012, W - 0.12, 1.55, 3.1, WARM, false);
-    for (const x of [-0.95, 0.95]) { box(glow, x, L + 0.025, 0, 1, 0.012, 0.18, 0.6, 0.75, WHITE, false); box(glow, x, -L - 0.025, 0, 1, 0.012, 0.1, 0.6, 1.4, REDL, false); }
-    box(glow, 0, L + 0.03, 0, 1, 0.012, 0.95, 3.15, 3.45, AMBER, false);
+/* what the boards of the vehicles show: a row for every number and the place it goes to, the first one dark. A tram and a
+   city bus show their number and their last stop, a coach where its whole trip ends */
+const boards = [['', '']], rowOf = new Map();
+function boardRow(num, dest) {
+  const k = num + '|' + dest; let r = rowOf.get(k); if (r !== undefined) return r;
+  r = boards.length; if (r >= ROWS) { console.warn('transit: no row left for the board ' + k); r = 0; } else boards.push([num, dest]); rowOf.set(k, r); return r;
+}
+/* which vehicle makes which run of a day: the trams, the city buses and the coaches of the fleet (fleet.mjs) dealt out as a
+   depot does it (blocks.mjs). Kept for the day on and the one before it (a run past midnight) */
+const dealt = new Map();
+function carOf(t, day) {
+  let m = dealt.get(day);
+  if (!m) {
+    m = new Map(); const pools = { tram: [], bus: [], coach: [] };
+    for (const q of TX.trips) if (svcOn(q.svc, day)) { const p = TX.pats[q.p], S = TR.stops, a = S[p.stops[0]], b = S[p.stops[p.stops.length - 1]]; pools[p.pool].push({ id: q.id, start: q.start, end: q.end, from: [a[1] / 10, a[2] / 10], to: [b[1] / 10, b[2] / 10] }); }
+    for (const k in pools) for (const [id, car] of assign(pools[k], FLEET[k].length, day)) m.set(id, FLEET[k][car]);
+    dealt.set(day, m); for (const d of dealt.keys()) if (Math.abs(d - day) > 1) dealt.delete(d);
   }
-  return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry];
+  return m.get(t.id);
 }
-function shadowBlobTex() {
-  const cv = mkCanvas(64, 128), g = cv.getContext('2d');
-  for (let i = 0; i < 12; i++) { const k = i / 12; g.fillStyle = `rgba(0,0,0,${0.09})`; g.beginPath(); g.roundRect ? g.roundRect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24, 14) : g.rect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24); g.fill(); }
-  return toTex(cv, false, false);
-}
-const VCAP = [48, 140, 40, 64, 60, 60];
 async function buildTransit() {
   if (!TR) return 0;
   if (!finding) startRoutes();
   await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
-  // placed in true world coordinates, rigid: lifted per vertex by the terrain, a bus bent over every step of the ground
-  // under it (at the north end of Vienības tilts the street under the deck lies 5 m below it). std's own hook keeps its
-  // key and compile step, so the lift is switched off here by hand (else it was added twice: the buses flew)
-  const bodyMat = worldSpace(std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle'));
-  { const bc = bodyMat.onBeforeCompile, off = { value: new THREE.Vector4(0, 0, 0, 0) }; bodyMat.onBeforeCompile = (s, r) => { bc(s, r); s.uniforms.uTerrA = off; }; }   // (the shader is that of any plain material: the key of std)
-  const glowMat = worldSpace(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true }));
-  const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
-  const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
-  TX.mesh = [0, 1, 2, 3, 4, 5].map(kind => {
-    const [bg, gg] = vehicleModel(kind);
-    const b = new THREE.InstancedMesh(bg, bodyMat, VCAP[kind]), g = new THREE.InstancedMesh(gg, glowMat, VCAP[kind]), s = new THREE.InstancedMesh(blobGeo, blobMat, VCAP[kind]);
-    for (const m of [b, g, s]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.noProbe = true; scene.add(m); }
-    for (const m of [b, g, s]) coverMovers(m, 9, -1, 7);   // drawn when one of them is in view (src/render/culling.js)
-    b.receiveShadow = true; s.renderOrder = 3; TX.glow.push(g);
-    addMoverInstances(b, 24, 9);   // the ones near the eye cast shadows from the sun and the lamps (src/render/lamp-shadows.js)
-    return { b, g, s };
-  });
-  await rest(); TX.trainTrips = buildTrains(); TX.glow.push(...TRN.glow);   // the passenger trains through the station (trains.js)
+  for (const p of TX.pats) { p.pool = p.kind === 0 ? 'tram' : p.coach ? 'coach' : 'bus'; if (p.trips.length) p.row = boardRow(p.coach ? '' : String(TR.routes[p.route][0]), destOf(p)); }
+  await rest(); TX.trainTrips = buildTrains(); const trainRow = Object.fromEntries(trainEnds().map(d => [d, boardRow('', d)])); TRN.rowOf = d => trainRow[d] || 0;   // the passenger trains through the station (trains.js)
+  await buildFleet(boards);
   await rest(); buildStops({ TR, TX, glow: TX.glow, departures }); await rest();   // the stops (stops.js)
   for (const g of TX.glow) g.visible = TOD.lamps > 0;
   scanActive();
@@ -252,8 +218,42 @@ function scanActive() {
   }
   TX.act = act; TX.trams = trams; TX.buses = buses; TX.coaches = coaches;
 }
-const T623 = [[0, MODEL_LEN[0], 0]], RVZ1 = [[3, MODEL_LEN[3], 0]], RVZ2 = [[3, MODEL_LEN[3], 0.7], [3, MODEL_LEN[3], 0]], SOLO = [[1, 12, 0]], COACH = [[2, 12.4, 0]], ARTIC = [[4, BUS.artF.len, BUS.artB.bellows], [5, BUS.artB.len, 0]];
-const PA = [0, 0, 0, 0], PB2 = [0, 0, 0, 0], MX = new THREE.Matrix4(), QY = new THREE.Quaternion(), VUP = new THREE.Vector3(0, 1, 0), VP = new THREE.Vector3(), VS = new THREE.Vector3(), VE = new THREE.Euler();
+/* what a trip does rel seconds after its start: how far along its route it is, its speed (m a second), whether its doors
+   are open (0…1) and which of its lamps are lit. It stands with open doors at every stop it waits at (tripAlong), at the
+   first one till it leaves, at the last one after it has come; the doors open when it stands and are shut before it goes */
+function tripDoes(t, rel, a) {
+  const p = TX.pats[t.p], mt = p.mt, n = mt.length, s = tripAlong(t, rel), s1 = tripAlong(t, rel + 0.25), s2 = tripAlong(t, rel + 0.5), v = (s1 - s) * 4;
+  let lo = 0; while (lo < n - 1 && mt[lo + 1] <= rel) lo++;
+  const T = lo < n - 1 ? mt[lo + 1] - mt[lo] : Infinity, dwell = T > 40 ? Math.min(20, T * 0.3) : 0, came = lo ? rel - mt[lo] : 99, goes = lo < n - 1 ? mt[lo] + dwell - rel : 99;   // seconds since it came to the stop, till it leaves it
+  const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+  return { t, off: a.off, s, v, doors: Math.min(ease((came - 1) / 1.6), ease((goes - 1.2) / 1.8)), brake: v < 0.15 || s2 - s1 < s1 - s - 0.01,
+    leaves: !!p.kind && goes < 3.5 && goes > -3, comes: !!p.kind && lo < n - 1 && mt[lo + 1] - rel < 6 && T > 40,   // a bus shows that it pulls out, and in
+    idle: rel < 0 ? 2 : rel > mt[n - 1] ? 1 : 0, out: false, back: 0, x: 0, z: 0, dx: 0, dz: 0, len: 0 };
+}
+/* The timetable gives whole minutes: three buses come to one stop at the same second, and a run begins where another ends.
+   Nobody stands in anybody: of two that run one behind the other in one lane the one behind keeps its distance (back:
+   metres it hangs back, let in and out gradually, so that it does not jump), and at the ends of the lines one that has
+   ended its run goes when another needs the place, one that waits for its time comes when the place is free. */
+const PQ = [0, 0, 0, 0], GAP = 1.6;
+function queue(run, dt) {
+  for (const q of run) {
+    const p = TX.pats[q.t.p], car = carOf(q.t, TX.day - Math.round(q.off / 86400)); routeAt(TX.routes[p.shape], q.s, PQ); const l = Math.hypot(PQ[2], PQ[3]) || 1;
+    q.x = PQ[0]; q.z = PQ[1]; q.dx = PQ[2] / l; q.dz = PQ[3] / l; q.len = car ? car.kind.secs.reduce((a, c) => a + c[1] + c[3], 0) : 12; q.rail = !p.kind; q.want = 0;
+  }
+  const pairs = [];
+  for (let i = 0; i < run.length; i++) for (let j = i + 1; j < run.length; j++) {
+    const a = run[i], b = run[j], x = a.x - b.x, z = a.z - b.z; if (a.rail !== b.rail || x * x + z * z > 3600 || a.dx * b.dx + a.dz * b.dz < 0.7) continue;
+    if (Math.abs(x * b.dz - z * b.dx) > 2.2) continue; const d = x * b.dx + z * b.dz;   // a ahead of b by d
+    if (a.idle !== b.idle && (a.idle || b.idle)) { const [busy, free, ahead] = a.idle < b.idle ? [a, b, d] : [b, a, -d]; if (ahead > -free.len - GAP && ahead < busy.len + GAP) free.out = true; continue; }
+    const first = Math.abs(d) < 0.5 ? a.t.id < b.t.id : d > 0; pairs.push(first ? [a, b, Math.abs(d)] : [b, a, Math.abs(d)]);
+  }
+  for (let k = 0; k < 4; k++) for (const [a, b, d] of pairs) if (!a.out && !b.out) b.want = Math.max(b.want, a.want + a.len + GAP - d);
+  for (const q of run) {
+    const t = q.t, k = Math.max(0, dt); t.back = t.seen === TX.tick ? t.back + Math.max(-2.5 * k, Math.min(5 * k, q.want - t.back)) : q.want; t.seen = TX.tick + 1;   // (as it should be, when it was not on the line a moment ago)
+    q.s -= t.back; if (t.back > 0.3 && q.s < -0.5) q.out = true;   // no room behind the first stop of a line: it comes out when the one before it has gone
+  }
+  TX.tick++;
+}
 function updateTransit(dt) {
   if (!TX.ok) return;
   const sp = SPEEDS[TX.si];
@@ -261,38 +261,20 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits, solid = TX.solid; hits.length = 0; solid.length = 0;
-  for (const a of TX.act) {
-    const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape];
-    const rel = TX.sec + a.off - t.start, s = tripAlong(t, rel), v = (tripAlong(t, rel + 0.25) - s) * 4 * sp;   // its speed, m/s of the eye's time
-    /* its sections, front first: [model, length, the gap to the next]. A tram: an RVZ-6, alone or a pair (3 runs in 10),
-       else a 71-623; a city bus: the articulated one (its back section starts behind the bellows, which stand out ahead
-       of its model) or the solo */
-    const rvz = kind === 0 && t.id % 20 < 6;
-    const secs = kind === 0 ? (rvz ? (t.id % 20 < 4 ? RVZ2 : RVZ1) : T623) : kind === 1 ? (isArtic(t) ? ARTIC : SOLO) : COACH;
-    let front = s, first = true;
-    for (const [mi, L, gap] of secs) {
-      if (cnt[mi] >= VCAP[mi]) break;
-      const M = TX.mesh[mi];
-      routeAt(R, front - 0.3, PA); routeAt(R, front - L + 0.3, PB2);   // the two bogies on the same line
-      const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
-      // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
-      const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
-      const up = (x, z) => kind ? 0 : railTop(x, z, 9);   // a tram stands on the heads of its rails (src/world/tracks.js)
-      const wa = terrainH(PA[0], PA[1]) + ya + up(PA[0], PA[1]), wb = terrainH(PB2[0], PB2[1]) + yb + up(PB2[0], PB2[1]);   // the bogies in world heights: the body rigid between them
-      QY.setFromEuler(VE.set(-Math.atan2(wa - wb, L), yaw, 0, 'YXZ'));
-      MX.compose(VP.set(cx, (wa + wb) / 2, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
-      QY.setFromAxisAngle(VUP, yaw);
-      MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
-      if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      const hl = Math.hypot(hdx, hdz) || 1, box = { x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 };
-      solid.push(box); if (v > HIT_MINV) hits.push(box);   // solid: every section, standing too — the players' cars meet it (carCollide)
-      cnt[mi]++; front -= L + gap; first = false;
+  const placed = [], hits = TX.hits, solid = TX.solid; hits.length = 0; solid.length = 0; fleetBegin();
+  const run = TX.act.map(a => tripDoes(a.t, TX.sec + a.off - a.t.start, a)); queue(run, dt * sp);
+  for (const does of run) {
+    const t = does.t, p = TX.pats[t.p], car = carOf(t, TX.day - Math.round(does.off / 86400)); if (!car || does.out) continue;
+    // a tram stands on the heads of its rails (src/world/tracks.js); over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
+    const secs = placeVehicle(car, TX.routes[p.shape], does, p.row, (x, z, dx, dz) => terrainH(x, z) + (upUnder(x, z, dx, dz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, dx, dz) + (p.kind ? 0 : railTop(x, z, 9)));
+    placed.push({ x: secs[0].x, z: secs[0].z, kind: p.coach ? 3 : p.kind ? 1 : 0, route: TR.routes[p.route][0], dest: destOf(p), dx: secs[0].fx, dz: secs[0].fz });
+    for (const q of secs) {
+      const box = { x: q.x, y: q.y, z: q.z, fx: q.fx, fz: q.fz, hl: q.L / 2, hw: car.kind.hw, h: p.coach ? 3.6 : 3.3, v: does.v * sp, k: p.kind ? 1 : 0 };
+      solid.push(box); if (box.v > HIT_MINV) hits.push(box);   // solid: every section, standing too — the players' cars meet it (carCollide)
     }
   }
-  for (const mi of [0, 1, 2, 3, 4, 5]) { const M = TX.mesh[mi]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[mi]; m.instanceMatrix.needsUpdate = true; } }
   TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp, solid);
-  TX.placed = placed;
+  fleetEnd(TX.sec / 3600); TX.placed = placed;
 }
 /* the public transport hits the bodies in its way (server/game.mjs transitHit): TX.hits holds the box of every moving
    section drawn this frame (a tram, a bus or a coach, a train's car) — its middle on the ground (the terrain plus the lift

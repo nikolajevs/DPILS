@@ -261,3 +261,7 @@ This work is based on "Supply drop with parashute" by hatorya (Sketchfab), licen
 This work is based on "FPV kamikaze drone Low-poly" (https://sketchfab.com/3d-models/fpv-kamikaze-drone-low-poly-87f5bbb5b08641b782bc084ddd4082a7) by Kvasovich (https://sketchfab.com/Kvasovich) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
 Собирается [tools/drone.mjs](../tools/drone.mjs) тем же конвейером, что и предметы: четыре винта отделяются в узлы `prop0`…`prop3` с осью на своём моторе (страница крутит их), остальное — узел `body`; нос вдоль +z, 0,5 м между моторами по диагонали. Итог: 0,42 МБ / 24,5 тыс. треугольников. В полёте дрон рисуется в 1,4 раза крупнее (`SIZE` в [src/game/drones.js](../src/game/drones.js)), чтобы его было видно на фоне неба.
+
+## Общественный транспорт (`transit/`)
+
+Свои модели, без чужих файлов: пять трамваев, Scania Citywide (12 м и сочленённый), междугородний автобус и дизель-поезд. Описаны кодом в [tools/transit/](../tools/transit/), собираются `node tools/transit/build.mjs`. В `<имя>.glb` — полная модель (`near` — кузов с салоном, `glass` — стёкла), в `far.glb` — лёгкие модели всего парка. Текстур в файлах нет: цвет, вид и подвижная часть записаны в вершинах. Подробно — [docs/city-streets.md](../docs/city-streets.md#модели-транспорта).
