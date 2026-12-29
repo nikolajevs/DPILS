@@ -66,7 +66,7 @@ const LACPLESA = [
       [-1510.8, 1588.9, -1484.4, 1573.1, 'yyyyeyyyy', [1.7, 5.1, 8.5, 12, 15.4, 18.8, 22.2, 25.6, 29.1], { yard: 1 }]],
     roof: { m: 'seam', c: '#6d625c', top: 16.2 } },
   // Lāčplēša iela 12
-  { at: [-14861, 15701], key: 'lac714', street: 1, wall: '#dccfae', wear: 0.1, patch: '#a99f92', floors: [0.75, 3.75, 4], H: 15.2, base: { p: 0.07, k: 'plain', h: 0.66, c: '#8d817a' }, gf: { h: 4.12, c: '#bd9d8d', k: 'scored' }, bands: [[4.17, 0.22, 0.14, '#d2c3a2'], [8.06, 0.1, 0.06, '#d2c3a2'], [11.42, 0.18, 0.12, '#d2c3a2']], cornice: { h: 0.7, p: 0.6, c: '#c7b797', br: 1 }, trimC: '#e6dbc0', win: { p: 2, c: '#eceae4', b: 0 }, lit: 0.45,
+  { at: [-14861, 15701], key: 'lac714', street: 1, wall: '#dccfae', wear: 0.1, patch: '#a99f92', floors: [0.75, 3.75, 4], H: 15.2, base: { p: 0.07, k: 'plain', h: 0.66, c: '#8d817a' }, gf: { h: 4.12, c: '#b9967e', k: 'scored' }, bands: [[4.17, 0.22, 0.14, '#d2c3a2'], [8.06, 0.1, 0.06, '#d2c3a2'], [11.42, 0.18, 0.12, '#d2c3a2']], cornice: { h: 0.7, p: 0.6, c: '#c7b797', br: 1 }, trimC: '#e6dbc0', win: { p: 2, c: '#eceae4', b: 0 }, lit: 0.45,
     K: {
       a: [[1.14, 2.97, 1.2, { trim: ['key'] }], [5.08, 7, 1.15, { trim: ['frame'] }], [9.02, 10.74, 1.15, { trim: ['frame'] }], [12.28, 14.01, 1.15, { trim: ['frame'] }]],
       D: [[-0.08, 3.26, 1.5, { k: 'door', c: '#5a4434', trim: ['frame'] }], [5.08, 7, 2.1, { p: 3, trim: ['frame'] }], [9.02, 10.74, 2.1, { p: 3, trim: ['frame'] }], [12.28, 14.01, 2.1, { p: 3, trim: ['frame'] }]],
@@ -79,7 +79,7 @@ const LACPLESA = [
       [-1486.1, 1570.1, -1464.5, 1556.6, 'yyyyeyyy', [1.6, 4.8, 8, 11.1, 14.3, 17.5, 20.7, 23.9], { yard: 1 }]],
     roof: { m: 'seam', c: '#7a5548', top: 18.8 } },
   // Vienības iela 11
-  { at: [-14391, 15413], key: 'lac2881', street: 1, wall: '#856757', wear: 0.1, patch: '#a99f92', floors: [1.45, 3.35, 4], H: 15.3, pass: [39.25, 42.05, 4, 12.7], base: { p: 0.06, k: 'plain', h: 1.2, c: '#6b5a52' }, gf: { h: 4.85, c: '#6d564b', k: 'lined' }, bands: [[4.9, 0.26, 0.16, '#ded8cd']], cornice: { h: 0.35, p: 0.6, c: '#6b5247' }, trimC: '#b3a08f', win: { p: 3, c: '#eceae6', b: 0 }, lit: 0.45,
+  { at: [-14391, 15413], key: 'lac2881', street: 1, wall: '#96715e', wear: 0.1, patch: '#a99f92', floors: [1.45, 3.35, 4], H: 15.3, pass: [39.25, 42.05, 4, 12.7], base: { p: 0.06, k: 'plain', h: 1.2, c: '#6b5a52' }, gf: { h: 4.85, c: '#7c665a', k: 'lined' }, bands: [[4.9, 0.26, 0.16, '#ded8cd']], cornice: { h: 0.35, p: 0.6, c: '#6b5247' }, trimC: '#b3a08f', win: { p: 3, c: '#eceae6', b: 0 }, lit: 0.45,
     K: {
       a: [[2.55, 4.15, 1.6, { trim: ['sill'] }], [5.85, 7.55, 1.6, { trim: ['frame'] }], [9.05, 10.75, 1.6], [12.35, 14.05, 1.6]],
       b: [[2.55, 4.15, 1.6, { trim: ['sill'] }], [5.85, 7.55, 1.6, { trim: ['frame'] }], [8.55, 10.75, 1.6], [12.35, 14.05, 1.6]],

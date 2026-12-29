@@ -224,6 +224,25 @@ const TAGS = [
   [704156202, -872.4, 1430.2, -971.2, 1491.6, { hw: 4.9, strip: 1.2, lamps: 1, walk: { verge: 0, hw: 1.6, left: { verge: 0, hw: 1.25 } } }],
   [127382466, -862.7, 1423.8, -872.4, 1430.2, { hw: 4.9, lamps: 1, walk: { verge: 0, hw: 1.2, lay: 3 } }],
   [836850221, -508.7, 1208.1, -596.4, 1260.7, { noWalk: true, kerb: true, hw: 3.7, lamps: 1 }],
+  /* Lāčplēša iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Teātra iela to Mihoelsa iela the old
+     setts (sett) lie between strips of round cobbles at the kerbs (strip), before and behind it is asphalt. The walks go from the kerb
+     to the walls (walls: src/landmarks/lacplesa-street.mjs), of pavers in courses (lay) but for a side of asphalt (asph: 1 the
+     right of the way, −1 the left) */
+  [519060582, -1526.2, 1572, -1640.3, 1641, { hw: 4, walls: 'lacplesa', lay: 1, lamps: -1 }],
+  [1027067007, -1436.2, 1517.5, -1526.2, 1572, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [1101316760, -1432.5, 1515.3, -1436.2, 1517.5, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [1027067006, -1428.8, 1512.9, -1432.5, 1515.3, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [1101316761, -1421.8, 1508.8, -1428.8, 1512.9, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [850636309, -1415.1, 1504.8, -1421.8, 1508.8, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [1101316767, -1306.9, 1438.8, -1415.1, 1504.8, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, asph: -1, lamps: 1 }],
+  [1452735341, -1195.4, 1371.5, -1306.9, 1438.8, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [850636311, -1089.4, 1308, -1195.4, 1371.5, { hw: 4, strip: 1.25, sett: true, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [1082161798, -1013.2, 1261.8, -1089.4, 1308, { hw: 4, walls: 'lacplesa', lay: 1, centre: true, lamps: 1 }],
+  [519060585, -984.4, 1243, -1013.2, 1261.8, { hw: 4, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [551382828, -975, 1237.5, -984.4, 1243, { hw: 4.3, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [551378210, -899.1, 1190.7, -975, 1237.5, { hw: 4.3, walls: 'lacplesa', lay: 1, centre: true, lamps: 1 }],
+  [1057256794, -851.3, 1161.9, -899.1, 1190.7, { hw: 4.3, walls: 'lacplesa', lay: 1, lamps: 1 }],
+  [22753692, -652.2, 1041.3, -851.3, 1161.9, { hw: 3.4, walls: 'lacplesa', lay: 1, asph: 1, centre: true, lamps: 1 }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
      tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the

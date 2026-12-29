@@ -14,6 +14,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
 import { saSplit, saWalk } from '../landmarks/saules-street.mjs';
+import { CROSSINGS as CROSSINGS_LAC, lcLine, lcSplit, lcWalk } from '../landmarks/lacplesa-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
 import { imNoLamp, imPaths, imWalk } from '../landmarks/imantas-street.mjs';
 import { CROSSINGS as CROSSINGS_KVA, kvPaths, kvWalk } from '../landmarks/valdemara-street.mjs';
@@ -88,7 +89,7 @@ function ribbon(b, p, off, hw, col, y = 0, E = null) {
     const c = b.vert(p[2 * i] + nx * (off + hw) * m, y, p[2 * i + 1] + nz * (off + hw) * m, 0, 1, 0, col);
     if (lay < 0) continue;
     if (i) u += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);   // the courses run along the path
-    b.laid(a, u, 0, lay); b.laid(c, u, 2 * hw, lay);
+    if (b.turned) { b.laid(a, 0, u, lay); b.laid(c, 2 * hw, u, lay); } else { b.laid(a, u, 0, lay); b.laid(c, u, 2 * hw, lay); }   // turned: across it
   }
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
 }
@@ -313,7 +314,7 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
-    prWalk(l); vkWalk(l); imWalk(l); l.gone = !kvWalk(l);   // the sidewalks of Parādes, Valkas, Imantas and Krišjāņa Valdemāra iela
+    prWalk(l); vkWalk(l); imWalk(l); lcLine(l); l.gone = !kvWalk(l);   // the sidewalks of Parādes, Valkas, Imantas and Krišjāņa Valdemāra iela
   }
   for (const p of [...prPaths(), ...vkPaths(), ...imPaths(), ...kvPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
   for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].gone) sorted.splice(i, 1);
@@ -980,7 +981,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
-    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_SAU, ...CROSSINGS_IMA, ...CROSSINGS_KVA];
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_SAU, ...CROSSINGS_IMA, ...CROSSINGS_KVA, ...CROSSINGS_LAC];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -1210,9 +1211,9 @@ async function buildLines() {
         const lay1 = sg => { const w = wp && ((sg > 0 ? wp.right : wp.left) || wp), pav = !w || w.lay !== undefined;   // left, right: a walk of its own on that side; lay: of pavers in that pattern
           walkSlab(walk, extra, li, dp, sg * (w ? hw + w.verge + w.hw : hw + 1.4), w ? w.hw : 1.3, pav ? PAVE : ASPH_WALK, je, pav ? walk : walkAsph); if (w) SLABS[SLABS.length - 1].lay = w.lay; mark(li, dp, sg * (hw + 0.08), 0.12, CURB, 'k'); };
         if (tags && tags.noWalk) { if (tags.kerb) for (const sg of [1, -1]) mark(li, dp, taper ? taper.H.map(h => sg * (h + 0.08)) : sg * (hw + 0.08), 0.12, CURB, 'k'); }   // no sidewalk drawn on either side: OSM maps them apart as footways, or there are none; kerb: grass behind a kerb
-        else if (tags && tags.walls) { const H0 = taper ? taper.H : new Array(dp.length >> 1).fill(hw), [wp, H] = saSplit(dp, H0), m = H.length;   // walls: the walk goes on to the houses, as far as the plan of the street says
-          for (const sg of [1, -1]) { const O = H.map((h, i) => { const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1); return Math.max(h + 0.12, saWalk(wp[2 * i], wp[2 * i + 1], wp[2 * b] - wp[2 * a], wp[2 * b + 1] - wp[2 * a + 1], sg, h)); });
-            walkSlabV(walk, extra, li, wp, sg > 0 ? H.map(h => h + 0.1) : O.map(o => -o), sg > 0 ? O : H.map(h => -h - 0.1), PAVE, je); mark(li, dp, H0.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
+        else if (tags && tags.walls) { const lac = tags.walls === 'lacplesa', H0 = taper ? taper.H : new Array(dp.length >> 1).fill(hw), [wp, H] = (lac ? lcSplit : saSplit)(dp, H0), m = H.length, reach = lac ? lcWalk : saWalk;   // walls: the walk goes on to the houses, as far as the plan of the street says
+          for (const sg of [1, -1]) { const O = H.map((h, i) => { const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1); return Math.max(h + 0.12, reach(wp[2 * i], wp[2 * i + 1], wp[2 * b] - wp[2 * a], wp[2 * b + 1] - wp[2 * a + 1], sg, h)); });
+            walkSlabV(walk, extra, li, wp, sg > 0 ? H.map(h => h + 0.1) : O.map(o => -o), sg > 0 ? O : H.map(h => -h - 0.1), sg === tags.asph ? ASPH_WALK : PAVE, je, sg === tags.asph ? walkAsph : null); if (sg !== tags.asph) SLABS[SLABS.length - 1].lay = tags.lay; mark(li, dp, H0.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
         else if (taper) { const H = taper.H; for (const sg of [1, -1]) { if (ws && ws !== sg) continue;
           walkSlabV(walk, extra, li, dp, H.map(h => sg > 0 ? h + 0.1 : -h - 2.7), H.map(h => sg > 0 ? h + 2.7 : -h - 0.1), PAVE, je); mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
         else { if (!ws || ws > 0) lay1(1); if (!ws || ws < 0) lay1(-1); } }
@@ -1221,7 +1222,7 @@ async function buildLines() {
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
         const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
         const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
-        if (tags?.strip) { STRIPS.push([rp, hw, re]); carriage(g, rp, tags.strip - hw, hw - tags.strip, col, re); }   // old cobbles between the kerb and the asphalt (Krišjāņa Valdemāra iela)
+        if (tags?.strip) { STRIPS.push([rp, hw, re, tags.sett ? hw - tags.strip : 0]); if (!tags.sett) carriage(g, rp, tags.strip - hw, hw - tags.strip, col, re); }   // old cobbles between the kerb and the asphalt (Krišjāņa Valdemāra iela) or the setts (Lāčplēša iela)
         else if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
         else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else { const kept = g.paves; if (l.lay !== undefined) g.paves = l.lay; ribbon(g, rp, 0, hw, l.col ? hb(l.col) : col, 0, re); g.paves = kept; } }
       if (!l.ring && !paved && (cls <= 2 || tags?.centre) && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
@@ -1261,7 +1262,7 @@ async function buildLines() {
     if (cls === 8 || cls === 9) tracks.push({ li, id: l.id, cls, pts, dp, je, gbc: STATE.GBC });   // drawn once all the roads are known
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); }
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
-    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan ? 1.2 : tags?.walls ? 4.4 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there; walls: the walk is wide
+    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan ? 1.2 : tags?.walls === true ? 4.4 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there; walls: the walk is wide
     if (railSpan) railUnderpass(extra, railSpan, l);
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
@@ -1283,7 +1284,8 @@ async function buildLines() {
     }
   }
   // the cobbles of the strips under the asphalt of their streets and over the footways that lead across
-  for (const [p, hw, E] of STRIPS) { const g = groups[LINE[6][2]], kept = g.paves; g.paves = 9; ribbon(g, p, 0, hw, hb('#77736c'), 0, E); g.paves = kept; }
+  // and the setts between them, their courses across the street
+  for (const [p, hw, E, sett] of STRIPS) { const g = groups[LINE[6][2]], kept = g.paves; g.paves = 9; ribbon(g, p, 0, hw, hb('#77736c'), 0, E); if (sett) { g.paves = LAY.WORN; g.turned = true; ribbon(g, p, 0, sett, hb('#756c69'), 0, E); g.turned = false; } g.paves = kept; }
   /* The tracks (src/world/tracks.js): where one runs inside a carriageway its rails lie flush in the asphalt (on the
      overpass and along most streets), and so do those of the railway on a level crossing; on a landmark's paved floor
      (Vienības laukums and Vienības iela, src/landmarks/vienibas-paving.js) flush in the pavers, a row of grey setts along
