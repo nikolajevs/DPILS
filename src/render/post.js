@@ -659,16 +659,24 @@ async function warmUp(report, nextFrame, only) {
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 /* The sun's shadow maps for the frame to come (src/render/sun-cascades.js). Their reach grows with the eye's height
-   above the ground: on foot the near map keeps street detail, in flight they stretch so the ground below stays inside. */
+   above the ground: on foot the near map keeps street detail, in flight they stretch so the ground below stays inside.
+   They stretch in steps of a fifth, and back only a good way below the step up. Another reach is another texel, and with it
+   the edges of all shadows and the light on every crown are cut anew: with steps of 20 m, one for every 11 m of height
+   over the ground, a climbing flight, or a level one over uneven ground, redrew both maps so a few times a second. */
+const reachOf = k => Math.min(2400, Math.round(18 * 1.2 ** k) * 20);
+let sunStep = 0;
 let shadowKey = ''; STATE.shadowDirty = true;
 renderer.shadowMap.autoUpdate = false;
 function updateSun() {
   sun.position.copy(LIGHTDIR).multiplyScalar(1000);   // the light shines from its position towards the origin
   if (!renderer.shadowMap.enabled) return;
-  const alt = Math.max(0, P.y - terrainH(P.x, P.z)), far = Math.min(2400, Math.round((360 + alt * 1.8) / 20) * 20);
+  const alt = Math.max(0, P.y - terrainH(P.x, P.z)), want = 360 + 1.8 * alt;
+  while (want > 1.1 * reachOf(sunStep) && sunStep < 11) sunStep++;
+  while (sunStep > 0 && want < 1.03 * reachOf(sunStep - 1)) sunStep--;   // 1.03: on foot it is the first
+  const far = reachOf(sunStep);
   const key = timeI + ',' + GFX.shadow, all = STATE.shadowDirty || key !== shadowKey;
   shadowKey = key; STATE.shadowDirty = false;
-  updateMaps(far, LIGHTDIR, TOD.sunI > 0.01, all);   // no light (the blue dusk): its turning shows nothing
+  updateMaps(far, alt, LIGHTDIR, TOD.sunI > 0.01, all);   // no light (the blue dusk): its turning shows nothing
 }
 STATE.lodTimer = 0;
 function updateLod() {
