@@ -40,6 +40,18 @@ const BRICK = ['brick', '#b07a5c', 0.2];
 RUNS.push(['sheet', 2.3, [-1264.2, 1676.9, -1250.9, 1669.2], '#7f8790'], ['bars', 1.1, [-518.7, 1208.1, -609.6, 1261.3, -613.7, 1261, -630.4, 1232.8], '#4d6b52', BRICK],
   ['bars', 1.1, [-631.2, 1231.6, -646, 1206.6, -562.6, 1153.4, -550.4, 1168.6], '#4d6b52', BRICK],
   ['bars', 1.1, [-547.6, 1172.2, -518.7, 1208.1], '#4d6b52', BRICK]);
+/* Lāčplēša iela (Mapillary 2019–2024; at(s, d) of src/landmarks/lacplesa-street.mjs): the wall of blocks with its railing round the
+   bus station, plain walls and boards between the houses, low parapets with a railing before the houses that stand back beyond Alejas iela */
+const PARA = '#aaa396', PARAPET = [DARK, ['plaster', PARA, 0.2], [0.95, 'plaster', PARA]];
+RUNS.push(['bars', 2.2, [-1628.4, 1645.2, -1565.1, 1607], DARK, ['block', '#9b978e', 0.22], [1.4, 'block', '#9b978e']],
+  ['plaster', 3, [-1395.4, 1500.9, -1380.9, 1492], '#c9b58f'], ['plaster', 2.6, [-1338.7, 1466.3, -1320.7, 1455.3], '#b9b2a4'],
+  ['block', 1.9, [-1178.4, 1352.5, -1163.4, 1343.5], '#c4b48c'],
+  ['bars', 1.6, [-840.8, 1162.3, -789.9, 1132.3, -781.2, 1140.2], ...PARAPET], ['bars', 1.6, [-749.4, 1107.4, -699.2, 1076.4], ...PARAPET],
+  ['panel', 2.2, [-761.5, 1115.5, -755.5, 1111.8]], ['sheet', 2.1, [-755.5, 1111.8, -750.5, 1108.6], '#6a4a3a'],
+  ['bars', 1.9, [-786.6, 1117.4, -777.3, 1111.7], '#5a3f33'], ['bars', 1.9, [-775.8, 1110.8, -763.3, 1103.1], '#5a3f33'],
+  ['mesh', 1.6, [-760.1, 1100.7, -706.4, 1067.6], '#7a5a46', GREY_POST]);
+// the runs of the city (Y.city) that go for them, by their first point
+const OUT_CITY = [[-840.8, 1162.7]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
 const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];
@@ -51,12 +63,14 @@ HEDGES.push(...[[1147, 165.4, 1166.4, 181.9, 1174.3, 188], [1179.1, 191.6, 1198.
   [1304.4, 289.5, 1309.1, 293.1], [1316.2, 298.6, 1328.9, 308.4], [1352.6, 326.7, 1367.7, 338.4],   // on the side of the shops
   [1230.9, 214.5, 1250.7, 229.6, 1260.3, 236.9], [1267.5, 242.6, 1280, 252.5], [1282.3, 254.4, 1294, 263.8]].map(p => ['clip', 0.9, p, 0.8]));   // before the stalls of the market
 HEDGES.push(['free', 1.9, [-529.6, 1230.1, -519.5, 1223.6, -512, 1218.8], 1.1]);   // Krišjāņa Valdemāra iela by Stacijas iela
+HEDGES.push(['clip', 1.7, [-1144.6, 1350.5, -1118.9, 1335.1], 1]);   // before Lāčplēša iela 40
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));
   if (Y.hedges) Y.hedges = Y.hedges.filter(e => !ours(e)).concat(HEDGES);
   Y.schoolWorks = Y.schoolWorks.filter(e => !ours(e) && !OUT.some(([x, z]) => near(e[2], x, z))).concat(RUNS);
   if (Y.works) Y.works = Y.works.filter(e => !OUT_WORKS.some(([x, z]) => near(e[2], x, z))).map(e => WORKS.some(([x, z]) => near(e[2], x, z)) ? [LIME[0], LIME[1], e[2], LIME[2], LIME[3]] : e);
+  if (Y.city) Y.city = Y.city.filter(e => !OUT_CITY.some(([x, z]) => near(e[2], x, z)));
   Y.schoolGates = Y.schoolGates.filter(g => !OUT_GATES.concat(GATES).some(([x, z]) => near(g, x, z))).concat(GATES);
 }
 module.exports = { byHand };
