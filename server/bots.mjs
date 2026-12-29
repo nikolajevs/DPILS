@@ -213,6 +213,12 @@ export function createBrain(g) {
     return !(world.wallCross && world.wallCross(x0, z0, x1, z1));
   };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
+  // the place one steps to a guard's post from: a post by a rail lies in a cell nobody walks through, and the nearest free one may be over the rail
+  function besidePost(x, z) {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = null, bd = 1e9;
+    for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) if (cellOK(i + di, j + dj)) { const [a, b] = spot(i + di, j + dj), d = Math.hypot(a - x, b - z); if (d < bd && lineFree(a, b, x, z)) { bd = d; best = [a, b]; } }
+    return best;
+  }
   // the cell a route from (x, z) starts in: the nearest free one with no wall between, else the nearest free one
   function startCell(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = null, bd = 1e9;
@@ -375,7 +381,7 @@ export function createBrain(g) {
       if (!it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs
       const d = (it.x - p.x) ** 2 + (it.z - p.z) ** 2;
       if (d >= bd) continue;   // only count ammo for crates within reach
-      const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || (it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0));
+      const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || !p.musket && ((it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0)));   // a guard of the fortress has his musket and nothing else: he does not leave his post for a grenade
       if (!want) continue;
       if (inArea(it.x, it.z) && world.walkable(it.x, it.z) && !bound(others, it.x, it.z, 2)) { bd = d; best = [it.x, it.z]; }   // one bot to a pickup
     }
@@ -1194,7 +1200,7 @@ export function createBrain(g) {
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           spent = 0;
           for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { 
-            const t = k === 0 && (goal || b.again) || waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t;
+            const t = k === 0 && (goal || b.again) || waypoint(p), at = b.guard && t[3] && t[3].yaw !== undefined && besidePost(t[0], t[1]) || t; b.path = route(p.x, p.z, at[0], at[1]); b.pathTarget = t[2]; b.goal = t;
             const tried = b.again === t ? b.tries : 0; b.again = null;
             if (!b.path && late()) { if (!goal && !t[2] && tried < 3) { b.again = t; b.tries = tried + 1; } break; }   // cut short: the same place next time, the ground on the way is known by then
           }

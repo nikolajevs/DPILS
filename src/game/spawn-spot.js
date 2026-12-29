@@ -1,6 +1,6 @@
 /* Where a player comes up (mp.js 'spawn'): the point the server gave — the one he chose round a place of the list, a
    base of the arena, a teammate, the storm's circle — moved to the nearest spot meant to be stood on. Never a house,
-   the water, a parked car, a wall or a fence, a trunk, the rails of the railway or the tram, a bridge or a deck over the
+   the water, the land behind the line of the quarantine, a parked car, a wall or a fence, a trunk, the rails of the railway or the tram, a bridge or a deck over the
    ground (the body is set on the walk's own ground). On foot a sidewalk, a footway or a square wins over the grass and
    the yards (PEN_OPEN metres of the way), the carriageway is the last resort (PEN_ROAD). With a car of the garage the spot
    is asphalt — a paved parking lot or the carriageway by its kerb — so the car parks right beside him (vehicles.js
@@ -15,6 +15,7 @@ import { walkH } from '../world/walkgrid.js';
 import { fortGround } from '../fortress/ground-height.js';
 import { parkedAt, parkingPaved } from '../landmarks/parking.js';
 import { wallBottom, wallTop } from '../buildings/roofs.js';
+import { beyond } from '../landmarks/border-plan.mjs';
 import { trunksNear } from './solids.js';
 import { freeSpot } from './player.js';
 
@@ -33,7 +34,7 @@ function onSquare(x, z) {
 }
 // a body can stand here: the ground of the walk (its height returned), or null
 function standAt(x, z) {
-  if (inBuilding(x, z) || inWater(x, z) || parkedAt(x, z) || railNear(x, z, 2.5)) return null;
+  if (beyond(x, z) > -2 || inBuilding(x, z) || inWater(x, z) || parkedAt(x, z) || railNear(x, z, 2.5)) return null;   // beyond: not over the line of the quarantine, a marksman shoots there
   const g = walkLift(x, z); if (g - terrainH(x, z) - fortGround(x, z) > 1.2) return null;   // a bridge, an overpass, a platform: not over the ground
   let wall = false;
   COL.near(x, z, 1.2, (id, d) => { if (!wall && COL.s[id * 6 + 5] !== POLE_DOWN && d < BODY + 0.3 + COL.s[id * 6 + 4] && g + 0.3 < wallTop(id) && g + 1.8 > wallBottom(id)) wall = true; });
