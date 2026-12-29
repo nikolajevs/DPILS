@@ -2,7 +2,8 @@
 /* Builds the models of the public transport: models/transit/<name>.glb. See docs/city-streets.md «Модели транспорта».
      npm i --no-save clipper-lib three-mesh-bvh @gltf-transform/core @gltf-transform/extensions meshoptimizer
      node tools/transit/build.mjs [name …]      (all of them by default; OUT=<folder> puts them elsewhere)
-   A file holds the meshes near (the body with all its saloon), glass (its panes) and far (the light model): the colour's
+   A file holds the meshes near (the body with all its saloon) and glass (its panes); far.glb the light models of all of
+   them, each under its name (written when all are built; FAR=1 gives each a file of its own, for the viewer): the colour's
    fourth byte is how much of the sky a vertex sees (worked out here with rays), _SURF the look (roughness, metalness,
    KIND, the slot of the livery), _PART the moving part it belongs to (PART of mesh.mjs, src/transit/fleet-material.js). */
 import fs from 'node:fs';
@@ -14,10 +15,12 @@ import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/exte
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MeshBVH } from 'three-mesh-bvh';
 import { KIND } from './mesh.mjs';
+import * as buses from './buses.mjs';
+import * as train from './train.mjs';
 import * as trams from './trams.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), OUT = process.env.OUT || path.join(ROOT, 'models/transit');
-export const MODELS = { ...trams };
+export const MODELS = { ...trams, ...buses, ...train };
 
 /* How open every vertex lies: rays into the half space over it, up to `reach` metres; the ground under the vehicle closes
    the lower half a little. The saloon counts its own walls nearer than the skin does. */
@@ -63,9 +66,10 @@ async function write(file, meshes) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true }); await io.write(file, doc);
 }
-const ask = process.argv.slice(2), names = ask.length ? ask : Object.keys(MODELS);
+const FAR = {}, ask = process.argv.slice(2), names = ask.length ? ask : Object.keys(MODELS);
 for (const n of names) {
   const t = performance.now(), near = MODELS[n](false), far = MODELS[n](true); if (!process.env.FAST) for (const b of [near, far]) openness(b.M);
-  await write(path.join(OUT, n + '.glb'), { near: near.M, glass: near.G, far: far.M });
+  FAR[n] = far.M; await write(path.join(OUT, n + '.glb'), { near: near.M, glass: near.G }); if (process.env.FAR) await write(path.join(OUT, 'far', n + '.glb'), { far: far.M });
   console.log(`${n}: near ${near.M.tris} + glass ${near.G.tris}, far ${far.M.tris} triangles, ${(fs.statSync(path.join(OUT, n + '.glb')).size / 1024).toFixed(0)} KB, ${((performance.now() - t) / 1000).toFixed(1)} s`);
 }
+if (!ask.length) await write(path.join(OUT, 'far.glb'), FAR);   // the light models all in one file

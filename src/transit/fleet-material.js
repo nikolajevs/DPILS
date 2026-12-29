@@ -2,7 +2,8 @@
    One program for every tram, bus and train car, and one for their panes. A vertex carries its look (_surf: roughness,
    metalness, the kind, a slot of the livery) and the moving part it belongs to (_part); an instance carries its state:
    iA — the way it has run (the wheels turn), how far its doors are open, the turn of the front wheels or of the joint, the
-   livery; iB — the row of its route on the boards, its number, its lamps (1 brakes, 2 right, 4 left), its seed.
+   livery; iB — the row of its route on the boards, its number, its lamps (1 brakes, 2 right, 4 left, 8 the white ones off: it is
+   drawn along behind another, 16 the red ones off: another follows it), its seed.
    The kinds and the parts are those of tools/transit/mesh.mjs. Nothing of the city is imported here: the same patch
    dresses the models on the page and in the viewer of the tool. */
 const LIVERIES = 12, ROWS = 128;   // liveries of up to four colours; rows of the boards
@@ -61,8 +62,8 @@ const LIGHT = `#include <lights_fragment_end>
 const SHINE = `#include <emissivemap_fragment>
   { float n = uFleetLamp, blink = step(0.5, fract(uFleetTime * 1.4)), l = vFi.z;
     if (inside) shine = kind > 6.5 ? vec3(1.0, 0.97, 0.9) * (0.12 + 1.5 * n) : vFc.rgb * vec3(1.0, 0.95, 0.86) * mix(0.35, 1.0, fAO) * (0.02 + 0.6 * n);
-    else if (kind > 0.5 && kind < 1.5) shine = vec3(1.0, 0.96, 0.88) * (0.9 + 5.0 * n);
-    else if (kind > 1.5 && kind < 2.5) shine = vec3(1.0, 0.05, 0.03) * (0.12 + 1.3 * n);
+    else if (kind > 0.5 && kind < 1.5) shine = vec3(1.0, 0.96, 0.88) * (0.9 + 5.0 * n) * (mod(floor(l * 0.125), 2.0) > 0.5 ? 0.02 : 1.0);
+    else if (kind > 1.5 && kind < 2.5) shine = vec3(1.0, 0.05, 0.03) * (l > 15.5 ? 0.02 : 0.12 + 1.3 * n);
     else if (kind > 2.5 && kind < 3.5) shine = vec3(1.0, 0.05, 0.03) * (mod(l, 2.0) > 0.5 ? 2.6 : 0.02 + 0.3 * n);
     else if (kind > 3.5 && kind < 4.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.5), 2.0) > 0.5 ? 3.0 * blink : 0.0);
     else if (kind > 4.5 && kind < 5.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.25), 2.0) > 0.5 ? 3.0 * blink : 0.0);

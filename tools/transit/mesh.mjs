@@ -82,7 +82,7 @@ export class Mesh {
   turn(look, prof, y, z, seg = 16, out = 1) {
     for (let i = 0; i + 1 < prof.length; i++) {
       const [r0, x0, l0] = prof[i], [r1, x1] = prof[i + 1], lk = l0 || look, dr = r1 - r0, dx = x1 - x0, l = Math.hypot(dr, dx); if (l < 1e-6) continue;
-      const nr = -dx / l, nx = dr / l, s = out, K = [[], []];
+      const nr = dx / l, nx = -dr / l, s = out, K = [[], []];
       for (let k = 0; k <= seg; k++) { const a = k / seg * 2 * Math.PI, c = Math.cos(a), q = Math.sin(a), n = [s * nx, s * nr * c, s * nr * q]; K[0].push(this.v([x0, y + r0 * c, z + r0 * q], n, lk)); K[1].push(this.v([x1, y + r1 * c, z + r1 * q], n, lk)); }
       for (let k = 0; k < seg; k++) { const [a, b, c, d] = [K[0][k], K[0][k + 1], K[1][k + 1], K[1][k]]; this.tri(a, b, c); this.tri(a, c, d); }
     }

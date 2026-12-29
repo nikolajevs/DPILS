@@ -30,6 +30,10 @@ export function rounded(poly, n = 4) {
   return out;
 }
 export const rect = (x0, x1, y0, y1, r = 0) => [[x0, y0, r], [x1, y0, r], [x1, y1, r], [x0, y1, r]];
+// the points of a line that matter at the tolerance e
+export function thin(P, e) { if (P.length < 3) return P; const a = P[0], b = P[P.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let k = 0, m = e; for (let i = 1; i + 1 < P.length; i++) { const d = Math.abs((b[0] - a[0]) * (P[i][1] - a[1]) - (b[1] - a[1]) * (P[i][0] - a[0])) / l; if (d > m) { m = d; k = i; } } return k ? [...thin(P.slice(0, k + 1), e).slice(0, -1), ...thin(P.slice(k), e)] : [a, b]; }
+// the same for a closed outline
+const slim = (R, e) => { if (R.length < 5) return R; let a = 0, k = 0, m = -1; for (let i = 1; i < R.length; i++) if (R[i][0] + R[i][1] < R[a][0] + R[a][1]) a = i; R = [...R.slice(a), ...R.slice(0, a)]; for (let i = 1; i < R.length; i++) { const d = Math.hypot(R[i][0] - R[0][0], R[i][1] - R[0][1]); if (d > m) { m = d; k = i; } } const o = [...thin(R.slice(0, k + 1), e).slice(0, -1), ...thin([...R.slice(k), R[0]], e).slice(0, -1)]; return o.length > 2 ? o : R; };
 const dense = (P, step, closed = true) => { const o = []; for (let i = 0; i < (closed ? P.length : P.length - 1); i++) { const a = P[i], b = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } if (!closed) o.push(P[P.length - 1]); return o; };
 
 export class Skin {
@@ -58,9 +62,10 @@ export class Skin {
   }
   // measured from the side: (z, y) → the sheet; from an end: (x ≥ 0, y)
   uz(z, h) { for (const E of [this.F, this.R]) if ((z - E.zc) * E.s > 0) { const s = Math.min(0.9999, (z - E.zc) * E.s / this.depth(E, h)), p = lerp(E.p, h); return E.zc + E.s * E.K * Math.atan2(s, Math.pow(1 - Math.pow(s, p), 1 / p)) / (Math.PI / 2); } return z; }
-  ux(x, h, E) { const c = Math.min(1, Math.max(0, x / Math.max(1e-6, this.half(h)))), p = lerp(E.p, h); return E.zc + E.s * E.K * Math.atan2(Math.pow(1 - Math.pow(c, p), 1 / p), c) / (Math.PI / 2); }
+  ux(x, h, E) { if (x < 0) return E.zc + E.s * (E.K - x); const c = Math.min(1, Math.max(0, x / Math.max(1e-6, this.half(h)))), p = lerp(E.p, h); return E.zc + E.s * E.K * Math.atan2(Math.pow(1 - Math.pow(c, p), 1 / p), c) / (Math.PI / 2); }
   side(poly) { return [toC(dense(rounded(poly), 0.06).map(([z, y]) => { const h = this.hy(y); return [this.uz(z, h), h]; }))]; }
-  face(poly, E = this.F) { return [toC(dense(rounded(poly), 0.05).map(([x, y]) => { const h = this.hy(y); return [this.ux(x, h, E), h]; }))]; }
+  // (a point on the middle line is drawn on past it: nothing is inset or edged there)
+  face(poly, E = this.F) { const n = poly.length, P = []; poly.forEach((q, i) => { const mid = q[0] === 0, a = poly[(i + n - 1) % n][0] === 0, b = poly[(i + 1) % n][0] === 0; if (mid && a) P.push([-0.3, q[1]]); P.push(q); if (mid && b) P.push([-0.3, q[1]]); }); return [toC(dense(rounded(P), 0.05).map(([x, y]) => { const h = this.hy(y); return [this.ux(x, h, E), h]; }))]; }
   back(poly) { return this.face(poly, this.R); }
   sheet(poly) { return [toC(rounded(poly))]; }   // in the coordinates of the sheet
   lineS(pts, w) { return stroke(dense(pts, 0.06, false).map(([z, y]) => { const h = this.hy(y); return [this.uz(z, h), h]; }), w); }
@@ -70,16 +75,14 @@ export class Skin {
      look of the edge between the two) , glass: into the mesh of the glass }…]; mirror −1: the right side of the vehicle (−x), 1 the left;
      within: only there; shift: everything that far out of the skin; flip: seen from the inside; coarse: fewer pieces round the ends */
   paint(M, G, regions, { mirror = -1, within = null, shift = 0, flip = false, coarse = 1 } = {}) {
-    let over = []; const seen = [], full = within || this.all;
+    this.eps = coarse < 1.8 ? 0.0004 : 0.006; let over = []; const seen = [], full = within || this.all;
     for (let i = regions.length - 1; i >= 0; i--) { const g = regions[i]; let on = cross(g.on, full); seen.unshift([g, minus(on, over)]); over = union(over, on); }
-    const n = Math.max(3, Math.round(this.segs / coarse)), U = [], H = [];
+    const n = Math.max(3, Math.round(this.segs / coarse)), U = [], tol = coarse < 1.5 ? 0.002 : 0.022, rows = thin(this.prof, tol).map(q => this.H[this.prof.indexOf(q)]);
     for (let i = 0; i <= n; i++) U.push(this.u0 + this.R.K * i / n); for (let i = 0; i <= n; i++) U.push(this.F.zc + this.F.K * i / n);
-    for (const E of [this.F, this.R]) this.H.forEach(h => H.includes(h) || H.push(h));
-    if (coarse < 1.5) for (const E of [this.F, this.R]) if (Array.isArray(E.back)) for (const [h] of E.back) if (h > this.h0 && h < this.h1 && !H.some(x => Math.abs(x - h) < 0.02)) H.push(h);
-    H.sort((a, b) => a - b);
+    const ends = E => { const H = [...rows]; if (Array.isArray(E.back)) for (const [h] of thin(E.back, tol * 1.5)) if (h > this.h0 && h < this.h1 && !H.some(x => Math.abs(x - h) < 0.02)) H.push(h); return H.sort((a, b) => a - b); }, HF = ends(this.F), HR = ends(this.R);
     for (const [g, vis] of seen) {
       if (!g.look || !vis.length) continue; const T = g.glass ? G : M, off = (g.off || 0) + shift, bb = Clipper.GetBounds(vis);
-      for (let i = 0; i + 1 < U.length; i++) { if (U[i + 1] * K <= bb.left || U[i] * K >= bb.right || U[i + 1] - U[i] < 1e-6) continue;
+      for (let i = 0; i + 1 < U.length; i++) { if (U[i + 1] * K <= bb.left || U[i] * K >= bb.right || U[i + 1] - U[i] < 1e-6) continue; const H = U[i + 1] <= this.R.zc + 1e-6 ? HR : U[i] >= this.F.zc - 1e-6 ? HF : rows;
         for (let j = 0; j + 1 < H.length; j++) { if (H[j + 1] * K <= bb.top || H[j] * K >= bb.bottom) continue;
           const tree = cross(vis, [toC([[U[i], H[j]], [U[i + 1], H[j]], [U[i + 1], H[j + 1]], [U[i], H[j + 1]]])], true), mid = [(U[i] + U[i + 1]) / 2, (H[j] + H[j + 1]) / 2];
           for (const ex of JS.PolyTreeToExPolygons(tree)) this.fill(T, ex, g, off, mirror, flip, mid);
@@ -88,7 +91,7 @@ export class Skin {
     }
   }
   fill(T, ex, g, off, mirror, flip, mid) {
-    const c = fromC(ex.outer).map(p => new THREE.Vector2(...p)), hs = ex.holes.map(h => fromC(h).map(p => new THREE.Vector2(...p))); if (c.length < 3 || Math.abs(THREE.ShapeUtils.area(c)) < 2e-6) return;
+    const e = this.eps, c = slim(fromC(ex.outer), e).map(p => new THREE.Vector2(...p)), hs = ex.holes.map(h => slim(fromC(h), e).map(p => new THREE.Vector2(...p))); if (c.length < 3 || Math.abs(THREE.ShapeUtils.area(c)) < 2e-6) return;
     const all = [...c, ...hs.flat()], tris = THREE.ShapeUtils.triangulateShape(c, hs);
     const ids = all.map(p => { const cr = this.crease.some(h => Math.abs(h - p.y) < 1e-4), hn = cr ? p.y + Math.sign(mid[1] - p.y) * 0.02 : p.y, a = this.at(p.x, p.y), n = this.normal(p.x, hn), s = flip ? -1 : 1, q = [0, 1, 2].map(i => a[i] + n[i] * off); if (a[0] < 1e-6) q[0] = 0;
       return T.v([mirror * q[0], q[1], q[2]], [s * mirror * n[0], s * n[1], s * n[2]], g.look, g.uv && g.uv(p.x, p.y)); });
