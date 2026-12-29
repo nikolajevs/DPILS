@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (облако) | `claude/project-thread-r101xa` | Конец мира по всей карте: линия карантина вокруг города, разные блокпосты, туман и лес | `src/landmarks/border*`, `src/game/border.js`, `server/border.mjs`, `src/render/edge-fog.mjs`, `tools/border-*.mjs`, `trunks.js`, `poles.js` |
 
 ## Автономный цикл улучшений
 
