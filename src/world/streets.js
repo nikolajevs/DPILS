@@ -14,7 +14,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
-import { imPaths, imWalk } from '../landmarks/imantas-street.mjs';
+import { imNoLamp, imPaths, imWalk } from '../landmarks/imantas-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
@@ -1268,7 +1268,7 @@ async function buildLines() {
         while (acc < L) {
           const off = ((dual ? dual.H[i] + (dual.H[i + 1] - dual.H[i]) * acc / L : hw) + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
-          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
+          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !imNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
         }
         acc -= L;

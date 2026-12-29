@@ -123,7 +123,9 @@ const IM_TREES = TREES.map(([s, d, kind, r, h]) => [...at(s, d), kind, r, h]);
 const line = (a, b, d, step = 24) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n + 1 }, (_, i) => at(a + (b - a) * i / n, d).map(v => +v.toFixed(1))).flat(); };
 const BEAMS = [{ f: 1, p: line(15, 86, -12.75) }, { f: -1, p: line(14.5, 91, RAIL) }, { f: -1, p: line(21, 40, 3.75) }];
 
+// the lamps of the streets that cross it do not stand between its outer kerbs (src/world/streets.js)
+const imNoLamp = (x, z) => { if (x < -1600 || x > -900 || z < 1320 || z > 1770) return false; const [s, d] = along(x, z); return s > 0 && s < LENGTH && d > NORTH - HALF - 0.3 && d < HALF + 0.3; };
 // for the tag of its carriageways (src/world/street-tags.js, plan): what streets.js asks for
 const IMANTAS_PLAN = { half: HALF, along, cut, inner, outer, slabs, sideOf: d => d < -4 ? -1 : 1, lamps: () => LAMPS_S.map(s => { const [x, z] = at(s, LAMP), m = mid(s); return [x, z, -m[3], m[2]]; }) };
 
-export { AXIS, BAYS, BEAMS, CROSS, HALF, IMANTAS_PLAN, IM_TREES, ISLANDS, LAMP, LAMPS_S, LENGTH, NORTH, PATHS, RAIL, RAILING, TREES, WALKS, along, at, imPaths, imWalk, inner, line, mid, outer };
+export { AXIS, BAYS, BEAMS, CROSS, HALF, IMANTAS_PLAN, IM_TREES, ISLANDS, LAMP, LAMPS_S, LENGTH, NORTH, PATHS, RAIL, RAILING, TREES, WALKS, along, at, imNoLamp, imPaths, imWalk, inner, line, mid, outer };
