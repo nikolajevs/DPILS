@@ -1285,7 +1285,7 @@ async function buildLines() {
   }
   // the cobbles of the strips under the asphalt of their streets and over the footways that lead across
   // and the setts between them, their courses across the street
-  for (const [p, hw, E, sett] of STRIPS) { const g = groups[LINE[6][2]], kept = g.paves; g.paves = 9; ribbon(g, p, 0, hw, hb('#77736c'), 0, E); if (sett) { g.paves = LAY.WORN; g.turned = true; ribbon(g, p, 0, sett, hb('#756c69'), 0, E); g.turned = false; } g.paves = kept; }
+  for (const [p, hw, E, sett] of STRIPS) { const g = groups[LINE[6][2]], kept = g.paves; g.paves = 9; ribbon(g, p, 0, hw, hb('#77736c'), 0, E); if (sett) { g.paves = LAY.WORN; g.turned = true; ribbon(g, p, 0, sett, hb('#736d6a'), 0, E); g.turned = false; } g.paves = kept; }
   /* The tracks (src/world/tracks.js): where one runs inside a carriageway its rails lie flush in the asphalt (on the
      overpass and along most streets), and so do those of the railway on a level crossing; on a landmark's paved floor
      (Vienības laukums and Vienības iela, src/landmarks/vienibas-paving.js) flush in the pavers, a row of grey setts along

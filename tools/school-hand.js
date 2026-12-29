@@ -42,7 +42,7 @@ RUNS.push(['sheet', 2.3, [-1264.2, 1676.9, -1250.9, 1669.2], '#7f8790'], ['bars'
   ['bars', 1.1, [-547.6, 1172.2, -518.7, 1208.1], '#4d6b52', BRICK]);
 /* Lāčplēša iela (Mapillary 2019–2024; at(s, d) of src/landmarks/lacplesa-street.mjs): the wall of blocks with its railing round the
    bus station, plain walls and boards between the houses, low parapets with a railing before the houses that stand back beyond Alejas iela */
-const PARA = '#c3b9a4', PARAPET = [DARK, ['plaster', PARA, 0.2], [0.95, 'plaster', PARA]];
+const PARA = '#aaa396', PARAPET = [DARK, ['plaster', PARA, 0.2], [0.95, 'plaster', PARA]];
 RUNS.push(['bars', 2.2, [-1628.4, 1645.2, -1565.1, 1607], DARK, ['block', '#9b978e', 0.22], [1.4, 'block', '#9b978e']],
   ['plaster', 3, [-1395.4, 1500.9, -1380.9, 1492], '#c9b58f'], ['plaster', 2.6, [-1338.7, 1466.3, -1320.7, 1455.3], '#b9b2a4'],
   ['block', 1.9, [-1178.4, 1352.5, -1163.4, 1343.5], '#c4b48c'],
