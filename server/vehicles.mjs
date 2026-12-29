@@ -393,7 +393,7 @@ const GAS = [7, 12], GRAB = 0.45, FALL = 0.45, EB = 0.33, TURN = 0.4;
 const DRIFT_GAS = { open: 12, clutch: 0.17, flare: 0.48 };
 // A firm press on asphalt: faster throttle and clutch take-up, more torque through the low gears
 // and more longitudinal grip under drive. The normal pedal map stays available for parking.
-const ASPHALT = { open: 6, clutch: 0.62, torque: 0.14, grip: 0.135 };
+const ASPHALT = { open: 6, clutchCut: 0.38, windup: 0.25, torque: 0.14, grip: 0.135 };
 /* a kerb taken at speed (kerbStrike): the tyre swallows a step of `soft` of its radius, the rest pushes the wheel back by `hit`
    of its speed into the kerb; `wear` — how that strikes the wheel against a hard landing (landWear) */
 export const KERB = { min: 0.05, soft: 0.25, hit: 0.45, wear: 0.52 };
@@ -866,11 +866,11 @@ export function driveStep(c, inp, dt, env) {
     let load = 0;
     for (let k = four ? 0 : 2; k < 4; k++) {
       load += c.loads[k];
-      if (surf[k] === 1) asphalt += c.loads[k] * (1 - (wet?.[k] || 0));
+      if (surf[k] === 1) asphalt += c.loads[k];
     }
     if (load) asphalt /= load;
   }
-  const press = asphalt * clamp((thr - 0.5) / 0.45, 0, 1);
+  const press = asphalt * clamp(2 * thr - 1, 0, 1);
   // A car rolling back down a hill in a forward gear takes the gas as gas (the clutch slips it forward), not as the
   // brake: only a car backing in the reverse brakes on the gas key, and only one going forward on the brake key
   // Braked to a stand it stands for TURN: the body rocks back, the driver changes over. A car that stood goes at once
@@ -898,7 +898,9 @@ export function driveStep(c, inp, dt, env) {
   const open = (quick ? DRIFT_GAS.open : GAS[0]) + ASPHALT.open * press;
   c.gas += clamp(pedal - c.gas, -GAS[1] * dt, open * dt);
   const gas = c.gas;
-  const roadPull = press * gas * clamp((0.82 - speed / S.maxV) / 0.42, 0, 1) * (1 - donut) * Math.min(1, S.accel / 10);
+  // Keep the tight drift circle and the top end of each car. Lower-powered engines gain less.
+  const midrange = clamp((0.82 - speed / S.maxV) / 0.42, 0, 1);
+  const roadPull = press * gas * midrange * (1 - donut) * Math.min(1, S.accel / 10);
   /* the revs of an engine let off the wheels, by the weight of its flywheel (S.fly): c.held — those it pulls away with in the
      first gear and the reverse (at a stand on the handbrake the gas alone turns it up), c.rev — how much faster it still
      turns than the new gear asks after a change: it falls while the clutch is out, and the clutch takes the rest to the wheels */
@@ -911,7 +913,7 @@ export function driveStep(c, inp, dt, env) {
   c.clutch ??= Math.abs(u0) > 2 ? 1 : 0;
   if (couple >= 1) c.clutch = 1;
   else if (gas > 0.05 && !hand) {
-    const takeUp = (quick ? DRIFT_GAS.clutch : 0.3) * (1 - (1 - ASPHALT.clutch) * press);
+    const takeUp = (quick ? DRIFT_GAS.clutch : 0.3) * (1 - ASPHALT.clutchCut * press);
     c.clutch = Math.min(1, c.clutch + dt / takeUp);
   }
   else if (rimRpm < S.idle) c.clutch = Math.max(0, c.clutch - dt / 0.15);
@@ -942,7 +944,7 @@ export function driveStep(c, inp, dt, env) {
       if (c.gear >= 0) f = gas * blown * S.accel * torque(S, Math.min(rpm, S.red)) * gr / S.gears[0] * clamp((S.red - rpm) / 150, 0, 1);   // the limiter: the pull fades over the last 150 rpm and holds the revs there
       else f = -gas * S.accel * 0.8 * Math.max(0, 1 - (u0 / S.rev) ** 2);
       f *= c.clutch + (1 - c.clutch) * couple;
-      if (c.gear >= 0) f = Math.min(f * ease, most) * (1 + ASPHALT.torque * roadPull);
+      if (c.gear >= 0) f = Math.min(f * ease * (1 + ASPHALT.torque * roadPull), most);
       f *= W.pull * massK;   // a broken engine pulls weaker; people in the seats add mass
     }
     if (dry) f = hand || Math.abs(thr) < 0.05 ? 0 : (thr > 0 === c.gear >= 0 ? 1.1 * thr * clamp(1.6 - Math.abs(u0), 0, 1) : 0);
@@ -952,7 +954,7 @@ export function driveStep(c, inp, dt, env) {
   const brakeDemand = thr < -0.05 && c.gear >= 0 && (u0 > 0.5 || !hand) ? -thr : thr > 0.05 && c.gear < 0 ? thr : 0;   // (a stand before the other way too)
   // the engine brakes with the gas off, once the clutch is in (above the idle revs in the gear)
   const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? EB * gr * (0.45 + 0.55 * Math.min(1, gearRpm(S, u0, c.gear) / S.red)) * clamp((gearRpm(S, u0, c.gear) - S.idle) / 600, 0, 1) : 0;
-  const swing = 34 - 12 * S.slack, quiet = 2 * (0.85 - 0.5 * S.slack) * swing;   // the driveline: how quick it winds up and how soon it is quiet
+  const swing = (34 - 12 * S.slack) * (1 + ASPHALT.windup * press), quiet = 2 * (0.85 - 0.5 * S.slack) * swing;   // the driveline: how quick it winds up and how soon it is quiet
   const slideAsk = !dsc && Math.abs(c.key) > 0.35 && thr > 0.35;
   const frontShare = four ? (dsc ? 0.5 : slideAsk ? 0.06 * (1 - donut) : 0.32) : 0;
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
@@ -1057,7 +1059,8 @@ export function driveStep(c, inp, dt, env) {
         const rearRoad = rearLoad > 0 ? (loads[2] * paved[2] + loads[3] * paved[3]) / rearLoad : 0;
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
         // With DSC off, keep the extra straight-line launch spin on pavement. On grass let steering or a slide request it.
-        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * rearRoad * clamp((9 - u) / 4, 0, 1));
+        const launchSlip = (0.4 - 0.1 * press) * rearRoad * clamp((9 - u) / 4, 0, 1);
+        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), launchSlip);
         // Allow the rims to spin up from rest and keep pulling as the rear swings out. A limit based on V alone
         // cut the torque just when sideways slip took most of the rear tyres' grip.
         const spin = donut * (3 + 0.6 * Math.abs(rl)) * clamp((DONUT.full - way) / (DONUT.full - DONUT.pace), 0, 1);
@@ -1086,7 +1089,8 @@ export function driveStep(c, inp, dt, env) {
           const Vk = Math.max(Math.abs(u + (k ? t2 : -t2) * r), 1.5), x = (k ? c.ws - e : c.ws + e) / (KP * Vk), yk = rl / (AP * Vk);
           const p = grip[2 + k] * pk(Math.hypot(x, yk));
           // Use the extra bite along the tread only. The tyre still shares its grip with cornering.
-          const along = surf[2 + k] === 1 && x > 0 ? p * (1 + ASPHALT.grip * roadPull * (1 - cornerDemand)) : p;
+          const dryGrip = surf[2 + k] === 1 && x > 0 ? ASPHALT.grip * (1 - (wet?.[2 + k] || 0)) : 0;
+          const along = p * (1 + dryGrip * roadPull * (1 - cornerDemand));
           rearF[k] = along * x; rearK[k] = along / (KP * Vk); rx += rearF[k]; ry -= p * yk * lat[1];
           rearS[k] = Math.max(side, clamp((x - 1.6) / 3, 0, 1));   // the spin smokes past the traction control's launch slip
         }
