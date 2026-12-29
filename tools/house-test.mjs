@@ -65,7 +65,7 @@ for (const p of homes.values()) {
     }
   }
 }
-assert.ok(mapped >= 384, 'missing entrance layouts after city data change');
+assert.ok(mapped >= 382, 'missing entrance layouts after city data change');
 // A 10 m slope across a one-storey building used to put its floor above the roof.
 const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
 assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);

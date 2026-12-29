@@ -31,6 +31,7 @@ RUNS.push(...[[-1505.7, 1689.9, -1480.1, 1674.6], [-1462.5, 1664, -1401.1, 1627.
   [-1014.7, 1393.5, -934.4, 1344.9]].map(p => ['frame', 0.75, p, GREY]),
   ...[[-1354, 1585.3, -1342.5, 1578.4], [-1338.4, 1575.9, -1331.4, 1571.6]].map(p => ['bars', 1.5, p, '#7f878a', TAN_PIER, [0.6, 'block', '#b59a6c']]),   // before Vienības iela 18
   ...[[-1123, 1445.9, -1110.5, 1438.3], [-1106.2, 1435.7, -1096.7, 1429.9]].map(p => ['bars', 1.5, p, DARK, CREAM_PIER, [0.6, 'plaster', '#98948a']]),   // between Cietokšņa iela 28 and Imantas iela 45
+  ['bars', 1.4, [-1575.1, 1715.1, -1564.4, 1708.7], DARK],   // of wrought iron, at Daugavas iela
   ['stone', 0.55, [-1102.1, 1462.7, -1053.8, 1433.4], '#9a9284'], ['plaster', 0.6, [-1068.5, 1412.8, -1059.1, 1407.1], '#a8a296'],   // the low walls of the lawns before 44 and beside 47
   ['chain', 1.1, [-1547.2, 1700.4, -1517.5, 1682.8], '#6f6152', GREY_POST]);
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point

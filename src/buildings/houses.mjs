@@ -302,7 +302,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     const inner = offsetRing(outer, -WALL_T); if (!insetOk(outer, inner)) continue;
     let ob = obb(inner); if (!ob || ob.b < 1.7 || ob.a < 2.2) continue;
     const across = o => ({ ...o, ux: -o.uz, uz: o.ux, a: o.b, b: o.a });
-    if (layout?.end) { frame = across(frame); ob = across(ob); }
+    if (layout?.end) { frame = across(frame); ob = across(ob); } else if (town?.end) ob = across(ob);   // end: entered at the end of the house, its stair along it
     // the facade as the page draws it (src/buildings/buildings.js): the family, the plinth, the storey, the bay
     const bb = bboxOf(outer), DH = rowOf ? rowOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2) : null;
     let row = rec[0]; if (DH && DH.row != null) row = DH.row;
@@ -353,12 +353,24 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : town ? town.ht : ht, gate: !!g, edge: e.i, k, s }); if (town && town.lo != null) doors[doors.length - 1].lo = town.lo; return true;
     };
     const cands = [];   // of the doors of a described house those on the street first
-    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : town ? (e.yard ? 34 : 40) : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    for (const e of E) { if (e.L < (block && !layout && !town?.end ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : town ? (e.yard ? 34 : 40) : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
     if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
       // and inside the building all across it (an L or a U: not where a wing is shallower); a low hall: a door every 15 m
-      const nEnt = layout?.count ?? (cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))));
-      const gap = cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
+      const along = wall => {   // the frame of the plan along a wall of the house
+        const axis = { ...ob, ux: wall.tx, uz: wall.tz };
+        const corners = inner.length / 2;
+        const uv = Array.from({ length: corners }, (_, i) => toUV(axis, inner[2 * i], inner[2 * i + 1]));
+        axis.a = Math.max(...uv.map(q => Math.abs(q[0])));
+        axis.b = Math.max(...uv.map(q => Math.abs(q[1])));
+        return axis;
+      };
+      // a described house in the shape of a saw: a stair behind each of its doors, along the walls they are in
+      const own = town && cage ? cands.filter(c => c.e.bays[c.k].door).map(c => c.e) : [];
+      const saw = own.length > 0 && !own.some(e => Math.max(Math.abs(ob.ux * e.nz - ob.uz * e.nx), Math.abs(ob.ux * e.nx + ob.uz * e.nz)) > 0.9);
+      if (saw) ob = along(own[0]);
+      const nEnt = layout?.count ?? (saw ? own.length : cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))));
+      const gap = saw ? 10 : cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
       // the cage: from the door across to the first outer wall behind it (in a wing of an L or a U, its own depth): [v at
       // the door, v at the far end], or null where that is too shallow for a flight and its landings
       const cageIn = (du, dv, sd, compact) => {
@@ -391,8 +403,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         return [sd * near, sd * far];
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0, mapped = false } = {}) => {
+      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0, mapped = false, described = false } = {}) => {
         for (const c of cands) {
+          if (described && !c.e.bays[c.k].door) continue;
           if (doors.length >= nEnt) break;
           if (mapped && (!c.front || doors.some(d => d.section === c.section))) continue;
           if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
@@ -404,7 +417,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
           // On a staggered block an entire section can lie beyond the
           // centre line. Its own outward normal tells us which way is in.
           const side = Math.sign(d.nz * ob.ux - d.nx * ob.uz);
-          if (cage && (mapped || dv * side > 0)) d.cv = cageIn(du, dv, side, compact);
+          if (cage && (mapped || described || dv * side > 0)) d.cv = cageIn(du, dv, side, compact);
           if (d.cv && !fallback) {
             const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
             for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
@@ -433,12 +446,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         if (!E.some(e => facing(e) > 0.9)) {
           const wall = E.filter(e => facing(e) > 0.6).sort((a, b) => b.L - a.L)[0];
           if (wall) {
-            const axis = { ...ob, ux: wall.tx, uz: wall.tz };
-            const corners = inner.length / 2;
-            const uv = Array.from({ length: corners }, (_, i) => toUV(axis, inner[2 * i], inner[2 * i + 1]));
-            axis.a = Math.max(...uv.map(q => Math.abs(q[0])));
-            axis.b = Math.max(...uv.map(q => Math.abs(q[1])));
-            ob = axis;
+            ob = along(wall);
           }
         }
         // On a stepped facade, project the centres of the actual window
@@ -466,6 +474,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
           }
         }
       }
+      // the described door in an end wall or in the teeth of a saw first, its stair shifted a little where a corner is too close
+      if (town?.end || saw) for (const offset of [0, -0.65, 0.65]) if (doors.length < nEnt) pick({ compact: true, offset, described: true });
       if (!doors.length) pick({ gates: !indus });
       if (!doors.length && indus) pick();
       // On an overlapping footprint the only clear flight may run lengthwise

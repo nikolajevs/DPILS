@@ -55,6 +55,7 @@ async function frontGardens(check, front) {
   const gap = 4.8, road = streets.s;
   for (const [id, rec] of C.b.entries()) {
     // Unnamed pitched houses, not apartment blocks, sheds or shops.
+    if (id === 710) continue;   // Imantas iela, at Daugavas iela: open to the pavement on the photographs, its fence is in tools/school-hand.js
     if (rec[0] > 5 || rec[3] >= 0 || !(rec[4] & 16) || rec[5] > 2 || (rec[6] & 6) || rec.length !== 8) continue;
     const r = dec(rec[7]), area = Math.abs(area2(r));
     if (area < 45 || area > 210) continue;
