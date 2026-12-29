@@ -61,10 +61,12 @@ function atlas() {
    the ones near the eye are copied into a small mesh of its own that casts, so a frame does not draw every bus twice. */
 const movers = new Set(), proxies = [], ROOT = new THREE.Object3D(), MP = [];   // MP: per mover near the eye x, y, z, radius
 function addMover(o, r = 1.2) { o.userData.moverR = r; movers.add(o); mirrorShow(o); }   // what moves is in the glass too (src/render/mirror.js)
-function addMoverInstances(src, cap, r) {
+let instDepth = null;
+function addMoverInstances(src, cap, r, geometry = src.geometry) {   // geometry: a lighter one for the shadow alone
   mirrorShow(src);
-  const p = new THREE.InstancedMesh(src.geometry, src.material, cap); p.count = 0; p.castShadow = true; p.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  proxies.push({ src, p, r });
+  const p = new THREE.InstancedMesh(geometry, src.material, cap); p.count = 0; p.castShadow = true; p.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const world = !!src.material.userData.noTerr; if (world) p.customDepthMaterial = instDepth || (instDepth = Object.assign(new THREE.MeshDepthMaterial(), { userData: { noTerr: true } }));   // placed in the world: its shadow is not lifted either
+  proxies.push({ src, p, r, world });
 }
 // one of such a kind out of the scene: they are far from the eye while the city loads, and none would throw a shadow in its first frame (mp.js warmSamples)
 const moverSample = () => proxies.slice(0, 1).map(({ src }) => { const m = new THREE.InstancedMesh(src.geometry, src.material, 1); m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); return m; });
@@ -98,7 +100,7 @@ function gather(cx, cz, far) {
     if (s.visible) for (let i = 0; i < s.count && n < cap; i++) {
       const x = a[16 * i + 12], z = a[16 * i + 14]; if (Math.abs(x - cx) > far || Math.abs(z - cz) > far) continue;
       for (let k = 0; k < 16; k++) b[16 * n + k] = a[16 * i + k];
-      MP.push(x, a[16 * i + 13] + terrainH(x, z) + 2, z, q.r); n++;
+      MP.push(x, a[16 * i + 13] + (q.world ? 0 : terrainH(x, z)) + 2, z, q.r); n++;
     }
     q.p.count = n;
     if (n) { q.p.instanceMatrix.needsUpdate = true; q.p.computeBoundingSphere(); ROOT.children.push(q.p); }
