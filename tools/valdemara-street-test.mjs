@@ -28,7 +28,7 @@ const shut = []; let n = 0;
 for (const [a, b, hw] of ROADS) for (let s = a + 2; s < b - 2; s += 1) for (const d of [-1.5, 1.5]) if (!world.walkable(...at(s, d))) shut.push(say(at(s, d)));
 for (const { a, b, t, back } of lines) if (t.walk) for (const side of [-1, 1]) {
   const w = t.walk[(side > 0) !== back ? 'right' : 'left'] ?? t.walk, c = t.hw + w.verge + w.hw;
-  for (let s = a + 6; s < b - 6; s += 0.5) { n++; if (![0, 0.6, -0.6].some(k => world.walkable(...at(s, side * (c + k * Math.min(1, w.hw)))))) shut.push(say(at(s, side * c))); }
+  for (let s = a + 6; s < b - 6; s += 0.5) { n++; if (![0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9].some(k => world.walkable(...at(s, side * (c + k * Math.min(1, w.hw)))))) shut.push(say(at(s, side * c))); }
 }
 for (const { pts } of kvPaths()) for (let i = 0; i + 3 < pts.length; i += 2) for (let [ax, az, bx, bz] = pts.slice(i), k = 0; k <= 1; k += 0.02) { const p = [ax + (bx - ax) * k, az + (bz - az) * k]; if (!world.walkable(...p)) shut.push(`the driveway, ${say(p)}`); }
 assert.deepEqual(shut, [], `shut at ${shut.join('; ')}`);

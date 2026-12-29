@@ -8,7 +8,7 @@
    A place on the street is (s, d): s metres along its middle from Alejas iela in the south-west to Stacijas iela in the north-east,
    d metres off it, + to the south-east. Between s 702 and 1014 lies the park, where there is no street. */
 const AXIS = [[-1459.6, 1791.7], [-1454.9, 1785.8], [-1423.2, 1766.6], [-1416.1, 1761.5], [-1394.2, 1747], [-1324, 1704.9], [-1306.5, 1692.9], [-1237.2, 1652.2],
-  [-1194.85, 1624.96], [-1083.6, 1558.7], [-1040.9, 1534.1], [-971.2, 1491.6], [-888.6, 1441.3], [-872.1, 1430.6], [-862.7, 1423.8], [-596.4, 1260.7], [-568.3, 1244.5], [-508.7, 1208.1]];
+  [-1194.85, 1624.96], [-1083.6, 1558.7], [-1040.9, 1534.1], [-971.2, 1491.6], [-888.6, 1440.8], [-872.1, 1430.6], [-862.7, 1423.8], [-596.4, 1260.7], [-568.3, 1244.5], [-508.7, 1208.1]];
 const S = [0]; for (let i = 1; i < AXIS.length; i++) S.push(S[i - 1] + Math.hypot(AXIS[i][0] - AXIS[i - 1][0], AXIS[i][1] - AXIS[i - 1][1]));
 const LENGTH = S[S.length - 1], PARK = [702, 1014];
 // the middle at s: x, z and the direction along it
@@ -32,8 +32,8 @@ function along(x, z) {
    hw and strip; tools/valdemara-street-test.mjs holds the two together): from s, to s, half the width, the strip */
 const ROADS = [[0, 53.3, 3.4, 0], [53.3, 170.7, 4.3, 0], [170.7, 313.5, 4.45, 1.25], [313.5, 443, 5, 1.35], [443, 573.9, 4.7, 1.3], [573.9, 690.2, 4.9, 1.2], [690.2, 701.9, 4.9, 0], [1014.2, 1116.4, 3.7, 0]];
 /* The nodes of Ģimnāzijas iela and of Viestura iela: OSM has them 1.6 m and 1 m nearer the houses of the north-west side than the
-   middle between the kerbs lies. Every line that has the node takes it here: x, z of the map, x, z of the game */
-const NODES = [[-1195.7, 1623.6, -1194.85, 1624.96], [-872.7, 1429.8, -872.1, 1430.6]];
+   middle between the kerbs lies, and it jogs a metre aside before the latter. Every line that has the node takes it here: x, z of the map, x, z of the game */
+const NODES = [[-1195.7, 1623.6, -1194.85, 1624.96], [-872.7, 1429.8, -872.1, 1430.6], [-888.6, 1441.3, -888.6, 1440.8], [-884.1, 1437.5, -884.1, 1438]];
 /* The mapped footways along the street from Teātra iela to the park: the raised walks at the kerb take their place. The ones that
    lead across, the two at the ends and the one before the council stay, narrower, of asphalt. */
 const REACH = 9, WALK = [57, 703], ASPHALT = '#83847f', FLAT = 8;   // the pattern of src/core/paving.js (LAY)
@@ -73,7 +73,7 @@ const SIGNS = [[13.3, 4.2, 'no', 238], [44.4, -4.2, 'one', 58], [47.6, 7.4, 'wal
 const CONTAINERS = [[274.5, 5.05, 2, ['#26292b', '#2f6b3f']], [613, 5.55, 2, ['#2f6b3f', '#d1a62a']]];
 const CABINETS = [[109.4, -6.9, 0.4, 1.1], [267.3, 7, 0.35, 1.1], [306, -4.85, 0.5, 1.25], [1056.8, 7.3, 0.4, 1.1], [1076.3, 7.5, 0.4, 1.1]];
 const BINS = [[69.3, 7.4], [311.2, -7.4], [317.8, 7.9], [1104, -5.6]];
-const FLAGPOLES = [[1041.5, 9], [1045, 9], [1048.5, 9]];
+const FLAGPOLES = [[1032, 9.4], [1035.5, 9.4], [1039, 9.4]];
 // what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
 const kvSolids = () => [...CONTAINERS.map(([s, d, n]) => [s, d, n * 0.7 - 0.1, 0.5, 1.2]), ...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), ...BINS.map(([s, d]) => [s, d, 0.05, 0.26, 0.63])]
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...at(s - k, d), ...at(s + k, d), half, h]; });

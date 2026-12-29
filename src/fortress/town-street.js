@@ -120,7 +120,7 @@ function prism(W, s, P, y, wall, k, d, deep) {
 function zigzag(W, L, h, w, T, wear, pal) { const n = Math.max(1, Math.round(L / w)), wall = W.look(hb(T.wall), KIND.render, wear * 0.6, pal), k = W.look(hb(T.cornice.c), KIND.plain); for (let i = 0; i < n; i++) prism(W, L * (i + 0.5) / n, [[-L / n / 2, 0], [0, h], [L / n / 2, 0]], T.H, wall, k, 0.02, 1.6); }
 
 /* ---- the name boards: all their letters in one picture of coverage, the two colours in the vertices ---- */
-const AW = 2048, AH = 1024, PXM = 58, CELLS = new Map(); let signs = null, pen = [2, 2, 0];
+const AW = 2048, AH = 2048, PXM = 58, CELLS = new Map(); let signs = null, pen = [2, 2, 0];
 function cell(text, w, h, v) {
   const key = [text, w.toFixed(1), h.toFixed(2), v].join('|'); let c = CELLS.get(key); if (c) return c;
   const pw = Math.max(12, Math.min(720, Math.round(w * PXM))), ph = Math.max(12, Math.min(260, Math.round(h * PXM))); if (pen[0] + pw + 4 > AW) pen = [2, pen[1] + pen[2] + 4, 0];
