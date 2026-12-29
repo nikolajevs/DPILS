@@ -71,8 +71,13 @@ const flat = { ground: () => 0 };
   ok(sedan.v > 9 && sedan.v < 20 && uaz.v > sedan.v + 3.5, 'off the asphalt the sedan is slowed, the UAZ much less', f2(sedan.v) + ' / ' + f2(uaz.v));
   // a wall across the road at z = −30
   const wall = { ground: () => 0, collide: k => { const front = k.z - CAR_SPEC[k.kind].x1; if (front >= -30) return null; const d = -30 - front; k.z += d; return [0, d]; } };
-  c = car(); let knock = 0; for (let t = 0; t < 5; t += 1 / 60) knock = Math.max(knock, driveStep(c, { thr: 1 }, 1 / 60, wall));
-  ok(Math.abs(c.v) < 1 && c.z - S.x1 >= -30.01 && knock > 5, 'a wall stops it, with a knock', f2(c.v) + ' at ' + f2(c.z) + ', knock ' + f2(knock));
+  // Measure from impact. With the gas held, a faster launch also brings the car back to the wall sooner.
+  c = car(); let knock = 0;
+  for (let frame = 0; frame < 5 * 60 && !knock; frame++) knock = driveStep(c, { thr: 1 }, 1 / 60, wall);
+  ok(knock > 5 && c.v <= 0 && c.v > -0.2 * knock && Math.abs(c.z - S.x1 + 30) < 0.05,
+    'a wall stops it, with a small bounce at impact', f2(c.v) + ' at ' + f2(c.z) + ', knock ' + f2(knock));
+  run(c, { thr: 1 }, 0.8, wall);
+  ok(Math.abs(c.v) < 1 && c.z - S.x1 >= -30.01, 'the bounce dies away under power', f2(c.v) + ' at ' + f2(c.z));
   /* the knock of a rigid body: a wall through (0, −30) at the angle th, its corners of the box that went into it say where
      it met the car (as hitPoint does for the circles of the page); only the part of the wall left of x0 is there */
   const barrier = (th, x0 = Infinity) => {
