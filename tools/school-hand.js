@@ -5,7 +5,9 @@
    green frames between white concrete posts on a low plinth, a gate to Parādes iela.
    Valkas iela (Mapillary 2020–2024, the orthophoto of LGIA; the places are at(s, d) of src/landmarks/valkas-street.mjs): the low
    frames of tube between the walk of the school 4 and the road, the clipped hedges between the wide road and its walks from
-   18. novembra iela to Lielā Dārza iela, and the wall of the works before the railway, of sand-lime brick and not of panels. */
+   18. novembra iela to Lielā Dārza iela, and the wall of the works before the railway, of sand-lime brick and not of panels.
+   Imantas iela (Mapillary 2019–2021): the railing of low steel frames in the grass between its carriageways, the fences of the
+   gardens on the north side, the low walls of the lawns. */
 'use strict';
 const near = (p, x, z) => Math.abs(p[0] - x) < 0.6 && Math.abs(p[1] - z) < 0.6;
 const GREY = '#a3a8aa', DARK = '#33393a', GREEN = '#2f5d3a';
@@ -23,6 +25,14 @@ const RUNS = [
 const VALKAS = [[927.1, -71, 944.6, -55.1], [950.1, -50.3, 968.2, -33, 974.7, -26.8], [977.6, -24.1, 997.4, -4], [1017.2, 15.6, 1035.1, 33, 1053.1, 50.4, 1056.7, 53.9],
   [1062.4, 59.4, 1078.4, 74.6], [1084.2, 80.1, 1102.2, 97.3, 1118.9, 113.2]].map(p => ['frame', 0.7, p, GREY]);
 RUNS.push(...VALKAS);
+// Imantas iela (at(s, d) of src/landmarks/imantas-street.mjs)
+const TAN_PIER = ['block', '#b59a6c', 0.2], CREAM_PIER = ['block', '#c9bb98', 0.2];
+RUNS.push(...[[-1505.7, 1689.9, -1480.1, 1674.6], [-1462.5, 1664, -1401.1, 1627.4, -1386.2, 1618.2], [-1352.1, 1597.2, -1260.6, 1541.9], [-1237.5, 1527.9, -1149.3, 1475.1], [-1125.3, 1460.6, -1038.8, 1408.1],
+  [-1014.7, 1393.5, -934.4, 1344.9]].map(p => ['frame', 0.75, p, GREY]),
+  ...[[-1354, 1585.3, -1342.5, 1578.4], [-1338.4, 1575.9, -1331.4, 1571.6]].map(p => ['bars', 1.5, p, '#7f878a', TAN_PIER, [0.6, 'block', '#b59a6c']]),   // before Vienības iela 18
+  ...[[-1123, 1445.9, -1110.5, 1438.3], [-1106.2, 1435.7, -1096.7, 1429.9]].map(p => ['bars', 1.5, p, DARK, CREAM_PIER, [0.6, 'plaster', '#98948a']]),   // between Cietokšņa iela 28 and Imantas iela 45
+  ['stone', 0.55, [-1102.1, 1462.7, -1053.8, 1433.4], '#9a9284'], ['plaster', 0.6, [-1068.5, 1412.8, -1059.1, 1407.1], '#a8a296'],   // the low walls of the lawns before 44 and beside 47
+  ['chain', 1.1, [-1547.2, 1700.4, -1517.5, 1682.8], '#6f6152', GREY_POST]);
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
 const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];

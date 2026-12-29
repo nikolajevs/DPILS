@@ -1,3 +1,5 @@
+import { BEAMS } from '../landmarks/imantas-street.mjs';
+
 /* ---- Steel guard rails along the streets ----
    Placed by Mapillary and Google Street View (June 2026), not in OSM: Daugavas iela along the Daugava, W-beams on
    posts on both sides of the road, by the river along the verge and on the other side along the grass in front of the
@@ -61,6 +63,8 @@ const GUARD_RAILS = [
   { f: 1, osm: 1450417703, p: [542.7, -174.7, 547.8, -180.1] },
   { f: 1, osm: 1450417704, p: [534.9, -172.8, 536.5, -172.3, 538.2, -172.2, 540, -172.6, 541.1, -173.3] },
   { f: 1, osm: 1450417705, p: [528.5, -177.8, 531.9, -174.8] },
+  // Imantas iela by Daugavas iela (Mapillary 2019–2020): behind the north kerb, in the grass between the carriageways, before the houses
+  ...BEAMS,
 ];
 
 const RAIL_RADIUS = 0.2;
