@@ -44,12 +44,13 @@ class Pen {
     if (top) this.face(pts.map(([s, v]) => [s, v, y1]), [0, 0, 1], top, pts);
   }
   /* A sign on the upright plane v, seen from q (−1: from the side of smaller v), its middle at s, from y0 to y1; w: its
-     width, as the picture has it when left out. deep: raised letters, so far before the plane */
-  sign(name, s, y0, y1, v, q, { tint = '#ffffff', glow = 0.6, w = 0, rough = 0.35, deep = 0, side = '#8f9296' } = {}) {
+     width, as the picture has it when left out. deep: raised letters, so far before the plane;
+     kind: that of a sign in another material than the one of the stations */
+  sign(name, s, y0, y1, v, q, { tint = '#ffffff', glow = 0.6, w = 0, rough = 0.35, deep = 0, side = '#8f9296', kind = FK.sign } = {}) {
     const t = SG[name], W = (w || (y1 - y0) * t.a) / 2, mir = this.ux * this.vz - this.uz * this.vx < 0 !== q < 0, [a, b] = mir ? [t.u1, t.u0] : [t.u0, t.u1], T = [[a, t.v0], [b, t.v0], [b, t.v1], [a, t.v1]];
     const put = (d, k) => this.face([[s - W, v + q * d, y0], [s + W, v + q * d, y0], [s + W, v + q * d, y1], [s - W, v + q * d, y1]], [0, q, 0], k, T);
-    if (deep) { const e = K(side, FK.sign, 0.5, 0); for (let i = 0, n = Math.ceil(deep / 0.022); i < n; i++) put(0.01 + deep * i / n, e); }
-    put(deep + 0.012, K(tint, FK.sign, rough, glow));
+    if (deep) { const e = K(side, kind, 0.5, 0); for (let i = 0, n = Math.ceil(deep / 0.022); i < n; i++) put(0.01 + deep * i / n, e); }
+    put(deep + 0.012, K(tint, kind, rough, glow));
   }
 }
 // heights over the level gb as the ground lifts what is drawn: the same few points come again and again

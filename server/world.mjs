@@ -325,7 +325,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
   for (const o of beside) if (o.round) { const [x, z] = lmW(o.f, o.round[0], o.round[1]); yard.add(x, z, x, z, o.round[2], 0); } else for (let i = 0, n = o.ring.length; i < n; i += 2) yard.add(o.ring[i], o.ring[i + 1], o.ring[(i + 2) % n], o.ring[(i + 3) % n], 0, 0);
-  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI, the quarantine post
+  for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations, the signs of the car services, the yards of Depo and K SENUKAI, the quarantine posts
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
@@ -406,7 +406,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   }
   // land with no house on it: what a point has to be before the walls, the fences and the trees round it are asked
   function landAt(x, z) {
-    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine post a marksman shoots (border.mjs): no way, no spawn, no loot there
+    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine, all round the city, a marksman shoots (border.mjs): no way, no spawn, no loot there
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) return !(buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null);

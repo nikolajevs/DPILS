@@ -19,6 +19,7 @@ import { benchLod } from '../landmarks/bench.js';
 import { floraLod } from '../landmarks/flora.js';
 import { gardensLod } from '../landmarks/gardens.js';
 import { fencesLod } from '../landmarks/fences.js';
+import { borderLod } from '../landmarks/border.js';
 import { worksLod } from '../landmarks/industry.js';
 import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
@@ -648,6 +649,7 @@ function updateLod() {
   worksLod(x, z, y, q.det * 2.2);   // the fences of the industrial grounds, taller, a little farther (src/landmarks/industry.js)
   hedgesLod(x, z, y, q.det * 2.2);   // the hedges as far (src/landmarks/hedges.js)
   fencesLod(x, z, y, q.det * 1.6);   // their fences and gates as far as the rest of the yards (src/landmarks/fences.js)
+  borderLod(x, z, y, q.det);   // the quarantine round the city: its posts and its fence (src/landmarks/border.js)
   interiorLod(x, z, y);   // the insides of the homes, near only (src/buildings/house-draw.js)
   hallLod(x, z, y);   // and the halls of the arsenals (src/fortress/halls.js)
   shopLod(x, z, y);   // the shops (src/buildings/shop-draw.js)

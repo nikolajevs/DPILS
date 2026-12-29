@@ -1690,7 +1690,7 @@ export function createGame(opts) {
         continue;
       }
       for (const p of players.values()) {
-        if (!p.alive || Math.abs(p.x - it.x) > INV.pickR || (it.kind === 'gun' && p.bot)) continue;
+        if (!p.alive || Math.abs(p.x - it.x) > INV.pickR || (it.kind === 'gun' && p.bot) || (p.musket && it.kind !== 'med')) continue;   // a guard of the fortress takes a kit, nothing else
         const dx = it.x - p.x, dz = it.z - p.z;
         if (dx * dx + dz * dz > INV.pickR ** 2) continue;
         if (it.y != null) {
