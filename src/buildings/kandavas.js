@@ -11,18 +11,18 @@ import { serWings } from './wings.mjs';
    beside them are described one by one (src/landmarks/parades-data.mjs). Matched by the centre of their cadastre outline, like the blocks of Ķīmija (kimija.mjs).
    The entrances of Kandavas iela 4 face the yard, not the street: OSM maps its four staircase doors (addr:flats
    1–18 … 49–66) on the south-east side, and those of Cietokšņa iela 53 on the west side towards the yard. */
-// [cx, cz, storeys, series, colour (null: the palette pick of serBuild), entrance bearing (0: the side with more paths)]
+// [cx, cz, storeys, series, colour (null: the palette pick of serBuild), entrance bearing (0: the side with more paths), the front away from the doors: 'C' plain]
 const KAN_HOUSES = [
   [-1418.7, 1034.8, 4, 'k5', '#d8cfbf', 240],   // Cietokšņa iela 53 — silicate brick, doors to the yard (OSM)
   [-1615.5, 1157.2, 4, 'k5', '#d6cbb5', 0],     // Vienības iela 26 — silicate brick
   [-1480.6, 953.7, 5, 'k5', null, 0],           // Cietokšņa iela 55 — the short wing across the end
-  [-1573.1, 997.1, 5, 'k5', null, 150]          // Kandavas iela 4 — the doors on the yard side (OSM staircases)
+  [-1573.1, 997.1, 5, 'k5', '#ebe5d6', 150, 'C']   // Kandavas iela 4 — the doors on the yard side (OSM staircases); rendered cream, no balconies to the street (Mapillary 2020–2021)
 ];
 let KANG = null;
 function kandOf(outer) {
   if (!KANG) { KANG = new Map(); for (const r of KAN_HOUSES) { const k = Math.floor(r[0] / 20) * 100000 + Math.floor(r[1] / 20); let l = KANG.get(k); if (!l) KANG.set(k, l = []); l.push(r); } }
   const n = outer.length >> 1; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += outer[2 * i] / n; z += outer[2 * i + 1] / n; }
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of KANG.get((Math.floor(x / 20) + i) * 100000 + Math.floor(z / 20) + j) || []) if (Math.hypot(r[0] - x, r[1] - z) < 3) return { fl: r[2], t: r[3], c: r[4], e: r[5] };
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of KANG.get((Math.floor(x / 20) + i) * 100000 + Math.floor(z / 20) + j) || []) if (Math.hypot(r[0] - x, r[1] - z) < 3) return { fl: r[2], t: r[3], c: r[4], e: r[5], o: r[6] };
   return null;
 }
 function kandBuild(rec, outer, T, id, seed, K) {
@@ -39,7 +39,7 @@ function kandBuild(rec, outer, T, id, seed, K) {
       let on = false; ROAD.near(x, z, 6, (rid, dd) => { if (dd < ROAD.s[rid * 6 + 4] + 0.8) on = true; }); if (on) n++; } return n; };
       const h0 = hits(-1), h1 = hits(1); ent = h0 === h1 ? (rnd(id, 51) < 0.5 ? -1 : 1) : h0 > h1 ? -1 : 1; }
     const tint = hb(K.c || pick(SER[K.t].pal, id, 1));
-    const other = K.t === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
+    const other = K.o || (K.t === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B');
     serWing(T, w, fl, K.t, id, seed, { ent, other, tint, join: pt.join, wing: parts.length > 1 || 2 * w.a < 30, pitched: false, doors: true });
   }
   return true;

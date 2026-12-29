@@ -34,6 +34,7 @@ import { at as paradesAt } from '../src/landmarks/parades-street.mjs';
 import { vkSolids } from '../src/landmarks/valkas-street.mjs';
 import { saSolids } from '../src/landmarks/saules-street.mjs';
 import { kvSolids } from '../src/landmarks/valdemara-street.mjs';
+import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
 import { lcSolids } from '../src/landmarks/lacplesa-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
@@ -329,7 +330,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
-  for (const [ax, az, bx, bz, half] of kvSolids()) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra iela
+  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra iela and Kandavas iela
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
@@ -351,8 +352,8 @@ export function loadWorld({ pageWalls = true } = {}) {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), and Parādes iela west of Teātra iela: the map of the water decides there
-  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard: the map of the water decides there
+  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
      the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
   const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);

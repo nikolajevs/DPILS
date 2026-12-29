@@ -1,0 +1,57 @@
+import { COL } from '../world/data.js';
+import { addPole } from '../world/poles.js';
+import { terrainH } from '../world/terrain.js';
+import { wallTopSet } from '../buildings/roofs.js';
+import { polyA } from '../core/geometry.js';
+import { hb, sh } from '../core/util.js';
+import { lmLathe } from './helpers.js';
+
+/* ---------- the small things on the walks of a street with a plan of its own ----------
+   Krišjāņa Valdemāra iela (src/landmarks/valdemara.js) and Kandavas iela (src/landmarks/kandavas.js): the road signs, the bins, the
+   cabinets of the cables, the flagpoles. A place is (s, d) of the axis of the street { at, mid }: s metres along it, d metres off it. */
+const STEEL = hb('#8d9192'), WHITE = hb('#eceae4'), RED = hb('#c3202b'), BLUE = hb('#1f58b0'), BLACK = hb('#22262a'), CONCRETE = hb('#8d8a82'), YELLOW = hb('#e8b92c');
+const disc = r => Array.from({ length: 24 }, (_, i) => [r * Math.cos(i * Math.PI / 12), r * Math.sin(i * Math.PI / 12)]), quad = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]], tri = r => [[0, -r], [r * 0.87, r / 2], [-r * 0.87, r / 2]];
+const turned = (pts, a) => pts.map(([v, h]) => [v * Math.cos(a) - h * Math.sin(a), v * Math.sin(a) + h * Math.cos(a)]);
+const diamond = r => [[0, -r], [r, 0], [0, r], [-r, 0]], ARROW = [[[-0.035, -0.2], [0.035, -0.2], [0.035, 0.06], [-0.035, 0.06]], [[-0.13, 0.05], [0.13, 0.05], [0, 0.2]]];
+/* What is on the plate of a sign, from its back to its front: [out of the plate, the shape, the colour]; the first is its edge */
+const FACES = {
+  no: [[disc(0.32), RED], [quad(0.24, 0.055), WHITE]],                                       // no entry
+  yield: [[tri(0.42), RED], [tri(0.27), WHITE]],                                             // the triangle on its point
+  one: [[quad(0.31, 0.31), WHITE], [quad(0.29, 0.29), BLUE], [quad(0.045, 0.2), WHITE], [[[-0.15, 0.06], [0.15, 0.06], [0, 0.25]], WHITE]],   // a one-way street
+  walk: [[quad(0.31, 0.31), WHITE], [quad(0.29, 0.29), BLUE], [[[-0.22, -0.2], [0.22, -0.2], [0, 0.22]], WHITE], [[[-0.03, -0.14], [0.05, -0.14], [0.035, 0.03], [-0.03, 0.03]], BLACK], [disc(0.035).map(([v, h]) => [v, h + 0.075]), BLACK]],   // a crossing
+  main: [[diamond(0.36), WHITE], [diamond(0.27), YELLOW]],                                   // the main road
+  keep: [[disc(0.32), WHITE], [disc(0.3), BLUE], ...ARROW.map(p => [turned(p, -2.36), WHITE])],   // keep to the right of it: the arrow points down to the right
+  ring: [[disc(0.32), WHITE], [disc(0.3), BLUE], ...[0.5, 2.6, 4.7].flatMap(a => ARROW.map(p => [turned(p.map(([v, h]) => [v * 0.8 - 0.14, h * 0.62]), a), WHITE]))],   // a roundabout: three arrows one after another
+  park: [[quad(0.31, 0.31), WHITE], [quad(0.29, 0.29), BLUE], [quad(0.035, 0.2).map(([v, h]) => [v - 0.09, h]), WHITE], [quad(0.09, 0.035).map(([v, h]) => [v, h + 0.165]), WHITE], [quad(0.09, 0.035).map(([v, h]) => [v, h - 0.015]), WHITE], [quad(0.035, 0.125).map(([v, h]) => [v + 0.09, h + 0.075]), WHITE]],
+  stop: [[disc(0.36).filter((_, i) => i % 3 === 1), RED], [quad(0.24, 0.07), WHITE]],
+};
+function streetThings(G, { at, mid }) {
+  // a box standing on the ground, its long side along the street: the middle, half its sides along and across, from y0 to y1
+  function box(s, d, a, b, y0, y1, col) {
+    const p = (u, v, y) => { const q = at(s + u, d + v); return [q[0], y, q[1]]; }, [, , ux, uz] = mid(s);
+    for (const w of [-1, 1]) {
+      polyA(G, [p(-a, w * b, y0), p(a, w * b, y0), p(a, w * b, y1), p(-a, w * b, y1)], col, -uz * w, 0, ux * w);
+      polyA(G, [p(w * a, -b, y0), p(w * a, b, y0), p(w * a, b, y1), p(w * a, -b, y1)], sh(col, 0.94), ux * w, 0, uz * w);
+    }
+    polyA(G, [p(-a, -b, y1), p(a, -b, y1), p(a, b, y1), p(-a, b, y1)], sh(col, 1.07), 0, 1, 0);
+  }
+  /* A post with the signs of whats (one name or several, from the top down). look: where their faces look, degrees from the north; their backs are grey */
+  function sign(s, d, whats, look) {
+    const [x, z] = at(s, d), W = [whats].flat(), H = 2.75 + 0.75 * (W.length - 1), a = look * Math.PI / 180, nx = Math.sin(a), nz = -Math.cos(a);
+    addPole(x, z, 0.04); lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL);
+    W.forEach((what, k) => {
+      const y0 = H - 0.36 - 0.75 * k;
+      // a flat shape o before the post, [to the right of the one who reads it, up]; n −1 the back
+      const face = (o, pts, col, n = 1) => { const P = pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]); for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]], col, nx * n, 0, nz * n); };
+      const F = FACES[what]; face(0.045, F[0][0], sh(STEEL, 0.8), -1); F.forEach(([pts, col], i) => face(0.055 + 0.005 * i, pts, col));
+    });
+  }
+  const cabinet = (s, d, w, h) => { box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); };
+  const bin = (s, d) => { box(s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(s, d, 0.2, 0.2, 0.62, 0.63, BLACK); };
+  const flagpole = (s, d) => { const [x, z] = at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); addPole(x, z, 0.12); };
+  return { box, sign, cabinet, bin, flagpole };
+}
+// what of it stops a body: walls from (ax, az) to (bx, bz), half their thickness, their height
+function solidThings(L) { for (const [ax, az, bx, bz, r, h] of L) { const k = COL.s.length / 6; COL.add(ax, az, bx, bz, r, 0); wallTopSet(k, k + 1, terrainH((ax + bx) / 2, (az + bz) / 2) + h); } }
+
+export { BLACK, CONCRETE, WHITE, solidThings, streetThings };
