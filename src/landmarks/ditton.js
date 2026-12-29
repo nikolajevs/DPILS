@@ -44,6 +44,7 @@ function dittonSigns({ R, text, line, glass }) {
      with red window bays, its north-west wall a Sports Direct board.
    - the glass porch (-1268) of the Pasāža entrance. */
 function ditton({ K, KS, CT, parts, flat, board, frame }) {
+  const upperFrames = [];
   // an atlas tile repeated along s0..s1 from y0 up to a straight top line t0 (at s0) .. t1 (at s1), d out of the wall
   const tileSpan = (Fw, s0, s1, y0, t0, t1, d, t, lit = 0) => {
     const top = s => t0 + (t1 - t0) * (s - s0) / (s1 - s0 || 1), v = y => t.v0 + Math.min(1, (y - y0) / t.h) * (t.v1 - t.v0);
@@ -77,11 +78,17 @@ function ditton({ K, KS, CT, parts, flat, board, frame }) {
     for (let y = 0.7; y < h - 0.3; y += 2.3) lmBoxW(G, F, s - 0.09, s + 0.09, y, y + 0.07, -0.32, -0.05, STEEL);
   };
   const glassGrid = (F, y0, y1, step = 1.5) => {
+    // openFronts replaces facade glass with the playable hall windows. Keep the upper mullions after that cut;
+    // below 4.45 m everything remains in the normal carving pass, including the vehicle entrances.
+    const bar = (s0, s1, a, b, d0, d1) => {
+      if (a < 4.45) lmBoxW(G, F, s0, s1, a, Math.min(b, 4.45), d0, d1, CAP);
+      if (b > 4.45) upperFrames.push({ F, s0, s1, a: Math.max(a, 4.45), b, d0, d1, gbc: STATE.GBC });
+    };
     const n = Math.max(1, Math.ceil(F.L / 1.65));
     for (let k = 0; k < n; k++) for (let y = y0; y < y1 - 0.02; y += step)
       flat(F, k * F.L / n, (k + 1) * F.L / n, y, Math.min(y1, y + step), 0.045, CT.dittonPane, 0.35);
-    for (let k = 0; k <= n; k++) lmBoxW(G, F, k * F.L / n - 0.025, k * F.L / n + 0.025, y0, y1, -0.015, 0.08, CAP);
-    for (let y = y0; y < y1; y += step) lmBoxW(G, F, 0, F.L, y - 0.025, y + 0.025, -0.025, 0.08, CAP);
+    for (let k = 0; k <= n; k++) bar(k * F.L / n - 0.025, k * F.L / n + 0.025, y0, y1, -0.015, 0.08);
+    for (let y = y0; y < y1; y += step) bar(0, F.L, y - 0.025, y + 0.025, -0.025, 0.08);
   };
   const downlight = (F, s, y, d) => {
     lmBoxW(G, F, s - 0.3, s + 0.3, y, y + 0.08, d - 0.12, d + 0.12, STEEL);
@@ -268,6 +275,7 @@ function ditton({ K, KS, CT, parts, flat, board, frame }) {
   for (let k = 0; k < 8; k++) {
     const a = a0 - Math.PI / 2 + k * Math.PI / 7, [x, , z] = radial(a, R1, 0), fork = radial(a, R1, 8.1);
     lmLathe(G, x, z, 0, [[0.38, 0], [0.38, 0.2], [0.3, 0.28], [0.3, 3.78], [0.4, 3.82], [0.4, 4.05]], 12, BEIGE);
+    lmBar(G, radial(a, R0, 3.95), radial(a, R1, 3.95), 0.22, BEIGE);
     lmBar(G, radial(a, R1, 4.05), fork, 0.18, RED);
     for (const side of [-1, 1]) lmBar(G, fork, radial(a + side * Math.PI / 14, R1, Y - 0.05), 0.14, RED);
     lmBar(G, radial(a, R0, Y - 0.08), radial(a, R1 + 0.95, Y - 0.08), 0.1, STEEL);
@@ -322,7 +330,7 @@ function ditton({ K, KS, CT, parts, flat, board, frame }) {
       flat(F, s - 1.05, s + 1.05, 0.05, 2.65, -0.04, CT.door, 1);
     }
     const F = arcFrame(a0 - 0.34, a0 + 0.34, RC + 0.92);
-    board(K, F, 'galerijaScript', F.L / 2, 3.88, 0.85, 0.08, null);
+    board(K, F, 'galerijaScript', F.L / 2, 3.84, 0.58, 0.08, null);
     board(K, F, 'dittonClock', F.L / 2, 2.95, 0.76, 0.1, null);
     for (const a of [a0 - 0.42, a0 + 0.42]) { const F = arcFrame(a - 0.06, a + 0.06, RC + 0.45); downlight(F, F.L / 2, 3.78, 0); }
   }
@@ -340,6 +348,10 @@ function ditton({ K, KS, CT, parts, flat, board, frame }) {
   }
   // Keep the existing tenant entrance at the Rimi forecourt, but make the sliding doors visible beneath its sign.
   if (hall) { const p = wallAt(hall.outer, [-1321.6, 1047.4], 6); if (p) { STATE.GBC = hall.gbc; portal(p.Fw, p.s, 'rimi', { width: 4.4, height: 3.2, beige: false }); } }
+  return () => {
+    for (const { F, s0, s1, a, b, d0, d1, gbc } of upperFrames) { STATE.GBC = gbc; lmBoxW(G, F, s0, s1, a, b, d0, d1, CAP); }
+    STATE.GBC = null;
+  };
 }
 
 export { ditton, dittonSigns };

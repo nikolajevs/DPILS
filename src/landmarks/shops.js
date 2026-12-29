@@ -1117,9 +1117,10 @@ function lmShops(K, litPatch) {
       storeBox(K, S, r, H, gbc);
     } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else if (S.model === 'stradMall') stradMall(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
   }
-  ditton({ K, KS, CT, parts: SH.mall.ditton, flat, board, frame }); solo(K);
+  const dittonFrames = ditton({ K, KS, CT, parts: SH.mall.ditton, flat, board, frame }); solo(K);
   STATE.GBC = null;
   openFronts(all, was, PLANS.values(), new Map([[KS.det, far], [K.det, K.far]]));   // their doors and windows stand open (src/buildings/shop-draw.js draws the inside)
+  dittonFrames();   // upper curtain-wall frames survive the replacement of the glass with playable windows
   KS.det.mesh(LMM.shDet); far.mesh(LMM.shFar, false); KS.det = null;
 }
 
