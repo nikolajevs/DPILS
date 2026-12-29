@@ -1095,9 +1095,14 @@ function engineMake(own, c) {
     const ctx = A.ctx, bus = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, eg = ctx.createGain();
     bus.type = 'lowpass'; bus.frequency.value = 18000; g.gain.value = 0; eg.gain.value = 0;   // the bus: the air's dullness (another's car), the level, the side
     const out = p || A.out; if (p) p.connect(A.out);
-    bus.connect(g); g.connect(out); eg.connect(bus);
+    bus.connect(g); g.connect(out);
     const mg = ctx.createGain(), cf = ctx.createBiquadFilter(); mg.connect(eg); cf.type = 'lowpass'; cf.frequency.value = 20000; cf.connect(eg);   // the model's share; the recordings' way in (dulled in the cabin)
     const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, rec: new Map(), seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false };
+    if (own) {
+      e.thrust = ctx.createBiquadFilter(); e.thrust.type = 'peaking'; e.thrust.Q.value = 0.75;
+      e.pull = 0; e.pullAt = ctx.currentTime;
+      eg.connect(e.thrust); e.thrust.connect(bus);
+    } else eg.connect(bus);
     engineReady(ctx);   // the processor loads in a few milliseconds: the node is made by engineSet once it is there
     // At the wheel one side can be on the verge while the other skids on the asphalt.
     // From outside the whole car moves together. The shell shades the upper tyre noise.
@@ -1155,6 +1160,15 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     else e.start = 0;
   }
   const cut = e.own ? !!c.cut : rpm >= S.red - 1 && load > 0.5;
+  // Emphasise the pulse of each exhaust bank when the clutch bites or the driver
+  // gets back on the gas. Both the recordings and the model pass through here.
+  const pull = e.own && ign && !c.air && !c.tumble ? load * THREE.MathUtils.clamp((c.shaft || 0) / 9, 0, 1) : 0;
+  if (e.thrust) {
+    const attack = Math.max(0, pull - e.pull);
+    e.pull += (pull - e.pull) * (1 - Math.exp(-(t - e.pullAt) / (attack ? 0.25 : 0.08))); e.pullAt = t;
+    e.thrust.frequency.setTargetAtTime(THREE.MathUtils.clamp(rpm * E.cyl / (120 * E.pipe.length), 95, 320), t, 0.045);
+    e.thrust.gain.setTargetAtTime(2.2 * pull + 3 * attack, t, 0.035);
+  }
   if (e.node) {
     const P = e.prm, gear = e.own ? c.gear : c.revG ?? 0, top = S.gears.length - 1;
     P.rpm.setTargetAtTime(rpm * dop, t, ign ? 0.025 : 0.01); P.load.setTargetAtTime(load, t, 0.04);
@@ -1198,7 +1212,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
   if (!e.gr) e.gr = loopOf(e.ctx, 'car-gravel', e.gritPan || e.tyres);
   if (e.sq.f) e.sq.f.frequency.setTargetAtTime((850 + 350 * mix.skid + 90 * Math.sin(t * 9)) * dop, t, 0.05);
   else e.sq.s.playbackRate.setTargetAtTime((0.9 + 0.22 * Math.sqrt(mix.skid) + 0.004 * sp) * dop, t, 0.08);
-  e.sq.g.gain.setTargetAtTime((e.sq.f ? 0.12 : 0.5) * skid, t, 0.045);
+  e.sq.g.gain.setTargetAtTime((e.sq.f ? 0.12 : 0.5) * skid * (1 - 0.18 * pull), t, 0.045);
   if (e.gr) {
     e.gr.s.playbackRate.setTargetAtTime((0.7 + Math.min(0.7, sp / 37) + 0.35 * mix.stones) * dop, t, 0.09);
     e.gr.g.gain.setTargetAtTime(0.31 * Math.min(1, (sp + spin) / 15) * (0.7 + 0.6 * (c.slip || 0)) * mix.grit, t, 0.06);

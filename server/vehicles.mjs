@@ -388,6 +388,9 @@ const HASTE = 6, BURN = { work: 0.38 / 3.6e6 * HASTE, idle: 0.9 / 3600 * HASTE }
    gas shut (m/s² per unit of the gear's ratio); TURN — the seconds a car stands between its way forward and back: the
    driver finds the gear, the body rocks back on its springs */
 const GAS = [7, 12], GRAB = 0.45, FALL = 0.45, EB = 0.33, TURN = 0.4;
+// In drift the driver opens the throttle and takes up the clutch more quickly.
+// The extra starting revs fall away as the wheels take the load.
+const DRIFT_GAS = { open: 12, clutch: 0.17, flare: 0.48 };
 /* a kerb taken at speed (kerbStrike): the tyre swallows a step of `soft` of its radius, the rest pushes the wheel back by `hit`
    of its speed into the kerb; `wear` — how that strikes the wheel against a hard landing (landWear) */
 export const KERB = { min: 0.05, soft: 0.25, hit: 0.45, wear: 0.52 };
@@ -871,21 +874,23 @@ export function driveStep(c, inp, dt, env) {
   /* the clutch in the first gear and the reverse: below the revs the engine keeps pulling away (idle, more with the gas)
      it slips — the engine turns by its own and pulls through the clutch's friction, the wheels roll free of its
      inertia, and with the gas off it neither drives nor brakes: a car let go on a slope rolls away under its own
-     weight. The driver lets the clutch in over a third of a second (c.clutch), so the gas comes in smoothly, and
+     weight. The driver lets the clutch in progressively (c.clutch), so the gas comes in smoothly, and
      presses it again when the car stops */
   const pedal = c.gear < 0 ? Math.max(0, -thr) : Math.max(0, thr), gasWay = c.gear < 0 ? -1 : 1;
-  c.gas += clamp(pedal - c.gas, -GAS[1] * dt, GAS[0] * dt);
+  const quick = !dsc && c.gear >= 0 && !dry && !hand;
+  c.gas += clamp(pedal - c.gas, -GAS[1] * dt, (quick ? DRIFT_GAS.open : GAS[0]) * dt);
   const gas = c.gas;
   /* the revs of an engine let off the wheels, by the weight of its flywheel (S.fly): c.held — those it pulls away with in the
      first gear and the reverse (at a stand on the handbrake the gas alone turns it up), c.rev — how much faster it still
      turns than the new gear asks after a change: it falls while the clutch is out, and the clutch takes the rest to the wheels */
-  const heldAsk = S.idle + (hand && Math.abs(u0) < 1 ? 0.75 * (S.red - S.idle) : 1800) * gas;
+  const flare = quick && c.gear === 0 ? Math.max(0, DRIFT_GAS.flare * (S.red - S.idle) - 1800) * clamp((7 - speed) / 5, 0, 1) * gas : 0;
+  const heldAsk = S.idle + (hand && Math.abs(u0) < 1 ? 0.75 * (S.red - S.idle) : 1800 + flare) * gas;
   c.held = Math.max(S.idle, c.held + clamp(heldAsk - c.held, -S.fly * FALL * dt, S.fly * dt));
   const heldRpm = c.held, rimRpm = Math.abs(u0 + (c.gear < 0 ? -1 : 1) * c.ws) * kr;
   const couple = c.gear > 0 ? 1 : clamp((rimRpm - heldRpm + 300) / 300, 0, 1);   // 1: the clutch no longer slips
   c.clutch ??= Math.abs(u0) > 2 ? 1 : 0;
   if (couple >= 1) c.clutch = 1;
-  else if (gas > 0.05 && !hand) c.clutch = Math.min(1, c.clutch + dt / 0.3);
+  else if (gas > 0.05 && !hand) c.clutch = Math.min(1, c.clutch + dt / (quick ? DRIFT_GAS.clutch : 0.3));
   else if (rimRpm < S.idle) c.clutch = Math.max(0, c.clutch - dt / 0.15);
   /* the petrol (c.fuel, litres; none given — it does not end). The last half litre does not reach the pump all the time: the
      engine stutters. With the tank dry it is dead, and the gas turns the starter in the first gear: the car crawls */
