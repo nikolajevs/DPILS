@@ -554,6 +554,12 @@ function carSeat(i) {
 }
 function carView() {
   if (!CAR.me && !CAR.ride) return;
+  // Into the driver's seat take only the manual orbit. Otherwise a mid-drift
+  // switch leaves the driver looking out of a side window even on the straight.
+  if (CAR.me && !CAR.view && CAR.chase.yaw != null) {
+    P.yaw += angleDelta(CAR.me.yaw - CAR.chase.yaw);
+    CAR.lastYaw = P.yaw;
+  }
   setView(CAR.view ? 0 : 1); try { localStorage.setItem(VIEW_KEY(), String(CAR.view)); } catch (e) {}
   P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastPitch = P.pitch;
 }

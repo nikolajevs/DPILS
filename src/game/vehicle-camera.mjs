@@ -20,7 +20,9 @@ export function updateChase(state, c, dt, reduced = false) {
   const turn = (rate + state.rate) * dt * 0.5;
   state.yaw = yaw + turn;
   // Let the eye trail the sight line slightly, so the bend opens up ahead.
-  state.lag = reduced ? 0 : ((state.lag || 0) + turn) * Math.exp(-dt / 0.065);
+  // Integrate over the turn, so one long frame doesn't swing the eye sideways.
+  const decay = Math.exp(-dt / 0.065);
+  state.lag = reduced ? 0 : (state.lag || 0) * decay + (rate + state.rate) * 0.5 * 0.065 * (1 - decay);
 
   // In a slide the force along the bonnet mostly turns the car. Project it
   // onto the path for the weight transfer and let the loaded driveline pull
