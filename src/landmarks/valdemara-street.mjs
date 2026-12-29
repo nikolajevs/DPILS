@@ -30,7 +30,7 @@ function along(x, z) {
 
 /* The carriageway from kerb to kerb and what of it at each kerb is cobbles (src/world/street-tags.js says the same to the streets,
    hw and strip; tools/valdemara-street-test.mjs holds the two together): from s, to s, half the width, the strip */
-const ROADS = [[0, 53.3, 3.4, 0], [53.3, 170.7, 4.3, 0], [182.7, 313.5, 4.45, 1.25], [313.5, 443, 5, 1.35], [443, 573.9, 4.7, 1.3], [573.9, 690.2, 4.9, 1.2], [690.2, 701.9, 4.9, 0], [1014.2, 1116.4, 3.7, 0]];
+const ROADS = [[0, 53.3, 3.4, 0], [53.3, 170.7, 4.3, 0], [170.7, 313.5, 4.45, 1.25], [313.5, 443, 5, 1.35], [443, 573.9, 4.7, 1.3], [573.9, 690.2, 4.9, 1.2], [690.2, 701.9, 4.9, 0], [1014.2, 1116.4, 3.7, 0]];
 /* The nodes of Ģimnāzijas iela and of Viestura iela: OSM has them 1.6 m and 1 m nearer the houses of the north-west side than the
    middle between the kerbs lies. Every line that has the node takes it here: x, z of the map, x, z of the game */
 const NODES = [[-1195.7, 1623.6, -1194.85, 1624.96], [-872.7, 1429.8, -872.1, 1430.6]];
@@ -70,7 +70,7 @@ const KV_TREES = ROW.map(([s, d, kind, r, h]) => [...at(s, d), kind, r, h]);
    degrees from the north]: 'no' the red disc of no entry, 'one' a one-way street, 'walk' a crossing, 'yield' a triangle on its point */
 const SIGNS = [[13.3, 4.2, 'no', 238], [44.4, -4.2, 'one', 58], [47.6, 7.4, 'walk', 130], [61.7, -7.2, 'walk', 318], [323, 5.7, 'no', 238], [1107, 5.2, 'yield', 238]];
 // the waste containers: [s, d, how many, their colours]; the cabinets of the cables: [s, d, half the width, height]; the litter bins; the poles of the flags before GASO
-const CONTAINERS = [[274.5, 5.05, 2, ['#26292b', '#2f6b3f']], [608, 5.5, 2, ['#2f6b3f', '#d1a62a']]];
+const CONTAINERS = [[274.5, 5.05, 2, ['#26292b', '#2f6b3f']], [613, 5.55, 2, ['#2f6b3f', '#d1a62a']]];
 const CABINETS = [[109.4, -6.9, 0.4, 1.1], [267.3, 7, 0.35, 1.1], [306, -4.85, 0.5, 1.25], [1056.8, 7.3, 0.4, 1.1], [1076.3, 7.5, 0.4, 1.1]];
 const BINS = [[69.3, 7.4], [311.2, -7.4], [317.8, 7.9], [1104, -5.6]];
 const FLAGPOLES = [[1041.5, 9], [1045, 9], [1048.5, 9]];
@@ -79,7 +79,7 @@ const kvSolids = () => [...CONTAINERS.map(([s, d, n]) => [s, d, n * 0.7 - 0.1, 0
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...at(s - k, d), ...at(s + k, d), half, h]; });
 
 // the driveway of cobbles through the house 2 at Ģimnāzijas iela into its yard: the line, half its width, the pattern, the colour
-const PATHS = [[[337.2, -7.6], [337, -30], 1.6, 9, '#77736c']];
+const PATHS = [[[337.2, -7.6], [337.1, -21.5], [342, -26.5], 1.6, 9, '#77736c']];
 const kvPaths = () => PATHS.map(p => { const pts = p.filter(Array.isArray), [hw, lay, col] = p.slice(pts.length); return { cls: 6, pts: pts.flatMap(([s, d]) => at(s, d)), hw, lay, col }; });
 
 export { AXIS, BINS, CABINETS, CONTAINERS, CROSSINGS, FLAGPOLES, KV_TREES, LENGTH, PARK, ROADS, ROW, SIGNS, along, at, kvPaths, kvSolids, kvWalk, mid };

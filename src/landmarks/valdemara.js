@@ -12,7 +12,7 @@ import { BINS, CABINETS, CONTAINERS, FLAGPOLES, ROW, SIGNS, at, kvSolids, mid } 
    street is laid by src/world/streets.js after the plan of src/landmarks/valdemara-street.mjs, the fences are data
    (tools/school-hand.js). Here is what stands on its walks: the signs, the containers and the bins, and the squares of earth under
    the trees in the cobbles. */
-const STEEL = hb('#8d9192'), WHITE = hb('#eceae4'), RED = hb('#c3202b'), BLUE = hb('#1f58b0'), BLACK = hb('#22262a'), CONCRETE = hb('#a8a59d'), EARTH = hb('#4b4634'), LAWN = hb('#5d6b3a');
+const STEEL = hb('#8d9192'), WHITE = hb('#eceae4'), RED = hb('#c3202b'), BLUE = hb('#1f58b0'), BLACK = hb('#22262a'), CONCRETE = hb('#8d8a82'), EARTH = hb('#4b4634'), LAWN = hb('#5d6b3a');
 
 // a box standing on the walk, its long side along the street: the middle, half its sides along and across, from y0 to y1
 function box(G, s, d, a, b, y0, y1, col) {
@@ -30,7 +30,7 @@ function sign(G, s, d, what, look) {
   const [x, z] = at(s, d), H = 2.75, a = look * Math.PI / 180, nx = Math.sin(a), nz = -Math.cos(a), y0 = H - 0.36;
   addPole(x, z, 0.04); lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL);
   // a flat shape o before the post, [to the right of the one who reads it, up]; n −1 the back
-  const face = (o, pts, col, n = 1) => polyA(G, pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]), col, nx * n, 0, nz * n);
+  const face = (o, pts, col, n = 1) => { const P = pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]); for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]], col, nx * n, 0, nz * n); };
   const edge = what === 'no' ? disc(0.32) : what === 'yield' ? tri(0.42) : quad(0.31, 0.31);
   face(0.045, edge, sh(STEEL, 0.8), -1); face(0.055, edge, what === 'no' || what === 'yield' ? RED : WHITE);
   if (what === 'no') face(0.06, quad(0.24, 0.055), WHITE);
@@ -49,7 +49,7 @@ function lmValdemara(K) {
   for (const [s, d] of BINS) { box(G, s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(G, s, d, 0.2, 0.2, 0.62, 0.63, BLACK); }
   for (const [s, d] of FLAGPOLES) { const [x, z] = at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); addPole(x, z, 0.12); }
   // the squares of earth, a frame of stone round each
-  for (const [s, d] of ROW) if (s > 180) { box(G, s, d, 0.62, 0.55, -0.1, 0.05, CONCRETE); box(G, s, d, 0.54, 0.47, 0, 0.07, s % 2 < 1 ? EARTH : LAWN); }
+  for (const [s, d] of ROW) if (s > 180) { box(G, s, d, 0.62, 0.55, -0.2, -0.05, CONCRETE); box(G, s, d, 0.54, 0.47, -0.1, -0.035, s % 2 < 1 ? EARTH : LAWN); }
   // what stands in the way of a body
   for (const [ax, az, bx, bz, r, h] of kvSolids()) { const k = COL.s.length / 6; COL.add(ax, az, bx, bz, r, 0); wallTopSet(k, k + 1, terrainH((ax + bx) / 2, (az + bz) / 2) + h); }
 }

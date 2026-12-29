@@ -25,7 +25,7 @@ const VALKAS = [[927.1, -71, 944.6, -55.1], [950.1, -50.3, 968.2, -33, 974.7, -2
 RUNS.push(...VALKAS);
 /* Krišjāņa Valdemāra iela (Mapillary, May 2020; at(s, d) of src/landmarks/valdemara-street.mjs): the grey sheets with a gate between the
    houses 14 and 16, low railings between piers of brick round the kindergarten by Stacijas iela */
-const BRICK = ['brick', '#a9573b', 0.2];
+const BRICK = ['brick', '#b07a5c', 0.2];
 RUNS.push(['sheet', 2.3, [-1264.2, 1676.9, -1250.9, 1669.2], '#7f8790'], ['bars', 1.1, [-518.7, 1208.1, -609.6, 1261.3, -613.7, 1261, -630.4, 1232.8], '#4d6b52', BRICK],
   ['bars', 1.1, [-631.2, 1231.6, -646, 1206.6, -562.6, 1153.4, -550.4, 1168.6], '#4d6b52', BRICK],
   ['bars', 1.1, [-547.6, 1172.2, -518.7, 1208.1], '#4d6b52', BRICK]);
