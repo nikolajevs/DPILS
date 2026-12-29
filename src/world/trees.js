@@ -6,7 +6,7 @@ import { SQ_SPRUCES } from '../landmarks/unity-square.js';
 import { SHOP_TREES } from '../landmarks/shops.js';
 import { VR_TREES } from '../landmarks/vienibas-paving.js';
 import { PR_TREES } from '../landmarks/parades-street.mjs';
-import { SA_TREES } from '../landmarks/saules-street.mjs';
+import { SA_TREES, inPit } from '../landmarks/saules-street.mjs';
 import { RG_TREES, rgNoTree } from '../landmarks/rigas-street.mjs';
 import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
@@ -26,6 +26,7 @@ import { TREE_U, bakeImpostors, farMaterial, farQuad, matTree, matTreeDepth, tre
 import { LOD, leafAtlas, treeGeo } from './tree-models.js';
 import { CUT, JN } from './cutting.js';
 import { terrainH } from './terrain.js';
+import { walkH } from './walkgrid.js';
 import { onGround } from './bake.js';
 import { renderer, scene, sun } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
@@ -179,6 +180,9 @@ async function buildTrees() {
      height of the tree, so that sphere came out kilometres wide, every tile of the city passed the frustum test and
      all of them were drawn in every frame (some 650 draws, the largest part of the frame). Each tile gets the sphere
      around its trees instead: crowns, heights, the rampart offset and the terrain lift the shaders add. */
+  /* How high a tree stands over the ground of the city. In a square of earth in a walk (Saules iela) its foot is on the pavers, ROOT of
+     what the models carry under the ground out of them: they are painted without depth, and it showed through below the square */
+  const ROOT = 0.14, foot = (x, z, sy) => fortLift(x, z) + (inPit(x, z) ? walkH(x, z) + ROOT * sy : 0);
   const tileSphere = new THREE.Sphere(new THREE.Vector3(0, 6, 0), TTILE * 0.75 + 20);
   const box = new THREE.Box3(), bp = new THREE.Vector3();
   const sphereOf = (l, n, cx, cz) => {
@@ -205,7 +209,7 @@ async function buildTrees() {
     const L = new THREE.InstancedMesh(fg, matTreeFar, n), ts = sphereOf(l, n, cx, cz); L.boundingSphere = ts;
     for (let i = 0; i < n; i++) {
       const type = l[6 * i + 2], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5], H = hi[type].userData.H; types[i] = type + 8 * variantOf(v);
-      M.compose(new THREE.Vector3(l[6 * i] - cx, fortLift(l[6 * i], l[6 * i + 1]), l[6 * i + 1] - cz), q0, new THREE.Vector3(sc * H / 2, sy * H, 1)); onGround(M.elements, 0, l[6 * i], l[6 * i + 1]); L.setMatrixAt(i, M); L.setColorAt(i, tint(v));
+      M.compose(new THREE.Vector3(l[6 * i] - cx, foot(l[6 * i], l[6 * i + 1], sy), l[6 * i + 1] - cz), q0, new THREE.Vector3(sc * H / 2, sy * H, 1)); onGround(M.elements, 0, l[6 * i], l[6 * i + 1]); L.setMatrixAt(i, M); L.setColorAt(i, tint(v));
     }
     fg.setAttribute('aType', new THREE.InstancedBufferAttribute(types, 1));
     L.position.set(cx, 0, cz); L.instanceMatrix.needsUpdate = true; L.instanceColor.needsUpdate = true; L.onBeforeRender = a2cOn; L.onAfterRender = a2cOff; L.userData.noProbe = true; scene.add(L);
@@ -218,7 +222,7 @@ async function buildTrees() {
     const w = t.w = { n, xz: new Float32Array(2 * n), kind: new Uint8Array(n), mat: new Float32Array(16 * n), col: new Float32Array(3 * n) };
     for (let i = 0; i < n; i++) {
       const x = l[6 * i], z = l[6 * i + 1], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5]; q.setFromAxisAngle(up, v * 6.283);
-      M.compose(bp.set(x, fortLift(x, z), z), q, new THREE.Vector3(sc, sy, sc)); onGround(M.elements, 0, x, z, 2.5); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
+      M.compose(bp.set(x, foot(x, z, sy), z), q, new THREE.Vector3(sc, sy, sc)); onGround(M.elements, 0, x, z, 2.5); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
     }
   }
   // the instanced meshes of the levels, as large as they had to be so far (cap)

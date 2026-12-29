@@ -42,8 +42,26 @@ const EDGE = [
     [[0, 6], [7, 7.8], [8, 7.34], [9, 6.68], [10, 6.68], [52, 7.6], [55, 8.33], [77, 8.3], [87, 7.68], [121, 8.03], [123, 8.2], [132, 6.6], [136, 6.62], [137, 6.48], [217, 6.93], [253, 6.84], [254, 6.96], [262, 6.4], [266, 6.41], [273, 6.78], [274, 6.44], [288, 6.49], [289, 6.36], [304, 6.45], [310, 7], [385, 7], [396, 8.6], [397, 8.54], [399, 7.6], [435, 6.86], [436, 6.86], [437, 7.08], [462, 6.85], [470, 6.2], [482, 9.9], [483, 7.7], [484, 6.7], [530, 7.4], [546, 8.3], [547, 6.66], [548, 6.66], [553, 8.55], [554, 8.3], [558, 8.3], [572, 7.8], [575, 8.34], [576, 7.01], [603, 7.8], [606, 7.74], [607, 7.39], [626, 7.15], [627, 7.35], [634, 7.77], [672, 7.85], [673, 8.1], [680, 6.2], [721, 6.2], [723, 3.72], [744, 3.62]]],
 ];
 function edge(p, s, d) { const E = EDGE[p][d > 0 ? 0 : 1]; let k = 0; while (k < E.length - 2 && s > E[k + 1][0]) k++; const [a, x] = E[k], [b, y] = E[k + 1]; return x + (y - x) * Math.max(0, Math.min(1, (s - a) / (b - a))); }
-// where the walk beside a street line with the tag `walls` ends at its point (x, z): on the side the way (dx, dz) has on its right (sg 1) or on its left (−1)
-function saWalk(x, z, dx, dz, sg) { const [p, s] = along(x, z), m = mid(p, s); return edge(p, s, (m[2] * dx + m[3] * dz) * sg); }
+/* The streets across it with a crossing of their own by the corner: [piece, s, how far their walks reach from their middle]. There the walk
+   of Saules iela is no wider than those of the city, NARROW from its kerb: the walk of the street across goes on from it, and comes down
+   to the crossing with its kerb. */
+const CROSS = [[EAST, 0, 5.3], [EAST, 130.8, 5.3], [EAST, 260.4, 5.3], [EAST, 377.3, 5.9], [EAST, 390.3, 5.9], [EAST, 468.6, 5.3]], NARROW = 2.7, SLANT = 0.3;
+// where the walk beside a street line with the tag `walls` ends at its point (x, z), the kerb h from the middle: on the side the way (dx, dz) has on its right (sg 1) or on its left (−1)
+function saWalk(x, z, dx, dz, sg, h) {
+  const [p, s] = along(x, z), m = mid(p, s), e = edge(p, s, (m[2] * dx + m[3] * dz) * sg);
+  return CROSS.some(([q, c, r]) => q === p && Math.abs(s - c) < r - SLANT / 2) ? Math.min(e, h + NARROW) : e;
+}
+// the line dp of such a street with points added where its walk grows wider behind a corner, and its half widths H at them
+function saSplit(dp, H) {
+  const P = [], W = [];
+  for (let i = 0; i < H.length; i++) {
+    P.push(dp[2 * i], dp[2 * i + 1]); W.push(H[i]); if (i === H.length - 1) break;
+    const [p, a] = along(dp[2 * i], dp[2 * i + 1]), [q, b] = along(dp[2 * i + 2], dp[2 * i + 3]); if (p !== q || Math.abs(b - a) < 0.01) continue;
+    const ts = CROSS.flatMap(([o, c, r]) => o === p ? [c - r, c - r + SLANT, c + r - SLANT, c + r].map(v => (v - a) / (b - a)) : []).filter(t => t > 0.001 && t < 0.999).sort((u, v) => u - v);
+    for (const t of ts) { P.push(dp[2 * i] + (dp[2 * i + 2] - dp[2 * i]) * t, dp[2 * i + 1] + (dp[2 * i + 3] - dp[2 * i + 1]) * t); W.push(H[i] + (H[i + 1] - H[i]) * t); }
+  }
+  return [P, W];
+}
 
 /* The trees at the kerb, young ones in square pits as the orthophoto and the pictures of May 2020 show them, moved off the asphalt where
    the carriageway of the game is wider: [piece, s, d, kind (src/world/trees.js: 1 broadleaf), the radius of the crown, height] */
@@ -60,6 +78,7 @@ const ROW = [
   [EAST, 609, 8.6, 1, 3.6, 14], [EAST, 657, 8.2, 1, 3.8, 15], [EAST, 687, 8, 1, 3.2, 13],
 ];
 const SA_TREES = [...PITS, ...ROW].map(([p, s, d, kind, r, h]) => [...at(p, s, d), kind, r, h]);
+const PIT_AT = PITS.map(([p, s, d]) => at(p, s, d)), inPit = (x, z) => x < -700 && x > -1900 && z > 900 && z < 1700 && PIT_AT.some(q => Math.abs(q[0] - x) < 0.05 && Math.abs(q[1] - z) < 0.05);
 const PIT = 0.7;   // half the square of earth round a trunk
 
 /* The low walls, each a line of (s, d) with half its thickness, its height and what it is of: `granite` — the edge of grey slabs round the
@@ -79,4 +98,4 @@ const RED = [[WEST, 110, 152, 3.2, 5], [WEST, 181, 199, 3.2, 5], [WEST, 312, 396
 // the red crossing with a light border, level with the walks, by Muzeja iela: [piece, from s, to s, half its width]
 const TABLE = [WEST, 169, 175, 2.95];
 
-export { AXES, EAST, LENGTH, PIT, PITS, RED, SA_TREES, TABLE, WALLS, WEST, along, at, edge, mid, saSolids, saWalk };
+export { AXES, EAST, LENGTH, PIT, PITS, RED, SA_TREES, TABLE, WALLS, WEST, along, at, edge, inPit, mid, saSolids, saSplit, saWalk };

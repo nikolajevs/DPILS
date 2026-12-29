@@ -200,6 +200,7 @@ const TAGS = [
   [1297135189, -1282.8, 1301.6, -1249.1, 1281.6, { hw: 3.7, walls: true }],
   [181677258, -1249.1, 1281.6, -1137.9, 1215.1, { hw: 3.7, walls: true }],
   [455258135, -1137.9, 1215.1, -1038.8, 1153.2, { hw: 3.7, walls: true, centre: true }],
+  [181677257, -1038.8, 1153.2, -1027.7, 1146.4, { hw: 3.7, walls: true }],
   [22753710, -723.9, 964.2, -1027.7, 1146.4, { hw: 3.6, walls: true, centre: true }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the

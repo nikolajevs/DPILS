@@ -9,7 +9,7 @@ const world = loadWorld(), say = (p, s, d) => `${p === WEST ? 'west' : 'east'} s
 // a place on the street and back
 for (const [p, s, d] of [[WEST, 120, 4], [WEST, 300, -6], [EAST, 30, 5], [EAST, 500, -7]]) { const q = along(...at(p, s, d)); assert.ok(q[0] === p && Math.abs(q[1] - s) < 0.05 && Math.abs(q[2] - d) < 0.05, `along(at) of ${say(p, s, d)}`); }
 // the side of the walk does not turn over with the direction of the line
-{ const m = mid(EAST, 200); for (const k of [1, -1]) assert.ok(Math.abs(saWalk(m[0], m[1], k * m[2], k * m[3], 1) - edge(EAST, 200, k)) < 1e-6); }
+{ const m = mid(EAST, 200); for (const k of [1, -1]) assert.ok(Math.abs(saWalk(m[0], m[1], k * m[2], k * m[3], 1, 3.7) - edge(EAST, 200, k)) < 1e-6); }
 
 // the mouths of the side streets and the yards: no walk there, and the cars are let through
 let n = 0; const shut = [], deep = [];
