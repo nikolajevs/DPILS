@@ -78,7 +78,7 @@ const FLAGPOLES = [[1032, 9.4], [1035.5, 9.4], [1039, 9.4]];
 const kvSolids = () => [...CONTAINERS.map(([s, d, n]) => [s, d, n * 0.7 - 0.1, 0.5, 1.2]), ...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), ...BINS.map(([s, d]) => [s, d, 0.05, 0.26, 0.63])]
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...at(s - k, d), ...at(s + k, d), half, h]; });
 
-// the driveway of cobbles through the house 2 at Ģimnāzijas iela into its yard: the line, half its width, the pattern, the colour
+// the driveway of cobbles through the house 21, at the corner of Ģimnāzijas iela, into its yard: the line, half its width, the pattern, the colour
 const PATHS = [[[337.2, -7.6], [337.1, -21.5], [342, -26.5], 1.6, 9, '#77736c']];
 const kvPaths = () => PATHS.map(p => { const pts = p.filter(Array.isArray), [hw, lay, col] = p.slice(pts.length); return { cls: 6, pts: pts.flatMap(([s, d]) => at(s, d)), hw, lay, col }; });
 
