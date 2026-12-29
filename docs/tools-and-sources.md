@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | chatbox/drift-feel-01a2c2cb | Камера на перекладках, отклик на тягу в дрифте | src/game/vehicles.js, src/game/vehicle-camera.mjs, src/game/engine-sound.js, server/vehicles.mjs, tools/car*-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
