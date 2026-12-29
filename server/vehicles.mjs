@@ -933,6 +933,9 @@ export function driveStep(c, inp, dt, env) {
   const four = S.drive === '4wd', slideAsk = !dsc && Math.abs(c.key) > 0.35 && thr > 0.35;
   const frontShare = four ? (dsc ? 0.5 : slideAsk ? 0.06 * (1 - donut) : 0.32) : 0;
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
+  // Scale ground speed by each car's first-gear redline, independent of shifts and clutch slip.
+  const firstRate = gearRpm(S, 1, 0) / S.red;
+  const grassGain = 0.5 * (S.mu / S.muOff - 1);   // at most halfway from grass to pavement
   const grip = [0, 0, 0, 0];
   const hadFootBrake = !!c.brakeRim;
   const t2 = S.track / 2, rearF = [0, 0], rearK = [0, 0], rearS = [0, 0];   // the driven wheels apart: pull, its stiffness, the smoke
@@ -957,7 +960,18 @@ export function driveStep(c, inp, dt, env) {
       if (!ask && Math.abs(c.shaft) < 0.01 && Math.abs(c.shaftV) < 0.1) c.shaft = c.shaftV = 0;
     }
     const drive = c.shaft;
-    for (let k = 0; k < 4; k++) grip[k] = k < 2 ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
+    // At a crawl a driven tyre can dig into the turf. Fade that extra grip as the car or the wheel
+    // speeds up. Scale the actual contact so rain, wear and the load on each side still matter.
+    const bite = grassGain * clamp(drive * gasWay / 5, 0, 1);
+    for (let k = 0; k < 4; k++) {
+      const front = k < 2;
+      grip[k] = front ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
+      if (bite && !paved[k] && (!front || frontShare)) {
+        // Reverse already applies a fixed sliding penalty when the axle spins.
+        const spin = c.gear < 0 ? 0 : front ? c.wsF || 0 : Math.max(0, c.ws);
+        grip[k] *= 1 + bite * clamp(1.25 - 2.5 * (way + spin) * firstRate, 0, 1);
+      }
+    }
     // A locked wheel still has to spin back up after pedal release. Apply gas through the same contact until it rolls.
     const recovering = !brake && c.brakeRim && !hand && Math.abs(u) > 1 && c.brakeSlip.some((slip, k) => slip > KP && grip[k] > 0.35);
     const braked = brake || recovering ? serviceBrakes(c, S, grip, lat, S.abs || dsc, brake, drive, hand, h) : null;
@@ -1019,8 +1033,8 @@ export function driveStep(c, inp, dt, env) {
         const rearLoad = loads[2] + loads[3];
         const rearRoad = rearLoad > 0 ? (loads[2] * paved[2] + loads[3] * paved[3]) / rearLoad : 0;
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
-        // With DSC on the wheels are never let past it; off, the gas spins them up in a turn, in a slide and pulling away.
-        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * clamp((9 - u) / 4, 0, 1));
+        // With DSC off, keep the extra straight-line launch spin on pavement. On grass let steering or a slide request it.
+        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * rearRoad * clamp((9 - u) / 4, 0, 1));
         // Allow the rims to spin up from rest and keep pulling as the rear swings out. A limit based on V alone
         // cut the torque just when sideways slip took most of the rear tyres' grip.
         const spin = donut * (3 + 0.6 * Math.abs(rl)) * clamp((DONUT.full - way) / (DONUT.full - DONUT.pace), 0, 1);
@@ -1085,7 +1099,10 @@ export function driveStep(c, inp, dt, env) {
         yawMoment = yawMoment * (1 - w * 1.2) + yawW * (w * 1.2);
       }
       let rolling = 0;
-      for (let k = 0; k < 4; k++) rolling += loads[k] / GT * ((paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u)) + (W.drag ? W.drag[k] : 0));
+      // The full rolling resistance of grass builds up with speed, leaving enough pull to start uphill.
+      const slowGrass = clamp(1.25 - 2 * way * firstRate, 0, 1);
+      const grassRoll = (S.rollOff + S.offK * Math.abs(u)) * (1 - 0.55 * slowGrass);
+      for (let k = 0; k < 4; k++) rolling += loads[k] / GT * ((paved[k] ? S.roll : grassRoll) + (W.drag ? W.drag[k] : 0));
       const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0, pull = GT * Math.sin(Math.atan(grade)) * 0.9;
       // at a crawl the slope under the wheelbase pulls the car; under way it pays for its climb with its own speed (climb, below)
       const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + pull * (1 - rolls);

@@ -417,6 +417,36 @@ console.log('the differential and the hill:');
   }
 }
 
+// Leaving a standstill on grass, with the driver's weight and the same rough ground as in the city.
+{
+  const start = (kind, dsc, grade, { road = 0, wet = 0, delay = 0, thr = 1 } = {}) => {
+    const env = { ground: (x, z) => -grade * z, road: () => road, wet: () => wet, bumps: true };
+    const c = { ...car(kind), crew: 1 };
+    Object.assign(c, groundPose(CAR_SPEC[kind], wheelSpots(c).map(p => env.ground(...p))));
+    run(c, { hand: true, dsc }, 0.6, env);
+    run(c, { dsc }, delay, env);
+    const before = c.v;
+    run(c, { thr, dsc }, grade ? 4 : 2, env);
+    return { before, metres: -c.z, kmh: c.v * 3.6 };
+  };
+  for (const dsc of [true, false]) {
+    const mode = dsc ? ' with DSC' : ' in drift mode';
+    for (const kind of CAR_KINDS) {
+      const grass = start(kind, dsc, 0), road = start(kind, dsc, 0, { road: 1 });
+      ok(grass.kmh > (kind === 'car_e60' ? 21 : 14) && grass.kmh < road.kmh,
+        kind + mode + ' gains speed on grass but pulls ahead on asphalt in 2 s', [grass.kmh, road.kmh].map(f2).join(' / '));
+      const hill = start(kind, dsc, 0.25);
+      ok(hill.before === 0 && hill.metres > (kind === 'car_e60' ? 10 : 4) && hill.kmh > 5,
+        kind + mode + ' starts up a 25 % grass slope without a run-up', f2(hill.metres) + ' m in 4 s at ' + f2(hill.kmh) + ' km/h');
+    }
+    const wet = start('car_vaz2107', dsc, 0.2, { wet: 1, delay: 0.35 });
+    ok(wet.before < -0.1 && wet.metres > 3 && wet.kmh > 4,
+      'the VAZ' + mode + ' recovers from rolling back on wet grass', f2(wet.before) + ' m/s to ' + f2(wet.metres) + ' m uphill');
+    const back = start('car_e60', dsc, -0.2, { thr: -1 });
+    ok(back.metres < -5 && back.kmh < -5, 'the BMW' + mode + ' can back up a grassy slope', f2(-back.metres) + ' m');
+  }
+}
+
 /* ---------- service brakes ---------- */
 console.log('the brakes (DSC off: the car\'s own ABS or none):');
 {
