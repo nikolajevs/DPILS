@@ -41,7 +41,7 @@ const SD = window.SCHOOLS || null;
 const BRICK = { kit: 'soviet', wall: 'sil', accent: 'band' };
 const SPEC = {
   w899622290: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS 11. PAMATSKOLA' },                                   // 11. pamatskola, Arhitektu iela 10
-  r11094370: { kit: 'soviet', wall: 'sil', tint: '#efe2c6', accent: 'frame', sign: 'DAUGAVPILS CENTRA VIDUSSKOLA', signCol: 'white' },   // Kandavas iela 17
+  r11094370: { kit: 'soviet', wall: 'ren', col: '#dfd8c9', accent: 'centra', canopy: '#2f3236', sign: 'DAUGAVPILS CENTRA VIDUSSKOLA', signCol: 'white' },   // Kandavas iela 17
   w129143927: { kit: 'soviet', wall: 'ren', col: '#e9e8e3', accent: 'squares', cols: ['#e8d9a6', '#c9dce6', '#e7c7b6', '#cfe0c4', '#e3cfe0'], ends: '#e39a45', canopy: '#a63a2c', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA', signCol: 'steel' },   // 18. novembra iela 197V (13. school)
   w129150675: { kit: 'iespeju', wall: 'ren', col: '#eeefed', ends: '#d8d8d4', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA' },                                // Valkas iela 4
   w129143933: { kit: 'iespeju', wall: 'ren', col: '#eeefed', ends: '#d8d8d4', sign: 'DAUGAVPILS IESPĒJU VIDUSSKOLA' },                                // Valkas iela 4A
@@ -268,6 +268,40 @@ function schSoviet(K, b, e, main) {
     }
   });
   if (!e.pitched) { const q = offsetRing(e.outer, -0.25); vband(G, q, h, top, sh(ST.col, 0.8), -1); schRoofCap(G, e, h, top); }
+}
+
+/* Kandavas iela 17 after its renovation (Mapillary 2020–2021): a cream ground floor with small dark windows, over it brown brick with pairs of
+   wide windows between cream piers, an orange-brown board under a dark eave; the narrow walls cream, a column of staircase windows and
+   a scatter of brown squares on them. */
+function schCentra(K, b, e) {
+  const G = K.plain, sp = b.spec, h = e.h, floors = e.floors, base = 0.5, up = Math.min(3.7, h / floors + 0.25), fh = (h - 0.75 - up) / Math.max(1, floors - 1), top = h + 0.15;
+  const CREAM = { tex: 1, col: hb(sp.col) }, PL = { tex: 1, col: hb('#8f8a80') }, BROWN = { tex: 3, col: [150, 122, 118] }, SQ = hb('#6f4b41'), HOT = hb('#d2713f'), SILL = hb('#c9c6bf'), DARK = hb('#3c3f42'), BOARD = hb('#a8512f');
+  e.rings.forEach((r, ri) => {
+    const n = r.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], F = lmWF(P, Q), L = F.L; if (L < 0.3) continue;
+      const mx = (P[0] + Q[0]) / 2, mz = (P[1] + Q[1]) / 2; if (inBuilding(mx + F.nx * 0.7, mz + F.nz * 0.7)) { lmWall(K, P, Q, 0, top, [], CREAM); continue; }
+      const main = b.main && b.main.e === e && b.main.i === i && b.main.ri === ri ? b.main : null, clear = s => !main || Math.abs(s - main.s) > main.w / 2 + 1.2, ops = [], brick = [];
+      const win = (s, w, y0, y1, tile, d = 0.16) => ops.push({ s0: s - w / 2, s1: s + w / 2, y0, y1, d, tile, det: KS.det, lit: lit(0.12), sill: SILL });
+      if (L > 18 && floors > 1) {
+        const m = Math.max(2, Math.round(L / 8.7)), M = L / m, w = Math.min(2.7, M * 0.31), u = [0.32, 0.79];   // the two windows of a bay behind its pier
+        for (let k = 0; k < m; k++) {
+          brick.push([k * M + M * 0.155, (k + 1) * M]);
+          for (const q of u) { const s = (k + q) * M; if (clear(s)) win(s, w * 0.7, 1, 2.25, SCHT.clsT); for (let f = 1; f < floors; f++) win(s, w, up + (f - 1) * fh + 0.12, up + (f - 1) * fh + 0.12 + Math.min(1.8, fh - 1.2), SCHT.clsT); }
+        }
+      } else if (L > 7.5) {
+        for (let f = 0; f < floors; f++) { const y = base + f * h / floors + (f ? -0.3 : 1); if (y + 1.7 < h - 0.6 && clear(1.7)) win(1.7, 1.3, y, y + 1.7, SCHT.stair, 0.14); }
+        const c = 1.12, nx = Math.floor((L - 3.6) / c), ny = Math.floor((h - 1.2 - 4.4) / c), hot = Math.floor(rnd(e.id, i) * nx * ny);
+        for (let a = 0; a < nx; a++) for (let q = 0; q < ny; q++) if (q * nx + a === hot || rnd(e.id + a * 7, i * 5 + q) < ((a + q) % 2 ? 0.55 : 0.12)) lmBoxW(G, F, 3.2 + a * c, 3.2 + (a + 1) * c, 4.4 + q * c, 4.4 + (q + 1) * c, -0.02, 0, q * nx + a === hot ? HOT : SQ);
+      }
+      lmWall(K, P, Q, 0, base, [], PL); lmWall(K, P, Q, base, up, ops.filter(o => o.y1 <= up), CREAM);
+      const high = ops.filter(o => o.y0 >= up), at = s => { const p = F.at(s, 0, 0); return [p[0], p[2]]; };
+      let s = 0; const run = (a, c, st) => { if (c - a > 0.02) lmWall(K, at(a), at(c), up, top, high.filter(o => o.s0 >= a - 1e-3 && o.s1 <= c + 1e-3).map(o => ({ ...o, s0: o.s0 - a, s1: o.s1 - a })), st); };
+      for (const [a, c] of brick) { run(s, a, CREAM); run(a, c, BROWN); s = c; } run(s, L, CREAM);
+      lmBoxW(G, F, -0.06, L + 0.06, h - 0.62, h - 0.08, -0.06, 0, BOARD); lmBoxW(G, F, -0.55, L + 0.55, h - 0.08, h + 0.16, -0.6, 0, DARK);
+    }
+  });
+  if (!e.pitched) schRoofCap(G, e, h, top);
 }
 
 /* Valkas 4 is the renovated five-storey Iespēju school: restrained light render, floor bands, tall paired windows,
@@ -589,6 +623,7 @@ function lmSchools(K, litPatch) {
     for (const e of b.parts) { STATE.GBC = e.gbc;
       if (b.spec.kit === 'manege') schManege(K, b, e);
       else if (b.spec.kit === 'iespeju') schIespeju(K, b, e);
+      else if (b.spec.accent === 'centra') schCentra(K, b, e);
       else if (b.spec.kit === 'soviet') schSoviet(K, b, e, main);
       else schHist(K, b, e);
     }
