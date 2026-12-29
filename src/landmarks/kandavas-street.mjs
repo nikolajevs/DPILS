@@ -29,14 +29,14 @@ const W = axis([[-1700, 1035], [-1480, 908]]), E = axis([[-1490, 912], [-1260, 7
 /* What a street with a plan asks for (src/world/streets.js, src/world/street-tags.js: plan for a carriageway of a pair, road for a
    single one). walks: [side, from s, to s, where it begins off the axis (0: at the kerb), where it ends, the look, the same two at its
    other end]; the look: ASPH asphalt, else the pattern of its pavers (LAY of src/core/paving.js) */
-const ASPH = -1, BRICK = 1, SLAB = 3, SETT = 6, FLAT = 8;
+const ASPH = -1, BRICK = 1, SLAB = 3, SETT = 6, FLAT = 8, FIELD = 9;
 const HALF = 3.6, CORNER = 1.2;   // half a carriageway of the boulevard; the grass between has square ends, their corners rounded
 const pieces = (p, along) => { const Q = []; for (let i = 0; i < p.length; i += 2) Q.push([p[i], p[i + 1], ...along(p[i], p[i + 1])]); return Q; };
-// the points of a line p (flat x, z pairs) with more of them at the places s of want
-function cutAt(p, along, want) {
+// the points of a line p (flat x, z pairs) with more of them at the places s of want, none nearer than gap to one that is there: a piece of a few millimetres has no direction
+function cutAt(p, along, want, gap) {
   const out = [p[0], p[1]];
   for (let i = 2; i < p.length; i += 2) {
-    const a = along(p[i - 2], p[i - 1])[0], b = along(p[i], p[i + 1])[0], T = want.map(s => (s - a) / (b - a)).filter(t => t > 1e-4 && t < 1 - 1e-4).sort((u, v) => u - v);
+    const a = along(p[i - 2], p[i - 1])[0], b = along(p[i], p[i + 1])[0], g = gap / (Math.abs(b - a) || 1), T = want.map(s => (s - a) / (b - a)).filter(t => t > g && t < 1 - g).sort((u, v) => u - v).filter((t, k, all) => !k || t - all[k - 1] > g);
     for (const t of T) out.push(p[i - 2] + (p[i] - p[i - 2]) * t, p[i - 1] + (p[i + 1] - p[i - 1]) * t);
     out.push(p[i], p[i + 1]);
   }
@@ -67,14 +67,14 @@ function pair(X, { split, islands, bays = [], walks, lamps }) {
   for (const I of islands) for (const [e, g] of [[I[0], 1], [I[1], -1]]) for (const u of [-0.02, 0, 0.05, 0.2, 0.5, 0.85, CORNER]) want.push(e + g * u);
   for (const [, a, b] of walks) want.push(a, b);
   const sideOf = d => d < split ? -1 : 1;
-  return { half: HALF, along: X.along, cut: p => cutAt(p, X.along, want), inner, outer, sideOf, slabs: (p, side) => slabsOf(X, walks, [side], p, outer),
+  return { half: HALF, along: X.along, cut: p => cutAt(p, X.along, want, 0.015), inner, outer, sideOf, slabs: (p, side) => slabsOf(X, walks, [side], p, outer),
     lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 // a single carriageway between kerbs: edges [s, the d of the left kerb, of the right one]
 function road(X, { edges, walks, lamps }) {
   const kerbAt = (side, s) => { let k = 0; while (k < edges.length - 2 && s > edges[k + 1][0]) k++; const a = edges[k], b = edges[k + 1], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))), i = side < 0 ? 1 : 2; return a[i] + (b[i] - a[i]) * t; };
   const outer = (side, s, d) => side * (kerbAt(side, s) - d), want = [...edges.map(e => e[0]), ...walks.flatMap(w => [w[1], w[2]])];
-  return { along: X.along, cut: p => cutAt(p, X.along, want), kerbAt, outer, slabs: p => slabsOf(X, walks, [-1, 1], p, outer), lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
+  return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, slabs: p => slabsOf(X, walks, [-1, 1], p, outer), lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
 /* The boulevard. W: the carriageways 16 m apart, limes between them, a gap at s 185 where a walk crosses. E: 9.6 m apart, between them a
@@ -85,7 +85,7 @@ const WALKS_W = [[-1, 59, 181, 10.6, 13.9, ASPH], [-1, 185.5, 216.5, 10.6, 13.9,
 const WALKS_E = [[-1, 28, 105, 10.8, 13.9, ASPH], [-1, 111, 153, 10.8, 13.9, ASPH], [-1, 159, 171, 10.8, 13.9, ASPH], [-1, 178, 201.5, 10.8, 13.9, ASPH], [-1, 206.5, 215, 10.8, 13.9, ASPH],
   [1, 29, 56, 0, 21.3, BRICK], [1, 56, 213.5, 0, 21.3, BRICK], [1, 213.5, 220, 0, 21.3, BRICK], [1, 220, 249, 18.2, 21, BRICK]];
 const LAMPS_W = [...[32, 66, 99, 132, 165, 199, 232].map(s => [s, -8.7, 1]), ...[40, 73, 104, 137, 169, 206, 238].map(s => [s, 15.8, -1])];
-const LAMPS_E = [...[58.5, 86.5, 113.5, 141.5, 167, 199, 229].map(s => [s, -8.6, 1]), ...[29, 58.5, 87, 116, 145, 173, 203].map(s => [s, 18.9, -1]), [235, 9.6, -1]];
+const LAMPS_E = [...[58.5, 86.5, 113.5, 141.5, 167, 199, 229].map(s => [s, -8.6, 1]), ...[29, 58.5, 87, 116, 145, 173, 203].map(s => [s, 18.9, -1]), [231, 10.4, -1]];
 const KA_WEST = pair(W, { split: 3.5, islands: ISLANDS_W, walks: WALKS_W, lamps: LAMPS_W }), KA_EAST = pair(E, { split: 0.7, islands: ISLANDS_E, bays: [BAY], walks: WALKS_E, lamps: LAMPS_E });
 
 /* R: it narrows to the drive of the fuel station and widens again to three lanes before Stacijas iela. V: on its north side the open
@@ -95,7 +95,7 @@ const MIDDLE_R = [[72, 5.5], [91.5, 5.4], [120, 4.6], [150, 2.8], [169, 1.25], [
 const WALKS_R = [[-1, 36, 57, 0, 3.5, BRICK], [-1, 63.5, 91.5, 0, 2.7, ASPH, 0, 1.5], [-1, 91.5, 120, 0, 1.5, ASPH, 0, 2.1], [-1, 120, 152, 0, 2.1, ASPH, 0, 4],
   [1, 79, 91.5, 12, 14, ASPH, 10.7, 13], [1, 91.5, 120, 10.7, 13, ASPH, 9.7, 12], [1, 120, 150, 9.7, 12, ASPH, 7.9, 10.2], [1, 150, 169, 7.9, 10.2, ASPH, 6.4, 8.6], [1, 169, 189, 6.4, 8.6, ASPH, 11.3, 13.5], [1, 189, 209, 11.3, 13.5, ASPH, 14, 16.2], [1, 209, 229, 14, 16.2, ASPH, 15, 17.2],
   [1, 243, 252, 13.8, 16, ASPH, 12, 14.5], [1, 252, 294, 12, 14.5, ASPH, 12.9, 14.6], [1, 294, 313, 0, 14.6, ASPH]];
-const KA_RAIL = road(R, { edges: EDGES_R, walks: WALKS_R, lamps: [[56, 12.1, -1], [79.5, 11.6, -1], [106.5, 10, -1], [136.5, 8.4, -1], [192, 10.9, -1], [222, 14.6, -1], [249, 12.2, -1], [274, 12.4, -1], [299, 13, -1]] });
+const KA_RAIL = road(R, { edges: EDGES_R, walks: WALKS_R, lamps: [[56, 12.1, -1], [79.5, 11.6, -1], [106.5, 10, -1], [136.5, 8.4, -1], [192, 10.9, -1], [222, 14.6, -1], [249, 12.2, -1], [274, 12.4, -1], [303, 13, -1]] });
 const EDGES_V = [[20, -4, 3], [51, -4, 3], [52.2, -4, 8.5], [122.4, -3.8, 8.5], [123.6, -3.8, 2.4], [131, -3.7, 2.3], [190, -3.7, 2.2], [207, -3.6, 2.4]];
 const WALKS_V = [[1, 29, 51.6, 8.6, 11, ASPH], [1, 51.6, 123, 0, 11, ASPH], [1, 123, 141.5, 0, 5.3, ASPH], [1, 141.5, 148.3, 0, 5.3, ASPH], [1, 155.5, 199.5, 0, 5.3, ASPH], [-1, 60, 194, 0, 5.7, ASPH]];
 const KA_POND = road(V, { edges: EDGES_V, walks: WALKS_V, lamps: [[62, -4.8, 1], [95, -4.6, 1], [132.5, -4.5, 1], [169.5, -4.5, 1]] });
@@ -133,7 +133,8 @@ function kaWalk(l) {
 /* What is paved besides, laid by the streets level with the ground, the carriageways over it: [axis, the points (s, d), half the width,
    the pattern, the colour]: the strip of setts between the carriageways, the walk through the grass at s 185, the crossing by the roundabout */
 const SETTS = '#79625a', GREY = '#8a867f';
-const PATHS = [[E, [[26.6, 0.6], [215.9, 0.6]], 1.7, SETT, SETTS], [E, [[26.6, 2.6], [41, 1.4]], 2.3, SETT, SETTS], [E, [[219.1, 0.2], [235.2, -1.5]], 2.2, SETT, SETTS], [W, [[185, -1.5], [185, 8.5]], 1.5, FLAT, ASPHALT], [W, [[22.7, -1.5], [22.7, 8.5]], 1.3, FLAT, ASPHALT]];
+const PATHS = [[E, [[26.6, 0.6], [215.9, 0.6]], 1.7, SETT, SETTS], [E, [[26.6, 2.9], [46, 1.4]], 2.9, SETT, SETTS], [E, [[219.1, 0.2], [235.2, -1.6]], 3, SETT, SETTS], [W, [[185, -1.5], [185, 8.5]], 1.5, FLAT, ASPHALT], [W, [[22.7, -1.5], [22.7, 8.5]], 1.3, FLAT, ASPHALT],
+  [E, [[8, -19.2], [48, -19.2]], 5.2, BRICK, GREY], [W, [[77.6, 24.1], [87, 24.1]], 2.8, BRICK, GREY], [V, [[37, 1.6], [22.5, 0.9]], 1.9, FIELD, '#77736c']];   // the square before the school 17, the terrace of the grill 4K, the cobbles in the wedge before the roundabout
 const kaPaths = () => PATHS.map(([X, pts, hw, lay, col]) => ({ cls: 6, pts: pts.flatMap(([s, d]) => X.at(s, d)), hw, lay, col }));
 
 // the crossings: the zebras of both carriageways, over Cietokšņa iela, by the roundabouts
@@ -159,7 +160,23 @@ const TREES = [
 ];
 const KA_TREES = TREES.map(([X, s, d, kind, r, h]) => [...X.at(s, d), kind, r, h]);
 
+/* The small things, where the photographs and the map features of Mapillary show them (src/landmarks/street-things.js). The signs:
+   [axis, s, d, what from the top down, the side of the world their faces look to, degrees from the north] */
+const SIGNS = [[W, 21.2, 16.4, 'walk', 240], [W, 26.6, 7.1, 'walk', 240], [W, 25.6, 0, 'walk', 60], [W, 34.4, -8.9, ['yield', 'ring'], 60], [W, 18.8, 0.3, 'no', 240], [W, 17.6, 7, 'keep', 240], [W, 70.6, 16.4, 'park', 250], [W, 210.5, -9, 'park', 40],
+  [W, 246, 16.3, ['walk', 'main'], 240], [W, 246, 0.4, 'walk', 60], [E, 27.4, 0.3, 'walk', 60], [E, 27.8, 4, ['no', 'keep'], 240], [E, 27, -8.7, ['walk', 'main'], 60], [E, 61, 18.9, 'park', 300], [E, 97, 18.9, 'park', 280], [E, 119, 18.9, 'park', 250],
+  [E, 152.3, -10.3, ['yield', 'one'], 30], [E, 104.5, -10.2, ['yield', 'keep'], 35], [E, 163.5, -9.6, 'no', 164], [E, 178.8, -9.6, 'no', 190], [E, 214.6, 9.9, 'walk', 240], [E, 215.2, 0.8, 'walk', 240], [E, 221, -9.6, 'walk', 60], [E, 220.4, -0.3, 'walk', 60],
+  [E, 236.4, 9.6, ['yield', 'ring'], 240], [E, 233.9, 0.4, 'no', 70], [R, 36.8, -1.8, ['walk', 'ring'], 60], [R, 32.4, 12.4, 'walk', 240], [R, 71.6, -0.8, 'walk', 60], [R, 67.4, 11.9, 'walk', 240], [R, 153.8, -4.8, 'yield', 30], [R, 230, 17.8, 'stop', 150],
+  [R, 216.6, 4, 'keep', 230], [R, 299, 5, 'keep', 230], [R, 297, 13.1, 'main', 230], [R, 317, 13.2, ['walk', 'yield'], 240], [R, 317.2, 5.3, 'walk', 60], [V, 34, -4.8, 'main', 250], [V, 198.5, 6, 'no', 120]];
+const BINS = [[W, 35, -10.2], [W, 80, -10.2], [W, 240, -10.2], [W, 223, 17.6], [W, 27.4, 17.4], [E, 31, 20.8], [E, 198, -10.4], [R, 70.5, -2.9], [R, 169, 9], [V, 97, 11.4], [V, 184, 5.7], [V, 58, -6.3]];
+const CABINETS = [[W, 230, 16, 0.4, 1.2], [E, 57, 21.8, 0.4, 1.2], [E, 182, 21.8, 0.4, 1.2], [E, 35, -14.6, 0.35, 1], [V, 146, 8.6, 0.4, 1.1], [R, 171.5, 9, 0.35, 1]];
+const FLAGPOLES = [[W, 231.5, -14.9], [W, 236, -14.9]], PYLON = [W, 242.6, -15.6];   // of the shop at 15: two flags and the tall white board
+const BOXES = [44, 82.5, 120.5, 159, 197], BOX = [0.77, 1.1, 0.28, 0.55];   // the orange petunias in the strip of setts: s on E; d, half the length and the width, the height
+const TENTS = [[79.7, 24.2], [83.9, 24.2]];   // over the tables of the grill 4K: s, d on W
+// what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
+const kaSolids = () => [...CABINETS.map(([X, s, d, w, h]) => [X, s, d, w, 0.24, h]), ...BINS.map(([X, s, d]) => [X, s, d, 0.05, 0.26, 0.63]), ...BOXES.map(s => [E, s, BOX[0], BOX[1], BOX[2], BOX[3]]), [...PYLON, 0.75, 0.2, 7.5]]
+  .map(([X, s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...X.at(s - k, d), ...X.at(s + k, d), half, h]; });
+
 // the lamps of the streets that cross it do not stand on its carriageways, nor in the grass between (src/world/streets.js)
 const kaNoLamp = (x, z) => near(x, z) && ([[W, -8.2, 15.4], [E, -7.8, 18.2]].some(([X, a, b]) => { const [s, d] = X.along(x, z); return s > 14 && s < X.length - 10 && d > a && d < b; }) || [[R, KA_RAIL], [V, KA_POND]].some(([X, T]) => { const [s, d] = X.along(x, z); return s > 30 && s < X.length - 12 && d > T.kerbAt(-1, s) - 0.3 && d < T.kerbAt(1, s) + 0.3; }));
 
-export { BAY, CROSSINGS, E, HALF, ISLANDS_E, ISLANDS_W, ISLETS, KA_EAST, KA_POND, KA_RAIL, KA_TREES, KA_WEST, R, ROADS, STALLS, STROKES, TREES, V, W, WALKS_E, WALKS_R, WALKS_V, WALKS_W, kaNoLamp, kaPaths, kaStrokes, kaWalk };
+export { BAY, BINS, BOX, BOXES, CABINETS, CROSSINGS, E, FLAGPOLES, HALF, ISLANDS_E, ISLANDS_W, ISLETS, KA_EAST, KA_POND, KA_RAIL, KA_TREES, KA_WEST, PYLON, R, ROADS, SIGNS, STALLS, STROKES, TENTS, TREES, V, W, WALKS_E, WALKS_R, WALKS_V, WALKS_W, kaNoLamp, kaPaths, kaSolids, kaStrokes, kaWalk };
