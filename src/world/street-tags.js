@@ -191,6 +191,19 @@ const TAGS = [
   [1081536195, 1507.2, 511.8, 1389.6, 347.5, { noWalk: true, kerb: true, hw: 4.2, lamps: 1 }],
   [1573155220, 1553.7, 575.5, 1507.2, 511.8, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
   [1081536196, 1642.7, 693.8, 1553.7, 575.5, { walkSide: 1, walk: { verge: 0, hw: 1 }, hw: 4.2, lamps: 1 }],
+  /* Saules iela (Mapillary 2019–2025, the orthophoto of LGIA): the walks lie from the kerb to the walls (walls: src/landmarks/saules-street.mjs
+     says how far); one way from Ģimnāzijas to Viestura iela with cars along the south kerb, a broken line in the middle where it is not */
+  [23747959, -1826, 1652.3, -1807.4, 1618.9, { hw: 4.4, walls: true, centre: true }],
+  [792968075, -1807.4, 1618.9, -1714.9, 1563.5, { walls: true }],
+  [1577554071, -1714.9, 1563.5, -1693.7, 1550.7, { walls: true }],
+  [1577554072, -1693.7, 1550.7, -1675.4, 1539.7, { walls: true }],
+  [693051427, -1675.4, 1539.7, -1482.5, 1422.6, { walls: true, centre: true }],
+  [1297135188, -1361.7, 1348.2, -1282.8, 1301.6, { hw: 3.7, walls: true }],
+  [1297135189, -1282.8, 1301.6, -1249.1, 1281.6, { hw: 3.7, walls: true }],
+  [181677258, -1249.1, 1281.6, -1137.9, 1215.1, { hw: 3.7, walls: true }],
+  [455258135, -1137.9, 1215.1, -1038.8, 1153.2, { hw: 3.7, walls: true, centre: true }],
+  [181677257, -1038.8, 1153.2, -1027.7, 1146.4, { hw: 3.7, walls: true }],
+  [22753710, -723.9, 964.2, -1027.7, 1146.4, { hw: 3.6, walls: true, centre: true }],
   /* Imantas iela (Mapillary 2019–2021, the orthophoto of LGIA): two one-way carriageways of two lanes, grass between kerbs, its lamps
      and the walks after a plan of its own (src/landmarks/imantas-street.mjs) */
   [22735016, -1582.8, 1742.2, -913.7, 1338.7, { lanes: 2, plan: IMANTAS_PLAN }],
@@ -247,6 +260,12 @@ const CROSSINGS_VAL = [
 ].map(p => [...p, true]).concat([
   [484.1, -484.3], [494.8, -473.8], [579.7, -381.3], [592.2, -394.1], [756.4, -211.4], [808.1, -188.1], [856.4, -142], [844, -128], [929.2, -46.5], [1012.1, 32.9],
 ].map(p => [...p, false]));
+// Saules iela and the streets that cross it, the same way (OSM nodes with crossing=marked or a zebra and the orthophoto, December 2026)
+const CROSSINGS_SAU = [
+  [-1810, 1612.9], [-1586.3, 1486.8], [-1579.5, 1482.7], [-1490.3, 1427.3], [-1487.5, 1406.9], [-1356.6, 1345.3], [-1358, 1354.5], [-1366.7, 1339.6], [-1254.5, 1284.8], [-1243.9, 1278.1],
+  [-1246.4, 1286.4], [-1251.9, 1276.9], [-1143.1, 1218.4], [-1132.3, 1211.9], [-1140.6, 1209.9], [-1135.4, 1219.6], [-1044.7, 1156.9], [-1034.3, 1160.7], [-1024, 1153.7], [-1021.9, 1142.9], [-1029.9, 1142],
+  [-955.6, 1095.7], [-947.7, 1108.5],
+].map(p => [...p, true]);
 const near = (x, z, a, b) => Math.abs(x - a) < 1.5 && Math.abs(z - b) < 1.5;
 // the tags of the street line pts (flat x, z pairs), or null
 function streetTags(pts) {
@@ -263,4 +282,4 @@ const CROSSINGS_IMA = [
   [-934.5, 1340.7], [-930, 1348.4], [-931.9, 1331.2], [-924.9, 1320.3], [-919.9, 1350.8], [-910.1, 1344.7], [-916.8, 1320.7],
 ].map(p => [...p, true]).concat([[-1434.1, 1636, false], [-1503.8, 1703.5, false]]);
 
-export { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL, SIGNALS, streetTags };
+export { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_SAU, CROSSINGS_VAL, SIGNALS, streetTags };

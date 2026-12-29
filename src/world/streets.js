@@ -13,6 +13,7 @@ import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
+import { saSplit, saWalk } from '../landmarks/saules-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
 import { imNoLamp, imPaths, imWalk } from '../landmarks/imantas-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
@@ -27,7 +28,7 @@ import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
-import { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_VAL } from './street-tags.js';
+import { CROSSINGS, CROSSINGS_IMA, CROSSINGS_LAT, CROSSINGS_PAR, CROSSINGS_SAU, CROSSINGS_VAL } from './street-tags.js';
 import { findRings, keepTags, ringFillet, tagsOf } from './roundabouts.js';
 import { roundRoads } from './road-curves.mjs';
 import { stillAxis } from './road-still.js';
@@ -286,7 +287,7 @@ const dropZ = (Z, x, z) => { const d = Math.abs(zAlong(Z, x, z)); return d <= KD
    ramp to the road instead of stepping off a ledge the eye does not see. */
 const rampWalk = maker('rampWalk', (Zs, w) => (x, z) => {
   let h = WH;
-  for (const Z of Zs) { const c = Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) - Z.hw, t = c < 0 ? 0 : c > w ? 1 : c / w;
+  for (const Z of Zs) { const c = Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) - Z.hw, u = Z.w || w, t = c < 0 ? 0 : c > u ? 1 : c / u;
     const hz = WH - (CH - dropZ(Z, x, z)) * (1 - t); if (hz < h) h = hz; }
   return h > 0 ? h : 0; });
 
@@ -977,7 +978,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
-    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_IMA];
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_SAU, ...CROSSINGS_IMA];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -1206,6 +1207,9 @@ async function buildLines() {
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
         if (tags && tags.noWalk) { if (tags.kerb) for (const sg of [1, -1]) mark(li, dp, taper ? taper.H.map(h => sg * (h + 0.08)) : sg * (hw + 0.08), 0.12, CURB, 'k'); }   // no sidewalk drawn on either side: OSM maps them apart as footways, or there are none; kerb: grass behind a kerb
+        else if (tags && tags.walls) { const H0 = taper ? taper.H : new Array(dp.length >> 1).fill(hw), [wp, H] = saSplit(dp, H0), m = H.length;   // walls: the walk goes on to the houses, as far as the plan of the street says
+          for (const sg of [1, -1]) { const O = H.map((h, i) => { const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1); return Math.max(h + 0.12, saWalk(wp[2 * i], wp[2 * i + 1], wp[2 * b] - wp[2 * a], wp[2 * b + 1] - wp[2 * a + 1], sg, h)); });
+            walkSlabV(walk, extra, li, wp, sg > 0 ? H.map(h => h + 0.1) : O.map(o => -o), sg > 0 ? O : H.map(h => -h - 0.1), PAVE, je); mark(li, dp, H0.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
         else if (taper) { const H = taper.H; for (const sg of [1, -1]) { if (ws && ws !== sg) continue;
           walkSlabV(walk, extra, li, dp, H.map(h => sg > 0 ? h + 0.1 : -h - 2.7), H.map(h => sg > 0 ? h + 2.7 : -h - 0.1), PAVE, je); mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); } }
         else { if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
@@ -1254,7 +1258,7 @@ async function buildLines() {
     if (cls === 8 || cls === 9) tracks.push({ li, id: l.id, cls, pts, dp, je, gbc: STATE.GBC });   // drawn once all the roads are known
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); }
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
-    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan ? 1.2 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there
+    if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan ? 1.2 : tags?.walls ? 4.4 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there; walls: the walk is wide
     if (railSpan) railUnderpass(extra, railSpan, l);
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
@@ -1343,6 +1347,16 @@ async function buildLines() {
      back to CH over 1.5 m either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
      crossings of the city. A kerb run or a slab edge gets points where the drop starts and ends, so the stones step
      down and the slab slopes where they should (kerbDrop, slabRamp). */
+  /* Where a walk comes round the corner to the street across it and a zebra of that street is by the corner, the walk comes
+     down with the kerb there too: it stood up as a dark ledge over the lowered stones. The zebras of the streets across near
+     the edges E of a slab of street li along the line p, and an edge brought down at them over a walk's width, ACROSS */
+  const ACROSS = 2.6;
+  function zebrasAcross(li, p, E) {
+    let out = null;
+    for (const q of E) ZEB.near(q.x, q.z, KD1 + 1, id => { const Z = ZB[id]; if (!Z || Z.li === li || out && out.has(Z)) return;
+      const j = Math.min(Math.floor(q.s), (p.length >> 1) - 2), dx = p[2 * j + 2] - p[2 * j], dz = p[2 * j + 3] - p[2 * j + 1], c = Math.abs((q.x - Z.x) * -Z.tz + (q.z - Z.z) * Z.tx) - Z.hw;
+      if (c > -0.5 && c < ACROSS && Math.abs(zAlong(Z, q.x, q.z)) < KD1 && Math.abs(Z.tx * dx + Z.tz * dz) < 0.5 * Math.hypot(dx, dz) && sameLevel(sorted[li], sorted[Z.li], q.x, q.z)) (out || (out = new Set())).add(Z); });
+    return out ? [...out].map(({ x, z, tx, tz, hw }) => ({ x, z, tx, tz, hw, w: ACROSS })) : null; }
   // the zebras of street li near the points P ({x, z}); null where there are none
   function zebrasOf(li, P) {
     let near = null;
@@ -1876,11 +1890,13 @@ async function buildLines() {
       q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02), si: Math.min(i, n - 2), s: i, o: Math.abs(oa) });
       q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0), si: Math.min(i, n - 2), s: i, o: Math.abs(ob) });
     }
-    let wH = WH;   // the walk height: WH, or a function of (x, z) down the ramps of the crossings
-    { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw, fr = Math.abs(a0) < Math.abs(b0), q = fr ? q0 : q1, r = slabRamp(S.li, q);   // the ramps of the crossings on the road edge
-      if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) wH = rampWalk(Zs.map(({ x, z, tx, tz, hw }) => ({ x, z, tx, tz, hw })), Math.max(0.5, Math.abs(b0 - a0))); } }
+    let wH = WH, own = [], ownW = 0.5;   // the walk height: WH, or a function of (x, z) down the ramps of the crossings
+    { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw; ownW = Math.max(0.5, Math.abs(b0 - a0)); const fr = Math.abs(a0) < Math.abs(b0), q = fr ? q0 : q1, r = slabRamp(S.li, q);   // the ramps of the crossings on the road edge
+      if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) { own = Zs.map(({ x, z, tx, tz, hw }) => ({ x, z, tx, tz, hw })); wH = rampWalk(own, ownW); } } }
     q0 = unfold(q0, p, S.E); q1 = unfold(q1, p, S.E); if (q0.length < 2 || q1.length < 2) continue;
     for (const [A, B] of slabPieces(S.li, p, q0, q1, clipEdge(S.li, p, q0), clipEdge(S.li, p, q1))) {
+      const across = zebrasAcross(S.li, p, [...A, ...B]);
+      if (across) { const down = rampWalk(across, ACROSS); for (const E of [A, B]) E.forEach((q, k) => { const h = down(q.x, q.z); if (h < q.y) E[k] = { ...q, y: h }; }); }
       let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
       const ar = area2(ring); if (Math.abs(ar) < (S.pri ? 0.02 : 2 * 1.5)) continue;   // a scrap under 1.5 m² left between the cuts
       // a strip never a metre wide: a sliver left between two carriageways running side by side, or between a road and the slab of another street
@@ -1899,7 +1915,7 @@ async function buildLines() {
         if (j === nb - 1 || i < na - 1 && A[i + 1].s <= B[j + 1].s) { tri(i, i + 1, na + j); i++; }
         else { tri(i, na + j + 1, na + j); j++; }
       sides.push({ S, A, B, flip: ar > 0 });
-      walkRing(ring, wH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
+      walkRing(ring, across ? rampWalk([...own, ...across], ownW) : wH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
     }
   }
   for (let i = 0; i < sides.length; i++) {
