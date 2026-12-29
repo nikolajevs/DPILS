@@ -3,7 +3,7 @@ import { KIND, Mesh, PART } from './mesh.mjs';
 import { LOOK as L, bogie, card, person, pole, rail, seat } from './parts.mjs';
 import { Skin, cross, grow, minus, rect, union } from './skin.mjs';
 
-export const GLASS = { c: '#10171c', r: 0.04, k: KIND.glass }, FARGLASS = { c: '#161d23', r: 0.12 };
+export const GLASS = { c: '#10171c', r: 0.04, k: KIND.glass }, FARGLASS = { c: '#161d23', r: 0.12, k: KIND.glass };   // of the light body: opaque, lit at night
 /* A model in the making. far: the light one — no saloon, dark glass, no small pieces. */
 export class Body {
   constructor(spec, far) { this.M = new Mesh(); this.G = new Mesh(); this.S = new Skin(spec); this.far = far; this.both = []; this.right = []; this.left = []; this.doors = []; this.holes = { [-1]: [], 1: [] }; }

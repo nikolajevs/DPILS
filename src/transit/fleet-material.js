@@ -37,6 +37,7 @@ const VERT_MAIN = `#include <beginnormal_vertex>
   vec3 fleetP = position; fleetMove(fleetP, objectNormal);
   vFs = _surf; vFuv = uv; vFi = iB; vFc = vec4(pow(color.rgb, vec3(2.2)), color.a);
   if (_surf.w > 0.5 && _surf.z < 7.5) vFc.rgb = pow(uLivery[int(iA.w + 0.5) * 4 + int(_surf.w + 0.5) - 1], vec3(2.2));
+  if (_surf.z > 11.5 && _surf.z < 12.5) vFc.a = abs(normal.z) > 0.5 ? 0.2 : 1.0;   // a pane of the light body: at night the saloon shines through those of its sides
 `;
 /* the body. After the colour: what stands on the boards and the plates; before the end: what shines */
 const COLOUR = `#include <map_fragment>
@@ -50,7 +51,7 @@ const COLOUR = `#include <map_fragment>
     vec2 q = kind < 9.5 ? vec2((cell.x + vFuv.x) / 16.0, 0.5 - (cell.y + 1.0 - vFuv.y) / 16.0) : vec2((cell.x + vFuv.x) / 4.0, 1.0 - (cell.y + 1.0 - vFuv.y) / 8.0);
     vec4 ink = texture2D(uDecals, q); if (ink.a < 0.45) discard; diffuseColor.rgb = pow(ink.rgb / max(ink.a, 0.01), vec3(2.2)) * vFc.rgb;
   }
-  bool inside = kind > 5.5 && kind < 7.5;
+  bool inside = kind > 5.5 && kind < 7.5; if (kind > 11.5 && kind < 12.5) diffuseColor.rgb = vFc.rgb;
 `;
 const ROUGH = `#include <roughnessmap_fragment>
   roughnessFactor = vFs.x / 255.0;`, METAL = `#include <metalnessmap_fragment>
@@ -68,6 +69,7 @@ const SHINE = `#include <emissivemap_fragment>
     else if (kind > 3.5 && kind < 4.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.5), 2.0) > 0.5 ? 3.0 * blink : 0.0);
     else if (kind > 4.5 && kind < 5.5) shine = vec3(1.0, 0.42, 0.03) * (mod(floor(l * 0.25), 2.0) > 0.5 ? 3.0 * blink : 0.0);
     else if (kind > 10.5 && kind < 11.5) shine = vec3(0.95, 0.98, 1.0) * (1.1 + 1.4 * n);
+    else if (kind > 11.5 && kind < 12.5) shine = vec3(1.0, 0.9, 0.74) * 0.2 * fAO * n;
     else if (kind > 12.5) shine = vec3(0.12, 0.4, 0.55) * (0.35 + 0.4 * n);
     totalEmissiveRadiance = shine; }
 `;
