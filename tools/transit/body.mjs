@@ -79,14 +79,15 @@ export class Body {
   /* a sign on the front (or the back) with its middle at (x, y): stuck on the skin; or, o < 0, a flat board that far
      behind the glass */
   tag(look0, id, x, y, hw, hh, { back = false, o = 0.012 } = {}) {
-    if (this.far) return this; const S = this.S, E = back ? S.R : S.F, d = back ? -1 : 1, look = { ...look0, s: id }, P = (px, py, off) => { const h = S.hy(py), u = S.ux(Math.min(Math.abs(px), S.half(h) * 0.995), h, E), a = S.at(u, h), n = S.normal(u, h); return [px, py + n[1] * off, a[2] + n[2] * off]; };
+    if (this.far) { if (look0.k !== KIND.board) return this; o = 0.035; }   // the light body: its boards alone, over the dark panes
+    const S = this.S, E = back ? S.R : S.F, d = back ? -1 : 1, look = { ...look0, s: id }, P = (px, py, off) => { const h = S.hy(py), u = S.ux(Math.min(Math.abs(px), S.half(h) * 0.995), h, E), a = S.at(u, h), n = S.normal(u, h); return [px, py + n[1] * off, a[2] + n[2] * off]; };
     if (o < 0) { const e = [-1, 1].map(k => { const a = P(Math.abs(x) + hw, y + k * hh, 0)[2], b = P(0, y + k * hh, 0)[2]; return (d > 0 ? Math.min(a, b) : Math.max(a, b)) + d * o; }), z = [e[0], e[1]]; this.M.flat([[x - d * hw, y - hh, z[0]], [x + d * hw, y - hh, z[0]], [x + d * hw, y + hh, z[1]], [x - d * hw, y + hh, z[1]]], look, [[0, 0], [1, 0], [1, 1], [0, 1]]); return this; }
-    const n = Math.max(2, Math.round(hw / 0.06)), m = Math.ceil(hh / 0.04), X = t => x + d * hw * (2 * t - 1), Y = t => y + hh * (2 * t - 1);
+    const n = this.far ? 4 : Math.max(2, Math.round(hw / 0.06)), m = this.far ? 1 : Math.ceil(hh / 0.04), X = t => x + d * hw * (2 * t - 1), Y = t => y + hh * (2 * t - 1);
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i / n, b = (i + 1) / n, c = j / m, e = (j + 1) / m; this.M.flat([P(X(a), Y(c), o), P(X(b), Y(c), o), P(X(b), Y(e), o), P(X(a), Y(e), o)], look, [[a, c], [b, c], [b, e], [a, e]]); }
     return this;
   }
   // a sign on the side s (−1 the right): its middle at (z, y)
-  plate(look, id, z, y, hw, hh, s = -1, o = 0.004) { if (!this.far) card(this.M, look, [s * (this.S.half(this.S.hy(y)) + o), y, z], hw, hh, s < 0 ? '-x' : '+x', id); return this; }
+  plate(look, id, z, y, hw, hh, s = -1, o = 0.004) { const lit = look.k === KIND.board; if (!this.far || lit) card(this.M, look, [s * (this.S.half(this.S.hy(y)) + (this.far ? 0.02 : o)), y, z], hw, hh, s < 0 ? '-x' : '+x', id); return this; }
   bogies(zs, o = {}) { for (const z of zs) bogie(this.M, z, this.far ? { low: true, seg: 9, ...o } : o); if (this.far) this.M.box(L.under, [0, 0.42, 0], [2.0, 0.3, this.S.L * 1.7]); return this; }
   // the cut in the skirt over a bogie or a wheel, its middle at z, w wide, up to y
   arch(z, w, y, r = 0.12, side = '') { return this.add(this.S.side([[z - w / 2 - 0.1, -1], [z + w / 2 + 0.1, -1], [z + w / 2, y, r], [z - w / 2, y, r]]), this.far ? L.under : null, {}, side); }

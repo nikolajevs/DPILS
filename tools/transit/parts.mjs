@@ -92,7 +92,7 @@ export function wiper(M, S, a, b, blade, E = S.F) {
   const n = 5, P = []; for (let i = 0; i <= n; i++) P.push(on([blade[0][0] + (blade[1][0] - blade[0][0]) * i / n, blade[0][1] + (blade[1][1] - blade[0][1]) * i / n], 0.018)); M.tube(L.matt, P, 0.011, 4); M.box(L.matt, on(a, 0.012), [0.05, 0.05, 0.05], 0.012);
 }
 /* the half-pantograph: its foot on the roof at (z, y), up to the wire at top; its knee points along dir (1 forwards) */
-export function pantograph(M, z, y, { look, dir = 1, top = 5.8, lower = 1.5, wide = 0.72 } = {}) {
+export function pantograph(M, z, y, { look, dir = 1, top = 5.7, lower = 1.5, wide = 0.72 } = {}) {
   const foot = z, kn = [z + dir * lower * 0.72, y + 0.18 + lower * 0.69], head = [z - dir * 0.05, top - 0.05];
   M.box(L.under, [0, y + 0.06, z], [1.05, 0.05, 0.9], 0.01); for (const x of [-0.45, 0.45]) for (const e of [-0.36, 0.36]) M.tube({ c: '#7c3b24', r: 0.35 }, [[x, y - 0.06, z + e], [x, y + 0.05, z + e]], 0.045, 8);
   for (const x of [-0.45, 0.45]) M.tube(look, [[x, y + 0.11, z - 0.42], [x, y + 0.11, z + 0.42]], 0.028, 6);

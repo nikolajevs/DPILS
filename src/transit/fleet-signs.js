@@ -37,6 +37,6 @@ function signSheet() {
 function paintSigns(U, THREE, rows = [['3', 'Stropi'], ['1', 'Butļerova iela'], ['8', 'Esplanāde – Cietoksnis']]) {
   const b = new THREE.DataTexture(boardSheet(rows), 160, 16 * ROWS, THREE.RedFormat); b.minFilter = THREE.LinearFilter; b.magFilter = THREE.LinearFilter; b.needsUpdate = true;
   const d = new THREE.CanvasTexture(signSheet()); d.anisotropy = 4; d.generateMipmaps = true; d.minFilter = THREE.LinearMipmapLinearFilter;
-  U.uBoards.value = b; U.uDecals.value = d; U.uLivery.value = Array.from({ length: LIVERIES * 4 }, (_, i) => new THREE.Color(LIVERY[i >> 2] ? LIVERY[i >> 2][i & 3] : '#888888'));
+  U.uBoards.value = b; U.uDecals.value = d; U.uLivery.value = Array.from({ length: LIVERIES * 4 }, (_, i) => { const n = parseInt((LIVERY[i >> 2] ? LIVERY[i >> 2][i & 3] : '#888888').slice(1), 16); return new THREE.Vector3(n >> 16, n >> 8 & 255, n & 255).divideScalar(255); });   // as written: the shader makes them linear
 }
 export { DECAL, paintSigns };

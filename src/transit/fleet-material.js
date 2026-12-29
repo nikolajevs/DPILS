@@ -6,7 +6,7 @@
    drawn along behind another, 16 the red ones off: another follows it), its seed.
    The kinds and the parts are those of tools/transit/mesh.mjs. Nothing of the city is imported here: the same patch
    dresses the models on the page and in the viewer of the tool. */
-const LIVERIES = 12, ROWS = 128;   // liveries of up to four colours; rows of the boards
+const LIVERIES = 16, ROWS = 192;   // liveries of up to four colours; rows of the boards
 const HEAD = `
 attribute vec4 color; attribute vec4 _surf; attribute vec4 _part; attribute vec4 iA; attribute vec4 iB;
 uniform vec3 uLivery[${LIVERIES * 4}];
@@ -36,7 +36,7 @@ uniform float uFleetLamp; uniform float uFleetTime; uniform mediump sampler2D uB
 const VERT_MAIN = `#include <beginnormal_vertex>
   vec3 fleetP = position; fleetMove(fleetP, objectNormal);
   vFs = _surf; vFuv = uv; vFi = iB; vFc = vec4(pow(color.rgb, vec3(2.2)), color.a);
-  if (_surf.w > 0.5 && _surf.z < 7.5) vFc.rgb = uLivery[int(iA.w + 0.5) * 4 + int(_surf.w + 0.5) - 1];
+  if (_surf.w > 0.5 && _surf.z < 7.5) vFc.rgb = pow(uLivery[int(iA.w + 0.5) * 4 + int(_surf.w + 0.5) - 1], vec3(2.2));
 `;
 /* the body. After the colour: what stands on the boards and the plates; before the end: what shines */
 const COLOUR = `#include <map_fragment>
@@ -61,7 +61,7 @@ const LIGHT = `#include <lights_fragment_end>
 `;
 const SHINE = `#include <emissivemap_fragment>
   { float n = uFleetLamp, blink = step(0.5, fract(uFleetTime * 1.4)), l = vFi.z;
-    if (inside) shine = kind > 6.5 ? vec3(1.0, 0.97, 0.9) * (0.12 + 1.5 * n) : vFc.rgb * vec3(1.0, 0.95, 0.86) * mix(0.35, 1.0, fAO) * (0.02 + 0.6 * n);
+    if (inside) shine = kind > 6.5 ? vec3(1.0, 0.97, 0.9) * (0.12 + 1.1 * n) : vFc.rgb * vec3(1.0, 0.95, 0.86) * mix(0.3, 1.0, fAO) * (0.02 + 0.3 * n);
     else if (kind > 0.5 && kind < 1.5) shine = vec3(1.0, 0.96, 0.88) * (0.9 + 5.0 * n) * (mod(floor(l * 0.125), 2.0) > 0.5 ? 0.02 : 1.0);
     else if (kind > 1.5 && kind < 2.5) shine = vec3(1.0, 0.05, 0.03) * (l > 15.5 ? 0.02 : 0.12 + 1.3 * n);
     else if (kind > 2.5 && kind < 3.5) shine = vec3(1.0, 0.05, 0.03) * (mod(l, 2.0) > 0.5 ? 2.6 : 0.02 + 0.3 * n);

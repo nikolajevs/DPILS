@@ -49,6 +49,7 @@ export function t911(far) {
   B.add(S.face([[0, 2.98], [0.42, 2.98, 0.04], [0.36, 3.03, 0.02], [0, 3.03]]), L.matt);
   B.skin(0.36, 2.55, { to: 9 });
   B.cab({ z0: 5.25, z1: 7.2, floor: 0.62, y1: 2.5, dash: [6.95, 1.18, 0.62], seat: [0, 6.0], wall: 0.42 });
+  B.tag(L.led, 0, 0, 2.5, 0.68, 0.1, { o: -0.05 }).tag(L.led, 2, 0, 2.5, 0.18, 0.09, { back: true, o: -0.05 });
   if (far) { roofFar(B, [[0, 3.32, 0.3, 1.5, 0.25, 7.5]]); B.bogies([3.05, -4.3]); pantograph3(M, 1.0, 3.3, '#b3201f'); return B; }
   // the saloon: the floor low, the seats two and one
   B.saloon(-7.9, 5.2, 0.36, 2.5).well(3.05, 2.4, 0.36, 0.72, 0.6).well(-4.3, 2.5, 0.36, 0.72, 0.6);
@@ -59,16 +60,16 @@ export function t911(far) {
   // the mirrors, the wipers, the boards, the numbers
   both(s => mirror(M, [[s * 1.12, 2.62, 6.95], [s * 1.3, 2.72, 7.25], [s * 1.5, 2.66, 7.5], [s * 1.56, 2.45, 7.55]], [0.2, 0.4, 0.1]));
   wiper(M, S, [0.06, 1.34], [0.4, 2.0], [[0.3, 1.55], [0.52, 2.42]]);
-  B.tag(L.led, 0, 0, 2.5, 0.68, 0.1, { o: -0.05 }).tag(L.number, 0, -0.6, 1.5, 0.17, 0.08).tag(L.number, 0, 0.6, 1.44, 0.17, 0.08, { back: true }).tag(L.led, 2, 0, 2.5, 0.18, 0.09, { back: true, o: -0.05 });
+  B.tag(L.number, 0, -0.6, 1.5, 0.17, 0.08).tag(L.number, 0, 0.6, 1.44, 0.17, 0.08, { back: true });
   B.plate(L.led, 1, -1.65, 2.33, 0.4, 0.07, -1, -0.045).plate(L.number, 0, -1.67, 1.3, 0.13, 0.05).plate(L.number, 0, -2.0, 1.3, 0.13, 0.05, 1);
   // the roof
   unit(M, { c: '#4b5054', r: 0.7 }, [0, 3.3, -3.4], [1.5, 0.28, 2.1], { louvre: 3 }); unit(M, { c: '#5d6367', r: 0.6 }, [0, 3.3, -6.2], [1.5, 0.2, 1.9], { fans: 2 }); unit(M, { c: '#686e72', r: 0.6 }, [0, 3.3, 3.6], [1.3, 0.16, 1.4], { fans: 2 }); M.box(L.under, [0, 3.36, -1.5], [0.5, 0.08, 1.2], 0.02);
-  pantograph(M, 1.0, 3.34, { look: { c: '#b3201f', r: 0.4 }, dir: 1, top: 5.8 });
+  pantograph(M, 1.0, 3.34, { look: { c: '#b3201f', r: 0.4 }, dir: 1, top: 5.7 });
   M.ball(L.chrome, [1.22, 2.86, 5.1], [0.03, 0.035, 0.035], 8, 6); M.ball(L.chrome, [-1.22, 2.86, 5.1], [0.03, 0.035, 0.035], 8, 6);
   return B;
 }
 const roofFar = (B, l) => { for (const [x, y, h, w, , len, z = -1] of l) B.M.box({ c: '#5d6367', r: 0.7 }, [x, y + h / 2, z], [w, h, len], 0, '-y'); };
-function pantograph3(M, z, y, c, { dir = 1, top = 5.8 } = {}) { const k = { c, r: 0.5 }, kz = z + dir * 1.08, ky = y + 1.2; M.tube(k, [[0, y, z], [0, ky, kz]], 0.07, 4, { cap: false }); for (const s of [-1, 1]) M.tube(k, [[s * 0.1, ky, kz], [s * 0.3, top - 0.08, z]], 0.035, 3, { cap: false }); for (const e of [-0.17, 0.17]) M.tube(L.matt, [[-0.9, top - 0.18, z + e], [-0.62, top, z + e], [0.62, top, z + e], [0.9, top - 0.18, z + e]], 0.025, 3, { cap: false }); }
+function pantograph3(M, z, y, c, { dir = 1, top = 5.7 } = {}) { const k = { c, r: 0.5 }, kz = z + dir * 1.08, ky = y + 1.2; M.tube(k, [[0, y, z], [0, ky, kz]], 0.07, 4, { cap: false }); for (const s of [-1, 1]) M.tube(k, [[s * 0.1, ky, kz], [s * 0.3, top - 0.08, z]], 0.035, 3, { cap: false }); for (const e of [-0.17, 0.17]) M.tube(L.matt, [[-0.9, top - 0.18, z + e], [-0.62, top, z + e], [0.62, top, z + e], [0.9, top - 0.18, z + e]], 0.025, 3, { cap: false }); }
 
 /* ---- EVO1: black over the front and the roof, the yellow line that runs round the red ---- */
 export function evo1(far) {
@@ -110,7 +111,7 @@ export function evo1(far) {
   if (!far) { wiper(M, S, [0.0, 1.22], [0.45, 1.9], [[0.16, 1.42], [0.74, 2.0]]); wiper(M, S, [0.05, 1.22], [0.5, 1.86], [[0.22, 1.4], [0.79, 1.96]]); }
   for (const s of [-1, 1]) B.plate(L.decal, 0, s < 0 ? 3.3 : 4.1, 0.98, 0.42, 0.105, s).plate(L.decal, 0, s < 0 ? -5.7 : -6.4, 0.98, 0.42, 0.105, s); B.plate(L.number, 0, -1.08, 1.3, 0.17, 0.08).plate(L.number, 0, -1.2, 1.24, 0.15, 0.07, 1).plate(L.led, 1, 1.75, 2.2, 0.42, 0.07, -1, -0.045);
   const G = { c: '#585d60', r: 0.75 }; unit(M, G, [0, 3.22, 1.2], [1.4, 0.16, 1.2], { fans: 2 }); unit(M, G, [0, 3.22, -0.6], [1.5, 0.2, 1.7], { louvre: 2 }); unit(M, G, [0, 3.22, -2.7], [1.5, 0.22, 1.7], { louvre: 2, fans: 2 }); unit(M, G, [0, 3.22, -4.8], [1.4, 0.16, 1.5], { fans: 2 });
-  pantograph(M, 3.2, 3.24, { look: { c: '#e08f14', r: 0.4 }, top: 5.8 }); return B;
+  pantograph(M, 3.2, 3.24, { look: { c: '#e08f14', r: 0.4 }, top: 5.7 }); return B;
 }
 /* ---- Tatra T3D of Schwerin, 1970s–80s: blue with white, three folding doors; they run in pairs ---- */
 export function t3(far) {
@@ -149,7 +150,7 @@ export function t3(far) {
   B.bogies([3.2, -3.2], { r: 0.35, wb: 1.9 }); M.box(L.under, [0, 0.62, 0], [1.9, 0.5, 3.6], 0.02); B.plane(0.84, -6.6, 6.6, L.under, -1); M.box(L.under, [0, 0.6, 5.7], [1.7, 0.4, 1.4]); M.box(L.under, [0, 0.6, -5.7], [1.7, 0.4, 1.4]);
   for (const [a, b] of [[-7.62, -6.6], [6.4, 7.12]]) { M.box(L.iron, [0, 0.46, (a + b) / 2], [0.14, 0.14, b - a], 0.02); M.box(L.iron, [0, 0.46, a < 0 ? a : b], [0.26, 0.2, 0.1], 0.02); }
   for (const s of [-1, 1]) mirror(M, [[s * 1.16, 2.3, 5.95], [s * 1.36, 2.36, 6.15], [s * 1.42, 2.28, 6.2]], [0.17, 0.34, 0.07]); wiper(M, S, [-0.45, 1.56], [-0.1, 2.05], [[-0.3, 1.72], [0.02, 2.24]]); wiper(M, S, [0.5, 1.56], [0.2, 2.05], [[0.36, 1.72], [0.08, 2.24]]);
-  unit(M, { c: '#d9dcda', r: 0.6 }, [0, 3.0, -1.4], [1.0, 0.16, 2.6], { louvre: 1 }); unit(M, { c: '#d9dcda', r: 0.6 }, [-0.85, 2.82, 0], [0.4, 0.22, 1.2], { e: 0.05 }); unit(M, { c: '#d9dcda', r: 0.6 }, [0, 3.0, 4.2], [0.6, 0.12, 0.8]); M.ball({ c: '#e07a12', r: 0.2 }, [0.0, 3.1, 5.1], [0.07, 0.09, 0.07], 8, 5); pantograph(M, 1.7, 3.05, { look: P, top: 5.8, lower: 1.65 }); return B;
+  unit(M, { c: '#d9dcda', r: 0.6 }, [0, 3.0, -1.4], [1.0, 0.16, 2.6], { louvre: 1 }); unit(M, { c: '#d9dcda', r: 0.6 }, [-0.85, 2.82, 0], [0.4, 0.22, 1.2], { e: 0.05 }); unit(M, { c: '#d9dcda', r: 0.6 }, [0, 3.0, 4.2], [0.6, 0.12, 0.8]); M.ball({ c: '#e07a12', r: 0.2 }, [0.0, 3.1, 5.1], [0.07, 0.09, 0.07], 8, 5); pantograph(M, 1.7, 3.05, { look: P, top: 5.7, lower: 1.65 }); return B;
 }
 /* ---- the cars of Ust-Katav: 71-623-02, and the three sections of 71-631 with the same cab ----
    u.a — the front section (with the cab), u.z — the tail; a section that ends in a joint is cut off flat there */
@@ -218,7 +219,7 @@ export function t623(far) {
   B.seats([[4.4, 0, 0.92, 0.47, -0.92], [3.6, 0, 0.92, 0.47, -0.92], [2.75, 0, 0.92, 0.47, -0.92], [1.6, 0, 0.92, 0.47], [0.2, 0, 0.92, 0.47, -0.92], [-1.2, 0, 0.92], [-3.0, 0, 0.92, 0.47, -0.92], [-3.85, 0, 0.92, 0.47, -0.92], [-4.7, 0, 0.92, 0.47, -0.92], [-5.6, 0, 0.92, 0.47, -0.92]], 0.36, { cloth: '#39528f', shell: '#3b4046' });
   B.stand([[0.1, 1.5, 1.5], [-0.3, 1.9, 0.4], [-0.1, -1.4, -1.5], [0.2, -6.9, 0.3], [-0.25, 5.1, 0.2]], 0.36);
   B.plate(L.green, 1, 3.3, 2.32, 0.42, 0.07, -1, -0.045).plate(L.number, 0, -0.05, 1.16, 0.15, 0.06).plate(L.number, 0, -0.05, 1.16, 0.15, 0.06, 1);
-  pantograph(M, 2.9, 3.1, { look: { c: '#a81e1c', r: 0.45 }, top: 5.8 }); const G = c => ({ c, r: 0.75 });
+  pantograph(M, 2.9, 3.1, { look: { c: '#a81e1c', r: 0.45 }, top: 5.7 }); const G = c => ({ c, r: 0.75 });
   unit(M, G('#3a3e41'), [0, 3.07, 0.9], [1.4, 0.26, 1.5], { louvre: 3 }); unit(M, G('#4a4f52'), [0.2, 3.07, -0.8], [1.1, 0.34, 1.3], { louvre: 3 }); unit(M, G('#2f3335'), [0, 3.07, -2.6], [1.5, 0.3, 1.9], { fans: 2 }); unit(M, G('#55595c'), [-0.1, 3.07, -4.5], [1.2, 0.24, 1.3], { louvre: 2 });
   for (const s of [-1, 1]) M.tube(L.under, [[s * 0.82, 3.13, 2.2], [s * 0.86, 3.14, -1], [s * 0.82, 3.13, -5.6]], 0.03, 5); M.tube(L.under, [[0.3, 3.3, 2.4], [0.35, 3.24, 1.7], [0.2, 3.3, 1.5]], 0.025, 5, { soft: 3 });
   return B;
@@ -229,7 +230,7 @@ export function t631a(far) {
   if (far) { joint(B, -5.6, -5.96); pantograph3(M, -1.5, 3.4, '#a81e1c'); return B; } bellows(M, PRF631, -5.6, -5.96, 4, 0.36);
   B.seats([[1.9, 0, 0.92, 0.47, -0.92], [1.05, 0, 0.92, 0.47, -0.92], [0.2, 0, 0.92, 0.47, -0.92], [-0.9, 0, 0.92, 0.47], [-2.4, 0, 0.92, 0.47, -0.92], [-3.3, 0, 0.92, 0.47, -0.92], [-4.2, 0, 0.92, 0.47, -0.92]], 0.36, { cloth: '#39528f', shell: '#3b4046' });
   B.stand([[0, -1.3, -1.4], [-0.25, 2.8, 0.2], [0.1, -5.0, 2.8]], 0.36); B.plate(L.green, 1, 1.0, 2.36, 0.42, 0.07, -1, -0.045).plate(L.number, 0, -2.8, 1.18, 0.15, 0.06).plate(L.number, 0, -2.8, 1.18, 0.15, 0.06, 1);
-  pantograph(M, -1.5, 3.4, { look: { c: '#a81e1c', r: 0.45 }, top: 5.8 }); unit(M, { c: '#4a4f52', r: 0.7 }, [0, 3.38, 2.0], [1.3, 0.12, 1.6], { fans: 2 }); unit(M, { c: '#4a4f52', r: 0.7 }, [0, 3.38, -4.0], [1.3, 0.1, 1.4], { fans: 1 }); return B;
+  pantograph(M, -1.5, 3.4, { look: { c: '#a81e1c', r: 0.45 }, top: 5.7 }); unit(M, { c: '#4a4f52', r: 0.7 }, [0, 3.38, 2.0], [1.3, 0.12, 1.6], { fans: 2 }); unit(M, { c: '#4a4f52', r: 0.7 }, [0, 3.38, -4.0], [1.3, 0.1, 1.4], { fans: 1 }); return B;
 }
 export function t631b(far) {
   const B = ukvz(far, { H: 2.5, art: true, bog: [0], win: { r: FIVE(-2.38, 2.38, 3), l: FIVE(-2.38, 2.38, 3) } }); if (far) return B;

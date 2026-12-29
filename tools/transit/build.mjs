@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /* Builds the models of the public transport: models/transit/<name>.glb. See docs/city-streets.md «Модели транспорта».
      npm i --no-save clipper-lib three-mesh-bvh @gltf-transform/core @gltf-transform/extensions meshoptimizer
-     node tools/transit/build.mjs [name …]      (all of them by default; OUT=<folder> puts them elsewhere)
+     node tools/transit/build.mjs [name …]      (all of them by default, about 2 minutes; OUT=<folder> puts them
+                                                 elsewhere, FAST=1 leaves the shading out, for a draft)
    A file holds the meshes near (the body with all its saloon) and glass (its panes); far.glb the light models of all of
-   them, each under its name (written when all are built; FAR=1 gives each a file of its own, for the viewer): the colour's
+   them, each under its name (the name `far` builds it alone; FAR=1 gives each a file of its own too, for the viewer): the colour's
    fourth byte is how much of the sky a vertex sees (worked out here with rays), _SURF the look (roughness, metalness,
    KIND, the slot of the livery), _PART the moving part it belongs to (PART of mesh.mjs, src/transit/fleet-material.js). */
 import fs from 'node:fs';
@@ -66,10 +67,10 @@ async function write(file, meshes) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true }); await io.write(file, doc);
 }
-const FAR = {}, ask = process.argv.slice(2), names = ask.length ? ask : Object.keys(MODELS);
+const ask = process.argv.slice(2), all = Object.keys(MODELS), names = ask.length ? ask.filter(n => n !== 'far') : all, far = !ask.length || ask.includes('far');
+const bake = (n, f) => { const B = MODELS[n](f); if (!process.env.FAST) openness(B.M); return B; }, kb = f => (fs.statSync(path.join(OUT, f)).size / 1024).toFixed(0) + ' KB';
 for (const n of names) {
-  const t = performance.now(), near = MODELS[n](false), far = MODELS[n](true); if (!process.env.FAST) for (const b of [near, far]) openness(b.M);
-  FAR[n] = far.M; await write(path.join(OUT, n + '.glb'), { near: near.M, glass: near.G }); if (process.env.FAR) await write(path.join(OUT, 'far', n + '.glb'), { far: far.M });
-  console.log(`${n}: near ${near.M.tris} + glass ${near.G.tris}, far ${far.M.tris} triangles, ${(fs.statSync(path.join(OUT, n + '.glb')).size / 1024).toFixed(0)} KB, ${((performance.now() - t) / 1000).toFixed(1)} s`);
+  const t = performance.now(), B = bake(n, false); await write(path.join(OUT, n + '.glb'), { near: B.M, glass: B.G }); if (process.env.FAR) await write(path.join(OUT, 'far', n + '.glb'), { far: bake(n, true).M });
+  console.log(`${n}: ${B.M.tris} triangles and ${B.G.tris} of glass, ${kb(n + '.glb')}, ${((performance.now() - t) / 1000).toFixed(1)} s`);
 }
-if (!ask.length) await write(path.join(OUT, 'far.glb'), FAR);   // the light models all in one file
+if (far) { const M = Object.fromEntries(all.map(n => [n, bake(n, true).M])); await write(path.join(OUT, 'far.glb'), M); console.log('far: ' + all.map(n => n + ' ' + M[n].tris).join(', ') + ' triangles, ' + kb('far.glb')); }
