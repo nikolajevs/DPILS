@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | chatbox/asphalt-pull-01a2c2cb | Отклик на газ и разгон на асфальте с DSC и в дрифте | server/vehicles.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
