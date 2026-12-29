@@ -360,7 +360,7 @@ uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
 uniform vec4 uHaze; uniform vec2 uHazeZT;
-uniform vec3 uFilm; uniform float uSat; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
+uniform vec3 uFilm; uniform float uSat; uniform float uLeaf; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
 varying vec2 vUv;
 ${FILM_GLSL}${GRADE_GLSL}
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -457,7 +457,7 @@ void main() {
     col += uRayC * (phase * path * scattered);
   }
   vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
-  col = toScreen(grade(film(col, uFilm), uShade, uLight, uSat));
+  col = toScreen(grade(film(col, uFilm), uShade, uLight, uSat, uLeaf));
   col += (h12(gl_FragCoord.xy + uSeed) - 0.5) * (2.0 / 255.0);
   gl_FragColor = vec4(col, mix(1.0, dot(clamp(col, 0.0, 1.0), vec3(0.299, 0.587, 0.114)), uLuma));   // the brightness for the last pass
 }`;
@@ -481,7 +481,7 @@ if (POST) {
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
-    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
+    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
   if (TOUCH) matUpscale = fsMat(UPSCALE_FRAG, { tSrc: t(), uPx: v2() });
 }
@@ -588,7 +588,7 @@ function renderFrame() {
   const u = matFinal.uniforms;
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tGlow.value = PP.bl[0].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
-  filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;
+  filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uLeaf.value = T.leaf; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;
   // the hot air over a fire: seen within 60 m, weaker with the distance
   u.uHaze.value.w = 0;
   if (HAZE.k > 0.02 && !reduceMotion) {

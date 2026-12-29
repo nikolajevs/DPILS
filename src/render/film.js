@@ -1,7 +1,7 @@
 /* ---------- the film: from the light of the scene to the colours of the screen ----------
    Used by the last passes of src/render/post.js, and by the materials themselves where the scene is drawn straight to
    the screen (src/render/renderer.js: no float render targets). The numbers of a time of day — the contrast, the
-   saturation, the tints of the shade and of the light — are in its key (src/render/lighting.js).
+   saturation, the hold of the greens, the tints of the shade and of the light — are in its key (src/render/lighting.js).
 
    The curve: every channel x goes to xⁿ / (xⁿ + k), with k chosen so that the mid grey of the scene (0.18) stays the mid
    grey of the picture, whatever the contrast n is, and scaled so that WHITE is white. The ACES fit it replaced has the
@@ -23,15 +23,19 @@ const filmOf = (n, out) => { const k = Math.pow(0.18, n) * (0.82 / 0.18); out.x 
 
 /* The grade over the curve, in the linear light of the screen: the shade takes one tint, the light another (both keep
    the brightness), then the colours gain saturation — the pale ones more than those already full, so the plaster and
-   the sky open up while grass and signs do not turn to neon. */
+   the sky open up while grass and signs do not turn to neon. The strong contrast of the day (its curve goes by the
+   channels) drives the sunlit grass and leaves to an acid yellow: leaf takes this share of the red out of the greens
+   and yellow-greens, and three such shares of their gain of saturation. */
 const GRADE_GLSL = `
-vec3 grade(vec3 c, vec3 shade, vec3 light, float sat) {
+vec3 grade(vec3 c, vec3 shade, vec3 light, float sat, float leaf) {
   const vec3 Y = vec3(0.2126, 0.7152, 0.0722);
   float y = dot(c, Y);
   c *= mix(shade, light, smoothstep(0.02, 0.55, y));
   c *= y / max(dot(c, Y), 1e-5);
+  float green = leaf * smoothstep(0.7, 1.1, c.g / max(c.r, 1e-4)) * smoothstep(0.15, 0.6, 1.0 - c.b / max(c.g, 1e-4));
+  c.r *= 1.0 - green;
   float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), full = (hi - lo) / max(hi, 1e-4);
-  return clamp(mix(vec3(y), c, 1.0 + (sat - 1.0) * (1.4 - full)), 0.0, 1.0);
+  return clamp(mix(vec3(dot(c, Y)), c, 1.0 + (sat - 1.0) * (1.2 - full) * (1.0 - 3.0 * green)), 0.0, 1.0);
 }`;
 
 /* The glow of the lens. The first pass takes the scene to a quarter of its size (each of the four taps averages 2 × 2
