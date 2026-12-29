@@ -210,6 +210,20 @@ const TAGS = [
   [519060580, -1371.4, 1605.1, -1589.8, 1737.1, { lanes: 2, plan: IMANTAS_PLAN }],
   [22735015, -928.3, 1336.7, -1371.4, 1605.1, { lanes: 2, plan: IMANTAS_PLAN }],
   [551382819, -918.6, 1330.4, -928.3, 1336.7, { lanes: 2, plan: IMANTAS_PLAN }],
+  /* Krišjāņa Valdemāra iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): between Vienības iela and the
+     park a strip of the old cobbles lies at each kerb, beside the asphalt (strip, of the half width hw), the trees stand in
+     it, and the walks reach from the kerb to the walls: of asphalt, or of pavers (lay, the pattern of src/core/paving.js)
+     on the side it is said for, right or left of the way. By Teātra iela the north-west walk lies behind grass. The plan of the
+     street: src/landmarks/valdemara-street.mjs */
+  [704156199, -1416.1, 1761.5, -1459.6, 1791.7, { noWalk: true, kerb: true, hw: 3.4, lamps: 1 }],
+  [22766473, -1416.1, 1761.5, -1316.5, 1699.6, { hw: 4.3, lamps: -1, walk: { verge: 0, hw: 1, left: { verge: 1.9, hw: 1 } } }],
+  [311972708, -1306.5, 1692.9, -1316.5, 1699.6, { hw: 4.45, strip: 1.25, lamps: 1, walk: { verge: 0, hw: 1.6, right: { verge: 0, hw: 1.6, lay: 1 } } }],
+  [704156200, -1195.2, 1624.3, -1306.5, 1692.9, { hw: 4.45, strip: 1.25, lamps: 1, walk: { verge: 0, hw: 1.6, right: { verge: 0, hw: 1.6, lay: 1 } } }],
+  [704156201, -1083.6, 1558.7, -1195.2, 1624.3, { hw: 5, strip: 1.35, lamps: 1, walk: { verge: 0, hw: 1.45, lay: 1 } }],
+  [127382465, -971.2, 1491.6, -1083.6, 1558.7, { hw: 4.7, strip: 1.3, lamps: 1, walk: { verge: 0, hw: 1.25, left: { verge: 0, hw: 1.25, lay: 2 } } }],
+  [704156202, -872.4, 1430.2, -971.2, 1491.6, { hw: 4.9, strip: 1.2, lamps: 1, walk: { verge: 0, hw: 1.6, left: { verge: 0, hw: 1.25 } } }],
+  [127382466, -862.7, 1423.8, -872.4, 1430.2, { hw: 4.9, lamps: 1, walk: { verge: 0, hw: 1.2, lay: 3 } }],
+  [836850221, -508.7, 1208.1, -596.4, 1260.7, { noWalk: true, kerb: true, hw: 3.7, lamps: 1 }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
      tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the
