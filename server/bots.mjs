@@ -578,8 +578,8 @@ export function createBrain(g) {
   // the body can go straight from (x, z) to (nx, nz): every GAIT metres of the way it can stand. One that is too near to a
   // wall already (a blast, a spawn) may go anywhere but through it, best of all (out) where it can stand
   function stepFree(x, z, nx, nz, out = false) {
-    if (!standOrSwim(x, z) && world.wallCut) return (!out || standOrSwim(nx, nz)) && (!world.wallCut(x, z, nx, nz) || !!world.buildingAt(x, z));   // in the wall itself: out of it
-    if (world.clearLine) return standOrSwim(nx, nz) && world.clearLine(x, z, nx, nz);
+    if (!standOrSwim(x, z) && world.wallCut) return (!out || standOrSwim(nx, nz)) && (!world.wallCut(x, z, nx, nz, true) || !!world.buildingAt(x, z));   // in the wall itself: out of it
+    if (world.clearLine) return standOrSwim(nx, nz) && world.clearLine(x, z, nx, nz, true);
     for (let n = Math.ceil(Math.hypot(nx - x, nz - z) / GAIT), i = n; i > 0; i--) if (!standOrSwim(x + (nx - x) * i / n, z + (nz - z) * i / n)) return false;
     return true;
   }

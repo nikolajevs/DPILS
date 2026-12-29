@@ -381,7 +381,8 @@ export function loadWorld({ pageWalls = true } = {}) {
     }
     return false;
   }
-  function clearLine(x0, z0, x1, z1) {
+  // step: one step of a body and not a leg of a route: looked at closer, the tip of a sharp corner of a house is thinner than 0.2 m
+  function clearLine(x0, z0, x1, z1, step = false) {
     const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (L < 1e-6) return walkable(x1, z1);
     if (L > 16) return clearLine(x0, z0, mx, mz) && clearLine(mx, mz, x1, z1);
     if (inFort(mx, mz, L) || nearTunnel(x0, z0) || nearTunnel(x1, z1)) {
@@ -390,13 +391,13 @@ export function loadWorld({ pageWalls = true } = {}) {
     }
     if (met(fences, x0, z0, x1, z1, 0.55, false) || met(hallSegs, x0, z0, x1, z1, BODY, false) || met(yard, x0, z0, x1, z1, 0.45, true)) return false;
     const ux = (x1 - x0) / L * BODY, uz = (z1 - z0) / L * BODY;
-    for (let n = Math.ceil(L / 0.2), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
+    for (let n = Math.ceil(L / (step ? 0.05 : 0.2)), i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (nearSolid(x, z) && (buildingAt(x, z) || buildingAt(x - uz, z + ux) || buildingAt(x + uz, z - ux) || (i === n && buildingAt(x + ux, z + uz)))) return false; }
     return true;
   }
   /* does the straight line of a body's middle go through a wall: a house, the wall of a hall (wallCross), a fence. For the
      steps walkable cannot judge: from a place too near to a wall, and through a door */
-  function wallCut(x0, z0, x1, z1) {
-    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.2), S = fences.s; let hit = false;
+  function wallCut(x0, z0, x1, z1, step = false) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / (step ? 0.05 : 0.2)), S = fences.s; let hit = false;
     for (let i = 1; i <= n; i++) if (buildingAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return true;
     for (let k = 0, m = Math.max(1, Math.ceil(L / 12)); k < m && !hit; k++) { const t = (k + 0.5) / m; fences.near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, L / m / 2, i => { hit ||= segX(x0, z0, x1, z1, S[6 * i], S[6 * i + 1], S[6 * i + 2], S[6 * i + 3]); }); }
     ofPage.near((x0 + x1) / 2, (z0 + z1) / 2, L / 2, i => { const P = ofPage.s; hit ||= segX(x0, z0, x1, z1, P[6 * i], P[6 * i + 1], P[6 * i + 2], P[6 * i + 3]); });
