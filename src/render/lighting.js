@@ -24,11 +24,11 @@ import { IGPU, MEM, TOUCH } from './device.js';
    lit windows, the landmarks and the water (U.night), probe = which city cubes the reflections take (0 day, 1 evening,
    2 night; between — a mix of the two, src/render/cityprobe.js). The film (src/render/film.js): con = its contrast, sat =
    the saturation, leaf = how far the greens are held back from it, shade and light = the tints of the dark and of the
-   bright parts of the picture. The day has the strongest contrast and the lowest exposure of all: its light is even, and
-   without them the sunlit pavement went pale and the shade grey. thresh compares the exposed light: it goes with exp.
-   The tools can also select a fixed time. */
+   bright parts of the picture. By day so much is in full light that the contrast is the strongest and the exposure the
+   lowest of all: without them the sunlit pavement and the sky went pale and the shade grey. thresh is compared with the
+   exposed light, it goes with exp. The tools can also select a fixed time. */
 const TIMES = [
-  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.3, exp: 0.78, con: 1.8, sat: 1.5, leaf: 0.16, shade: [0.985, 1, 1.02], light: [1, 1, 0.99],
+  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.3, exp: 0.78, con: 1.8, sat: 1.5, leaf: 0.15, shade: [0.985, 1, 1.02], light: [1, 1, 0.99],
     lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.5, bloom: 0.5, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
   { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.18, exp: 1.12, con: 1.4, sat: 1.14, leaf: 0, shade: [0.95, 0.985, 1.07], light: [1.035, 1, 0.94],
     lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.4, bloom: 0.62, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
@@ -51,7 +51,7 @@ const BLUE = { name: 'сумерки', top: '#0a1530', hor: '#2e3b58', glow: [0,
   lit: 0.48, cover: 0.42, cloudLit: [0.14, 0.12, 0.16], cloudDark: [0.045, 0.05, 0.075], stars: 0.2, haze: 1 / 5000, thresh: 1.6, bloom: 0.85, rays: 0, lamps: 1, nt: 1, probe: 1.75 };
 const DAWN = { name: 'рассвет', top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.25, con: 1.4, sat: 1.14, leaf: 0, shade: [0.95, 0.98, 1.08], light: [1.035, 1, 0.945],
   lit: 0.3, cover: 0.45, cloudLit: [1.55, 0.85, 0.75], cloudDark: [0.27, 0.25, 0.36], stars: 0, haze: 1 / 4200, thresh: 2.2, bloom: 0.72, rays: 0.65, lamps: 0.8, nt: 0.85, probe: 1.3 };
-const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.2, exp: 0.95, con: 1.58, sat: 1.32, leaf: 0.08, shade: [0.97, 0.995, 1.04], light: [1.015, 1, 0.97],
+const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.2, exp: 0.95, con: 1.58, sat: 1.32, leaf: 0.07, shade: [0.97, 0.995, 1.04], light: [1.015, 1, 0.97],
   lit: 0.05, cover: 0.42, cloudLit: [1.45, 1.15, 0.95], cloudDark: [0.33, 0.36, 0.48], stars: 0, haze: 1 / 6000, thresh: 2.5, bloom: 0.55, rays: 0.4, lamps: 0, nt: 0.25, probe: 0.5 };
 const DEG = Math.PI / 180, LAT = 55.87 * DEG, DECL = 10 * DEG, MOON_DECL = 8 * DEG, BLUE_E = -7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
