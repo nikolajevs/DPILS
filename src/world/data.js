@@ -12,6 +12,7 @@ import { lin, pip } from '../core/util.js';
 import { HX, HY } from '../core/env.js';
 import { whAt } from '../buildings/warehouses.mjs';
 import { inWaterPolys, waterAtRaster, waterRaster } from './water-mask.mjs';
+import { WH } from './walkgrid.js';
 
 /* ---------- world data kept for map, collisions and lookups ---------- */
 const AREAS = [], LINES = [], BLD = [], WATER = [];
@@ -57,7 +58,7 @@ function wetTree(x, z) {
 // (x, z) on a carriageway or within r of its edge
 function onCarriage(x, z, r = 0) { let on = false; CARROAD.near(x, z, 16, (id, d) => { if (d < CARROAD.s[id * 6 + 4] + r) on = true; }); return on; }
 function onRoad(x, z, margin) { let ok = false; ROAD.near(x, z, 14, (id, d) => { if (d < ROAD.s[id * 6 + 4] + margin) ok = true; }); return ok; }
-let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
+let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK, M_WALK, M_WALK_ASPH;   // the water's material: src/world/water.js
 async function makeMaterials() {
   await facadeAtlas(STATE); await rest(); await roofAtlas(STATE); await rest();
   const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3), dEarth = detailTex(4); await rest();
@@ -71,7 +72,8 @@ async function makeMaterials() {
   M_LAND = groundMaterial(dGrass, 1 / 7, 0.55, 'land'); M_PAVE = groundMaterial(dPave, 1 / 4, 0.5, 'pave'); M_DIRT = groundMaterial(dEarth, 1, 0.5, 'dirt');
   M_STREAM = groundMaterial(dGrass, 1 / 7, 0.55, 'land-stream');   // the streams drawn as lines: no macro field of the grass on them (it would lay straw and earth over the water)
   M_BALLAST = groundMaterial(dGravel, 1 / 2, 0.6, 'ballast'); M_ASPH = groundMaterial(dAsph, 1 / 4, 0.45, 'asph');
+  M_WALK = groundMaterial(dPave, 1 / 4, 0.5, 'pave', '', null, WH); M_WALK_ASPH = groundMaterial(dAsph, 1 / 4, 0.45, 'asph', '', null, WH);   // the raised sidewalks
   M_MARK = groundMaterial({ userData: { hard: 'paint' } }, 1, 1, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
 }
 
-export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, waterAt, waterMask, wetTree };
+export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, M_WALK, M_WALK_ASPH, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, waterAt, waterMask, wetTree };

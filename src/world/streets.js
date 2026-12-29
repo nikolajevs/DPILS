@@ -39,7 +39,7 @@ import { arcBetween, arcPoints, cornerFan, crossing, pathOf } from './corner-arc
 import { drawSmallBridges, joinDecks, lapEnds, smallDeck } from './small-bridges.js';
 import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
-import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
+import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, M_WALK, M_WALK_ASPH, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
 import { DUBROVIN, TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
 import { wallSegment } from '../buildings/roofs.js';
@@ -1987,7 +1987,7 @@ async function buildLines() {
    the wall and of the steps, and the soft edge of the shadow map laid a dirty band on them over the paving. */
 const SHEETS = [
   [() => M_STREAM, -37.5], [() => M_PAVE, -37], [() => M_DIRT, -36], [() => M_BALLAST, -35], [() => M_ASPH, -34], [() => M_MARK, -33],
-  [() => M_PAVE, -34.2], [() => M_ASPH, -34.2],
+  [() => M_WALK, -34.2], [() => M_WALK_ASPH, -34.2],
   [() => matPlain, 0, true, true], [() => matPlain, 0, false, true], [() => kerbMaterial(), 0, true, true], [() => wearMat(), -33.6],   // extra, skirts, the kerb stones (src/world/kerbs.js), the wear
   [() => new THREE.MeshBasicMaterial({ colorWrite: false }), -30]];   // pathDepth
 const DEPTH_AT = 8;   // the small bridges lay their copy in the depth buffer before this one
