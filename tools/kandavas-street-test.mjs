@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { streetTags } from '../src/world/street-tags.js';
-import { BAY, BINS, BOX, BOXES, CABINETS, CROSSINGS, E, FLAGPOLES, HALF, ISLANDS_E, ISLANDS_W, KA_EAST, KA_POND, KA_RAIL, KA_WEST, PYLON, R, ROADS, SIGNS, TENTS, TREES, V, W, WALKS_E, WALKS_R, WALKS_V, WALKS_W, kaSolids, kaWalk } from '../src/landmarks/kandavas-street.mjs';
+import { BAY, BINS, BOX, BOXES, CABINETS, CROSSINGS, E, FLAGPOLES, HALF, ISLANDS_E, ISLANDS_W, ISLETS, KA_EAST, KA_POND, KA_RAIL, KA_WEST, PYLON, R, ROADS, SIGNS, TENTS, TREES, V, W, WALKS_E, WALKS_R, WALKS_V, WALKS_W, kaSolids, kaWalk } from '../src/landmarks/kandavas-street.mjs';
 
 const { C } = loadBuildingPlans(), world = loadWorld(), STEP = 0.25, NAME = new Map([[W, 'W'], [E, 'E'], [R, 'R'], [V, 'V']]);
 const say = (X, s, d) => `${NAME.get(X)} ${s.toFixed(1)}, ${d.toFixed(1)}`, free = (X, s, d) => world.walkable(...X.at(s, d));
@@ -22,12 +22,12 @@ for (const [cls, , d] of C.l) {
 assert.equal(lines.length, 8, 'the lines of the street with its plan');
 for (const [x0, z0, x1, z1] of ROADS) assert.ok(lines.some(({ pts: p }) => { const n = p.length, e = (i, x, z) => Math.hypot(p[i] - x, p[i + 1] - z) < 0.3; return e(0, x0, z0) && e(n - 2, x1, z1) || e(0, x1, z1) && e(n - 2, x0, z0); }), `no line from ${x0}, ${z0} to ${x1}, ${z1}`);
 
-// the carriageways, a wheel on either side of the middle
+// the carriageways, a line on either side
 const kerbs = (X, side, s) => { const T = PLAN.get(X); if (T.kerbAt) return [T.kerbAt(-1, s), T.kerbAt(1, s)]; const m = middle(X, side, s); return m === null ? null : side < 0 ? [m - T.outer(-1, s), m + HALF] : [m - HALF, m + T.outer(1, s)]; };
 let n = 0;
 for (const [X, side, a, b] of [[W, -1, 22, 245], [W, 1, 22, 245], [E, -1, 28, 232], [E, 1, 28, 232], [R, 0, 32, 320], [V, 0, 24, 204]]) for (let s = a; s <= b; s += 1) {
-  const m = side ? middle(X, side, s) : (kerbs(X, 0, s)[0] + kerbs(X, 0, s)[1]) / 2; assert.ok(m !== null, `no carriageway at ${say(X, s, side)}`);
-  for (const d of [-1.5, 1.5]) { n++; assert.ok(free(X, s, m + d), `the carriageway is shut at ${say(X, s, m + d)}`); }
+  const m = side ? middle(X, side, s) : 0; assert.ok(m !== null, `no carriageway at ${say(X, s, side)}`);
+  for (const d of side ? [m - 1.5, m + 1.5] : [kerbs(X, 0, s)[0] + 1.6, kerbs(X, 0, s)[1] - 1.6]) { n++; assert.ok(free(X, s, d), `the carriageway is shut at ${say(X, s, d)}`); }   // past the islets of grass between the lanes of R
 }
 // a walk is passed from its one end to the other in steps of a quarter of a metre, never leaving it
 for (const [X, walks] of [[W, WALKS_W], [E, WALKS_E], [R, WALKS_R], [V, WALKS_V]]) for (const [side, s0, s1, a0, b0, , a1 = a0, b1 = b0] of walks) {
@@ -44,13 +44,14 @@ for (const [x, z] of CROSSINGS) assert.ok(world.walkable(x, z), `a crossing is s
 for (let s = BAY[1]; s < BAY[2]; s += 1) for (const d of [12, 16]) assert.ok(free(E, s, d), `the parking is shut at ${say(E, s, d)}`);
 
 // what stands along the street
+const inside = (P, x, z) => { let on = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) on = !on; return on; };
 const lamps = [...PLAN].flatMap(([X, T]) => T.lamps().map(([x, z]) => ['a lamp', X, ...X.along(x, z), 0.1]));
 const things = [...TREES.map(([X, s, d]) => ['a tree', X, s, d, 0.3]), ...lamps, ...SIGNS.map(([X, s, d]) => ['a sign', X, s, d, 0.06]), ...BINS.map(([X, s, d]) => ['a bin', X, s, d, 0.26]), ...CABINETS.map(([X, s, d, w]) => ['a cabinet', X, s, d, w]),
   ...FLAGPOLES.map(([X, s, d]) => ['a flagpole', X, s, d, 0.16]), ['the board', ...PYLON, 0.75], ...BOXES.map(s => ['a box of flowers', E, s, BOX[0], BOX[1]]), ...TENTS.map(([s, d]) => ['a tent', W, s, d, 1.7])];
 things.forEach(([what, X, s, d, r], i) => {
   for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, Math.min(r, 0.3)], [0, -Math.min(r, 0.3)]]) assert.ok(!world.buildingAt(...X.at(s + a, d + b)), `${what} stands in a house, ${say(X, s, d)}`);
   for (const side of GAP.has(X) ? [-1, 1] : [0]) {
-    if (X === E && what === 'a sign' && s < 28 || X === R && ['keep'].includes(SIGNS.find(q => q[0] === X && q[1] === s)?.[3])) continue;   // on the island before the light, on the islets of R
+    if (X === E && what === 'a sign' && s < 28 || ISLETS.some(([Y, ring]) => Y === X && inside(ring, s, d))) continue;   // on the island before the light, on the islets of grass between the lanes of R
     const K = kerbs(X, side, s); if (K && s > 24 && s < X.length - 14) assert.ok(d < K[0] - 0.05 || d > K[1] + 0.05, `${what} stands on the carriageway, ${say(X, s, d)} between ${K.map(v => v.toFixed(1))}`);
   }
   for (const [other, Y, s2, d2, r2] of things.slice(i + 1)) if (X === Y) assert.ok(Math.hypot(s - s2, d - d2) > (what === 'a tree' && other === 'a tree' ? 1.5 : Math.min(0.5, r + r2 + 0.1)), `${what} and ${other} in one place, ${say(X, s, d)}`);
