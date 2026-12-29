@@ -10,7 +10,7 @@ import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.m
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { FS, noHouse } from '../src/fortress/works.mjs';
-import { PARADES, RIGAS, VALKAS, townOf } from '../src/fortress/town-houses.mjs';
+import { IMANTAS, PARADES, RIGAS, VALKAS, townOf } from '../src/fortress/town-houses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -143,11 +143,11 @@ for (const p of homes.values()) {
     flights++;
   }
 }
-// Rīgas, Parādes and Valkas iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
+// Rīgas, Parādes, Valkas and Imantas iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, imantas-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
 // of Valkas iela and 18. novembra 193V over its driveway
 {
   const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
-  const S = [...RIGAS, ...PARADES, ...VALKAS]; assert.equal(found.size, S.length);
+  const S = [...RIGAS, ...PARADES, ...VALKAS, ...IMANTAS]; assert.equal(found.size, S.length);
   const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
