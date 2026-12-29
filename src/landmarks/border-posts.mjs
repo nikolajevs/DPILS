@@ -31,7 +31,7 @@ const approach = (e, us, sides) => [...(wide(e) ? us.flatMap((u, k) => [-2.5, 0,
 const atLine = e => [...(wide(e) ? [block(-1.4, 0, true, 1), block(2.2, 0, true, 1)] : []), ...both(s => [['block', 0, s * (Math.max(e, e / 2 + 1.8) + 1.85), 0.75, 0.3, 0.85, 1, HALF]])];
 const nest = (u, v, w = 1.7, h = 1.1) => [['bags', u - 1.3, v, w, 0.32, h, 0, HALF], ['bags', u, v - w - 0.2, 1.2, 0.32, h], ['bags', u, v + w + 0.2, 1.2, 0.32, h]];   // open away from the city
 const hogs = (u, vs) => vs.map((v, i) => ['hog', u + (i % 2) * 1.6, v, 0.6, 0.6, 1.15, i]);
-const wall = (u, e, to = 11) => [...[-2.5, 0, 2.5].map(d => ['stack', u + d, 0, 1.2, 0.3, 1.7]), ...both(s => [0, 2.45, 4.9].filter(d => e + 1.7 + d < to).map(d => ['stack', u, s * (side(e) + d), 1.2, 0.3, 1.7, 0, HALF]))];
+const wall = (u, e, to = 11) => [...(e / 2 - 1.35 > 0.32 ? [-2.5, 0, 2.5].map(d => ['stack', u + d, 0, 1.2, 0.3, 1.7]) : []), ...both(s => [0, 2.45, 4.9].filter(d => e + 1.7 + d < to).map(d => ['stack', u, s * (side(e) + d), 1.2, 0.3, 1.7, 0, HALF]))];
 const heap = (u, v, n = 4) => [['crate', u, v, 0.6, 0.45, 0.6], ['crate', u + 0.1, v + 1.1, 0.5, 0.5, 1.1, 1], ['crate', u + 1.5, v + 0.2, 0.6, 0.4, 0.6, 2], ['crate', u + 1.5, v + 1.3, 0.55, 0.45, 0.6]].slice(0, n);
 
 /* e → { things, tower: [kind, u, v], span: how far the line runs straight across the road on each side } */

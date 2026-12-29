@@ -38,7 +38,9 @@ for (const b of C.b) { const r = ringOf(b[7]); if (r.length > 2) { const bb = bb
 const LINES = C.l.map(([cls, n, d]) => ({ cls, name: C.names[n] || '', p: ringOf(d) }));
 for (const l of LINES) if (l.cls <= 9 && l.cls !== 5) for (let i = 1; i < l.p.length; i++) { const s = { l, a: l.p[i - 1], b: l.p[i], hw: l.cls <= 4 ? ROAD_W[l.cls] / 2 : l.cls === 6 ? 1 : l.cls === 7 ? 1.4 : 1.9 }, bb = bbOf([s.a, s.b]); if (rim(bb)) file(ROAD, bb, s, 14); }
 for (let i = 0; i < POLES.length; i += 3) if (Math.max(Math.abs(POLES[i]), Math.abs(POLES[i + 1])) > EDGE - 260) file(POLE, [POLES[i], POLES[i + 1], POLES[i], POLES[i + 1]], [POLES[i], POLES[i + 1]], 4);
-const houseD = (x, z) => { let d = 8; for (const r of near(HOUSE, x, z)) { let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { d = Math.min(d, segD(x, z, r[j], r[i])); if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) ins = !ins; } if (ins) return -1; } return d; };
+// the sheds of the yards and the houses as the city has them stand not all in C.b: those of the server's own model, but for what is of the quarantine
+const stands = (x, z) => { const b = world.buildingAt(x, z); return !!b && !b.prop && !b.canopy; }, beside = (x, z) => stands(x, z) || stands(x + 0.9, z) || stands(x - 0.9, z) || stands(x, z + 0.9) || stands(x, z - 0.9);
+const houseD = (x, z) => { let d = beside(x, z) ? 0.6 : 8; for (const r of near(HOUSE, x, z)) { let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { d = Math.min(d, segD(x, z, r[j], r[i])); if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) ins = !ins; } if (ins) return -1; } return d; };
 const wet = (x, z) => world.waterAt(x, z);
 
 // ---- the roads that cross the edge, each as one long line outwards through the place
@@ -62,7 +64,7 @@ for (const [S, [a, g]] of Object.entries(SIDES)) for (const l of LINES) if (l.cl
   const s = da[0] + (db[0] - da[0]) * (da[1] - D) / (da[1] - db[1]); if (Math.abs(s) < 3458) cross.push({ S, s, cls: l.cls, name: l.name, way: wayOut(l, i, S) });
 }
 const MANNED = [['E', -1095, 'main'], ['W', 852, 'army'], ['S', 729, 'army', [62, 90]], ['S', 751, 'small', [56, 90]], ['W', 249, 'cont'], ['E', 2579, 'cont'], ['S', -2750, 'med'], ['E', 1909, 'med'], ['S', -1172, 'police'], ['W', -309, 'police'], ['N', 2386, 'police'],
-  ['N', -3038, 'police'], ['S', -3148, 'cont'], ['W', 3086, 'small'], ['S', -2867, 'small'], ['S', -664, 'small'], ['W', -1009, 'small'], ['W', -944, 'small'], ['N', 70, 'small'], ['E', 1216, 'small'], ['S', -957, 'small']];
+  ['N', -3038, 'police'], ['S', -3148, 'cont'], ['W', 3086, 'small'], ['S', -2867, 'small'], ['S', -664, 'small'], ['W', -1009, 'small'], ['W', -944, 'small'], ['N', 70, 'small'], ['E', 1216, 'small'], ['S', -957, 'small', [26, 44]]];
 const LIVE = [['N', -3373], ['E', -337]];   // the tracks with trains
 
 const sites = [], paths = []; cross.sort((a, b) => a.cls - b.cls || a.s - b.s);
@@ -134,12 +136,12 @@ function run(S, [s0, d0], [s1, d1]) {   // → points [s, d] from one to the oth
     const d = dOf(j), [x, z] = xzOf(S, s0 + h * i, d), hd = houseD(x, z); let c = 0.0006 * (d - 44) ** 2; if (hd < 1.3) c += 400; else if (hd < 4) c += (4 - hd) * 1.5; if (hd < 0) out++;
     if (wet(x, z)) c += 1.2; for (const r of near(ROAD, x, z)) { const q = segD(x, z, r.a, r.b); if (r.l.cls <= 4 ? q < r.hw + 1.6 : r.l.cls === 8 && q < 3) { c += r.l.cls <= 4 ? 60 : 6; break; } }
     cell[i * ND + j] = c + out * 0.8; } }
-  const lim = d => Math.max(0, Math.min(ND - 1, (d - D0) / DD)), j0 = lim(d0), j1 = lim(d1), J = 3;
-  for (let j = 0; j < ND; j++) { const k = Math.abs(j - j0); if (k <= J) { cost[j] = k * k * 0.5; from[j] = -1; } }
+  const lim = d => Math.max(0, Math.min(ND - 1, (d - D0) / DD)), j0 = lim(d0), j1 = lim(d1), J = 7, J0 = 1;
+  for (let j = 0; j < ND; j++) { const k = Math.abs(j - j0); if (k <= J0) { cost[j] = k * k * 0.5; from[j] = -1; } }
   for (let i = 1; i <= n; i++) for (let j = 0; j < ND; j++) for (let q = Math.max(0, j - J); q <= Math.min(ND - 1, j + J); q++) {
-    const c = cost[(i - 1) * ND + q]; if (c === Infinity) continue; let e = 0; const a = xzOf(S, s0 + h * (i - 1), dOf(q)), b = xzOf(S, s0 + h * i, dOf(j)); if (houseD((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < 1.3) e = 400;
+    const c = cost[(i - 1) * ND + q]; if (c + cell[i * ND + j] + 0.22 * (j - q) ** 2 >= cost[i * ND + j]) continue; let e = 0; const a = xzOf(S, s0 + h * (i - 1), dOf(q)), b = xzOf(S, s0 + h * i, dOf(j)); for (let w = 1, m = Math.max(2, Math.abs(j - q) + 1); w < m && !e; w++) if (houseD(a[0] + (b[0] - a[0]) * w / m, a[1] + (b[1] - a[1]) * w / m) < 1.3) e = 400;
     const t = c + cell[i * ND + j] + e + 0.22 * (j - q) ** 2; if (t < cost[i * ND + j]) { cost[i * ND + j] = t; from[i * ND + j] = q; } }
-  let b = Infinity, j = 0; for (let q = 0; q < ND; q++) { const k = Math.abs(q - j1); if (k <= J && cost[n * ND + q] + k * k * 0.5 < b) { b = cost[n * ND + q] + k * k * 0.5; j = q; } }
+  let b = Infinity, j = 0; for (let q = 0; q < ND; q++) { const k = Math.abs(q - j1); if (k <= J0 && cost[n * ND + q] + k * k * 0.5 < b) { b = cost[n * ND + q] + k * k * 0.5; j = q; } }
   const out = []; for (let i = n; i > 0; i--) { out.push([s0 + h * i, dOf(j)]); j = from[i * ND + j]; } out.push([s0, dOf(j)]); out.reverse(); out[0] = [s0, d0]; out[n] = [s1, d1];
   // fewer points: a straight piece where it stays clear of the houses
   const free = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.ceil(L); for (let i = 0; i <= m; i++) if (houseD(...xzOf(S, p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m)) < 1) return false; return true; };
