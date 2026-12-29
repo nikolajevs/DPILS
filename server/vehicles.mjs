@@ -815,13 +815,17 @@ export function driveStep(c, inp, dt, env) {
   const wet = env.wet ? contacts.map(([x, z]) => env.wet(x, z)) : null;
   c.rail = env.rail ? contacts.map(([x, z]) => env.rail(x, z) > 0.02) : null;
   const film = 1 + SURF.film * clamp((Math.abs(c.v) - 14) / 20, 0, 1);   // the faster, the less water gets out from under the tyre
-  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) * film : 1) * bent * (W.grip ? W.grip[i] : 1) * (c.rail?.[i] ? 0.82 : 1));
+  const speed = Math.hypot(c.v, c.vl);
+  const slowGrass = clamp(1.25 - 2 * gearRpm(S, speed, 0) / S.red, 0, 1);
+  const bite = slowGrass * clamp(c.shaft / 9, 0, 1) * clamp(1 - Math.abs(c.ws) / 2, 0, 1);
+  const grassGrip = S.muOff + (S.mu - S.muOff) * 0.5 * bite;
+  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : grassGrip) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) * film : 1) * bent * (W.grip ? W.grip[i] : 1) * (c.rail?.[i] ? 0.82 : 1));
   if (!c.tumble && Math.abs(c.roll) > 1.2) startTumble(c, S, 0);   // taken over on its side (put back there by the server)
   if (c.tumble) return tumbleStep(c, S, inp, dt, env);
   c.calm = Math.min(9, (c.calm ?? 9) + dt);
   const frontLoad = c.loads[0] + c.loads[1];
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
-  const u0 = c.v, speed = Math.hypot(u0, c.vl);
+  const u0 = c.v;
   const dry = W.dead || (c.fuel != null && c.fuel <= 0);
   // Both pedals at a standstill hold the front brakes. Only releasing the brake under power launches the car.
   const burnout = !!inp.burnout && !dsc && !hand && !dry && !c.air && speed < 0.6 && Math.abs(c.r) < 0.3 &&
@@ -1020,7 +1024,7 @@ export function driveStep(c, inp, dt, env) {
         const rearRoad = rearLoad > 0 ? (loads[2] * paved[2] + loads[3] * paved[3]) / rearLoad : 0;
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
         // With DSC on the wheels are never let past it; off, the gas spins them up in a turn, in a slide and pulling away.
-        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * clamp((9 - u) / 4, 0, 1));
+        const holdSlide = dsc ? 0 : Math.max(0, thr) * Math.max(Math.abs(c.key), clamp((Math.abs(rl) / V - 0.14) / 0.2, 0, 1), 0.4 * rearRoad * clamp((9 - u) / 4, 0, 1));
         // Allow the rims to spin up from rest and keep pulling as the rear swings out. A limit based on V alone
         // cut the torque just when sideways slip took most of the rear tyres' grip.
         const spin = donut * (3 + 0.6 * Math.abs(rl)) * clamp((DONUT.full - way) / (DONUT.full - DONUT.pace), 0, 1);
@@ -1085,7 +1089,8 @@ export function driveStep(c, inp, dt, env) {
         yawMoment = yawMoment * (1 - w * 1.2) + yawW * (w * 1.2);
       }
       let rolling = 0;
-      for (let k = 0; k < 4; k++) rolling += loads[k] / GT * ((paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u)) + (W.drag ? W.drag[k] : 0));
+      const grassRoll = (S.rollOff + S.offK * Math.abs(u)) * (1 - 0.55 * slowGrass);
+      for (let k = 0; k < 4; k++) rolling += loads[k] / GT * ((paved[k] ? S.roll : grassRoll) + (W.drag ? W.drag[k] : 0));
       const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0, pull = GT * Math.sin(Math.atan(grade)) * 0.9;
       // at a crawl the slope under the wheelbase pulls the car; under way it pays for its climb with its own speed (climb, below)
       const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + pull * (1 - rolls);
