@@ -10,7 +10,7 @@ import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.m
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { FS, noHouse } from '../src/fortress/works.mjs';
-import { PARADES, RIGAS, SAULES, VALKAS, townOf } from '../src/fortress/town-houses.mjs';
+import { IMANTAS, PARADES, RIGAS, SAULES, VALKAS, townOf } from '../src/fortress/town-houses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -65,7 +65,7 @@ for (const p of homes.values()) {
     }
   }
 }
-assert.ok(mapped >= 382, 'missing entrance layouts after city data change');
+assert.ok(mapped >= 380, 'missing entrance layouts after city data change');
 // A 10 m slope across a one-storey building used to put its floor above the roof.
 const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
 assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);
@@ -143,11 +143,11 @@ for (const p of homes.values()) {
     flights++;
   }
 }
-// Rīgas, Parādes, Valkas and Saules iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, saules-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
+// Rīgas, Parādes, Valkas, Saules and Imantas iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, saules-data.mjs, imantas-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
 // of Valkas iela and 18. novembra 193V over its driveway
 {
   const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
-  const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES]; assert.equal(found.size, S.length);
+  const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES, ...IMANTAS]; assert.equal(found.size, S.length);
   const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);

@@ -85,6 +85,7 @@ import './landmarks/vesma.js';
 import './landmarks/parades.js';
 import './landmarks/valkas.js';
 import './landmarks/saules.js';
+import './landmarks/imantas.js';
 import './landmarks/rigas.js';
 import './landmarks/renesanse.js';
 import './landmarks/university.js';

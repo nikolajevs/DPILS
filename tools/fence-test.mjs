@@ -93,7 +93,7 @@ ok('no gap in a slab, nor between piers', !F.cut(1.5, 9) && !F.cut(1.25, 13)); o
   const FENCES = load('fences.js', 'FENCES'), YARDS = load('yards.js', 'YARDS'), I = fenceIndex({ FENCES, YARDS, lines: [], dec }, () => 0); let bays = 0, lost = 0, held = 0; const names = new Set();
   const at = (kind, solid, x0, z0, x1, z1) => { const [x, z] = bayKey(x0, z0, x1, z1).split(',').map(v => v / 10), e = bayEnergy(kind, solid), got = I.cut(x, z); if (!e) { held++; return; } bays++; const k = x + ',' + z; if (!got && !names.has(k)) lost++; names.add(k); };
   for (const [id, ax, az, bx, bz, side] of FENCES) if (side !== GATE) { const f = finish(id), c = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.5)); for (let i = 0; i < c; i++) at(f.kind, f.every || !!f.plinth, ax + (bx - ax) * i / c, az + (bz - az) * i / c, ax + (bx - ax) * (i + 1) / c, az + (bz - az) * (i + 1) / c); }
-  const SPAN = { mesh: 2.6, chain: 2.6, euro: 2, block: 3, slab: 3, panel: 3, brick: 4, plaster: 4, stone: 3 };
+  const SPAN = { mesh: 2.6, chain: 2.6, euro: 2, block: 3, slab: 3, panel: 3, brick: 4, plaster: 4, stone: 3, frame: 2.4 };
   for (const [kind, , p, , pr, pl] of (YARDS.works || []).concat(YARDS.schoolWorks || [], YARDS.city || [])) for (let i = 0; i + 3 < p.length; i += 2) {
     const [ax, az, bx, bz] = p.slice(i, i + 4), len = Math.hypot(bx - ax, bz - az); if (len < 0.05) continue; const c = Math.max(1, Math.round(len / (SPAN[kind] || 2.5)));
     for (let j = 0; j < c; j++) at(kind, !!(pr || pl), ax + (bx - ax) * j / c, az + (bz - az) * j / c, ax + (bx - ax) * (j + 1) / c, az + (bz - az) * (j + 1) / c);

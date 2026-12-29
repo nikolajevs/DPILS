@@ -42,7 +42,7 @@ const MAT = { slate: 1, seam: 2, tile: 3, felt: 5 };
    (roofSet): slopes from the walls up to its top */
 function townRoof(b, T, ring, seed) {
   if (T.cot) return cotRoof(b, T, ring, seed, wings(ring));   // a private house on its own plot
-  const r = T.roof, ov = r.k === 'flat' ? 0.1 : T.cornice.p + 0.1, c = hb(r.c || '#85847e'), mat = MAT[r.m] ?? 1, w = r.k === 'flat' || mat === 5 && T.street ? null : wings(ring), sides = townSides(T, ring), ends = T.street ? [] : null;
+  const r = T.roof, ov = r.k === 'flat' ? 0.1 : T.cornice.p + 0.1, c = hb(r.c || '#85847e'), mat = MAT[r.m] ?? 1, w = r.k === 'flat' || r.row || mat === 5 && T.street ? null : wings(ring), sides = townSides(T, ring), ends = T.street ? [] : null;
   if (!w) return T.street ? rowRoof(b, T, ring, sides, mat, seed) : null;
   let most = 0; for (const [u0, u1, v0, v1] of w.R) most = Math.max(most, Math.min(u1 - u0, v1 - v0) / 2);
   const tan = Math.max(0.1, (r.top - T.H) / (most + ov)), { ux, uz } = w.o;
