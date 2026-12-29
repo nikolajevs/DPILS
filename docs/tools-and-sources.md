@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | chatbox/grass-hill-01a2c2cb | Разгон на траве и старт на подъёме в обоих режимах | server/vehicles.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
