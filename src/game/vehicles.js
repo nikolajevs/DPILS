@@ -48,6 +48,7 @@ import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 import { cabinSeal, doppler, roadNoise, tyreMix } from './vehicle-audio.mjs';
+import { angleDelta, updateChase } from './vehicle-camera.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { onBridge } from '../fortress/works.mjs';
 
@@ -91,7 +92,7 @@ function carInit(hooks) {
   bellyInit({ ...near, seal: c => cabinSeal(c, CAR.view && !CAR_SPEC[c.kind].saddle), loop: loopOf,
     thud: (vol, lp, pan) => { const A = H.audio(); if (A) playSound(A.ctx, A.out, 'car-thud', { vol, lp, pan, rate: 0.85 + Math.random() * 0.25 }); } });
 }
-const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
+const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, chase: {}, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
   CAR_SPEED.value = k;
@@ -442,10 +443,13 @@ function freeAt(x, z, c) {
 // the view: behind the car (0) or from the seat (1). The choice at the wheel and that of a passenger are kept apart: he
 // starts in his seat, where his gun is
 const VIEW_KEY = () => (CAR.ride ? 'dpils.rideView' : 'dpils.carView');
-function setView(v) { CAR.view = v; document.body.classList.toggle('ridegun', !!CAR.ride && !!v); }
+function setView(v) {
+  CAR.view = v; CAR.chase = {}; CAR.camD = 0; CAR.camY = null;
+  document.body.classList.toggle('ridegun', !!CAR.ride && !!v);
+}
 function keptView() { let v = null; try { v = localStorage.getItem(VIEW_KEY()); } catch (e) {} setView(v == null ? +!!CAR.ride : +(v === '1')); }
 // the look of who has just got in: along the car
-function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = CAR.lag = CAR.pull = 0; CAR.camY = CAR.camYaw = null; CAR.tipT = performance.now(); }
+function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.tipT = performance.now(); }
 function takeRide(c, i) {
   const over = CAR.me === c || CAR.ride === c;   // moved over inside: no door, the look stays
   if (over && CAR.seat === i) return;
@@ -551,7 +555,7 @@ function carSeat(i) {
 function carView() {
   if (!CAR.me && !CAR.ride) return;
   setView(CAR.view ? 0 : 1); try { localStorage.setItem(VIEW_KEY(), String(CAR.view)); } catch (e) {}
-  P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastPitch = P.pitch; CAR.camD = 0;
+  P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastPitch = P.pitch;
 }
 
 // X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
@@ -853,11 +857,18 @@ function tyrePaved(x, z, y) {
 // how wet the ground is under a tyre: the rain beyond the storm's wall (src/render/wet.js), as the ground is drawn
 function tyreWet(x, z) { const w = U.uWet?.value; return w && w.w > 0 && (x - w.x) ** 2 + (z - w.y) ** 2 > w.z * w.z ? w.w : 0; }
 const clamp1 = v => Math.max(-1, Math.min(1, v)), clampG = v => Math.max(-9, Math.min(9, v || 0));
-// the mouse at rest: the camera drifts back behind the car — in a drift between the nose and where the car goes, so the slide is seen from its side
-function lookBack(c, dt, now) {
-  if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {
-    const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
-    P.pitch += (CAM.rest - P.pitch) * Math.min(1, dt * 1.2);
+// Carry free look on the smooth heading. Mouse and touch respond immediately,
+// including while the car is changing sides. In the seat the look stays with the body.
+function lookBack(c, yaw0, dt, now) {
+  if (CAR.view) P.yaw += angleDelta(c.yaw - yaw0);
+  else {
+    CAR.chase.yaw ??= yaw0;
+    P.yaw += updateChase(CAR.chase, c, dt, reduceMotion);
+    if (now - CAR.lookT > 1100 && Math.hypot(c.v, c.vl || 0) > 2) {
+      const ease = Math.min(1, (now - CAR.lookT - 1100) / 300);
+      P.yaw -= clamp1(angleDelta(P.yaw - CAR.chase.yaw)) * (1 - Math.exp(-dt * 2.2 * ease));
+      P.pitch += (CAM.rest - P.pitch) * (1 - Math.exp(-dt * 1.2 * ease));
+    }
   }
   P.pitch = CAR.view ? Math.max(-1.1, Math.min(0.9, P.pitch)) : Math.max(-0.8, Math.min(0.3, P.pitch));
   CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch;
@@ -869,9 +880,8 @@ function rideStep(dt) {
   const c = CAR.ride, now = performance.now(), yaw0 = c.yaw; CAR.rode = true;
   turnedLook(now);
   if ((c.driver || c.coast) && !c.shove && c.buf.length) follow(c, NET.view(now), dt);
-  P.yaw += Math.atan2(Math.sin(c.yaw - yaw0), Math.cos(c.yaw - yaw0));
   CAR.shake *= Math.exp(-dt * 6);   // a crash shakes him too (carShake): the car is not his, only the server's word tells him of it
-  lookBack(c, dt, now); seat(c);
+  lookBack(c, yaw0, dt, now); seat(c);
   if (carSub(c) > 0 && P.y < WB.surf + 0.05) { if ((CAR.under += dt) > 1.2) drownOut(c); } else CAR.under = 0;
 }
 // the frame of the one in a car (instead of the walk, src/game/loop.js)
@@ -910,8 +920,7 @@ function carDrive(dt) {
   // and the surface: the setts' joints and the bumps off the road, as the speed grows
   const sp = Math.hypot(c.v, c.vl || 0), paved = pavedShare(c), rough = c.tumble ? 0 : (0.07 * (c.setts || 0) + 0.08 * (1 - paved)) * Math.min(1, sp / 14);
   CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), rough);
-  P.yaw += c.yaw - yaw0;   // the look turns with the car
-  lookBack(c, dt, now);
+  lookBack(c, yaw0, dt, now);
   if (knock > 3) crash(knock);
   seat(c);
   if (c.sub > 0) {
@@ -921,18 +930,16 @@ function carDrive(dt) {
   } else { CAR.wetSaid = false; CAR.under = 0; }
 }
 /* the camera at the wheel (src/game/loop.js): behind and above the car, pulled in before a house, or the eyes of his seat.
-   It is the player's own view of his drive, turned by his mouse. It hangs behind the car as on a rope and not on a rod:
-   the car turns in first and the view comes round after it (CAM.lag seconds), the car pulls away from it under the gas
-   and nears it under the brake (CAM.pull), in the seat the head goes with the weight (CAM.head). Bolted to the car it
-   kept the car still in the middle of the screen, and the city seemed to turn round it (reduceMotion: bolted).
+   The chase heading and the pull under power come from updateChase. In the seat the head goes with the weight (CAM.head).
    It stands low and far with a longer lens (rest, up, tilt; fov: the share of the player's own): from 2.8 m up through a
    wide one the bumper hid the tyres, a body with no wheels hung over the road, and near to the lens it looked a toy */
-const CAM = { rest: -0.09, up: 0.2, tilt: 0.045, fov: 0.85, lag: 0.26, max: 0.4, aim: 0.65, pull: 0.09, head: 0.007 };
+const CAM = { rest: -0.09, up: 0.2, tilt: 0.045, fov: 0.85, head: 0.007 };
 function carCam(cam, dt) {
   const c = CAR.me || CAR.ride; if (!c) return false;
   const S = CAR_SPEC[c.kind];
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
-  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov * (CAR.view ? 1 : CAM.fov) + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
+  const sp = Math.hypot(c.v, c.vl || 0), widen = Math.max(0, (sp - 8) * 0.38) + 2.4 * (CAR.chase.power || 0);
+  const fovT = SET.fov * (CAR.view ? 1 : CAM.fov) + (reduceMotion ? 0 : Math.min(13, widen)) * (CAR.view ? 0.6 : 1);
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
   if (armed()) CAR.fov = 0;   // a passenger with his gun: the zoom of his sight rules (mp.js)
   else if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
@@ -940,9 +947,6 @@ function carCam(cam, dt) {
   const a = reduceMotion ? 0 : CAR.shake, w = performance.now() / 1000;
   const sx = a * 0.12 * (Math.sin(w * 41.3) + Math.sin(w * 23.9 + 1.3)) / 2, sy = a * 0.12 * (Math.sin(w * 37.7 + 2.1) + Math.sin(w * 19.1)) / 2;
   const sp0 = a * 0.02 * Math.sin(w * 33.1 + 0.7), sr0 = a * 0.02 * Math.sin(w * 29.3 + 2.9);
-  const turned = CAR.camYaw == null ? 0 : Math.atan2(Math.sin(c.yaw - CAR.camYaw), Math.cos(c.yaw - CAR.camYaw)); CAR.camYaw = c.yaw;
-  CAR.lag = reduceMotion || CAR.view || Math.abs(turned) > 0.5 ? 0 : THREE.MathUtils.clamp((CAR.lag + turned) * Math.exp(-dt / CAM.lag), -CAM.max, CAM.max);
-  CAR.pull += ((reduceMotion ? 0 : THREE.MathUtils.clamp((c.ax || 0) * CAM.pull, -0.7, 0.7)) - CAR.pull) * Math.min(1, dt * 5);
   if (CAR.view) {
     const [x, y, z] = seatOf(c, CAR.seat), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y + sy * 0.3, z);
     if (!CAR.ride && !reduceMotion) { const f = -CAM.head * clampG(c.ax), l = -CAM.head * clampG(c.ay), s = Math.sin(c.yaw), k = Math.cos(c.yaw); cam.position.x += -s * f - k * l; cam.position.z += -k * f + s * l; }
@@ -953,8 +957,8 @@ function carCam(cam, dt) {
   // (a car rolling over turns about its middle, not about its wheels: the camera goes with the middle)
   const lie = S.hcg * Math.sin(c.roll || 0), up = c.y - S.hcg * (1 - Math.cos(c.roll || 0)) + S.h + (S.camUp ?? CAM.up); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
   const pitch = P.pitch, tx = c.x - Math.cos(c.yaw) * lie, ty = CAR.camY, tz = c.z + Math.sin(c.yaw) * lie;
-  const from = P.yaw - CAR.lag, aim = P.yaw - CAR.lag * CAM.aim;   // where it stands, and where it looks: a little into the bend, the car goes to its outside
-  const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06) + CAR.pull, dx = Math.sin(from) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(from) * Math.cos(pitch);
+  const aim = P.yaw, from = aim - (CAR.chase.lag || 0);
+  const dist = S.cam + (CAR.chase.extra || 0), dx = Math.sin(from) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(from) * Math.cos(pitch);
   let d = dist;
   for (let s = 1; s <= dist; s += 0.5) {
     const x = tx + dx * s, z = tz + dz * s, y = ty + dy * s, floor = groundH(x, z, y);
@@ -964,8 +968,10 @@ function carCam(cam, dt) {
     const beam = deck > floor + 2.5 && deck > ty + 0.6 && y > deck - 1.85;
     if (buildingAt(x, z, y) || y < floor + 0.25 || beam) { d = Math.max(1.2, s - 0.6); break; }
   }
-  CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
-  const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, groundH(x, z, y) + 0.35);
+  // Only delay the return from an obstruction. The throttle response is already damped.
+  if (CAR.camD && d > CAR.camD) d = CAR.camD + (d - CAR.camD) * (1 - Math.exp(-2.5 * dt));
+  CAR.camD = d < dist - 0.01 ? d : 0;
+  const x = tx + dx * d, z = tz + dz * d; let y = ty + dy * d; y = Math.max(y, groundH(x, z, y) + 0.35);
   cam.position.set(x + sx * Math.cos(aim), y + sy, z - sx * Math.sin(aim)); cam.rotation.set(pitch + CAM.tilt + sp0, aim, sr0);
   return true;
 }
@@ -992,7 +998,7 @@ const armed = () => !CAR.me && !(CAR.ride && !CAR.view);   // the gun is in the 
 // look stays. false: at the wheel, no gun for him
 function rideAim() {
   if (CAR.me) return false;
-  if (CAR.ride && !CAR.view) { setView(1); CAR.camD = 0; }
+  if (CAR.ride && !CAR.view) setView(1);
   return true;
 }
 const rideSpeed = () => (CAR.ride ? CAR.ride.v : null);   // of a passenger's car: it spoils his aim (rideSpread); null — not a passenger
