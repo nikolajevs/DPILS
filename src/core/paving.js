@@ -4,7 +4,7 @@
    and the kind of pattern. A sidewalk and a path know that when they are laid (GB.laid: along their line and out from its
    edge, so the courses bend with the street). A square, a forecourt or a band of paving has only its outline: its courses
    run along the main direction of its sides (mainAxis). */
-const LAY = { OLD: 0, BRICK: 1, HERRING: 2, SLAB: 3, CLINKER: 4, GRANITE: 5, SETT: 6, PLATE: 7, FLAT: 8, FIELD: 9 };   // the patterns: src/render/ground-grain.js
+const LAY = { OLD: 0, BRICK: 1, HERRING: 2, SLAB: 3, CLINKER: 4, GRANITE: 5, SETT: 6, PLATE: 7, FLAT: 8, FIELD: 9, WORN: 10 };   // the patterns: src/render/ground-grain.js
 
 /* The main direction of the sides given to add (dx, dz each): every side counts by its length, and a side across counts
    for the same direction as one along (the angle is taken four times over, modulo a right angle) */
