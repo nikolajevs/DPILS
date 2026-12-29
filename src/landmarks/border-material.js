@@ -16,7 +16,7 @@ float bFbm(vec2 p) { return wvn(p) * 0.55 + wvn(p * 2.3 + 7.1) * 0.3 + wvn(p * 5
 // woodland: four colours in blotches that run into each other
 vec3 bCamo(vec2 p, vec3 c) {
   float a = bFbm(p * vec2(1.1, 1.7)), b = bFbm(p * vec2(1.3, 2.1) + 19.0), d = bFbm(p * vec2(2.0, 2.9) + 41.0);
-  vec3 r = c; r = mix(r, c * vec3(0.52, 0.60, 0.50), smoothstep(0.50, 0.53, a)); r = mix(r, vec3(0.115, 0.068, 0.036), smoothstep(0.55, 0.58, b)); return mix(r, vec3(0.017, 0.018, 0.016), smoothstep(0.63, 0.66, d));
+  vec3 r = c; r = mix(r, c * vec3(0.52, 0.60, 0.50), smoothstep(0.50, 0.53, a)); r = mix(r, vec3(0.082, 0.054, 0.032), smoothstep(0.55, 0.58, b)); return mix(r, vec3(0.017, 0.018, 0.016), smoothstep(0.63, 0.66, d));
 }
 `;
 const KINDS = `
