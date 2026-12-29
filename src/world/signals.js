@@ -3,14 +3,15 @@ import { SIGNALS } from './street-tags.js';
 import { inBuilding, matPlain } from './data.js';
 import { POLE_STAT, addPole, poleSpot, rangeFall, standPole } from './poles.js';
 import { geoIn, geoOut, snapGeo } from '../core/ready.js';
+import { NAMES } from '../core/env.js';
 import { STATE } from '../core/state.js';
 import { U, hook, scene } from '../render/renderer.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { hb } from '../core/util.js';
 
-/* ---------- traffic lights on 18. novembra iela ----------
-   The signals OSM maps on the street (src/world/street-tags.js) within 35 m of each other make one signalled junction or
+/* ---------- traffic lights on 18. novembra iela, and where Kandavas iela crosses Cietokšņa iela ----------
+   The signals OSM maps there (src/world/street-tags.js) within 35 m of each other make one signalled junction or
    crossing, centred on its junction nodes. Every street that leads into it is an approach: a line of the city data seen
    from the junction, 20 m out along it. The traffic that comes in drives on the right: on a two-way street the right half
    of the carriageway, on a pair of one-way carriageways the one on the right. Each approach gets a stop line across the
@@ -21,6 +22,7 @@ import { hb } from '../core/util.js';
    left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
 function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks) {
   // the junctions: signal nodes chained within 35 m
+  const KAN = NAMES.indexOf('Kandavas iela'), lead = name => name === N18 || name === KAN;   // the streets that go first in the cycle: Kandavas iela at Cietokšņa iela
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
   const groups = new Map(); SIGNALS.forEach((s, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
@@ -143,7 +145,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
       const P = (sv, off) => [stop.x + stop.ux * (sv - dS) + stop.uz * off, stop.z + stop.uz * (sv - dS) - stop.ux * off];
       reserve([A.qx, A.qz], [stop.x, stop.z], A.hw + 0.1, true);
       quad(P(dS, a), P(dS, b), P(dS + 0.4, b), P(dS + 0.4, a));
-      const B = P(dS + 0.6, A.hw + 1.0); signal(B[0], B[1], A.ux, A.uz, false, line.name === N18 ? 'A' : 'B');
+      const B = P(dS + 0.6, A.hw + 1.0); signal(B[0], B[1], A.ux, A.uz, false, lead(line.name) ? 'A' : 'B');
       /* the lanes coming in: two on a carriageway of four lanes (or of a pair, two lanes wide), else one; the ways out of
          the junction seen from them (ahead, to the left, to the right) give the arrows: one lane takes them all, of two
          the left one goes ahead and left, the right one ahead and right. Over the last 20 m before the stop line the line
@@ -178,7 +180,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
       }
     }
     // the pedestrian signals at the zebras of the junction: crossing 18. novembra iela (PA) or a side street (PB)
-    for (const Z of ZB) { if (Math.hypot(Z.x - cx, Z.z - cz) > 25) continue; const nx = -Z.tz, nz = Z.tx, role = sorted[Z.li].name === N18 ? 'PA' : 'PB';
+    for (const Z of ZB) { if (Math.hypot(Z.x - cx, Z.z - cz) > 25) continue; const nx = -Z.tz, nz = Z.tx, role = lead(sorted[Z.li].name) ? 'PA' : 'PB';
       for (const sg of [1, -1]) signal(Z.x + nx * sg * (Z.hw + 0.8) + Z.tx * 2.4, Z.z + nz * sg * (Z.hw + 0.8) + Z.tz * 2.4, -nx * sg, -nz * sg, true, role); }
   }
   /* Give way. Where a tertiary or residential side street joins or crosses 18. novembra iela further than 40 m from its
