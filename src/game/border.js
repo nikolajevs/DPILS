@@ -1,12 +1,12 @@
 import { P } from './player.js';
 import { $ } from '../core/env.js';
-import { LINE, Z0, Z1, bdAt } from '../landmarks/border-plan.mjs';
+import { EDGE, POSTS, RING, back } from '../landmarks/border-plan.mjs';
 import { watch } from '../landmarks/border.js';
 
-/* ---------- behind the line of the quarantine post, on the page ----------
+/* ---------- behind the line of the quarantine, on the page ----------
    The server says when you crossed it and how long till the next shot ('border', server/border.mjs). Here: the panel among
    those of the events (#edgeWarn, with an arrow back to the city), the alarm, the line on the maps, and the searchlight and
-   the marksman of the tower that turn to you (src/landmarks/border.js watch). */
+   the marksman of the nearest tower that turn to you (src/landmarks/border.js watch). */
 const S = { on: false, end: 0, shots: 0, beep: 0 };
 function edgeSet(m) {
   const was = S.on; S.on = !!m.on; if (!m.on) { edgeClear(); return; }
@@ -14,12 +14,6 @@ function edgeSet(m) {
 }
 function edgeClear() { S.on = false; $('edgeWarn').hidden = true; watch(null); }
 
-// the nearest point of the line: the way back
-function back(x, z) {
-  let best = LINE[0], bd = Infinity;
-  for (let i = 1; i < LINE.length; i++) { const [ax, az] = LINE[i - 1], dx = LINE[i][0] - ax, dz = LINE[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), p = [ax + dx * t, az + dz * t], d = Math.hypot(x - p[0], z - p[1]); if (d < bd) { bd = d; best = p; } }
-  return { p: best, d: bd };
-}
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
 // every frame of the fight; tone: of mp.js, dead: nothing to warn of
 function edgeTick(now, tone, dead) {
@@ -31,12 +25,20 @@ function edgeTick(now, tone, dead) {
   $('edgeWarn').hidden = false; watch([P.x, P.y - 0.9, P.z]);
   if (now >= S.beep) { S.beep = now + (S.shots || left < 2500 ? 420 : 900); tone(760, 560, 0.2, 0.16, 'square'); }
 }
-// the closed line on the maps, red and dashed, and the post on the road
+/* On the maps: the land behind the line in a red shade, the line itself red and dashed, the posts on the roads: a round sign with
+   a bar where one drives through to the booms, a short bar across a street that is shut for good (only from ppm 0.12 on: the
+   whole city in one picture keeps the round ones) */
 function edgeMap(ctx, cx, cz, ppm, w, h) {
-  const X = x => w / 2 + (x - cx) * ppm, Y = z => h / 2 + (z - cz) * ppm; if (X(LINE[0][0]) > w + 60 || Y(Z0) > h || Y(Z1) < 0) return;
-  ctx.save(); ctx.beginPath(); LINE.forEach(([x, z], i) => { if (i) ctx.lineTo(X(x), Y(z)); else ctx.moveTo(X(x), Y(z)); });
-  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(214, 48, 40, .9)'; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
-  const [px, pz] = bdAt(0, 0), x = X(px), y = Y(pz); ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 6.283); ctx.fillStyle = '#d63028'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillRect(x - 3.6, y - 1.2, 7.2, 2.4); ctx.restore();
+  const X = x => w / 2 + (x - cx) * ppm, Y = z => h / 2 + (z - cz) * ppm, r = Math.hypot(w, h) / 2 / ppm; if (Math.max(Math.abs(cx), Math.abs(cz)) + r < EDGE - 160) return;
+  const ring = () => { RING.forEach(([x, z], i) => { if (i) ctx.lineTo(X(x), Y(z)); else ctx.moveTo(X(x), Y(z)); }); ctx.closePath(); };
+  ctx.save(); ctx.beginPath(); ctx.rect(X(-EDGE), Y(-EDGE), 2 * EDGE * ppm, 2 * EDGE * ppm); ring(); ctx.fillStyle = 'rgba(150, 20, 16, .2)'; ctx.fill('evenodd');
+  ctx.beginPath(); ring(); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(214, 48, 40, .9)'; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+  for (const p of POSTS) {
+    const x = X(p.O[0]), y = Y(p.O[1]); if (x < -12 || y < -12 || x > w + 12 || y > h + 12) continue; const big = p.boom || p.kind === 'live'; if (!big && ppm < 0.12) continue;
+    if (big) { const k = ppm < 0.12 ? 4.5 : 6.5; ctx.beginPath(); ctx.arc(x, y, k, 0, 6.283); ctx.fillStyle = '#d63028'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillRect(x - k * 0.55, y - k * 0.18, k * 1.1, k * 0.36); continue; }
+    const k = 5; ctx.beginPath(); ctx.moveTo(x - p.V[0] * k, y - p.V[1] * k); ctx.lineTo(x + p.V[0] * k, y + p.V[1] * k); ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#d63028'; ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export { edgeClear, edgeMap, edgeSet, edgeTick };

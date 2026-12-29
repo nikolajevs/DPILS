@@ -240,6 +240,18 @@ console.log('DSC and the drift:');
     ok(over > 0 && over < 1.15 && slipOf(s) > 0.35 && Math.abs(slipOf(free)) < 0.08, kind + ' swings over on the other key and straightens with the key let go', f2(over) + ' s, then ' + f2(slipOf(free)) + ' rad');
   }
   const gentle = at('car_e60', 20); go(gentle, { thr: 0.3, dsc: false }, 3); ok(Math.abs(gentle.yaw) < 0.01 && Math.abs(gentle.vl) < 0.05, 'without DSC the car still goes straight with the wheel centred');
+  // A hard launch in drift picks up revs and actually gets off the line sooner.
+  // Lift in a slide, then open the throttle again before the rear tyres bite.
+  const launch = dsc => go({ ...car('car_e60'), crew: 1 }, { thr: 1, dsc }, 0.4);
+  const quick = launch(false), normal = launch(true);
+  ok(quick.v > normal.v + 0.15 && quick.rpm > normal.rpm + 1000 && quick.rpm < 5000 && quick.pitch > normal.pitch,
+    'drift takes up the clutch earlier and loads the rear springs', [quick.v, normal.v, quick.rpm, normal.rpm].map(f2).join(' / '));
+  const circle = { dsc: false, thr: 1, str: 1 };
+  go(quick, circle, 4); go(quick, { ...circle, thr: 0 }, 0.35);
+  const eased = quick.rpm;
+  go(quick, circle, 0.15);
+  ok(quick.shaft > 9 && quick.rpm > eased + 400 && slipOf(quick) < -0.4,
+    'reapplying gas brings torque back while still sideways', [quick.shaft, quick.rpm - eased, slipOf(quick)].map(f2).join(' / '));
   let lamp = 0; const k = at('car_e60', 20); go(k, { thr: 1, str: 1, hand: true }, 0.5); go(k, { thr: 1, str: 1 }, 1, q => { lamp = Math.max(lamp, q.esc); });
   ok(lamp > 0.5 && Math.abs(slipOf(k)) < DSC.hold + 0.1, 'after a flick of the handbrake DSC catches the tail and lights its lamp', f2(lamp) + ', ' + f2(slipOf(k)) + ' rad');
 
