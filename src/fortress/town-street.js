@@ -120,12 +120,16 @@ function prism(W, s, P, y, wall, k, d, deep) {
 function zigzag(W, L, h, w, T, wear, pal) { const n = Math.max(1, Math.round(L / w)), wall = W.look(hb(T.wall), KIND.render, wear * 0.6, pal), k = W.look(hb(T.cornice.c), KIND.plain); for (let i = 0; i < n; i++) prism(W, L * (i + 0.5) / n, [[-L / n / 2, 0], [0, h], [L / n / 2, 0]], T.H, wall, k, 0.02, 1.6); }
 
 /* ---- the name boards: all their letters in one picture of coverage, the two colours in the vertices ---- */
-const AW = 2048, AH = 2048, PXM = 58, CELLS = new Map(); let signs = null, pen = [2, 2, 0];
+const AW = 2048, AH = 2048, PXM = 58, CELLS = new Map(), ROWS = []; let signs = null, low = 2;   // ROWS: the rows of the picture, [y, height, where its free end begins]; low: where the next one would lie
 function cell(text, w, h, v) {
   const key = [text, w.toFixed(1), h.toFixed(2), v].join('|'); let c = CELLS.get(key); if (c) return c;
-  const pw = Math.max(12, Math.min(720, Math.round(w * PXM))), ph = Math.max(12, Math.min(260, Math.round(h * PXM))); if (pen[0] + pw + 4 > AW) pen = [2, pen[1] + pen[2] + 4, 0];
-  c = { x: pen[0], y: pen[1], pw, ph, text, v, m: pw / w }; if (c.y + ph + 2 > AH) { console.warn('no room for the sign ' + text); return null; }
-  pen = [pen[0] + pw + 4, pen[1], Math.max(pen[2], ph)]; CELLS.set(key, c); return c;
+  const pw = Math.max(12, Math.min(720, Math.round(w * PXM))), ph = Math.max(12, Math.min(260, Math.round(h * PXM)));
+  // the row of the nearest height with room at its end; one much higher only when there is no place for a new row
+  const fits = ROWS.filter(r => r[1] >= ph && r[2] + pw + 4 <= AW).sort((a, b) => a[1] - b[1])[0], fresh = low + ph + 2 <= AH;
+  let row = fits && (fits[1] <= ph * 1.2 || !fresh) ? fits : null;
+  if (!row && fresh) { ROWS.push(row = [low, ph, 2]); low += ph + 4; }
+  if (!row) { console.warn('no room for the sign ' + text); return null; }
+  c = { x: row[2], y: row[0], pw, ph, text, v, m: pw / w }; row[2] += pw + 4; CELLS.set(key, c); return c;
 }
 function board(W, s, w, y0, y1, d, text, bg, fg, v) {
   const c = cell(text, w, y1 - y0, v); if (!c) return; signs ||= new GB(true);
