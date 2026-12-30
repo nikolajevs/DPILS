@@ -7,7 +7,7 @@
    places of the posts: border-line.mjs, which tools/border-line.mjs works out from the houses and the streets.
 
    The frame of a post: u along its road out of the city, v to the right of who drives out, metres from the middle of the
-   road on the line. Up to the line anybody may go; behind it a warning comes first, then a marksman shoots
+   road on the line. Up to the line anybody may go; behind it a warning comes first, then a swarm of drones
    (server/border.mjs). The buses of the timetable drive on through the manned posts: both lanes stay open for them between
    the blocks, the booms rise before them (src/landmarks/border.js boomTick). */
 import { bboxOf, rect } from '../buildings/warehouses.mjs';
@@ -91,7 +91,7 @@ const floats = () => SIDE.flatMap(o => o.wet.map(([p, q]) => { const n = Math.ce
 const rand = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 const FAR = 3552, STUB = [[3498, -1118], [3523, -1077]];   // STUB: a driveway that leaves 18. novembra iela behind the edge
 const near = ([ax, az], [bx, bz], x, z) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
-// where the wood leaves room: the fence, the posts, their road and what the marksman sees from his tower
+// where the wood leaves room: the fence, the posts, their road and what the sentry sees from his tower
 function bdNoTree(x, z) {
   const b = beyond(x, z); if (b < -120) return false; if (Math.abs(b) < 1.1) return true;
   for (const p of POSTS) {
@@ -120,8 +120,7 @@ function forest(blocked) {
 }
 
 /* All of it over the ground: ground(x, z) the level of the land → { solids: what stands in the way of a body and a bullet,
-   plates: the floors and the roofs of the towers, posts: of each its booms, its tower and the eye of its marksman (what of
-   it there is) }. A solid: its thing (k, u, v, a, b, look, turn, border-posts.mjs), its post p, the outline (ring, bb), its
+   plates: the floors and the roofs of the towers, posts: of each its booms and its tower (what of it there is) }. A solid: its thing (k, u, v, a, b, look, turn, border-posts.mjs), its post p, the outline (ring, bb), its
    longer axis (ux, uz, ha, hb), base: the level it stands on, y: its top */
 function borderWorld(ground) {
   const solids = [], plates = [], posts = [];
@@ -133,11 +132,11 @@ function borderWorld(ground) {
     };
     const own = [], light = [];
     for (const o of p.things) if (LIGHT.has(o.k)) light.push(put(o)); else if (OPEN.has(o.k)) { light.push(put(o)); if (o.k === 'arch') for (const q of [-1, 1]) own.push({ ...put({ ...o, v: o.v + q * (o.b - 0.2), b: 0.2, k: 'foot' }), base: put(o).base }); } else own.push(put(o));
-    solids.push(...own); const W = { p, things: [...own.filter(o => o.k !== 'foot'), ...light], booms: [], tower: null, eye: null }; posts.push(W);
+    solids.push(...own); const W = { p, things: [...own.filter(o => o.k !== 'foot'), ...light], booms: [], tower: null }; posts.push(W);
     if (p.boom) W.booms = [-1, 1].map(s => { const a = p.at(0, s * p.boom.v[0]), b = p.at(0, s * p.boom.post); return { s, a, b, len: p.boom.post - p.boom.v[0], y: Math.max(ground(...a), ground(...b)) + p.boom.y + 0.06 }; });
     if (p.tower) {
       const T = p.tower, [x, z] = p.at(T.u, T.v), foot = ground(x, z), ring = rect(x, z, ...p.U, T.half, T.half), bb = bboxOf(ring), plate = (y0, y1) => ({ ring, bb, top: y1, base: y0, y0: foot + y0, y: foot + y1 });
-      plates.push(plate(T.floor - 0.2, T.wall), plate(T.roof - 0.15, T.roof)); W.tower = { ...T, x, z, foot }; W.eye = [x - p.U[0] * (T.half + 0.35), foot + T.wall + 0.32, z - p.U[1] * (T.half + 0.35)];
+      plates.push(plate(T.floor - 0.2, T.wall), plate(T.roof - 0.15, T.roof)); W.tower = { ...T, x, z, foot };
     }
   }
   return { solids, plates, posts };

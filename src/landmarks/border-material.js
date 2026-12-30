@@ -6,7 +6,7 @@ import { OWN_Y } from '../render/world-space.js';
    One pattern shader for all that stands at the edge of the map: things that have been out in the rain for a year. aUv:
    metres (of a sign its place in the picture of border-signs.js), aTint: the colour, aInfo: [the kind, how much of it, how
    far it glows]. Every kind gathers mud at its foot, the more the nearer to the ground (vUp). The second one, moves: for
-   what turns or slides (the booms, the marksmen, the gates): it knows no height over the ground, so no mud. */
+   what turns or slides (the booms, the sentries, the gates): it knows no height over the ground, so no mud. */
 const BK = { paint: 0, conc: 1, rib: 2, cloth: 3, bag: 4, camo: 5, net: 6, metal: 7, rust: 8, wood: 9, sign: 10, lamp: 11, glass: 12, rubber: 13, earth: 14, mesh: 15, blue: 16, fire: 17, stripe: 18, pattern: 19 };
 
 const SURF = `

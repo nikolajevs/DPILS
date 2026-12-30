@@ -441,7 +441,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   }
   // land with no house on it: what a point has to be before the walls, the fences and the trees round it are asked
   function landAt(x, z) {
-    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine, all round the city, a marksman shoots (border.mjs): no way, no spawn, no loot there
+    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine, all round the city, its drones hunt (border.mjs): no way, no spawn, no loot there
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) return !(buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null);

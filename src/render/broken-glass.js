@@ -22,7 +22,7 @@ let T = null, F = null, tex = null, base = 0, next = 1;
 const live = new Array(PANES).fill(null);   // id → its record (what addPane was given) with the cells it stands in
 // the table is built (lamp-light.js): texel0 the first of our rows
 function bindBroken(t, texel0) { T = t.image.data; F = new Float32Array(T.buffer, T.byteOffset, T.length); tex = t; base = texel0; BRK.uBrk.value.set(base, base + CELLS * SLOTS / 4, 0, 0); }
-function touch(texel, n = 1) { tex.addUpdateRange(texel * 4, n * 4); tex.needsUpdate = true; }
+function touch(texel, n = 1) { if (tex.userData.sent) tex.addUpdateRange(texel * 4, n * 4); tex.needsUpdate = true; }   // sent: lamp-light.js
 
 const cellHash = (x, y, z) => { const h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0; return (h ^ (h >>> 13)) & (CELLS - 1); };
 // the cubes a pane passes: its rectangle, a hand thick each way (the facade and the inner sash of one window stand apart)

@@ -10,7 +10,7 @@
    left it, he fell) is given up at the next look round, every CHECK_MS. They fly outside; into a room only in the dive, or
 
    In through the broken glass. A drone before a window with its glass gone (panes.mjs) now and then (DRONES.inShare of
-   them, one in a house at a time and not oftener than every IN_REST_MS; not a heavy one) flies in and goes round the
+   them, one in a house at a time and not oftener than every IN_REST_MS; not a heavy one, nor the quarantine's) flies in and goes round the
    rooms of the storey as far as the doorways let it (drone-rooms.mjs), at IN_PASS m/s: from room to room to the nearest
    place it has not been near yet, a moment's look round in each. Whom it sees it hangs before for AIM_IN_MS, then throws
    itself at him. Seen all, or IN_MS gone, it leaves by the same window and goes on with the search. Caught in a corner it
@@ -165,7 +165,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
   // before the window it has looked into: its glass is gone and the lot falls on it — it goes in. true: it does
   function enter(d, t) {
     const j = d.job, { H } = j, w = H.f.wins[j.win];
-    if (!w || !(DRONES.inShare > 0) || !panes?.open(H.f, j.win) || d.K.k === 'heavy' || t < (H.inAt || 0) || crew(H).some(o => o.job.in) || Math.random() >= DRONES.inShare) return false;
+    if (!w || !(DRONES.inShare > 0) || !panes?.open(H.f, j.win) || d.K.k === 'heavy' || d.duty || t < (H.inAt || 0) || crew(H).some(o => o.job.in) || Math.random() >= DRONES.inShare) return false;
     j.in = { R: roomsOf(H.f, w), at: -1, seen: null, way: [], out: false, hold: 0, until: t + IN_MS, stuck: 0 }; return true;
   }
   function inside(d, t, dt) {
@@ -221,7 +221,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
     if (j.in) { inside(d, t, dt); return; }
     if (j.goAt) { if (t < j.goAt) { steer(d, 0, 0, 0, A, dt); return; } j.goAt = 0; if (j.H) next(d, t); else flit(d, t); if (d.mode !== 'look') return; }
     let gone = t >= j.until;
-    if (!gone && !j.lured && t >= j.checkAt) { j.checkAt = t + CHECK_MS; const p = players.get(d.seek); gone = !p || !p.alive || !indoor(p) || world.facadeAt(p.x, p.z) !== j.H.f; }
+    if (!gone && !j.lured && t >= j.checkAt) { j.checkAt = t + CHECK_MS; const p = players.get(d.seek); gone = !p || !p.alive || d.duty && !d.duty.on(p) || !indoor(p) || world.facadeAt(p.x, p.z) !== j.H.f; }
     if (gone && !d.lock) { leave(d, t); return; }
     // the eyes: whom it sees it hangs before, then dives
     if (t >= d.scanAt) {

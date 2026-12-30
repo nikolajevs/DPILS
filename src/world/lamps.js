@@ -20,6 +20,7 @@ import { lampDepth, lampMaterial } from './lamp-material.js';
 import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from './bake.js';
 import { wireMoved, wirePost } from './wires.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
@@ -82,7 +83,7 @@ function haloMaterial() {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+    transparent: true, depthWrite: false, ...ADD, fog: false
   });
 }
 

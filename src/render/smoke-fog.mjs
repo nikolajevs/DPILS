@@ -6,7 +6,7 @@
    behind the smoke and painted its outline on top of the white: they let go by the same measure.
    The shape is that of the server (smokeCore, server/combat.mjs), WIDE as large, with a density that falls off to nothing
    at the rim (1 − r²) and a rim that wanders in and out (WAVE, smokeWave): a smooth dome would show as a dome. Where the server's rule says «not seen» (SMOKE.hide metres
-   of the core) less than 5 % of the light comes through: tools/combat-test.mjs holds the two together.
+   of the core) 3–4 % of the light comes through on average, the puffs cover the rest: tools/combat-test.mjs holds the two together.
    uSmoke: [0] the lit colour, how many screens; [1] the colour of the shaded side, the time in seconds; [2] the way to the sun (not every
    material has it); then two for each screen — x, y, z and
    1 / radius; 1 / height, the density, the level under which there is no smoke, the light of the street lamps in it (LAMP is its colour). */

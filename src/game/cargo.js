@@ -13,6 +13,7 @@ import { addMover } from '../render/lamp-shadows.js';
 import { edgePoint } from '../ui/hud.js';
 import { $, hide } from '../core/env.js';
 import { prop, onProps } from './props.js';
+import { ADD } from '../render/add-blend.js';
 
 let cur = null;   // { id, x, z, gy, y0, t0, landAt, speed, state, group, chute, beam, ring, collapse, fade, flash }
 let srvOff = 0;   // server clock − performance.now(): 'snap' and 'hello' carry the server's now
@@ -47,7 +48,7 @@ function makeBody() {
 }
 // the beacon pillar and the pickup ring appear when the crate lands
 function makeBeacon() {
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 70, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 70, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0, ...ADD, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
   beam.position.y = 35; beam.userData.noProbe = true; beam.renderOrder = 5;
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.6, 32), new THREE.MeshBasicMaterial({ color: 0xffb02a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.userData.noProbe = true;
