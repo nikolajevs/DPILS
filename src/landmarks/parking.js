@@ -15,6 +15,7 @@ import { spwNoTree } from './speedway.js';
 import { fuelNoTree } from './fuel.js';
 import { serviceNoTree } from './service.js';
 import { addPole, rangeFall } from '../world/poles.js';
+import { trunkSite } from '../world/tree-sites.mjs';
 
 /* ---- the car parks of the city (parking.js, from OpenStreetMap: every amenity=parking with its aisles and spaces) ----
    - the ground by its surface: asphalt, concrete, paving, gravel or earth, grass pavers; a low kerb where it borders
@@ -51,6 +52,7 @@ const OCC = [
 const occAt = (prof, h, weekend) => { const c = OCC[prof][weekend ? 1 : 0]; for (let i = 1; i < c.length; i++) if (h <= c[i][0]) { const [h0, a] = c[i - 1], [h1, b] = c[i]; return a + (b - a) * (h - h0) / (h1 - h0); } return c[c.length - 1][1]; };
 
 const PARKING_LOTS = [];   // the drawn car parks: { r: outer ring, bb, isl: [x, z, ...] the trees on grass islands }, for tree-room.js
+const PARKING_ISLANDS = [];   // only the raised islands actually drawn, for tools/road-trees.mjs
 const PSTAT = { lots: 0, stalls: 0, cars: 0, islands: 0, lamps: 0, mapped: 0, ofMapped: 0 };   // for checks: window.__city.parking
 const PCOL = new SegGrid(20);   // a segment along each stall (its index), as wide as a car
 let ST = null, TILES = [];
@@ -93,7 +95,12 @@ function fits(R, L, H) {
 function lidarCells() {
   const T = window.LIDAR_TREES, cells = new Map(); if (!T || !T.n) return cells;
   const s = atob(T.d); if (s.length !== T.n * 6) return cells; const b = k => s.charCodeAt(k);
-  for (let k = 0; k < s.length; k += 6) { const x = (b(k) | b(k + 1) << 8) / 5 - 6600, z = (b(k + 2) | b(k + 3) << 8) / 5 - 6600, r = (b(k + 5) >> 4) * 0.8, key = Math.floor(x / 20) * 100000 + Math.floor(z / 20); let l = cells.get(key); if (!l) cells.set(key, l = []); l.push(x, z, r); }
+  for (let k = 0; k < s.length; k += 6) {
+    const x0 = (b(k) | b(k + 1) << 8) / 5 - 6600, z0 = (b(k + 2) | b(k + 3) << 8) / 5 - 6600;
+    const site = trunkSite(x0, z0), x = site?.x ?? x0, z = site?.z ?? z0;
+    const r = (b(k + 5) >> 4) * 0.8, key = Math.floor(x / 20) * 100000 + Math.floor(z / 20);
+    let l = cells.get(key); if (!l) cells.set(key, l = []); l.push(x, z, r);
+  }
   return cells;
 }
 const ringDist = (r, x, z) => { let d = 1e9; const n = r.length >> 1; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = r[2 * j], az = r[2 * j + 1], dx = r[2 * i] - ax, dz = r[2 * i + 1] - az, l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d; };
@@ -127,7 +134,11 @@ function lmParking(K) {
         const d = Math.min(...L.rings.map(q => ringDist(q, x, z))), reach = Math.max(2.5, Math.min(5, 0.6 * r));
         if (d + Math.max(0.6, 0.5 * r) <= reach || blocked(x, z)) continue;   // tree-room moves it out, or off the way
         L.isl.push(x, z); H.add([x, z, 1, 0, 1.45, 1.45]); PSTAT.islands++;
-        if (!STRIP(L.kind) && d > 1.8) { lathe(G, x, z, 0, [[1.38, 0], [1.38, 0.14], [1.22, 0.14]], 14, 0, KERB); lathe(G, x, z, 0.14, [[1.22, 0], [0, 0.03]], 14, 0, GRASS); }
+        if (!STRIP(L.kind) && d > 1.8) {
+          PARKING_ISLANDS.push([x, z, 1.22]);
+          lathe(G, x, z, 0, [[1.38, 0], [1.38, 0.14], [1.22, 0.14]], 14, 0, KERB);
+          lathe(G, x, z, 0.14, [[1.22, 0], [0, 0.03]], 14, 0, GRASS);
+        }
       } }
   }
 
@@ -286,4 +297,4 @@ function parkingPaved(x, z) {
 // every stall: [x, z, the way the car's front looks (dx, dz), whose car park: 0 a yard, 1 a shop, 2 a work place, 3 other] (tools/city-cars-page.mjs)
 const stallList = () => Array.from({ length: ST ? ST.n : 0 }, (_, k) => [ST.x[k], ST.z[k], Math.cos(ST.a[k]), -Math.sin(ST.a[k]), ST.prof[ST.lot[k]]]);
 
-export { PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, parkingPaved, placeParkingCars, stallList };
+export { PARKING_ISLANDS, PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, parkingPaved, placeParkingCars, stallList };
