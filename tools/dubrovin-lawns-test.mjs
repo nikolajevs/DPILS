@@ -41,7 +41,7 @@ turfMesh(flat, (x, y, z) => v.push([x, y, z]) - 1, (i, j, k) => {
 assert.ok(area > 24000 && area < 32000 && high > 0.15 && high < 0.32, `${area} m², ${high} m`);
 assert.ok(worst < 0.025, 'walk height follows the surface even on the lip: ' + worst);
 // the sheet of its edge: on both sides of the line where the turf begins, r metres over the paving
-const e = [], r = 0.26; let sheet = 0;
+const e = [], r = 0.22; let sheet = 0;
 rimMesh(flat, r, (x, y, z, d) => { assert.ok(y === 0 && d > -r - 1e-5 && d < 0.05, 'a strip along the edge: ' + d); return e.push([x, z]) - 1; }, (i, j, k) => {
   const [a, b, c] = [e[i], e[j], e[k]]; sheet += Math.abs((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])) / 2;
 });
