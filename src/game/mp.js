@@ -1656,6 +1656,7 @@ function onMsg(m) {
       break; }
     case 'dronesEnd': clearDrones(); break;
     case 'dshot': hitTracer(m.bid, m.d, 'nade'); if (m.by === MP.id) kit('ready'); break;   // a bullet met a drone: the tracer ends there in sparks, its blast ('dboom') comes at once
+    case 'dsweep': feed('Дроны обыскивают ваш дом по этажам: в окнах вас видно. Граната, дым или напалм снаружи отвлекут их', 'dead'); tone(1100, 1500, 0.09, 0.2, 'square'); break;
     case 'dspot': feed('Дрон-разведчик заметил вас: сюда летят дроны', 'dead'); tone(1500, 1500, 0.07, 0.2, 'square'); tone(1500, 1500, 0.07, 0.2, 'square', 0.14); break;
     case 'dboom': { droneGone(m.id); const K = DRONE_KINDS[m.k] || DRONE_KINDS[0]; blastFx({ ...m, id: 0, size: K.radius }, 1.15 * K.radius); if (m.by) feed((m.by === MP.id ? 'Вы сбили ' : (m.bn || 'Игрок') + ' сбил ') + K.name, m.by === MP.id ? 'mine' : 'sys'); break; }   // a drone went off: the warhead's blast by its kind, the plain one's a little bigger than a grenade's; id 0: the grenades have numbers of their own
     case 'item': itemBack(m); break;

@@ -368,8 +368,9 @@ export const SIEGE = {
    A wave comes in groups, each in a formation (RAID_FORMS) and sent to where a player is (a human draws them humanW
    times as much as a bot, and the first group of a wave always goes to a human). A drone cruises alt metres over the
    roofs at `speed` m/s, circles a spot and looks for a victim: a body within `see` metres with a clear line to it (the
-   leaves hide: their depth, foliage.mjs). It never flies into a room: a body under a roof is a victim only when it is
-   seen through a window or a door — then the drone dives either into him through that opening (throughShare of them) or
+   leaves hide: their depth, foliage.mjs). Round a house of several storeys with a man in it up to sweepMax of them go
+   down and look into its windows, storey by storey; a grenade, a smoke, a napalm draws those within lureR metres to
+   itself (drone-sweep.mjs). None flies into a room: a body under a roof is a victim only when it is seen through a window or a door — then the drone dives either into him through that opening (throughShare of them) or
    into the window itself, near him. A body in the open it simply dives into, at diveSpeed. It goes off on touching
    anything in the dive, or within proxR of a body: dmg at the heart falling to 0 at `radius` (walls shield as from a
    grenade), a push like a grenade's. At most maxDive drones dive on one body. A bullet brings one down (hitR, its
@@ -384,6 +385,7 @@ export const DRONES = {
   countMin: 30, countMax: 60, airMax: 80, wavesMin: 3, wavesMax: 7, waveShare: 0.65, humanW: 4,   // the swarm, the most in the air at once, its waves over the first 65 % of the raid, a human draws four times a bot's share
   speed: 24, diveSpeed: 40, accel: 14, diveAccel: 45, alt: 32, see: 150, enterR: 650,   // cruise, the dive, how hard it turns (m/s²); over the roofs, sight, how far out it starts
   radius: 7, dmg: 150, push: 14, pushUp: 3, proxR: 1.7, hitR: 0.55, maxDive: 2, throughShare: 0.5,
+  sweepMax: 8, lureR: 250,   // the most drones that search one house storey by storey at once (0: they only circle), how far a grenade, a smoke or a napalm draws them from (0: it does not) — drone-sweep.mjs
   mixFast: 0.2, mixHeavy: 0.1, mixScout: 0.07, heavyHp: 150,
   plans: { waves: 3, growth: 2, pincer: 3, ring: 2, stream: 2, strike: 2, hunt: 2, chaos: 3 },   // the odds of each plan; 0: never
 };
