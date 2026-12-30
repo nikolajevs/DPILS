@@ -1442,9 +1442,11 @@ const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), dsc
 // a car driven on another's page: where its snapshots had it at the time t
 function follow(c, t, dt) {
   const b = c.buf; let p = b[b.length - 1];
+  c.viewRollSpeed = 0;
   for (let i = b.length - 2; i >= 0; i--) if (b[i].t <= t) {
-    const a = b[i], n = b[i + 1], k = Math.min(1, (t - a.t) / Math.max(1, n.t - a.t)), wy = Math.atan2(Math.sin(n.yaw - a.yaw), Math.cos(n.yaw - a.yaw));
-    p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + Math.atan2(Math.sin(n.roll - a.roll), Math.cos(n.roll - a.roll)) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
+    const a = b[i], n = b[i + 1], span = Math.max(1, n.t - a.t), k = Math.min(1, (t - a.t) / span), roll = angleDelta(n.roll - a.roll);
+    c.viewRollSpeed = Math.abs(roll) * 1000 / span;
+    p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + angleDelta(n.yaw - a.yaw) * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + roll * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
       r: a.r + (n.r - a.r) * k, vl: (a.vl || 0) + ((n.vl || 0) - (a.vl || 0)) * k, brakeSlip: k < 0.5 ? a.brakeSlip : n.brakeSlip, rearSlip: k < 0.5 ? a.rearSlip : n.rearSlip };
     break;
   }
@@ -1516,7 +1518,7 @@ function carTick(dt) {
     wheelFx(c, dt);
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c, dt);
-    const contact = near && c.parts?.travel > 0;
+    const contact = near && c.parts?.travelScale > 0;
     placeCarContact(c.contact, c, contact);
     if (contact) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
