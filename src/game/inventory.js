@@ -9,6 +9,7 @@ import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
+import { unpackLoot } from './loot-list.mjs';
 import { gunModel, looseGun } from './avatar.js';
 import { farLevel } from './far-models.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
@@ -48,6 +49,7 @@ const itemsLine = (it, max = 6) => {
 };
 const pickupName = it => it.kind === 'gun' ? itemName('g' + it.w) : it.kind === 'ammo' && it.w != null ? AMMO_NAME[it.w] : KINDS[it.kind].name;
 const items = new Map();   // id → active pickup, with a model only near the player
+let around = [], aroundAt = 0;   // of them those within reach of a model, gathered twice a second: there are thousands in the city
 let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {}, clank: () => {} };
 const bindInv = f => { cb = f; };
 
@@ -104,10 +106,12 @@ function fillBody(body, { kind, w }) {
     box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, -0.07); box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, 0.07);
   }
 }
-// Hundreds of locations fit in the join message. Only build the few models visible from this part of town.
+// Thousands of things lie in the city: only the few seen from this part of town have a model. In a building (rise) one
+// is seen from its rooms and through a window nearby, so from SEEN_IN on it has none.
+const SEEN = 160, SEEN_IN = 50, seenTo = it => (it.rise == null ? SEEN : SEEN_IN);
 function hideItem(it) {
   if (!it.group) return;
-  scene.remove(it.group); grassBack('item' + it.id);
+  scene.remove(it.group); if (it.rise == null) grassBack('item' + it.id);
   it.group.traverse(o => { if (o.isMesh && !o.userData.shared && !o.material.userData.pooled) o.material.dispose(); });
   it.group = null;
 }
@@ -115,10 +119,10 @@ onProps(() => { for (const it of items.values()) hideItem(it); });   // replace 
 function showItem(it) {
   const g = it.group = makeMesh(it);
   it.baseY = walkLift(it.x, it.z) + (it.rise || 0);
-  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; g.userData.round = 2; scene.add(g); addMover(g, 0.6); grassCut('item' + it.id, it.x, it.z, 0.9);   // the grass must not hide it
+  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; g.userData.round = 2; scene.add(g); addMover(g, 0.6); if (it.rise == null) grassCut('item' + it.id, it.x, it.z, 0.9);   // the grass must not hide it
 }
-function setItems(list) { clearItems(); for (const it of list || []) itemBack(it); }
-function itemBack(it) { itemTook(it.id); items.set(it.id, it); }
+function setItems(list) { clearItems(); for (const it of unpackLoot(list)) itemBack(it); }   // the flat list of the server (loot-list.mjs)
+function itemBack(it) { itemTook(it.id); items.set(it.id, it); aroundAt = 0; }
 function itemTook(id) { const it = items.get(id); if (it) { hideItem(it); items.delete(id); } }
 function clearItems() { for (const it of items.values()) hideItem(it); items.clear(); clearBags(); }
 
@@ -186,10 +190,12 @@ const hint = $('mpItemHint');
 function tickItems(dt, now) {
   if (!STATE.mp) { if (!hint.hidden) hint.hidden = true; return; }
   let near = null, nd = 8;
-  for (const r of items.values()) {
-    const d2 = (r.x - P.x) ** 2 + (r.z - P.z) ** 2;
-    if (d2 > 160 ** 2) {
-      if (r.group) { r.group.visible = false; if (d2 > 185 ** 2) hideItem(r); }
+  if (now > aroundAt) { aroundAt = now + 500; around = [...items.values()].filter(r => r.group || (r.x - P.x) ** 2 + (r.z - P.z) ** 2 < (seenTo(r) + 45) ** 2); }   // 45 m: the fastest car in half a second
+  for (const r of around) {
+    if (items.get(r.id) !== r) continue;   // taken meanwhile
+    const d2 = (r.x - P.x) ** 2 + (r.z - P.z) ** 2, far = seenTo(r);
+    if (d2 > far ** 2) {
+      if (r.group) { r.group.visible = false; if (d2 > (far * 1.15) ** 2) hideItem(r); }
       continue;
     }
     if (!r.group) showItem(r);

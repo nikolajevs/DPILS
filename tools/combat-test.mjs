@@ -59,6 +59,7 @@ import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
 import { dayPhase } from '../server/daycycle.mjs';
 import { mapLoot } from '../server/loot.mjs';
+import { packLoot, unpackLoot } from '../src/game/loot-list.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 import { wait } from './clock.mjs';
 
@@ -1358,14 +1359,21 @@ console.log('map supplies and indoor loot:');
   const world = flatWorld();
   world.waterAt = x => Math.abs(x) < 20;
   world.roofOver = (x, z) => Math.abs(z) < 20 ? 5 : null;
-  world.lootRooms = () => ({ upstairs: [{ x: 100, z: 0, y: 6, rise: 6 }], warehouses: [{ x: -100, z: 0, y: 0 }] });
+  // forty houses of two storeys in a row under the roof and a warehouse: find() as in server/loot-rooms.mjs
+  const house = i => ({ id: i, kind: 'house', x: 100 + 20 * i, z: 0, slots: 2, floors: 2 }), list = [...Array(40).keys()].map(house); list.push({ id: 40, kind: 'hall', x: -100, z: 0, slots: 3, floors: 1 });
+  world.lootRooms = () => ({ list, find: (h, k) => ({ x: h.x + (h.kind === 'hall' ? 40 * Math.random() - 20 : 0), z: 0, y: 3 * k, rise: 3 * k }) });
   let seed = 25;
   withRandom(() => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32, () => {
-    const city = [...mapLoot(world, BOT_HUBS[0], null, BOT_HUBS).values()];
-    ok(PLACES.every(([, , x, z]) => city.some(it => Math.hypot(it.x - x, it.z - z) < 80)), 'there are supplies near every named place, including the outskirts');
-    ok(city.every((s, i) => !world.waterAt(s.x) && city.slice(0, i).every(t => Math.hypot(s.x - t.x, s.z - t.z) >= 18)), 'items are spaced apart on dry land');
-    const guns = city.filter(it => it.kind === 'gun');
-    ok(guns.length === 2 && guns.some(it => it.rise === 6) && guns.every(it => WEAPONS[it.w] && world.roofOver(it.x, it.z)), 'the long guns are in rooms, including the one over the stairs');
+    const city = [...mapLoot(world, BOT_HUBS[0], null, BOT_HUBS).values()], open = city.filter(it => it.rise == null), rooms = city.filter(it => it.rise != null);
+    ok(PLACES.every(([, , x, z]) => open.some(it => Math.hypot(it.x - x, it.z - z) < 80)), 'there are supplies near every named place, including the outskirts');
+    ok(open.every((s, i) => !world.waterAt(s.x) && !world.roofOver(s.x, s.z) && open.slice(0, i).every(t => Math.hypot(s.x - t.x, s.z - t.z) >= 18)), 'items in the open are spaced apart on dry land');
+    ok(rooms.every((s, i) => rooms.slice(0, i).every(t => s.y !== t.y || Math.hypot(s.x - t.x, s.z - t.z) >= 5)), 'two things in one room do not lie together');
+    const guns = city.filter(it => it.kind === 'gun'), full = list.filter(h => h.kind === 'house' && rooms.some(it => it.x === h.x)).length;
+    ok(full > 25 && full < 40 && rooms.some(it => it.rise > 0) && rooms.some(it => it.rise === 0), 'most houses hold something, on both storeys, and some are empty', full);
+    ok(guns.length > rooms.length / 8 && guns.length < rooms.length / 2 && guns.every(it => WEAPONS[it.w] && it.rise != null), 'the long guns are in the buildings, a good part of what lies there', guns.length + ' of ' + rooms.length);
+    ok(rooms.every(it => it.home === (it.x > 0 || undefined)), 'what lies in the homes is not for the bots');
+    const back = unpackLoot(packLoot(city));
+    ok(back.length === city.length && back.every((b, i) => { const c = city[i]; return b.id === c.id && b.kind === c.kind && b.w === c.w && Math.abs(b.x - c.x) < 0.051 && Math.abs(b.z - c.z) < 0.051 && (c.rise == null ? b.rise === undefined : Math.abs(b.rise - c.rise) < 0.006); }), 'the flat list of the loot reads back as it was sent');
     const arena = { cx: 0, cz: 0, r: 260, bases: [[[60, 30]], [[-60, -30]]] };
     const field = [...mapLoot(world, arena, arena, null).values()];
     ok(field.length === INV.itemCount && field.every(it => Math.hypot(it.x, it.z) < arena.r), 'arena loot stays within its own field and count');
@@ -2336,8 +2344,8 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   ok(A3.handle.player.alive && D.handle.player.alive && A3.handle.player.kills === 0, 'everybody still here is back on his feet, the scores cleared');
   const E = seat(g, conn()); msg(E, { t: 'join', name: 'Новый', key: KC, x: 0, z: 0, yaw: 0 });
   ok(E.handle.joined, 'the door of the new match is open again');
-  const fresh = A3.last('round').items;
-  ok(fresh.length === 8 && fresh[0].x !== h.items[0].x && JSON.stringify(fresh) === JSON.stringify(E.last('hello').items), 'the next match scatters a new layout, the same for returning and new players');
+  const fresh = unpackLoot(A3.last('round').loot), first = unpackLoot(h.loot);
+  ok(fresh.length === 8 && fresh[0].x !== first[0].x && JSON.stringify(fresh) === JSON.stringify(unpackLoot(E.last('hello').loot)), 'the next match scatters a new layout, the same for returning and new players');
 }
 {
   // the last team of the players standing wins the match: A and C are one team, B is alone
