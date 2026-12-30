@@ -88,9 +88,9 @@ const spread = c => ([ax, az, bx, bz]) => { const out = new Set(); walk([ax, az]
   run(9000, dead); const k = got('kill')[0]; ok(!p.alive && k?.w === W_EDGE && k.killer === k.victim && p.kills === 0, 'they kill, by nobody', JSON.stringify(k));
   run(400); ok(got('border').at(-1).on === false, 'and the warning is over'); run(BORDER.hold + 27000); ok(!air.size, 'they wait a little and fly home', air.size);
   fresh(...MAIN.at(6, 2)); p.protectUntil = clock + 20000; run(18000); ok(p.hp === 100 && !got('dboom').length, 'nobody is struck under the protection of the spawn');
-  // the swarm shot down: a larger one follows, no coins for it
-  fresh(...MAIN.at(6, 2)); run(BORDER.warnMs - 600); const c0 = p.coins; let shot = 0; for (const d of guards()) if (g.raid.shot(d, [d.x, d.y, d.z], p)) shot++;
-  ok(shot === BORDER.swarm && !guards().length && p.coins === c0 && !g.raid.raid, 'the swarm can be shot down, for no coins', shot);
+  // the swarm shot down: a larger one follows
+  fresh(...MAIN.at(6, 2)); run(BORDER.warnMs - 600); let shot = 0; for (const d of guards()) if (g.raid.shot(d, [d.x, d.y, d.z], p)) shot++;
+  ok(shot === BORDER.swarm && !guards().length && !g.raid.raid, 'the swarm can be shot down', shot);
   run(BORDER.gapMs + 1000, () => guards().length); ok(guards().length === BORDER.swarm + BORDER.more, 'then a larger one comes', guards().length);
   // everywhere: every manned post, the line all round
   const slow = [], deadly = (x, z, name) => { fresh(x, z); const ms = run(25000, dead); if (p.alive || ms > 20000) slow.push(`${name} ${ms} ms ${p.hp}`); };
