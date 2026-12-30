@@ -47,8 +47,8 @@ function shopFrame(W, h, d, c, n) {
 
 /* ---- what stands on a wall; false: none of these ---- */
 // a pane of wrought iron from (s0, d0) to (s1, d1), seen from both sides: the railing of the glass material
-function grille(W, s0, d0, s1, d1, y0, y1) {
-  const { e, G } = W, [x0, z0] = at(W, s0, d0), [x1, z1] = at(W, s1, d1), l = Math.hypot(x1 - x0, z1 - z0), hh = (y1 - y0) / 2, c = hb(IRON);
+function grille(W, s0, d0, s1, d1, y0, y1, iron = IRON) {
+  const { e, G } = W, [x0, z0] = at(W, s0, d0), [x1, z1] = at(W, s1, d1), l = Math.hypot(x1 - x0, z1 - z0), hh = (y1 - y0) / 2, c = hb(iron);
   for (const q of [1, -1]) {
     const nx = (z1 - z0) / l * q, nz = -(x1 - x0) / l * q, v = [[x0, z0, -1, -1], [x1, z1, 1, -1], [x1, z1, 1, 1], [x0, z0, -1, 1]].map(([x, z, i, j]) => G.vert(x, y0 + hh + j * hh, z, nx, 0, nz, c, i * l / 2, j * hh, 5 + 16 * SHUT.bars, 0, 0));
     if (q > 0) { G.tri(v[0], v[2], v[1]); G.tri(v[0], v[3], v[2]); } else { G.tri(v[0], v[1], v[2]); G.tri(v[0], v[2], v[3]); }
@@ -69,6 +69,9 @@ function streetExtra(W, x, s, { T, wear, pal }) {
     grille(W, r - 0.03, depth - 0.03, l + 0.03, depth - 0.03, y + 0.06, top); grille(W, l + 0.03, depth - 0.03, l + 0.03, 0, y + 0.06, top); grille(W, r - 0.03, 0, r - 0.03, depth - 0.03, y + 0.06, top);
     for (const h of [top, y + 0.07]) { W.box(l, r, depth - 0.05, depth, h - 0.02, h + 0.025, i); for (const p of [l, r - 0.05]) W.box(p, p + 0.05, 0, depth, h - 0.02, h + 0.025, i, 'lrtb'); }
     for (const p of [l + 0.03, r - 0.03]) W.box(p - b, p + b, depth - 0.05, depth - 0.01, y, top + 0.06, i);
+  } else if (what === 'logg') {   // a loggia, a balcony between two piers: its slab and a front of upright bars
+    const [y, top, w, depth, c] = a, k = plain(W, '#8d8983'), i = plain(W, c), l = s - w / 2, r = s + w / 2;
+    W.box(l, r, 0, depth, y - 0.16, y, k); grille(W, r, depth - 0.03, l, depth - 0.03, y + 0.04, top, c); W.box(l, r, depth - 0.055, depth - 0.005, top - 0.02, top + 0.03, i); W.box(l, r, depth - 0.045, depth - 0.015, y + 0.04, y + 0.08, i, 'ftb');
   } else if (what === 'slat') {   // a balcony with a front of corrugated sheet or of boards under a thin rail
     const [y, top, w, depth, c] = a, k = plain(W, '#8d8983'), b = W.look(hb(c), KIND.boards, 0.2), i = plain(W, c), l = s - w / 2, r = s + w / 2;
     W.box(l, r, 0, depth, y - 0.14, y, k); W.box(l, r, depth - 0.03, depth, y - 0.05, top, b, 'fb'); W.rect(l, r, y, top, depth - 0.03, b, 0.7);

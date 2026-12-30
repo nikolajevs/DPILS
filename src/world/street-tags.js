@@ -2,6 +2,7 @@ import { IMANTAS_PLAN } from '../landmarks/imantas-street.mjs';
 import { CT_A, CT_B } from '../landmarks/cietoksna-street.mjs';
 import { KA_EAST, KA_POND, KA_RAIL, KA_WEST } from '../landmarks/kandavas-street.mjs';
 import { VI_NORTH, VI_SOUTH } from '../landmarks/viestura-street.mjs';
+import { SP } from '../landmarks/sporta-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -279,6 +280,13 @@ const TAGS = [
   [22753691, -928.3, 1336.7, -872.7, 1429.8, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [115889891, -814.4, 1524.7, -716.5, 1689.1, { hw: 3, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [693197802, -814.4, 1524.7, -916.4, 1585.4, { hw: 3.75 }],   // Raiņa iela behind the crossing, as wide as before it
+  /* Sporta iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from Cietokšņa iela to the fork before the
+     roundabout of Kandavas iela a single carriageway of 11–12 m after a plan of its own (src/landmarks/sporta-street.mjs), the walk
+     apart from it behind grass; past the fork two one-way lanes with a kerb and no walk */
+  [1456515905, -1636.7, 604.7, -1593.3, 624, { hw: 5, noWalk: true, noCentre: true, road: SP }],
+  [25471719, -1593.3, 624, -1292.6, 754.5, { hw: 5.2, noWalk: true, noCentre: true, road: SP }],
+  [837936891, -1292.6, 754.5, -1284.9, 774.4, { noWalk: true, kerb: true, noCentre: true }],
+  [837936892, -1268.8, 764.1, -1292.6, 754.5, { noWalk: true, kerb: true, noCentre: true }],
   /* Lāčplēša iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Teātra iela to Mihoelsa iela the old
      setts (sett) lie between strips of round cobbles at the kerbs (strip), before and behind it is asphalt. The walks go from the kerb
      to the walls (walls: src/landmarks/lacplesa-street.mjs), of pavers in courses (lay) but for a side of asphalt (asph: 1 the
