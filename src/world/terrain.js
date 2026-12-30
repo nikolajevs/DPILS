@@ -28,9 +28,10 @@ import { walkH } from './walkgrid.js';
 import { whFloor } from '../buildings/wh-floor.js';
 import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
-import { detailTiles, terrainDetail, terrainHeights } from './terrain-code.mjs';
+import { detailTiles, layGround, terrainDetail, terrainHeights } from './terrain-code.mjs';
 import { groundShape } from './terrain-tris.mjs';
 import { dubrovinLawns } from './dubrovin-lawns.mjs';
+import { LAID, Y as POOL, lay, poolAt } from '../landmarks/dubrovin-plan.mjs';
 
 /* ---------- terrain ----------
    The ground rises and falls with the heights of terrain.js (the ground points of the LGIA lidar point clouds on a 5 m
@@ -230,7 +231,7 @@ async function readHeights() {
   const det = terrainDetail(T); T.dm = T.dh = null;   // the fine detail (11 MB of text)
   const keep = new Float32Array(q.length).fill(1);   // how much of the fine detail stays at each node of the grid
   for (const _ of levelGround(T, q, keep, C, dec, window.FORT_LAND)) await rest();
-  return { T, q, det: det && detailTiles(T, det, detailKeep(T, keep)) };
+  return { T, q, det: det && layGround(T, q, detailTiles(T, det, detailKeep(T, keep)), LAID, lay) };   // the fountain and the memorial of Dubrovin park, as the server lays them
 }
 // made: the finished heights; kept: what is to go into their file (src/world/ground-ready.js)
 async function terrainInit(made = null, kept = null) {
@@ -256,7 +257,7 @@ async function terrainInit(made = null, kept = null) {
   setPatch(karkluPatch(terrainH));   // Kārklu iela by the Vidzemes roundabout
   setPatch(vidzemesPatch(terrainH));   // Vidzemes iela under the railway at 1. Pasažieru iela
   setPatch(rigasArchPatch());   // Rīgas iela: the ramp below the flood dike and through its arch (src/world/rigas-arch.js)
-  await rest(); DUBROVIN = dubrovinLawns(C, window.PARKS, dec);
+  await rest(); DUBROVIN = dubrovinLawns(C, window.PARKS, dec, terrainH);
   await rest(); fortReady();   // the works of the fortress stand on heights of their own (src/fortress/works.mjs)
 }
 /* The fine detail (terrain.js d: the 1 m lattice of the lidar, smoothed, with the streets levelled, over the bilinear
@@ -392,7 +393,7 @@ function walkLift(x, z, prev = null) {
 }
 // the surface of a river or lake at a point: in the terrain model water is the lowest ground around, so the lowest
 // height within 50 m keeps the water level right up to its banks
-function waterLevel(x, z) { let m = terrainH(x, z); for (const r of [20, 50]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; m = Math.min(m, terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; }
+function waterLevel(x, z) { if (poolAt(x, z)) return POOL.water + 0.1; let m = terrainH(x, z); for (const r of [20, 50]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; m = Math.min(m, terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; }
 /* polylines cut where the ground bends, so that ribbons laid on them follow it (to within tol metres; the midpoint
    alone, as before, let streets run under hummocks it did not see). w: how far the ribbons laid on the line reach to
    either side (a street with its sidewalks): the lines that far to the left and to the right follow the ground too. The

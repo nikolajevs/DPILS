@@ -35,13 +35,14 @@ import { vkSolids } from '../src/landmarks/valkas-street.mjs';
 import { saSolids } from '../src/landmarks/saules-street.mjs';
 import { kvSolids } from '../src/landmarks/valdemara-street.mjs';
 import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
+import { DP_BLOCKS, DP_LOW, DP_WALLS, LAID, Y as POOL, lay, poolAt, poolBed } from '../src/landmarks/dubrovin-plan.mjs';
 import { lcSolids } from '../src/landmarks/lacplesa-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
 import { beyond, borderWorld } from '../src/landmarks/border-plan.mjs';
 import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
-import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
+import { detailAt, detailTiles, layGround, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { karkluPatch } from '../src/world/karklu-profile.mjs';
@@ -127,7 +128,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   // the ground the page levels before it builds on it (the railways, the dams, the fortress, the speedway, the cutting of
   // Latgales iela): the same steps on the same grid, and the 1 m detail of the lidar left out there (terrain-level.mjs)
   const keep = new Float32Array(q.length).fill(1); for (const _ of levelGround(T, q, keep, C, dec, LAND));
-  const det = terrainDetail(T), D = det ? detailTiles(T, det, detailKeep(T, keep)) : null;
+  const det = terrainDetail(T), D = det ? layGround(T, q, detailTiles(T, det, detailKeep(T, keep)), LAID, lay) : null;
   const raw = (x, z) => {
     let gx = (x - head.x0) / head.step, gz = (z - head.z0) / head.step; gx = Math.max(0, Math.min(head.nx - 1.001, gx)); gz = Math.max(0, Math.min(head.nz - 1.001, gz));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * head.nx + i, a = q[k], b = q[k + 1], c = q[k + head.nx], d = q[k + head.nx + 1];
@@ -139,8 +140,8 @@ export function loadWorld({ pageWalls = true } = {}) {
   const site = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
   const works = fortressGround(gates, LAND, site, head.base + ref);   // site: without the works of the fortress
-  const PK = glob('parks.js', 'PARKS'), lawns = dubrovinLawns(C, PK, dec);
-  const lawnLift = (x, z) => lawns ? lawns.height(x, z) : 0;
+  const PK = glob('parks.js', 'PARKS'), lawns = dubrovinLawns(C, PK, dec, site);
+  const lawnLift = (x, z) => !lawns ? 0 : poolAt(x, z) ? POOL.water - site(x, z) : lawns.height(x, z);   // in the fountain of Dubrovin park the surface, as in every water here
   // with y, the height one asks from, the floor of the tunnel by Vidzemes iela or the embankment over it, as in the gates of the fortress
   const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y) + lawnLift(x, z);
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
@@ -175,6 +176,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
   const beside = [...homes.values()].flatMap(p => (p.solids || []).map(o => ({ ...o, f: p.f })));   // the colonnades and the bell tower beside a landmark
   for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
+  for (const o of DP_BLOCKS) addB({ ring: o.ring, top: o.y - o.base, y: o.y, base: 0, holes: null, prop: true });   // the steles, the figure of Dubrovins
   for (const p of [...ks.plates, ...post.plates]) addB({ ...p, holes: null, canopy: true });
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
@@ -288,7 +290,7 @@ export function loadWorld({ pageWalls = true } = {}) {
     }
     return POSTS;
   }
-  const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
+  const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? poolAt(x, z) ? POOL.water - poolBed(x, z) : bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
   const traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z, y));
   const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, lines: C.l, dec }, traceGround);
@@ -331,6 +333,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
   for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra iela and Kandavas iela
+  for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
@@ -352,8 +355,8 @@ export function loadWorld({ pageWalls = true } = {}) {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard: the map of the water decides there
-  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Dubrovin park: the map of the water decides there
+  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
      the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
   const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);

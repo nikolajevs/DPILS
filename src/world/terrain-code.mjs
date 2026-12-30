@@ -132,4 +132,20 @@ function detailAt(D, x, z) {
   return ((t[o] * (1 - fx) + t[o + 1] * fx) * (1 - fz) + (t[o + a] * (1 - fx) + t[o + a + 1] * fx) * fz) * D.q;
 }
 
-export { decodeHeights, detailAt, detailTiles, encodeDetail, encodeHeights, terrainDetail, terrainHeights };
+/* The ground laid anew in a box [x0, z0, x1, z1] of the page: lay(x, z, y) gives the height of a node of the fine lattice that
+   was y. T, q: the grid; D: its detailTiles, which take it (a block that has no tile yet gets one). The heights count from
+   the ground at (−1487, 1263), as everywhere on the page */
+function layGround(T, q, D, boxes, lay) {
+  const grid = (x, z) => { const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.step)), gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.step)), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * T.nx + i;
+    return ((q[k] * (1 - u) + q[k + 1] * u) * (1 - v) + (q[k + T.nx] * (1 - u) + q[k + T.nx + 1] * u) * v) * 0.1; };
+  const ref = grid(-1487, 1263), aa = D.a * D.a, W = D.b * D.s, want = new Set();
+  for (const [x0, z0, x1, z1] of boxes) for (let j = Math.floor((z0 - D.z0) / W); j <= Math.floor((z1 - D.z0) / W); j++) for (let i = Math.floor((x0 - D.x0) / W); i <= Math.floor((x1 - D.x0) / W); i++) want.add(j * D.nbx + i);
+  const fresh = [...want].filter(k => !D.idx[k]); if (fresh.length) { const t = new Int8Array((D.n + fresh.length) * aa); t.set(D.t.subarray(0, D.n * aa)); D.t = t; for (const k of fresh) D.idx[k] = ++D.n; }
+  for (const k of want) {
+    const bi = k % D.nbx, bj = (k - bi) / D.nbx, o = (D.idx[k] - 1) * aa;
+    for (let j = 0; j < D.a; j++) for (let i = 0; i < D.a; i++) { const x = D.x0 + (bi * D.b + i) * D.s, z = D.z0 + (bj * D.b + j) * D.s, g = grid(x, z) - ref, y = g + D.t[o + j * D.a + i] * D.q, w = lay(x, z, y); if (w !== y) D.t[o + j * D.a + i] = Math.max(-127, Math.min(127, Math.round((w - g) / D.q))); }
+  }
+  return D;
+}
+
+export { layGround, decodeHeights, detailAt, detailTiles, encodeDetail, encodeHeights, terrainDetail, terrainHeights };
