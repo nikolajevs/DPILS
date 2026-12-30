@@ -23,6 +23,7 @@ async function bends(check) {
   const { vidzemesWay } = await import('/src/world/vidzemes-profile.mjs');
   const { imWalk } = await import('/src/landmarks/imantas-street.mjs' + stamp);
   const { kaWalk } = await import('/src/landmarks/kandavas-street.mjs' + stamp);
+  const { ctWalk } = await import('/src/landmarks/cietoksna-street.mjs' + stamp);
   const { viWalk } = await import('/src/landmarks/viestura-street.mjs' + stamp);
   const { REACH, halfOf, roundRoads } = await import('/src/world/road-curves.mjs' + stamp);
   const { CURVE_CAPS } = await import('/src/world/road-curve-caps.mjs' + stamp);
@@ -38,7 +39,7 @@ async function bends(check) {
     const lines = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
     for (const l of lines) if (l.cls === 2 && C.names[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     for (const l of lines) if (l.cls === 2) imWalk(l);   // the straight north carriageway of Imantas iela
-    for (const l of lines) if (l.cls <= 4) { kaWalk(l); viWalk(l); }   // Kandavas and Viestura iela
+    for (const l of lines) if (l.cls <= 4) { kaWalk(l); ctWalk(l); viWalk(l); }   // Kandavas, Cietokšņa and Viestura iela
     findRings(lines);
     const report = [], now = new Map(); for (const _ of roundRoads(lines, { tagsOf, keepTags, still: stillAxis(lines), caps: numeric(caps), report }));
     for (const { x, z, a } of report) now.set(key(x, z), Math.max(a, now.get(key(x, z)) || 0));   // the reach a corner has now

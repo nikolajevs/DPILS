@@ -1,5 +1,5 @@
 /* ---- A street with a plan of its own ----
-   What the plans of the streets are put together from (src/landmarks/kandavas-street.mjs, src/landmarks/viestura-street.mjs): the axis,
+   What the plans of the streets are put together from (src/landmarks/kandavas-street.mjs, src/landmarks/viestura-street.mjs, src/landmarks/cietoksna-street.mjs): the axis,
    along which a place is (s, d), the pair of carriageways with grass between, the single carriageway between two kerbs, the
    slabs of the walks. Numbers only: no drawing and no imports from the city. */
 function axis(P) {
@@ -14,7 +14,12 @@ function axis(P) {
     }
     return [best[1], best[2]];
   };
-  return { mid, at, along, length: S[S.length - 1] };
+  /* a line given by places [s, d] with those of its own bends between them, so that it does not cut the corners of the street */
+  const way = pts => pts.flatMap(([s, d], i) => {
+    if (!i) return [[s, d]]; const [s0, d0] = pts[i - 1], K = S.filter(k => (k - s0) * (k - s) < 0 && Math.abs(k - s0) > 0.3 && Math.abs(k - s) > 0.3); if (s < s0) K.reverse();
+    return [...K.map(k => [k, d0 + (d - d0) * (k - s0) / (s - s0)]), [s, d]];
+  });
+  return { mid, at, along, way, length: S[S.length - 1] };
 }
 
 /* What a street with a plan asks for (src/world/streets.js, src/world/street-tags.js: plan for a carriageway of a pair, road for a
@@ -71,4 +76,45 @@ function road(X, { edges, walks, lamps }) {
   return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, slabs: p => slabsOf(X, walks, [-1, 1], p, outer), lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
-export { ASPH, BRICK, FIELD, FLAT, HALF, SETT, SLAB, axis, pair, road };
+// the value of a table of rows [s, v, …] at s, straight between them; i: which value of a row
+function table(T, s, i = 1) { let k = 0; while (k < T.length - 2 && s > T[k + 1][0]) k++; const a = T[k], b = T[k + 1] || a, t = b[0] === a[0] ? 0 : Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[i] + (b[i] - a[i]) * t; }
+
+/* A single carriageway of a street of many looks (the tag road of src/world/street-tags.js): the kerbs come and go, the asphalt stops
+   short of them at strips of paving, the grass, the walks and what they reach to change from house to house.
+   edges: rows [s, the d of the left kerb, of the right one];
+   strips: [side, from s, to s, how wide]: paving inside the kerb where the asphalt stops short of it;
+   walks: { side, look, from, to, edge: rows [s, how far off the axis the walk ends], grass: [from s, to s, how wide] behind the kerb,
+     begin: rows [s, how far off the axis it begins], where it does not begin at the kerb };
+   cross: [s, how far from there, side (none: both)]: at the streets that cross it the walk is no wider than NARROW, so that theirs goes on;
+   lamps: [s, d, which way its arm reaches: 1 to +d, −1 to −d] */
+const NARROW = 2.7, SLANT = 0.5;
+function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
+  const kerbAt = (side, s) => table(edges, s, side < 0 ? 1 : 2), outer = (side, s, d) => side * (kerbAt(side, s) - d);
+  const strip = (side, s) => strips.reduce((w, [g, a, b, v]) => g === side && s > a - 0.01 && s < b + 0.01 ? v : w, 0);
+  const steps = (a, b) => [a - SLANT, a, b, b + SLANT];
+  const want = [...edges.map(e => e[0]), ...strips.flatMap(([, a, b]) => [a - 0.4, a, b, b + 0.4]), ...cross.flatMap(([c, r]) => steps(c - r, c + r)), ...walks.flatMap(w => [w.from, w.to, ...w.edge.map(e => e[0]), ...(w.begin || []).map(e => e[0]), ...(w.grass || []).flatMap(([a, b]) => steps(a, b))])];
+  // how far off the axis the walk w begins and ends at s
+  const reach = (w, s) => {
+    const k = w.side * kerbAt(w.side, s), g = (w.grass || []).reduce((m, [a, b, v]) => Math.max(m, s >= a - 1e-6 && s <= b + 1e-6 ? v : 0), 0.1), a = w.begin ? table(w.begin, s) : k + g;
+    const near = cross.some(([c, r, side]) => (!side || side === w.side) && Math.abs(s - c) <= r + 1e-6), b = near ? Math.min(table(w.edge, s), k + NARROW) : table(w.edge, s);
+    return [a, Math.max(a + 0.02, b)];
+  };
+  // the slabs of the walks beside a line p of the street: a piece of the line and how far off it, to its own right, the slab begins and ends
+  function slabs(p) {
+    const Q = pieces(p, X.along), g = Q[Q.length - 1][2] > Q[0][2] ? 1 : -1, out = []; if (g < 0) Q.reverse();
+    for (const w of walks) {
+      const lo = Math.max(w.from, Q[0][2]), hi = Math.min(w.to, Q[Q.length - 1][2]); if (hi - lo < 0.5) continue;
+      const pick = s => { let k = 0; while (k < Q.length - 2 && Q[k + 1][2] < s) k++; const a = Q[k], b = Q[k + 1], t = (s - a[2]) / (b[2] - a[2] || 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, s, a[3] + (b[3] - a[3]) * t]; };
+      const P = [pick(lo), ...Q.filter(q => q[2] > lo + 0.05 && q[2] < hi - 0.05), pick(hi)]; if (g < 0) P.reverse();   // the way the line itself runs
+      const A = [], B = [];
+      for (const [, , s, d] of P) { const [a, b] = reach(w, s), u = g * (w.side * a - d), v = g * (w.side * b - d); A.push(Math.min(u, v)); B.push(Math.max(u, v)); }
+      out.push({ p: P.flatMap(q => [q[0], q[1]]), A, B, look: w.look });
+    }
+    return out;
+  }
+  /* what the streets that cross it stop at: along a line dp of it the middle of its carriageway and half its width, piece by piece */
+  const zones = dp => { const Q = pieces(dp, X.along), out = []; for (let i = 0; i + 1 < Q.length; i++) { const E = [Q[i], Q[i + 1]].map(q => { const l = kerbAt(-1, q[2]), r = kerbAt(1, q[2]); return [...X.at(q[2], (l + r) / 2), (r - l) / 2]; }); out.push([E[0][0], E[0][1], E[1][0], E[1][1], (E[0][2] + E[1][2]) / 2]); } return out; };
+  return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
+}
+
+export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street };

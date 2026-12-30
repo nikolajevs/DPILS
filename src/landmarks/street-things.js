@@ -7,7 +7,7 @@ import { hb, sh } from '../core/util.js';
 import { lmLathe } from './helpers.js';
 
 /* ---------- the small things on the walks of a street with a plan of its own ----------
-   Krišjāņa Valdemāra iela (src/landmarks/valdemara.js), Kandavas iela (src/landmarks/kandavas.js) and Viestura iela (src/landmarks/viestura.js): the road signs, the bins, the
+   Krišjāņa Valdemāra iela (src/landmarks/valdemara.js), Kandavas iela (src/landmarks/kandavas.js), Cietokšņa iela (src/landmarks/cietoksna.js) and Viestura iela (src/landmarks/viestura.js): the road signs, the bins, the
    cabinets of the cables, the flagpoles. A place is (s, d) of the axis of the street { at, mid }: s metres along it, d metres off it. */
 const STEEL = hb('#8d9192'), WHITE = hb('#eceae4'), RED = hb('#c3202b'), BLUE = hb('#1f58b0'), BLACK = hb('#22262a'), CONCRETE = hb('#8d8a82'), YELLOW = hb('#e8b92c');
 const disc = r => Array.from({ length: 24 }, (_, i) => [r * Math.cos(i * Math.PI / 12), r * Math.sin(i * Math.PI / 12)]), quad = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]], tri = r => [[0, -r], [r * 0.87, r / 2], [-r * 0.87, r / 2]];
