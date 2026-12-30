@@ -130,6 +130,11 @@ await new Promise(done => {
     const a = enter('me', 0, 0); g.addBot?.('bot'); g.addBot?.('bot'); const bot = [...g.players.values()].find(p => p.bot); if (!bot) { sum = NaN; return; }
     for (const p of [...g.players.values()]) if (p.bot && p !== bot) g.players.delete(p.id);
     let t = 0; for (; t < 20 && !bot.bot.target; t += 0.05) { clock += 50; a.state({ f }); Object.assign(bot, { x: 12, z: -26, y: 1.7, yaw: Math.PI - 0.5, pitch: 0 }); bot.bot.goal = null; g.stepBots(0.05); } sum += t; }); return sum / 12; };
+  fight({}, (enter, g) => {   // bots never take a knife; one put into the hands all the same must not stop the server
+    const a = enter('me', 0, 0); g.addBot('bot'); const bot = [...g.players.values()].find(p => p.bot); let err = '';
+    try { for (let t = 0; t < 6; t += 0.05) { clock += 50; a.state({}); Object.assign(bot, { x: 0, z: -9, y: 1.7, yaw: Math.PI, pitch: 0, hp: 100 }); if (t < 3) bot.wep = W_KNIFE + 1; g.stepBots(0.05); } } catch (e) { err = e.stack; }
+    ok(!err && bot.wep < WEAPONS.length, 'a bot with a knife in its hands goes back to a gun', err + ' ' + bot.wep);
+  });
   const dark = time(0), lit = time(F_LIGHT); ok(lit < dark * 0.75, `a bot notices a lit man in the dark sooner: ${lit.toFixed(1)} s against ${dark.toFixed(1)}`, `${lit} ${dark}`);
 }
 process.exit(fail ? 1 : 0);
