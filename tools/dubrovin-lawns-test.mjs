@@ -2,7 +2,7 @@
    one walks on against the actual park, including its diagonal paths, the fountain and what is built round it (dubrovin-plan.mjs). */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dubrovinLawns, turfMesh } from '../src/world/dubrovin-lawns.mjs';
+import { dubrovinLawns, rimMesh, turfMesh } from '../src/world/dubrovin-lawns.mjs';
 import { M, Y, floor, lay, oval } from '../src/landmarks/dubrovin-plan.mjs';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 
@@ -20,8 +20,9 @@ const ax = -1852.9, az = 1500.2, bx = -1826.2, bz = 1484.8, len = Math.hypot(bx 
 const across = d => h((ax + bx) / 2 + d * (az - bz) / len, (az + bz) / 2 + d * (bx - ax) / len);
 for (const side of [-1, 1]) {
   assert.equal(across(side * 0.9), 0);
-  const edge = across(side), start = across(side * 1.12), lip = across(side * 1.3);
-  assert.ok(edge < 0.01 && edge < start && start < lip && lip > 0.03 && lip < 0.13);
+  // out of the joint without a step, and low: a shoulder rounded over at once looked blown up
+  const [edge, start, lip] = [1, 1.12, 1.45].map(d => across(side * d));
+  assert.ok(edge < 0.004 && edge <= start && start < 0.02 && start < lip && lip > 0.01 && lip < 0.09, [edge, start, lip].join(' '));
 }
 const world = loadWorld(), by = oval(5.6, 2.8), at = world.ground(by[0], by[1]);
 assert.ok(at >= Y.lawn - 0.01 && at < Y.lawn + 0.2, 'the lawn behind the wall of the fountain lies at its level: ' + at);
@@ -39,4 +40,10 @@ turfMesh(flat, (x, y, z) => v.push([x, y, z]) - 1, (i, j, k) => {
 });
 assert.ok(area > 24000 && area < 32000 && high > 0.15 && high < 0.32, `${area} m², ${high} m`);
 assert.ok(worst < 0.025, 'walk height follows the surface even on the lip: ' + worst);
-console.log('Dubrovin turf:', Math.round(area), 'm², largest difference at a triangle centre', (worst * 100).toFixed(1), 'cm');
+// the sheet of its edge: on both sides of the line where the turf begins, r metres over the paving
+const e = [], r = 0.26; let sheet = 0;
+rimMesh(flat, r, (x, y, z, d) => { assert.ok(y === 0 && d > -r - 1e-5 && d < 0.05, 'a strip along the edge: ' + d); return e.push([x, z]) - 1; }, (i, j, k) => {
+  const [a, b, c] = [e[i], e[j], e[k]]; sheet += Math.abs((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])) / 2;
+});
+assert.ok(sheet > 700 && sheet < 2500, 'the edge of the lawns: ' + sheet + ' m²');
+console.log('Dubrovin turf:', Math.round(area), 'm², largest difference at a triangle centre', (worst * 100).toFixed(1), 'cm, its edge', Math.round(sheet), 'm²');
