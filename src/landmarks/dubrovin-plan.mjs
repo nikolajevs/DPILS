@@ -55,7 +55,7 @@ const waysNear = (x, z) => WAYS.map(w => [w, ...w.F.to(x, z)]);
 const SLOPE = [[-0.5, -3.06], [-1.7, -3.42], [-2.6, Y.bed]];
 const slope = e => { for (let i = 1; i < SLOPE.length; i++) if (e >= SLOPE[i][0]) { const [a, p] = SLOPE[i - 1], [b, q] = SLOPE[i]; return p + (q - p) * (e - a) / (b - a); } return Y.bed; };
 // how far out of the parapet (x, z) lies if it is on the water of the basin, else NaN
-const nearBasin = (x, z) => Math.abs(x - BASIN.x) < 26 && Math.abs(z - BASIN.z) < 24, pool = (x, z) => { if (!nearBasin(x, z)) return NaN; const [e] = round(x, z); return e <= BASIN.water + 0.01 ? e : NaN; };
+const nearBasin = (x, z) => Math.abs(x - BASIN.x) < 26 && Math.abs(z - BASIN.z) < 24, pool = (x, z) => { if (!nearBasin(x, z)) return NaN; const [e] = round(x, z); return e <= BASIN.water + 0.15 ? e : NaN; };
 const poolAt = (x, z) => !Number.isNaN(pool(x, z)), poolBed = (x, z) => { const e = pool(x, z); return e === e ? slope(e) : NaN; };
 
 /* ---- the terrace of Dubrovins ----
@@ -141,7 +141,7 @@ function clear(x, z, far = 4) {
 /* ---- the paths ----
    The footways of the map (their first and last points) that are wider or narrower than two metres, or run otherwise here: half
    the width, or null where the page draws something of its own in their place; then other points */
-const PAVER = { lay: 0, col: '#9c958b' };
+const PAVER = { lay: 0, col: '#807b74' };
 const WALKS = [
   [-1733.1, 1360.7, -1733.1, 1360.7, null], [-1733.1, 1360.7, -1734, 1359, null], [-1714.3, 1390.7, -1713.1, 1392.6, null], [-1747.6, 1389.8, -1746, 1388.8, null], [-1734, 1359, -1735.5, 1356.4, null], [-1730.6, 1348, -1746.2, 1357.2, null],
   [-1702.1, 1361.7, -1691.5, 1355.1, 1.3, () => [...WAYS[3].F.at(WAYS[3].end - 0.5, 0), -1691.5, 1355.1]],
@@ -191,11 +191,18 @@ function blocks() {
 const steles = () => FAN.turns.map(t => { const [x, z] = M.at(FAN.u, 0), c = Math.cos(t * DEG), s = Math.sin(t * DEG), p = M.at(FAN.u + c, s); return frame(x, z, p[0] - x, p[1] - z); });
 
 /* ---- the furniture ---- [x, z], from the pictures of Mapillary */
-const LAMPS = [[-1999, 1491.3], [-1982.9, 1482.4], [-1972.7, 1491.1], [-1965.9, 1472.4], [-1951.8, 1511.4], [-1935.8, 1514], [-1933.7, 1500.8], [-1925.2, 1484.2], [-1919.7, 1471.5], [-1913.1, 1512.7], [-1905.3, 1437.1], [-1905.2, 1446.8], [-1895, 1514.4], [-1887.6, 1484.2], [-1881.3, 1441.8], [-1870.7, 1513.1], [-1869.6, 1414.2], [-1869.6, 1438.3], [-1856.6, 1405.6], [-1854.8, 1501.3], [-1850.7, 1487.6], [-1850.3, 1434.6], [-1847.3, 1450.1], [-1845.4, 1468.5], [-1838.9, 1421.4], [-1833.8, 1459], [-1822.8, 1416.6], [-1819.9, 1460.2], [-1819.5, 1482.1], [-1805.7, 1442.7], [-1804.2, 1378.6], [-1798.1, 1468], [-1793.9, 1375.1], [-1784.8, 1365.6], [-1776.6, 1424.5], [-1773.3, 1356.9], [-1764.4, 1441.2], [-1755, 1346.3], [-1754.1, 1396.4], [-1754, 1375.1], [-1747.9, 1365.9], [-1738.5, 1432.9], [-1733.9, 1401.5], [-1730.8, 1331.8], [-1721.9, 1347.1], [-1721.6, 1421.4], [-1719.1, 1399.7], [-1712.1, 1320.4], [-1707.9, 1347.8], [-1700.6, 1410.1], [-1698.8, 1387], [-1693.5, 1372.6], [-1689.5, 1358.2]];
-const BINS = [[-1850.7, 1401.8], [-1844.1, 1472.7], [-1840.7, 1493.5], [-1816.2, 1440.6], [-1791.2, 1396.7], [-1782.4, 1361.7], [-1782.4, 1393.8], [-1781.9, 1412.3], [-1761.3, 1395.1], [-1757, 1441.8], [-1753.9, 1345], [-1748.9, 1361.2], [-1717.2, 1397.2], [-1706.9, 1413.4], [-1691.5, 1364.4]];
-const BENCHES = [[-1844.1, 1398.9], [-1846, 1498], [-1826.1, 1450.7], [-1812.2, 1477.4], [-1785.4, 1461.7], [-1749.7, 1402.7], [-1734.7, 1331.4], [-1732.4, 1429], [-1720.9, 1398.5], [-1691, 1368.9]];
+const LAMPS = [[-1999.3, 1490.9], [-1983.4, 1481.5], [-1973.3, 1491.9], [-1966.5, 1471.4], [-1951.8, 1511.4], [-1935.8, 1512.8], [-1932.5, 1501.3], [-1925.2, 1484.2], [-1919.7, 1471.5], [-1913.1, 1512.1], [-1906.1, 1435.7], [-1905.2, 1446.8], [-1895, 1514.4], [-1888.5, 1484.7], [-1881.4, 1442.7], [-1870.7, 1513.7], [-1869.8, 1413.9], [-1869.6, 1438.3], [-1856.6, 1405.6], [-1855.6, 1500.3], [-1850.8, 1487.6], [-1850.5, 1434.3], [-1847.3, 1450.1], [-1845.5, 1468.5], [-1838.9, 1421.4], [-1833.1, 1460.1], [-1822.8, 1416.6], [-1819.9, 1460.2], [-1819.3, 1482.4], [-1805.3, 1443.3], [-1803.7, 1379.5], [-1797.5, 1469], [-1793.9, 1375.1], [-1785.7, 1364.1], [-1776.6, 1424.5], [-1773.4, 1356.7], [-1766, 1442.1], [-1755.3, 1345.8], [-1753.9, 1396.2], [-1754.1, 1375.1], [-1748, 1365.9], [-1738.1, 1433.5], [-1733.9, 1401.3], [-1731.2, 1331.2], [-1721.9, 1347.1], [-1722.1, 1420.5], [-1718.8, 1400.1], [-1712.3, 1320.1], [-1707.9, 1347.8], [-1700.1, 1410.9], [-1698.8, 1387], [-1692.4, 1372.9], [-1689.5, 1358.2]];
+const BINS = [[-1850.7, 1401.8], [-1843.6, 1472.8], [-1840.1, 1494.5], [-1816.2, 1440.6], [-1792.8, 1397.6], [-1782.4, 1361.7], [-1782.4, 1393.8], [-1781.9, 1412.3], [-1761.4, 1395], [-1757.3, 1441.1], [-1754, 1344.9], [-1748.9, 1361.2], [-1717.9, 1396.1], [-1706.2, 1414.6], [-1690.9, 1364.5]];
+const BENCHES = [[-1844.5, 1398.3], [-1845.9, 1498.2], [-1826.1, 1450.7], [-1811.8, 1478.1], [-1785.3, 1461.9], [-1749.7, 1402.7], [-1734.7, 1331.4], [-1731.8, 1430], [-1721.3, 1397.8], [-1691, 1368.9]];
 const RINGSIDE = [-1748.4, 1382.9, -1748.2, 1379.6, -1747.5, 1376.6, -1748, 1386.1, -1743.7, 1393.7, -1741, 1395.2, -1737.9, 1396.4, -1734.7, 1397, -1711.4, 1354.4, -1700.1, 1363.7, -1699.5, 1372.6, -1705.9, 1354.8, -1700.4, 1378];   // benches on the wall round the walk, their faces to the water
+
+// trees the lidar put on the paving, on a bed and on the wall, where they stand: the kind, how high, how wide
+const TREES = [[-1771.9, 1407.2, 1, 25.6, 7.2], [-1722.2, 1398.1, 1, 18.8, 7.2], [-1750.9, 1384.9, 3, 14.8, 2.4]];
+const TAPS = [[-1755.7, 1358.4]];   // drinking water
+// the clipped shrubs in an arc behind Dubrovins, past the edge of the paving there
+const HEDGE = (() => { const L = FORECOURT.slice(1, 6), O = L.map((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - (b[1] - a[1]) / l * 1.15, p[1] + (b[0] - a[0]) / l * 1.15]; }), out = []; let left = 0;
+  for (let i = 0; i + 1 < O.length; i++) { const [a, b] = [O[i], O[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; left < l; left += 0.95) out.push([a[0] + (b[0] - a[0]) * left / l, a[1] + (b[1] - a[1]) * left / l]); left -= l; } return out; })();
 
 const DP_WALLS = walls(), DP_BLOCKS = blocks();
 
-export { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FAN, FLAME, FLOORS, FORECOURT, ISLES, JETS, LAID, LAMPS, LOW, M, NAMES_BED, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, T_OPEN, T_STEP, T_Y, TERRACE, TOP, TREAD, UP, WAYS, Y, clear, dpWalk, floor, frame, lawnAt, lay, oval, ovalRing, pip, poolAt, poolBed, rectM, rim, round, steles, wayAt };
+export { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FAN, FLAME, FLOORS, FORECOURT, HEDGE, ISLES, JETS, LAID, LAMPS, LOW, M, NAMES_BED, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, TAPS, T_OPEN, T_STEP, T_Y, TERRACE, TOP, TREAD, TREES, UP, WAYS, Y, clear, dpWalk, floor, frame, lawnAt, lay, oval, ovalRing, pip, poolAt, poolBed, rectM, rim, round, steles, wayAt };

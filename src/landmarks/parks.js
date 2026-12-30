@@ -3,6 +3,8 @@ import { STATE } from '../core/state.js';
 import { lmBar, lmBoxW, lmLathe, lmWF } from './helpers.js';
 import { lmStd } from './index.js';
 import { bench } from './bench.js';
+import { dubrovinJets, lmDubrovin, skips } from './dubrovin.js';
+import { FLOORS, PLAZA, rectM } from './dubrovin-plan.mjs';
 import { bandAlong, fillPoly, groundMesh, groundsOf } from './school-grounds.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
@@ -289,7 +291,7 @@ function lmParks(K) {
   // the hedges by src/landmarks/hedges.js, the low walls below
   const dogs = PD.areas.filter(a => a[1] === 'dog_park'), bmx = PD.tracks.filter(t => /bmx/.test(t[4]));
   groundsOf(G, { pitches: PD.pitches, tracks: PD.tracks.filter(t => !/bmx/.test(t[4])), areas: PD.areas.filter(a => a[1] !== 'dog_park'),
-    points: PD.points.filter(p => /^(waste_basket|bicycle_parking|playground|fitness_station)$/.test(p[1])) });
+    points: PD.points.filter(p => (!DUBROVIN || PD.parks[p[0]]?.[1] !== 'w27078691' || p[1] !== 'waste_basket') && /^(waste_basket|bicycle_parking|playground|fitness_station)$/.test(p[1])) });
   for (const [, , , , , pts] of PD.pitches) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb }); }
   for (const [, , pts] of PD.areas) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb: [bb[0] - 1.5, bb[1] - 1.5, bb[2] + 1.5, bb[3] + 1.5] }); }
   for (const d of dogs) fillPoly(surf, [ring(d[2])], hb('#bfae86'));
@@ -311,7 +313,10 @@ function lmParks(K) {
       for (; acc < L; acc += 7) { const x = ax + (bx - ax) * acc / L, z = az + (bz - az) * acc / L; if (!inBuilding(x, z) && !inWater(x, z)) PARK_TREES.push([x, z, needle ? 3 : 1, 0.95 + hash(x * 3.1 + z) * 0.35]); }
       acc -= L; } }
   // fountains, monuments, sculptures and the rest of the points
+  const own = DUBROVIN ? PD.parks.findIndex(p => p[1] === 'w27078691') : -1;   // Dubrovin park is built after a plan of its own (dubrovin.js)
+  if (own >= 0) { lmDubrovin(K, nearestPath); dubrovinJets(PARK_JETS); for (const r of [...FLOORS.map(o => o.r), rectM([-7, PLAZA[1], PLAZA[2], PLAZA[3]])]) { const f = Float32Array.from(r.flat()); NOTREE_POLY.push({ r: f, bb: bbox(f) }); } }
   PD.points.forEach(([park, kind, x, z, name, detail], i) => {
+    if (park === own && skips(kind, detail)) return;
     STATE.GBC = levelAt(x, z);
     const pth = nearestPath(x, z, 30), a = pth ? Math.atan2(pth.pz - z, pth.px - x) : 0;   // facing the nearest footway
     if (kind === 'fountain') fountain(K, PARK_JETS, x, z, name, detail, park);
@@ -328,8 +333,8 @@ function lmParks(K) {
   });
   // lamps along the paved footways every 24 m on alternating sides, away from the mapped ones
   const have = new Set(); for (let k = 0; k < pools.length; k += 2) have.add(Math.round(pools[k] / 10) + ':' + Math.round(pools[k + 1] / 10));
-  for (const [, hw, surfc, pts] of PD.paths) {
-    if (hw === 'steps' || !PAVED.test(surfc)) continue;
+  for (const [park, hw, surfc, pts] of PD.paths) {
+    if (park === own || hw === 'steps' || !PAVED.test(surfc)) continue;
     const n = pts.length >> 1; let acc = 8, side = 1;
     for (let k = 0; k < n - 1; k++) { const [ax, az] = P2(pts, k), [bx, bz] = P2(pts, k + 1), L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
       for (; acc < L; acc += 24) { const tx = (bx - ax) / L, tz = (bz - az) / L, off = (hw === 'pedestrian' ? 3.2 : 1.7) * side, x = ax + tx * acc - tz * off, z = az + tz * acc + tx * off; side = -side;

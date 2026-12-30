@@ -16,7 +16,7 @@ import { LM_TREES } from './core.js';
 import { record } from './fuel.js';
 import { lmBar, lmLathe } from './helpers.js';
 import { plantFlowers } from './unity-square.js';
-import { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FAN, FLAME, FORECOURT, HEDGE, ISLES, JETS, LAMPS, LOW, M, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, TAPS, TERRACE, TOP, TREAD, T_OPEN, T_STEP, T_Y, UP, WAYS, Y, oval, pip, rectM, rim, round, steles } from './dubrovin-plan.mjs';
+import { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FAN, FLAME, FORECOURT, HEDGE, ISLES, JETS, LAMPS, LOW, M, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, TAPS, TERRACE, TOP, TREAD, TREES, T_OPEN, T_STEP, T_Y, UP, WAYS, Y, oval, pip, rectM, rim, round, steles } from './dubrovin-plan.mjs';
 
 /* ---------- the park of Dubrovin ----------
    What dubrovin-plan.mjs lays out, drawn: the oval fountain with its parapet of rubble granite, the sunken walk round it and
@@ -28,13 +28,13 @@ import { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FA
 const ABS = (x, y, z) => -terrainH(x, z), level = (x, z) => { const b = terrainH(x, z) + lawnLift(x, z); return (X, y, Z) => { const t = terrainH(X, Z); return y <= 0.05 ? Math.min(b, t) - 0.3 - t - y : b - t; }; };
 const stand = (x, z, draw) => { const was = STATE.GBC; STATE.GBC = level(x, z); try { draw(); } finally { STATE.GBC = was; } };
 let seed = 1882; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, TAU = 2 * Math.PI, DEG = Math.PI / 180;
-const MORTAR = hb('#a3946f'), CONCRETE = hb('#aaa79f'), WHITE = hb('#cfcdc4'), OLIVE = hb('#6e6a4a'), PAV = hb(PAVER.col), GREY = hb('#85827f'), DARK = hb('#3d3b3b'), BLACK = hb('#1d1d20'), BRONZE = hb('#352f29'), STEEL = hb('#c3c8cb'), POST = hb('#4b4f52'), LEAF = hb('#44602a');
-const RUBBLE = ['#8d6f64', '#97857a', '#7b7873', '#a39a8c', '#6b6562', '#94705f', '#aaa294', '#80746d'].map(hb), COBBLE = ['#6d5f58', '#7c7470', '#5b5856', '#84675b', '#8f8880', '#4f4c4b'].map(hb), TILE = ['#80766f', '#8a7f77', '#776c67', '#8f857c', '#7d706a'].map(hb);
+const MORTAR = hb('#8c8371'), CONCRETE = hb('#aaa79f'), WHITE = hb('#cfcdc4'), OLIVE = hb('#5f5d45'), PAV = hb(PAVER.col), GREY = hb('#85827f'), DARK = hb('#3d3b3b'), BLACK = hb('#1d1d20'), BRONZE = hb('#352f29'), STEEL = hb('#c3c8cb'), POST = hb('#4b4f52'), LEAF = hb('#44602a');
+const RUBBLE = ['#7c6a64', '#857c76', '#73716e', '#8f8a82', '#666362', '#7d6b65', '#96918a', '#79726e'].map(hb), COBBLE = ['#645c59', '#736e6b', '#565453', '#75645d', '#827d77', '#4b4949'].map(hb), TILE = ['#5f5956', '#6a625d', '#57514f', '#6f6863', '#625854'].map(hb);
 const any = L => L[Math.floor(rnd() * L.length)];
 
 /* A floor: paving with a depth of its own, for the walk below the lawns round it and the slabs above them. The grounds
    write none, one of them would paint over the wall before it */
-let FLOOR = null; const floorMat = () => FLOOR ||= groundMaterial({ userData: { hard: 'pave' } }, 1 / 4, 0.5, 'dp-pave', '', { attrs: '', vars: '', pars: '', vert: '' });
+const floorMat = (hard, key) => groundMaterial({ userData: { hard } }, 1 / 4, 0.5, key, '', { attrs: '', vars: '', pars: '', vert: '' });
 // a flat outline at the height y; F: the frame its courses run along
 function flat(b, ring, y, col, kind, F = null) {
   let r = Float32Array.from(ring.flat()); if (area2(r) < 0) r = reversed(r); const { flat: P, tris } = triangulate([r]), v = b.v; b.ensure(P.length / 2);
@@ -44,10 +44,11 @@ function flat(b, ring, y, col, kind, F = null) {
 const add = (b, mat, order, clear = true) => { const m = b.mesh(mat); if (!m) return; m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; m.userData.clear = clear; scene.add(m); };
 // paving or earth that lies on the ground as it is drawn
 function sheet(rings, mat, col, order, kind = LAY.OLD) {
+  const was = STATE.GBC; STATE.GBC = null;
   const R = rings.map((q, i) => { const r = Float32Array.from(q.flat()); return area2(r) < 0 !== i > 0 ? reversed(r) : r; }), t = triangulate(R), { flat: P, tris } = TERR.on ? subTris(t.flat, t.tris, 0.05) : t, b = new GB(false); b.layKind = kind; b.ensure(P.length / 2); const v = b.v;
   for (let i = 0; i < P.length; i += 2) b.vert(P[i], TERR.on ? Math.max(0, groundSurf(P[i], P[i + 1]) - terrainH(P[i], P[i + 1])) : 0, P[i + 1], 0, 1, 0, col);
   for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]);
-  add(b, mat, order);
+  STATE.GBC = was; add(b, mat, order);
 }
 // a strip round the parapet from e0 at the height y0 to e1 at y1, seen from above or, if it stands, from out (1) or in (−1)
 function hoop(G, e0, y0, e1, y1, col, side = 0, f0 = 0, f1 = TAU, n = 120) {
@@ -110,39 +111,47 @@ function way(G, b, w) {
    outwards round it and a ring of low ones, each a ribbon that widens and breaks up as it falls */
 function dubrovinJets(J) {
   const was = STATE.GBC; STATE.GBC = ABS; const [x, z] = JETS, W = Y.water, C = hb('#eef6fb');
-  const plume = (px, pz, h, r) => lmLathe(J, px, pz, W, [[r * 0.35, 0], [r * 0.5, h * 0.3], [r * 0.75, h * 0.62], [r, h * 0.82], [r * 0.8, h * 0.95], [0.02, h]], 9, C);
-  plume(x, z, 8.6, 0.2); plume(x + 0.05, z - 0.04, 7.3, 0.42); plume(x - 0.03, z + 0.05, 5.6, 0.62); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU, r = 0.35 + 0.25 * rnd(); plume(x + Math.cos(a) * r, z + Math.sin(a) * r, 3 + 3 * rnd(), 0.16); }
-  lmLathe(J, x, z, W, [[1.5, 0], [1, 0.16], [0.5, 0.5]], 12, C);
-  const arc = (a, r0, r1, top) => {
-    const N = 9, c = Math.cos(a), s = Math.sin(a), at = t => { const r = r0 + (r1 - r0) * t; return [x + c * r, W + 4 * top * t * (1 - t) + 0.05 * (1 - t), z + s * r]; };
-    for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, p = at(t0), q = at(t1), w0 = 0.02 + 0.09 * t0 * t0, w1 = 0.02 + 0.09 * t1 * t1; polyA(J, [[p[0] - s * w0, p[1], p[2] + c * w0], [q[0] - s * w1, q[1], q[2] + c * w1], [q[0] + s * w1, q[1], q[2] - c * w1], [p[0] + s * w0, p[1], p[2] - c * w0]], C, 0, 1, 0); polyA(J, [[p[0], p[1] - w0, p[2]], [q[0], q[1] - w1, q[2]], [q[0], q[1] + w1, q[2]], [p[0], p[1] + w0, p[2]]], C, -s, 0, c); }
-    const e = at(1); lmLathe(J, e[0], e[2], W, [[0.34, 0.01], [0.12, 0.12], [0.02, 0.3]], 7, C);
+  const arc = (a, r0, r1, top, wide = 0.055) => {
+    const N = 9, W0 = wide, c = Math.cos(a), s = Math.sin(a), at = t => { const r = r0 + (r1 - r0) * t; return [x + c * r, W + 4 * top * t * (1 - t) + 0.05 * (1 - t), z + s * r]; };
+    for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, p = at(t0), q = at(t1), w0 = 0.014 + W0 * t0 * t0, w1 = 0.014 + W0 * t1 * t1; polyA(J, [[p[0] - s * w0, p[1], p[2] + c * w0], [q[0] - s * w1, q[1], q[2] + c * w1], [q[0] + s * w1, q[1], q[2] - c * w1], [p[0] + s * w0, p[1], p[2] - c * w0]], C, 0, 1, 0); polyA(J, [[p[0], p[1] - w0, p[2]], [q[0], q[1] - w1, q[2]], [q[0], q[1] + w1, q[2]], [p[0], p[1] + w0, p[2]]], C, -s, 0, c); }
+    const e = at(1); if (top < 3) lmLathe(J, e[0], e[2], W, [[0.26, 0.01], [0.09, 0.07], [0.02, 0.2]], 7, C);
   };
+  for (let k = 0; k < 46; k++) { const h = 8.6 * (1 - 0.62 * rnd() ** 1.6), a = rnd() * TAU; arc(a, 0.04 + 0.1 * rnd(), 0.35 + (0.5 + 0.9 * rnd()) * h / 8.6, h, 0.05); }   // the plume: thin threads that fall back round it
+  lmLathe(J, x, z, W, [[1.6, 0], [1, 0.1], [0.4, 0.32]], 12, C);
   for (let k = 0; k < 24; k++) arc(k / 24 * TAU, 3.4, 10.6 + 0.5 * rnd(), 2.6); for (let k = 0; k < 10; k++) arc((k + 0.5) / 10 * TAU, 5.4, 2, 1.5);
   STATE.GBC = was;
+}
+// the head of a tall flower: a spindle, its widest part below the middle
+function spike(G, [x, y, z], r, col) {
+  const a = rnd() * TAU, P = [0, 1, 2, 3].map(k => [x + Math.cos(a + k * TAU / 4) * r, y - 0.05, z + Math.sin(a + k * TAU / 4) * r]);
+  P.forEach((p, k) => { const q = P[(k + 1) % 4], n = [(p[0] + q[0]) / 2 - x, 0, (p[2] + q[2]) / 2 - z]; polyA(G, [p, q, [x, y + 0.1, z]], col, n[0], 0.01, n[2]); polyA(G, [p, q, [x, y - 0.13, z]], sh(col, 0.8), n[0], -0.01, n[2]); });
 }
 // earth with a brick edge, high blue and violet flowers behind, white ones along the walk
 function beds(G, flowers) {
   const EDGE = hb('#8c5a45'), LILAC = hb('#6d5a8e'), BLUE = hb('#5a68a0');
+  const earth = new GB(false);
   BEDS.forEach((r, i) => {
-    sheet([r], M_DIRT, hb('#40342b'), -36.4); const bb = bbox(Float32Array.from(r.flat())), y = Math.max(Y.lawn, terrainH(...r[0]));
+    flat(earth, r, Y.lawn + 0.02, hb('#40342b'), 0); const bb = bbox(Float32Array.from(r.flat())), y = Y.lawn;
     const n = r.length / 2; for (let k = n; k + 1 < 2 * n; k++) lmBar(G, [r[k][0], y + 0.03, r[k][1]], [r[k + 1][0], y + 0.03, r[k + 1][1]], 0.1, EDGE);
     for (let x = bb[0]; x < bb[2]; x += 0.36) for (let z = bb[1]; z < bb[3]; z += 0.36) {
       const px = x + rnd() * 0.3, pz = z + rnd() * 0.3; if (!pip(px, pz, r)) continue; const [e] = round(px, pz), out = e - BASIN.wall; if (out < 0.15 || e > 4.4) continue;
       if (out < 1.15) {   // a tuft: a few leaning stems with their heads
-        const m = 3 + Math.floor(rnd() * 3), H = 0.55 + rnd() * 0.55, col = rnd() < 0.62 ? LILAC : rnd() < 0.7 ? BLUE : hb('#7f8f55');
-        for (let q = 0; q < m; q++) { const a = rnd() * TAU, d = 0.05 + rnd() * 0.16, h = H * (0.8 + rnd() * 0.3), g = [px + Math.cos(a) * d, y + h, pz + Math.sin(a) * d]; lmBar(G, [px, y - 0.1, pz], g, 0.014, LEAF); lmBar(G, [g[0], g[1] - 0.07, g[2]], [g[0], g[1] + 0.05, g[2]], 0.05 + 0.03 * rnd(), sh(col, 0.85 + 0.35 * rnd())); }
-        if (rnd() < 0.7) flowers.push([1, px, y - terrainH(px, pz), pz, 1 + rnd() * 0.6]);
-      } else flowers.push([i % 2 ? 6 : rnd() < 0.75 ? 4 : 5, px, y - terrainH(px, pz), pz, 0.95 + rnd() * 0.5]);
+        const m = 3 + Math.floor(rnd() * 4), H = 0.55 + rnd() * 0.55, col = rnd() < 0.62 ? LILAC : rnd() < 0.7 ? BLUE : hb('#566b3c');
+        for (let q = 0; q < m; q++) { const a = rnd() * TAU, d = 0.05 + rnd() * 0.16, h = H * (0.8 + rnd() * 0.3), g = [px + Math.cos(a) * d, y + h, pz + Math.sin(a) * d]; lmBar(G, [px, y - 0.1, pz], g, 0.014, LEAF); spike(G, g, 0.02 + 0.014 * rnd(), sh(col, 0.85 + 0.35 * rnd())); }
+        if (rnd() < 0.6) flowers.push([6, px, y - terrainH(px, pz), pz, 1 + rnd() * 0.6]);
+      } else flowers.push([rnd() < 0.8 ? 4 : i % 2 ? 6 : 5, px, y - terrainH(px, pz), pz, 0.95 + rnd() * 0.5]);
     }
   });
+  add(earth, floorMat('earth', 'dp-dirt'), -36.45);
 }
 
 /* ---- Dubrovins ---- */
 // a body of oval sections [y, half across, half deep, forward], its front along (ux, uz)
 function body(G, x, z, ux, uz, S, col, n = 10) {
   const at = ([y, a, d, f = 0, s = 0], k) => { const t = k / n * TAU, p = Math.cos(t) * d + f, q = Math.sin(t) * a + s; return [x + ux * p - uz * q, y, z + uz * p + ux * q]; };
-  for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k < n; k++) { const t = (k + 0.5) / n * TAU, p = Math.cos(t), q = Math.sin(t); polyA(G, [at(S[i], k), at(S[i], k + 1), at(S[i + 1], k + 1), at(S[i + 1], k)], col, ux * p - uz * q, (S[i][1] - S[i + 1][1]) / Math.max(0.02, S[i + 1][0] - S[i][0]), uz * p + ux * q); }
+  // smooth all round: every ring of corners carries the slope of the bands beside it
+  const ids = S.map((_, i) => Array.from({ length: n }, (_, k) => { const t = k / n * TAU, p = Math.cos(t), q = Math.sin(t), a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], up = (a[1] + a[2] - b[1] - b[2]) / 2 / Math.max(0.02, b[0] - a[0]), l = Math.hypot(1, up), c = at(S[i], k); return G.vert(c[0], c[1], c[2], (ux * p - uz * q) / l, up / l, (uz * p + ux * q) / l, col); }));
+  for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k < n; k++) { const m = (k + 1) % n, [a, b, c, d] = [ids[i][k], ids[i][m], ids[i + 1][m], ids[i + 1][k]]; G.tri(a, c, b); G.tri(a, d, c); }
 }
 // convex outline with its sides from the first to the n-th moved in by d
 function inset(R, d, n) {
@@ -162,9 +171,10 @@ function terrace(G, b) {
   for (const g of [-1, 1]) { const f = g > 0 ? 0.1 : -0.05; body(G, x, z, ux, uz, [[y, 0.055, 0.15, f + 0.05, g * 0.11], [y + 0.07, 0.05, 0.11, f, g * 0.11], [y + 0.5, 0.07, 0.08, f * 0.6, g * 0.1], [y + 0.9, 0.1, 0.11, 0, g * 0.09]], C, 8); }
   body(G, x, z, ux, uz, [[y + 0.42, 0.29, 0.23, -0.02], [y + 0.75, 0.24, 0.19], [y + 1.08, 0.19, 0.145], [y + 1.3, 0.225, 0.15, 0.01], [y + 1.46, 0.23, 0.135], [y + 1.54, 0.15, 0.1], [y + 1.58, 0.06, 0.06]], C, 14);   // the long coat
   body(G, x, z, ux, uz, [[y + 1.52, 0.065, 0.07, 0.01], [y + 1.62, 0.07, 0.085, 0.03], [y + 1.72, 0.085, 0.1, 0.02], [y + 1.8, 0.078, 0.092, 0.01], [y + 1.86, 0.03, 0.04]], L, 12); lmBar(G, at(0.12, 0, 1.68), at(0.13, 0, 1.63), 0.03, L); lmBar(G, at(0.09, -0.04, 1.6), at(0.09, 0.04, 1.6), 0.045, C);   // the head, the nose, the beard
-  for (const [g, E, H] of [[-1, [0.02, -0.33, 1.14], [0.2, -0.27, 0.98]], [1, [-0.04, 0.33, 1.14], [0.06, 0.34, 0.86]]]) { lmBar(G, at(0, g * 0.24, 1.44), at(...E), 0.11, C); lmBar(G, at(...E), at(...H), 0.09, C); lmBar(G, at(...H), at(H[0] + 0.05, H[1], H[2] - 0.08), 0.07, L); }
+  for (const [g, E, H] of [[-1, [0.02, -0.33, 1.14], [0.2, -0.27, 0.98]], [1, [-0.04, 0.33, 1.14], [0.06, 0.34, 0.86]]]) { const S = [0, g * 0.23, 1.45]; lmBar(G, at(...S), at(...E), 0.105, C); lmBar(G, at(...E), at(...H), 0.085, C); for (const [q, w, col] of [[S, 0.072, C], [E, 0.06, C], [H, 0.05, L]]) { const [px, py, pz] = at(...q); lmLathe(G, px, pz, py - w, [[0, 0], [w * 0.8, w * 0.4], [w, w], [w * 0.8, w * 1.6], [0, w * 2]], 8, col); } }
+  for (const g of [-1, 1]) { lmBar(G, at(0.11, g * 0.085, 1.53), at(0.17, g * 0.02, 1.2), 0.035, L); lmBar(G, at(0.155, 0, 1.2), at(0.215, 0, 0.44), 0.02, L); }   // the lapels and the edge of the coat
   lmBar(G, at(0.24, -0.27, 0.95), at(0.3, -0.29, 0), 0.025, C);   // his stick
-  { const d = (u, v, h) => at(0.32 + u, 0.55 + v, h); for (const [u, v] of [[-0.13, -0.05], [-0.13, 0.05], [0.13, -0.05], [0.13, 0.05]]) lmBar(G, d(u, v, 0), d(u, v, 0.2), 0.04, C); lmBar(G, d(-0.19, 0, 0.25), d(0.17, 0, 0.27), 0.14, C); lmBar(G, d(0.16, 0, 0.28), d(0.24, 0, 0.42), 0.09, C); lmBar(G, d(0.2, 0, 0.43), d(0.37, 0, 0.41), 0.09, L); lmBar(G, d(-0.19, 0, 0.29), d(-0.29, 0, 0.4), 0.03, C); }   // the dog
+  { const d = (u, v, h) => at(0.36 + u * 1.35, 0.6 + v * 1.35, h * 1.35); for (const [u, v] of [[-0.13, -0.05], [-0.13, 0.05], [0.13, -0.05], [0.13, 0.05]]) lmBar(G, d(u, v, 0), d(u, v, 0.24), 0.05, C); lmBar(G, d(-0.2, 0, 0.26), d(0.19, 0, 0.28), 0.19, C); lmBar(G, d(0.12, 0, 0.28), d(0.24, 0, 0.44), 0.13, C); lmBar(G, d(0.17, 0, 0.44), d(0.37, 0, 0.42), 0.11, L); for (const v of [-0.05, 0.05]) lmBar(G, d(0.2, v, 0.46), d(0.19, v, 0.54), 0.04, C); lmBar(G, d(-0.18, 0, 0.3), d(-0.3, 0, 0.44), 0.04, C); }   // the dog
   // three discs of rings on their posts, turned to the fountain
   DISCS.forEach(([dx, dz], i) => {
     const g = a + [-0.35, 0.05, 0.45][i], c = Math.cos(g), s = Math.sin(g), h = [3.1, 2.7, 3.3][i], Y0 = Math.max(terrainH(dx, dz), T_Y[0]), P = (r, t, o) => [dx - s * Math.cos(t) * r + c * o, Y0 + h + Math.sin(t) * r, dz + c * Math.cos(t) * r + s * o], n = 24;
@@ -182,7 +192,7 @@ function memorial(G, b, flowers) {
     q4([[u0, v0, y0], [u0, v1, y0], [u0, v1, y1], [u0, v0, y1]], neg(U), col); q4([[u1, v0, y0], [u1, v1, y0], [u1, v1, y1], [u1, v0, y1]], U, col); q4([[u0, v0, y0], [u1, v0, y0], [u1, v0, y1], [u0, v0, y1]], neg(V), sh(col, 0.92)); q4([[u0, v1, y0], [u1, v1, y0], [u1, v1, y1], [u0, v1, y1]], V, sh(col, 0.92));
     if (top) flat(b, rectM([u0, u1, v0, v1]), y1, ...top, F); else q4([[u0, v0, y1], [u1, v0, y1], [u1, v1, y1], [u0, v1, y1]], [0, 1, 0], sh(col, 1.12)); };
   sheet([rectM(PLAZA), ...ISLES], M_PAVE, PAV, -36.9); for (const r of SHRUBS) sheet([rectM(r)], M_DIRT, hb('#4a382b'), -36.6);
-  const [low, high, ...rest] = SLABS, tread = [hb('#55524f'), LAY.PLATE], PLATE = [hb('#4a4746'), LAY.PLATE], MOSS = [hb('#77735c'), LAY.WORN];
+  const [low, high, ...rest] = SLABS, tread = [hb('#55524f'), LAY.PLATE], PLATE = [hb('#4a4746'), LAY.PLATE], MOSS = [hb('#5e5b4e'), LAY.OLD];
   block(low, LOW - 0.3, low[4], DARK, tread); block([high[0], high[0] + 0.4, high[2], high[3]], low[4] - 0.05, high[4], DARK, tread); flat(b, rectM([high[0] + 0.4, high[1], high[2], high[3]]), high[4], PAV, LAY.OLD, F);
   for (const s of rest) if (s[4] < TOP) block(s, s[4] - 0.17, s[4], DARK, s[3] - s[2] > 8 && s[0] < 50 ? PLATE : tread);
   // the terrace: a dark coping over light panels with black strips between them
@@ -199,7 +209,7 @@ function memorial(G, b, flowers) {
   steles().forEach((S, i) => {
     const { r0, r1, half, front, back, foot } = FAN, at = (r, v, y) => { const q = S.at(r, v); return [q[0], y, q[1]]; }, T = r => foot + front + (back - front) * (r - r0) / (r1 - r0), W = [-S.uz, 0, S.ux], g = i < 3 ? -1 : 1;   // g: its outer side
     for (const s of [-1, 1]) {
-      const n = W.map(v => v * s), dark = s !== g; polyA(G, [at(r0, s * half, foot), at(r1, s * half, foot), at(r1, s * half, T(r1)), at(r0, s * half, T(r0))], dark ? sh(DARK, 0.9) : hb('#4c4541'), ...n);
+      const n = W.map(v => v * s), dark = s !== g; polyA(G, [at(r0, s * half, foot), at(r1, s * half, foot), at(r1, s * half, T(r1)), at(r0, s * half, T(r0))], dark ? sh(DARK, 0.9) : hb('#3b3634'), ...n);
       for (let y = foot, r = 0; y < foot + back; y += 0.5, r++) for (let a = r0; a < r1 - 0.01;) {   // the plates of granite, cut by the slope of the top
         const w = 0.5 + 0.45 * rnd(), c = r1 - a - w < 0.3 ? r1 : a + w, top = q => Math.min(y + 0.49, T(q) - 0.01), o = s * (half + 0.012), t0 = top(a), t1 = top(c); if (t1 > y + 0.02) { const col = dark ? sh(hb('#34322f'), 0.9 + 0.2 * rnd()) : sh(any(TILE), 0.92 + 0.16 * rnd()); polyA(G, t0 > y + 0.02 ? [at(a + 0.005, o, y), at(c - 0.005, o, y), at(c - 0.005, o, t1), at(a + 0.005, o, t0)] : [at(a + (c - a) * (y - t0) / (t1 - t0), o, y), at(c - 0.005, o, y), at(c - 0.005, o, t1)], col, ...n); } a = c;
       }
@@ -237,7 +247,7 @@ const skips = (kind, detail) => kind === 'fountain' || kind === 'memorial' && de
 function lmDubrovin(K, near) {
   const G = K.plain, b = new GB(false), was = STATE.GBC, flowers = []; STATE.GBC = ABS;
   fountain(G, b); terrace(G, b); beds(G, flowers); memorial(G, b, flowers);
-  add(b, floorMat(), -36.5); STATE.GBC = null; sheet([FORECOURT], M_PAVE, PAV, -36.9);
+  add(b, floorMat('pave', 'dp-pave'), -36.5); STATE.GBC = null; sheet([FORECOURT], M_PAVE, PAV, -36.9);
   const facing = (x, z, r) => { const p = near(x, z, r); return p ? Math.atan2(p.pz - z, p.px - x) : 0; };
   for (const [x, z] of LAMPS) { const by = Math.hypot(x - BASIN.x, z - BASIN.z) < 34; lamp(K, x, z, by ? Math.atan2(BASIN.z - z, BASIN.x - x) : facing(x, z, 20), by); }
   for (const [x, z] of BINS) stand(x, z, () => { lmLathe(G, x, z, 0, [[0.03, 0], [0.03, 0.35]], 6, POST); lmLathe(G, x, z, 0.3, [[0.15, 0], [0.2, 0.06], [0.22, 0.5], [0.2, 0.52], [0.19, 0.4], [0, 0.38]], 12, POST); });
@@ -253,7 +263,7 @@ function lmDubrovin(K, near) {
 }
 /* what grows there, for the trees of the city (src/world/trees.js), 4 a bush: the clipped arc behind Dubrovins, the dogwood along
    the square, the shrubs in the box behind the steles */
-for (const [x, z] of HEDGE) LM_TREES.push([x, z, 4, 1.15, 0.62]);
+LM_TREES.push(...TREES); for (const [x, z] of HEDGE) LM_TREES.push([x, z, 4, 1.15, 0.62]);
 for (const [u0, u1, v0, v1] of SHRUBS) for (let u = u0 + 0.6; u < u1 - 0.3; u += 1.15) LM_TREES.push([...M.at(u, (v0 + v1) / 2 + (hash(u * 17 + v0) - 0.5) * 0.4), 4, 0.95 + 0.4 * hash(u * 5 + v1), 0.55]);
 for (let v = -6.7; v < 7; v += 1.2) LM_TREES.push([...M.at(65.2, v), 4, 1.9, 0.75]);
 
