@@ -330,7 +330,8 @@ function ditton({ K, KS, CT, parts, flat, board, frame }) {
       flat(F, s - 1.05, s + 1.05, 0.05, 2.65, -0.04, CT.door, 1);
     }
     const F = arcFrame(a0 - 0.34, a0 + 0.34, RC + 0.92);
-    board(K, F, 'galerijaScript', F.L / 2, 3.84, 0.58, 0.08, null);
+    // The sign's flat chord must stand beyond the curved canopy's outer edge.
+    board(K, F, 'galerijaScript', F.L / 2, 3.84, 0.58, 0.65, null);
     board(K, F, 'dittonClock', F.L / 2, 2.95, 0.76, 0.1, null);
     for (const a of [a0 - 0.42, a0 + 0.42]) { const F = arcFrame(a - 0.06, a + 0.06, RC + 0.45); downlight(F, F.L / 2, 3.78, 0); }
   }
