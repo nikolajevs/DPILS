@@ -18,7 +18,7 @@ import { FIELD } from '../world/shore-field.mjs';
    (r); the colours of the hour are laid on in the last pass (FINAL_FRAG, src/render/post.js), which takes both with the depth
    in mind. How much of it there is goes by the hour: `mist` of the keys in lighting.js. None: no pass at all. */
 const ON = DOME && AIR_ON;
-const MAP = 512, FAR = 1500, HIGH = 4.5, THICK = 0.016, STEPS = 28;   // texels a side; metres; metres; how much a metre of the thickest hides
+const MAP = 512, FAR = 1500, HIGH = 4.5, THICK = 0.034, STEPS = 28;   // texels a side; metres; metres; how much a metre of the thickest hides
 const f = (v, n = 4) => v.toFixed(n);
 
 const MAP_FRAG = `#include <common>
@@ -43,10 +43,11 @@ void main() {
   for (int i = 0; i < ${STEPS}; i++) {
     float a = (float(i) + jit) / ${f(STEPS, 1)}, t = far * a * a, dt = far * 2.0 * a / ${f(STEPS, 1)}; vec3 p = uEye + d * t;
     vec2 m = textureLod(tMap, p.xz * vec2(${(0.5 / HX).toFixed(9)}, ${(0.5 / HY).toFixed(9)}) + 0.5, 0.0).xy; float h = max(p.y - m.x, 0.0) / ${f(HIGH, 2)};
-    if (m.y < 0.01 || h > 5.0) continue;
+    if (m.y < 0.01 || h > 9.0) continue;
     vec3 q = vec3(p.x - uMist.y * 0.7, p.y * 2.6 - uMist.y * 0.12, p.z - uMist.y * 0.3);
-    float s = textureLod(tShape, q / 310.0, 0.0).r * 0.6 + textureLod(tShape, q.zxy / 97.0 + 0.37, 0.0).r * 0.4;
-    float k = uMist.x * m.y * exp(-h) * smoothstep(0.42 + 0.05 * h, 0.80, s) * smoothstep(0.0, 6.0, t); if (k < 1e-5) continue;
+    float big = textureLod(tShape, vec3(q.xz / 640.0, 0.13), 0.0).r, s = textureLod(tShape, q / 260.0, 0.0).r * 0.62 + textureLod(tShape, q.zxy / 83.0 + 0.37, 0.0).r * 0.38;
+    h /= 0.45 + 2.2 * smoothstep(0.55, 0.78, big); if (h > 5.0) continue;   // banks of it, and thin places between them
+    float k = uMist.x * m.y * exp(-h) * (0.12 + smoothstep(0.54 + 0.04 * h, 0.72, s)) * smoothstep(0.0, 6.0, t); if (k < 1e-5) continue;
     float lit = 1.0;
     if (uSunOn > 0.5 && t < 440.0) lit = texture(tSun, (uSunAt[t < 105.0 ? 0 : 1] * vec4(p, 1.0)).xyz);
     float hide = T * (1.0 - exp(-k * dt)); got += hide * lit; T -= hide;
