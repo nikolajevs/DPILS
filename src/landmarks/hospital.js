@@ -202,7 +202,7 @@ function grounds(K) {
     lmBoxL(K.plain, HF, u, u + 0.18, v, v + 0.62, 0.08, 0.52, STEEL);
   }
   // Tree belts stay on the forest edge and open lawn around the campus.
-  for (const [u, v, h] of [[-168, -73, 4.8], [-165, -30, 4.4], [-151, 28, 4.5], [-151, 74, 4.7], [95, -55, 4.8], [119, -34, 4.4], [129, 4, 4.3], [139, 41, 4.8], [118, 111, 4.5]]) LM_TREES.push([...lmW(HF, u, v), 3, h * 1.25, h * 0.26]);
+  for (const [u, v, h] of [[-168, -73, 4.8], [-165, -30, 4.4], [-151, 28, 4.5], [-151, 74, 4.7], [95, -55, 4.8], [119, -34, 4.4], [129, 4, 4.3], [139, 38, 4.8], [118, 111, 4.5]]) LM_TREES.push([...lmW(HF, u, v), 3, h * 1.25, h * 0.26]);
   for (const [u, v] of [[-62, 40], [-42, 40], [-18, 40], [24, 59], [60, 71]]) {
     const p = lmW(HF, u, v); lmLathe(K.plain, p[0], p[1], 0.05, [[0.12, 0], [0.1, 3.7]], 8, STEEL);
     lmBoxL(K.plain, HF, u - 0.2, u + 0.2, v - 0.2, v + 0.2, 3.65, 3.85, hb('#eee6cf'));

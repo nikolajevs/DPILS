@@ -1,5 +1,6 @@
 import { AREAS, BGRID, BLD, ROAD, inBuilding } from './data.js';
 import { PARKING_LOTS } from '../landmarks/parking.js';
+import { trunkSite } from './tree-sites.mjs';
 import { pip } from '../core/util.js';
 
 /* ---------- room for a lidar tree ----------
@@ -66,7 +67,8 @@ const onIsland = (isl, x, z) => { for (let k = 0; k < isl.length; k += 2) if (Ma
 function treeRoom(x0, z0, r0) {
   if (!OB) obstacles();
   const reach = Math.max(2.5, Math.min(5, 0.6 * r0)), far = (x, z) => Math.hypot(x - x0, z - z0) > reach;
-  let x = x0, z = z0;
+  const site = trunkSite(x0, z0);
+  let x = site?.x ?? x0, z = site?.z ?? z0;
   for (let it = 0; ; it++) { const s = stepOut(x, z, r0); if (!s) break; if (it === 6) return null; x += s[0]; z += s[1]; if (far(x, z)) return null; }
   let r = r0;
   for (let it = 0; it < 4; it++) {
