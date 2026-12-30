@@ -46,9 +46,12 @@ function edge(p, s, d) { const E = EDGE[p][d > 0 ? 0 : 1]; let k = 0; while (k <
    of Saules iela is no wider than those of the city, NARROW from its kerb: the walk of the street across goes on from it, and comes down
    to the crossing with its kerb. */
 const CROSS = [[EAST, 0, 5.3], [EAST, 130.8, 5.3], [EAST, 260.4, 5.3], [EAST, 377.3, 5.9], [EAST, 390.3, 5.9], [EAST, 468.6, 5.3]], NARROW = 2.7, SLANT = 0.3;
+// the head of the strip between the carriageways of Viestura iela, south of the street: from s to s, how far its paving reaches, over the end of the walk of that street
+const HEAD = [EAST, 377, 390.5, 7.7];
 // where the walk beside a street line with the tag `walls` ends at its point (x, z), the kerb h from the middle: on the side the way (dx, dz) has on its right (sg 1) or on its left (−1)
 function saWalk(x, z, dx, dz, sg, h) {
-  const [p, s] = along(x, z), m = mid(p, s), e = edge(p, s, (m[2] * dx + m[3] * dz) * sg);
+  const [p, s] = along(x, z), m = mid(p, s), d = (m[2] * dx + m[3] * dz) * sg, e = edge(p, s, d);
+  if (p === HEAD[0] && d > 0 && s > HEAD[1] && s < HEAD[2]) return HEAD[3];
   return CROSS.some(([q, c, r]) => q === p && Math.abs(s - c) < r - SLANT / 2) ? Math.min(e, h + NARROW) : e;
 }
 // the line dp of such a street with points added where its walk grows wider behind a corner, and its half widths H at them
