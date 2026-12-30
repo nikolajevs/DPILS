@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import { CAR_SPEC, CITY_ID, newRiders, occupied } from './vehicles.mjs';
 
-export const KINDS = ['car_vaz2107', 'car_gaz24', 'car_uaz469', 'car_outlander'];
+export const KINDS = ['car_vaz2107', 'car_gaz24', 'car_uaz469', 'car_outlander', 'car_niva', 'car_niva1600'];
 export const CITY = { awayMs: 240000, sunkMs: 45000, seen: 90, moved: 3, fuel: [0.35, 0.8], dry: 0.15, stepMs: 5000 };
 let PLACES = null;
 export const cityPlaces = () => PLACES ??= JSON.parse(fs.readFileSync(new URL('./city-cars.json', import.meta.url), 'utf8')).map(([k, x, y, z, yaw, pitch, roll]) => ({ kind: KINDS[k], x, y, z, yaw, pitch, roll }));

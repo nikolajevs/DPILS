@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LITE } from '../render/device.js';
 import { carBody } from '../render/metal.js';
 import { dentPiece } from './car-damage.js';
+import { paintBase, paintFar } from './car-paint.js';
 import { farLevel, farMaterial, farStiff } from './far-models.js';
 
 /* ---------- the far models of the cars ----------
@@ -24,7 +25,7 @@ function farKind(kind, scene, wheels) {
   const groups = [[scene, []], ...wheels.filter(Boolean).map(w => [w, []])];
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!whole(o)) return; let g = groups[0]; for (let p = o; p; p = p.parent) g = groups.find(q => q[0] === p && p !== scene) || g; g[1].push(o); });
-  const make = () => farStiff(groups, CELLS, frame).then(([body, ...rims]) => { KINDS.set(kind, { body, rims }); });
+  const make = () => farStiff(groups, CELLS, frame).then(([body, ...rims]) => { KINDS.set(kind, { body, rims, paint: paintBase(scene) }); });
   turn = turn.then(() => make().catch(make)).catch(e => console.warn('far cars: ' + e.message));   // once more: during the build the helpers go when its work is done (main.js)
 }
 let turn = Promise.resolve();   // one kind at a time: a kind in work holds a copy of its vertices
@@ -32,7 +33,7 @@ const whole = o => o.isMesh && !o.material.transparent && !o.userData.far;
 
 function add(node, geo) { const m = new THREE.Mesh(geo, MAT); m.visible = false; m.castShadow = m.receiveShadow = true; m.userData.far = true; node.add(m); return m; }
 function join(c, set) {
-  const f = c.far = { k: 0, whole: [], body: set.body.map(g => add(c.model, g)), rims: [], sets: set.rims };
+  const f = c.far = { k: 0, whole: [], body: set.body.map(g => add(c.model, paintFar(g, c.kind, c.paint, set.paint))), rims: [], sets: set.rims };
   c.model.traverse(o => { if (whole(o)) f.whole.push(o); });
   c.parts.wheels.filter(Boolean).forEach((w, i) => f.rims.push(add(w, set.rims[i][0])));
   for (const o of f.body) dentPiece(c, o);

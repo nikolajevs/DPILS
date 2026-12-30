@@ -156,7 +156,7 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 
 ## Машины для езды (`car_*.glb`)
 
-Девять машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Пять первых не урезаны: треугольники, салон и текстуры остаются как у автора. Восемь — **CC BY 4.0**, а Subaru Impreza — **CC BY-NC 4.0**: её нельзя использовать, если игра станет коммерческой. Атрибуции обязательны:
+Одиннадцать машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Пять первых не урезаны: треугольники, салон и текстуры остаются как у автора. Десять — **CC BY 4.0**, а Subaru Impreza — **CC BY-NC 4.0**: её нельзя использовать, если игра станет коммерческой. Атрибуции обязательны:
 
 | Файл | Модель | Автор | Лицензия | Итог |
 |---|---|---|---|---|
@@ -169,6 +169,8 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 | `car_quattro.glb` | [1980 Audi Ur Quattro](https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07) — раллийная Audi Quattro, каркас безопасности, два места | Robert Doman | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,3 МБ, 149 тыс. трис, 13 вызовов |
 | `car_impreza.glb` | [Rally Car](https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) — раллийная Subaru Impreza, белая, с салоном, два места | SpatialNeglect | [CC-BY-NC-4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 3,8 МБ, 135 тыс. трис, 22 вызова |
 | `car_outlander.glb` | [Outlander quad bike](https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) — квадроцикл, красный | Mariks14 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 149 тыс. трис, 7 вызовов |
+| `car_niva.glb` | [Lada Niva](https://sketchfab.com/3d-models/lada-niva-26ebf5872bce4ff4ad2baee41882d6b2) — ВАЗ-2121 «Нива», старая, с ржавчиной, с салоном | Greg McKechnie | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 3,5 МБ, 72 тыс. трис, 10 вызовов |
+| `car_niva1600.glb` | [Lada NIVA (1600)](https://sketchfab.com/3d-models/lada-niva-1600-2c50095886bd4b679f06b3d85225b999) — «Нива» 1600, песочная, с полосами 4x4, без груза автора на крыше | zhe_kan | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 97 тыс. трис, 14 вызовов (у автора 32 МБ, 530 тыс. трис) |
 
 This work is based on "U469" (https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) by buh (https://sketchfab.com/buh-late) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
@@ -188,7 +190,11 @@ This work is based on "Rally Car" (https://sketchfab.com/3d-models/rally-car-e0d
 
 This work is based on "Outlander quad bike" (https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) by Mariks14 (https://sketchfab.com/Mariks14) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|m3|quattro|impreza|outlander|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/`, `quattro/`, `impreza/`, `outlander/`, у M3 — `m3/scene.glb` (файл из `source/` архива) (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
+This work is based on "Lada Niva" (https://sketchfab.com/3d-models/lada-niva-26ebf5872bce4ff4ad2baee41882d6b2) by Greg McKechnie (https://sketchfab.com/mckechniegreg6) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+This work is based on "Lada NIVA (1600)" (https://sketchfab.com/3d-models/lada-niva-1600-2c50095886bd4b679f06b3d85225b999) by zhe_kan (https://sketchfab.com/zhe_kan) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|m3|quattro|impreza|outlander|niva|niva1600|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/`, `quattro/`, `impreza/`, `outlander/`, `niva/`, `niva1600/`, у M3 — `m3/scene.glb` (файл из `source/` архива) (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
 
 - **оси города**: метры, нос вдоль +x, верх +y, сторона водителя (левая) −z, низ шин на y = 0, середина колёсной базы и колеи в начале координат. Масштаб берётся из настоящей колёсной базы (УАЗ 2,38 м, ВАЗ 2,424 м, Волга 2,80 м, E39 2,83 м, E60 2,888 м), а не из длины; длина вышла 4,02 / 4,14 / 4,80 м (по паспорту 4,025 / 4,145 / 4,735);
 - **узлы**: `car` → `body` (всё неподвижное, слито по материалам), `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` (шина, диск, колпак, тормоз; узел стоит в ступице: качение — поворот вокруг локальной z, руление передней пары — вокруг y), `steer` (руль со спицами у ВАЗа и Волги, узел в ступице руля; у УАЗа руль слит с салоном и отдельно не крутится). Колесо — всё, что лежит внутри диска шины и отцентровано по ступице;
@@ -199,6 +205,9 @@ This work is based on "Outlander quad bike" (https://sketchfab.com/3d-models/out
 - **Quattro**: колёса и руль у автора слиты с кузовом по материалам. Скрипт режет такие меши на связные куски (`split`), колёса собирает по четырём углам машины (`corners`), руль берёт по номерам кусков;
 - **Impreza**: экипаж, блокнот штурмана и ремни убраны; суппорты и пружины, которых почти не видно, прорежены (`thin`); в 2048 px оставлены только главные карты (`fine`), остальные — 1024 и 512 px;
 - **квадроцикл**: вместо руля — `bars`: ось колонки и точка на ней заданы числами, узел `steer` — руль с ручками и рычагами;
+- **«Нива» ВАЗ-2121**: у автора она песочная с синими дверью и задней дверцей. Краска сведена к одному светлому цвету (`wash` в [tools/car-paint.mjs](../tools/car-paint.mjs)), ржавчина, грязь и царапины остались; тени в складках ушли в картинку цвета;
+- **«Нива» 1600**: багажник, палатка, канистры, запаска на крыше, люстра и прочий груз автора убраны (`dropNode`), мелкие материалы собраны в одну картинку (`atlas`), колёса, дворники и буквы упрощены (`slim`), немецкий номер заменён латвийским DP-1600 (`plate`);
+- **краска**: у ВАЗ-2107, Волги, УАЗа, квадроцикла и обеих «Нив» отмечено, где лежит краска, чтобы машины города были разных цветов ([«Цвета»](../docs/game.md#цвета-машин-города));
 - **нормали**, смотревшие против обхода граней, развёрнуты (у Волги правая задняя дверь блестела серым вместо зелёного — 16 таких деталей);
 - текстуры WebP: цвет и нормали до 2048 px, остальное до 1024 px; геометрия — `EXT_meshopt_compression`.
 

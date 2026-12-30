@@ -17,8 +17,9 @@ let n = 0, bad = 0;
 const ok = (what, cond, got = '') => { n++; if (!cond) { bad++; console.log('  FAIL ' + what, got); } };
 const P = cityPlaces(), W = loadWorld(), at = c => `${c.kind} ${c.x},${c.z}`;
 
-ok('some hundreds of them', P.length > 150 && P.length < 500, P.length);
+ok('some hundreds of them', P.length > 150 && P.length < 650, P.length);
 for (const k of KINDS) ok('there are some of ' + k, P.filter(c => c.kind === k).length > 8, P.filter(c => c.kind === k).length);
+ok('the quads are many', P.filter(c => c.kind === 'car_outlander').length > 70);
 for (const c of P) {
   const S = CAR_SPEC[c.kind], off = Math.max(...wheelSpots(c).map(([x, z], i) => Math.abs(W.ground(x, z, c.y) - (c.y + (i < 2 ? 0.5 : -0.5) * S.wb * Math.tan(c.pitch) + (i % 2 ? 0.5 : -0.5) * S.track * Math.tan(c.roll)))));
   ok(at(c) + ' stands on the ground', off < 0.5, off.toFixed(2));
@@ -26,7 +27,7 @@ for (const c of P) {
   for (const lx of [S.x0, (S.x0 + S.x1) / 2, S.x1]) for (const lz of [-S.hw, S.hw]) { const [x, z] = toWorld(c, lx, lz); ok(at(c) + ' is in no house', !W.buildingAt(x, z)); ok(at(c) + ' is in no water', !W.waterAt(x, z)); }
   ok(at(c) + ' has no wall through it', !W.wallCross(...nose, ...tail)); ok(at(c) + ' is inside the line', beyond(c.x, c.z) < -10);
   ok(at(c) + ' is out of the siege', Math.hypot(c.x - SIEGE.cx, c.z - SIEGE.cz) > SIEGE.domeR);
-  for (const o of P) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 60) ok(at(c) + ' stands apart from ' + at(o), false);
+  for (const o of P) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < (c.kind === 'car_outlander' || o.kind === 'car_outlander' ? 25 : 60)) ok(at(c) + ' stands apart from ' + at(o), false);
 }
 for (const h of BOT_HUBS) if (Math.hypot(h.cx - SIEGE.cx, h.cz - SIEGE.cz) > SIEGE.domeR) { const d = Math.min(...P.map(c => Math.hypot(c.x - h.cx, c.z - h.cz))); ok(`${h.name}: one is near`, d < 300, Math.round(d)); }
 
