@@ -56,11 +56,11 @@ const glows = () => { const box = made('', [0.4, 0.7, 1, 1.5, 2, 2.6, 3.3, 4, 5,
 let picture = '';   // a small picture of its own, unpacked before it is asked for
 async function drawPicture() { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#9ab'; x.arc(48, 48, 40, 0, 7); x.fill(); picture = c.toDataURL(); const i = new Image(); i.src = picture; await i.decode(); }
 const things = c => all(c, '#mpInvBody', e => {
-  all(c, '#mpInvMe', m => { m.innerHTML = '<b>Игрок</b><span class="inv-hp" data-hp="mid"><span class="inv-hpbar"><i style="width:41.3%"></i></span><b>60</b></span>'; });
+  all(c, '#mpInvMe', m => { m.innerHTML = '<b>Игрок</b><span class="inv-hp" data-hp="mid"><small>HP</small><b>60</b><span class="inv-hpbar"><i style="width:41.3%"></i></span></span>'; });
   const pic = `<span class="inv-pic"><img src="${picture}" alt=""></span>`, slot = (cls, kind, more = '') => `<div class="inv-slot ${cls}" data-kind="${kind}"><kbd class="inv-key">1</kbd>${pic}${more}</div>`;
   const gun = on => slot('inv-w filled ' + on, 'gun', '<b class="inv-hand">в руках</b><span class="inv-w-line"><b class="inv-w-name">АК</b><span class="inv-w-ammo">30</span></span><button class="inv-slot inv-att filled" type="button" tabindex="-1">' + pic + '</button><span class="inv-w-mag"><i style="width:41.3%"></i><i class="rl" style="width:23.7%"></i></span>');
-  e.innerHTML = `<div class="inv-col inv-eq"><section class="inv-sec"><div class="inv-head"><h3>Оружие</h3><small>на игроке</small></div><div class="inv-ws">${gun('on')}${gun('')}</div></section><section class="inv-sec"><div class="inv-belt">${slot('inv-b filled', 'nade', '<b class="inv-cnt">2</b>')}${slot('inv-b empty', 'smoke', '<b class="inv-cnt">0</b>')}</div></section></div>` +
-    `<div class="inv-col inv-bag"><section class="inv-sec"><div class="inv-pack" style="--cols:5">${slot('inv-c filled', 'gun', '<small class="inv-lbl">АК</small>')}${slot('inv-c filled', 'med')}${slot('inv-c', 'x')}${slot('inv-c', 'x')}${slot('inv-c', 'x')}</div><div class="inv-card">${pic}</div></section></div>`;
+  e.innerHTML = `<div class="inv-col inv-eq"><section class="inv-sec"><div class="inv-head"><h3>Оружие</h3><small>на игроке</small></div><div class="inv-ws">${gun('on')}${gun('lent')}</div></section><section class="inv-sec"><div class="inv-belt">${slot('inv-b filled', 'nade', '<b class="inv-cnt">2</b>')}${slot('inv-b empty', 'smoke', '<b class="inv-cnt">0</b>')}</div></section></div>` +
+    `<div class="inv-col inv-bag"><section class="inv-sec"><div class="inv-pack" style="--cols:5">${slot('inv-c filled', 'gun', '<small class="inv-lbl">АК</small>')}${slot('inv-c filled', 'med')}${slot('inv-c', 'x')}<div class="inv-slot inv-c"><span class="inv-pic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/></svg></span></div></div><div class="inv-card">${pic}</div></section></div>`;
 });
 const chat = c => all(c, '#mpChatLog', e => e.append(made('line', '<b class="tf">Игрок</b> привет'), made('line team', '<b>Игрок</b> привет')));
 
@@ -81,7 +81,7 @@ const LOOKS = [
   [look('mpScope'), look('mpHud', '', {}, feedRows)],
   [look('mpScope', '', { 'data-ret': 'red' }), look('mpHurt', 'opacity:.6')],
   [look('mpDead', '', {}, c => all(c, '#mpDeadHow', e => { e.innerHTML = '<span>АК</span><span class="hd">в голову</span>'; })), look('mpHud', '', {}, feedRows)],
-  [look('mpInv', 'z-index:8', {}, things), look('mpHurt', 'opacity:.5')],
+  [look('mpInv', 'z-index:8', {}, things), look('mpHurt', 'opacity:.5'), look('hud', '', {}, c => all(c, '.bar', e => { e.style.cssText += ';opacity:.5;background:var(--hud-glass);backdrop-filter:var(--hud-blur)'; }))],   // the bar of buttons fades in with the mouse let go
   [look('mpBoard', '', {}, c => all(c, '#mpBoardList', e => { e.innerHTML = '<div>Игрок 1</div>'; })), look('mpFlash', 'opacity:.2')],
   [look('mpDead', '', {}, c => all(c, '#mpRespawn', e => { e.disabled = false; })), look('mpCover', 'opacity:.7')],
 ];

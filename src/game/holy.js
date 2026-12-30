@@ -282,16 +282,13 @@ function reveal(roots) {
     }
   });
 }
+// one altar at a time, a frame apart (holyTick), the crown after the last: all at once they took 37 ms of the frame of the call
 function build() {
-  const fresh = [];
-  for (const pt of S.points) if (!pt.vis) {
-    pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label);
-    fresh.push(pt.vis.group, pt.vis.base, pt.vis.ring);
-  }
-  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) {
-    S.crown = buildCrown(S.points); fresh.push(S.crown.crown, ...S.crown.arcs);
-  }
-  if (fresh.length) { scene.add(...fresh); reveal(fresh); }
+  const pt = S.points.find(p => !p.vis); let fresh;
+  if (pt) { pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label); fresh = [pt.vis.group, pt.vis.base, pt.vis.ring]; }
+  else if (!S.crown && S.points.length) { S.crown = buildCrown(S.points); fresh = [S.crown.crown, ...S.crown.arcs]; }
+  else return;
+  scene.add(...fresh); reveal(fresh);
 }
 function drop(o) {
   scene.remove(o);
@@ -337,7 +334,6 @@ export function setHoly(m) {
   if (m.hill) S.hill = m.hill;
   const byI = new Map(S.points.map(pt => [pt.i, pt]));
   S.points = m.points.map(p => { const old = byI.get(p.i); return { ...p, vis: old ? old.vis : null }; });
-  build();
   document.body.classList.add('holy');   // the panel itself: holyTick, only for those in the race or on the hill
   if (first) buildChips();
   paintChips();
@@ -440,6 +436,7 @@ export function holyTick(dt) {
     }
   }
   if (!S.on) return;
+  build();
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));
   write($('holyTimer'), fmt(left));
