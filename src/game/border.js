@@ -4,13 +4,14 @@ import { EDGE, POSTS, RING, back } from '../landmarks/border-plan.mjs';
 import { watch } from '../landmarks/border.js';
 
 /* ---------- behind the line of the quarantine, on the page ----------
-   The server says when you crossed it and how long till the next shot ('border', server/border.mjs). Here: the panel among
-   those of the events (#edgeWarn, with an arrow back to the city), the alarm, the line on the maps, and the searchlight and
-   the marksman of the nearest tower that turn to you (src/landmarks/border.js watch). */
-const S = { on: false, end: 0, shots: 0, beep: 0 };
+   The server says when you crossed it, how long till the drones may dive and how many of them are over you ('border',
+   server/border.mjs). Here: the panel among those of the events (#edgeWarn, with an arrow back to the city), the alarm, the
+   line on the maps, and the searchlight and the sentry of the nearest tower that turn to you (src/landmarks/border.js
+   watch). The drones themselves are drawn as those of the raid (drones.js). */
+const S = { on: false, end: 0, n: 0, beep: 0 };
 function edgeSet(m) {
   const was = S.on; S.on = !!m.on; if (!m.on) { edgeClear(); return; }
-  S.end = performance.now() + (m.left || 0); S.shots = m.shots || 0; if (!was) S.beep = 0;
+  S.end = performance.now() + (m.left || 0); S.n = m.n || 0; if (!was) S.beep = 0;
 }
 function edgeClear() { S.on = false; $('edgeWarn').hidden = true; watch(null); }
 
@@ -20,10 +21,10 @@ function edgeTick(now, tone, dead) {
   if (!S.on) return; if (dead) { edgeClear(); return; }
   const left = Math.max(0, S.end - now), { p, d } = back(P.x, P.z), a = Math.atan2(P.x - p[0], P.z - p[1]) - P.yaw;
   $('edgeArrow').style.transform = 'rotate(' + (-a).toFixed(3) + 'rad)';
-  write($('edgeTitle'), S.shots ? 'СНАЙПЕР ВЕДЁТ ОГОНЬ' : 'ЗОНА КАРАНТИНА');
-  write($('edgeSub'), S.shots ? 'Назад в город: ' + Math.max(1, Math.round(d)) + ' м' : 'Вернитесь в город. Огонь через ' + Math.ceil(left / 1000) + ' с');
+  write($('edgeTitle'), left ? 'ЗОНА КАРАНТИНА' : 'ДРОНЫ АТАКУЮТ');
+  write($('edgeSub'), left ? 'Вернитесь в город. Дроны атакуют через ' + Math.ceil(left / 1000) + ' с' : 'Назад в город: ' + Math.max(1, Math.round(d)) + ' м' + (S.n ? ' · дронов над вами: ' + S.n : ''));
   $('edgeWarn').hidden = false; watch([P.x, P.y - 0.9, P.z]);
-  if (now >= S.beep) { S.beep = now + (S.shots || left < 2500 ? 420 : 900); tone(760, 560, 0.2, 0.16, 'square'); }
+  if (now >= S.beep) { S.beep = now + (left < 2500 ? 420 : 900); tone(760, 560, 0.2, 0.16, 'square'); }
 }
 /* On the maps: the land behind the line in a red shade, the line itself red and dashed, the posts on the roads: a round sign with
    a bar where one drives through to the booms, a short bar across a street that is shut for good (only from ppm 0.12 on: the

@@ -155,7 +155,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
     const j = d.job, A = DRONES.accel * d.K.turn;
     if (j.goAt) { if (t < j.goAt) { steer(d, 0, 0, 0, A, dt); return; } j.goAt = 0; if (j.H) next(d, t); else flit(d, t); if (d.mode !== 'look') return; }
     let gone = t >= j.until;
-    if (!gone && !j.lured && t >= j.checkAt) { j.checkAt = t + CHECK_MS; const p = players.get(d.seek); gone = !p || !p.alive || !indoor(p) || world.facadeAt(p.x, p.z) !== j.H.f; }
+    if (!gone && !j.lured && t >= j.checkAt) { j.checkAt = t + CHECK_MS; const p = players.get(d.seek); gone = !p || !p.alive || d.duty && !d.duty.on(p) || !indoor(p) || world.facadeAt(p.x, p.z) !== j.H.f; }
     if (gone && !d.lock) { leave(d, t); return; }
     // the eyes: whom it sees it hangs before, then dives
     if (t >= d.scanAt) {

@@ -4,13 +4,13 @@
    2. the way: at every manned post the lanes between the blocks take a bus and a man passes on foot;
    3. the wood keeps off the roads, the posts and the city;
    4. the bots: open ground before the line, none behind it, on every side;
-   5. the marksman by the test clock: the warning, the shot past him, three hits; the way back, the short memory, the spawn
-      protection; at every post and out of the fog on every side. */
+   5. the drones of the quarantine by the test clock: the warning, the swarm, its dives; the way back, the short memory, the
+      spawn protection, a house, a swarm shot down; along the whole line; beside the raid of «Горячие небеса». */
 import { ROAD_W } from '../src/world/road-widths.mjs';
-import { EDGE, MAIN, POSTS, RING, WALKWAY, back, beyond, borderWorld, fencePieces, floats, forest, gaps } from '../src/landmarks/border-plan.mjs';
+import { EDGE, MAIN, POSTS, RING, WALKWAY, beyond, borderWorld, fencePieces, floats, forest, gaps } from '../src/landmarks/border-plan.mjs';
 import { LIGHT, OPEN, SHUTS } from '../src/landmarks/border-posts.mjs';
 import { BORDER } from '../server/border.mjs';
-import { W_SNIPER } from '../server/combat.mjs';
+import { DRONES, W_EDGE } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { readFileSync } from 'node:fs';
 import { loadWorld } from './city-world.mjs';
@@ -69,28 +69,40 @@ const spread = c => ([ax, az, bx, bz]) => { const out = new Set(); walk([ax, az]
   for (const p of POSTS) if (p.boom) for (const u of [-8, -11]) if (!world.walkable(...p.at(u, p.e / 2))) shut.push(`${name(p)} at ${u}`);
   ok(!shut.length, 'before it they walk between the blocks of every manned post', few(shut));
 }
-// 5. the marksman
+// 5. the drones of the quarantine
 {
   let clock = 1e6; const g = createGame({ world, now: () => clock, name: 'border' });
   const out = [], conn = { send: s => out.push(JSON.parse(s)), close() {} }; conn.handle = g.attach(conn);
-  conn.handle.message(JSON.stringify({ t: 'join', name: 'Tester', x: 3440, z: -1090, yaw: 0 })); const p = conn.handle.player;
-  const to = (x, z) => { p.x = x; p.z = z; p.y = world.ground(x, z) + 1.7; }, put = (u, v, q = MAIN) => to(...q.at(u, v)), run = ms => { for (let t = 0; t < ms; t += 200) { clock += 200; g.stepBorder(); } }, got = t => out.filter(m => m.t === t);
-  put(-10, 2); p.protectUntil = 0; out.length = 0; run(4000); ok(!got('border').length && p.hp === 100, 'before the line nothing happens');
+  conn.handle.message(JSON.stringify({ t: 'join', name: 'Tester', x: 3440, z: -1090, yaw: 0 })); const p = conn.handle.player, air = g.raid.drones;
+  const to = (x, z) => { p.x = x; p.z = z; p.y = world.floorAt(x, z) + 1.7; }, put = (u, v, q = MAIN) => to(...q.at(u, v)), got = t => out.filter(m => m.t === t);
+  const run = (ms, until) => { for (let t = 0; t < ms; t += 50) { clock += 50; g.stepDrones(); if (!(clock % 200)) g.stepBorder(); if (until?.()) return t + 50; } return ms; };
+  const fresh = (x, z) => { to(0, 0); run(400); air.clear(); p.edge = null; if (!p.alive) g.spawn(p); p.hp = 100; p.protectUntil = 0; to(x, z); out.length = 0; };
+  const guards = () => [...air.values()].filter(d => d.duty), dead = () => !p.alive;
+  fresh(...MAIN.at(-10, 2)); run(4000); ok(!got('border').length && !air.size && p.hp === 100, 'before the line nothing happens');
   put(6, 2); run(200); ok(got('border')[0]?.on === true && Math.abs(got('border')[0].left - BORDER.warnMs) <= 200, 'over the line: a warning', JSON.stringify(got('border')));
-  run(BORDER.warnMs - 600); ok(!got('shot').length, 'no shot till the time is out');
-  run(800); ok(got('shot').length === 1 && p.hp === 100 && !got('bhit').length, 'the first shot goes past', got('shot').length + ' ' + p.hp);
-  run(BORDER.gapMs); ok(got('shot').length === 2 && p.hp === 100 - BORDER.dmg && got('hurt')[0]?.sniper === 1 && got('bhit').length === 1, 'the second hits', p.hp);
-  put(-4, 2); run(3000); ok(got('border').at(-1).on === false && got('shot').length === 2, 'back over the line it stops');
-  put(6, 2); run(BORDER.gapMs + 1000); ok(got('shot').length >= 3 && p.hp === 100 - 2 * BORDER.dmg, 'who comes back at once is not warned anew', p.hp);
-  run(BORDER.gapMs + 200); const k = got('kill')[0]; ok(!p.alive && k?.w === W_SNIPER && k.killer === k.victim && p.kills === 0, 'the third hit kills, by nobody', JSON.stringify(k));
-  ok(got('border').at(-1).on === false, 'and the warning is over');
-  g.spawn(p); put(80, -130); out.length = 0; p.protectUntil = clock + 20000; run(BORDER.warnMs + 6000); ok(!got('shot').length, 'nobody is shot under the protection of the spawn'); p.protectUntil = 0;
-  // everywhere: over the line at each manned post the shot comes from its tower, at every other place out of the fog
-  const first = (x, z) => { to(-0, 0); run(BORDER.coolMs + 400); p.hp = 100; p.alive = true; to(x, z); out.length = 0; run(BORDER.warnMs + 600); return { warned: got('border')[0]?.on === true, o: got('shot')[0]?.o }; };
-  const bad = []; let towers = 0; for (const q of POSTS) if (q.tower) { const r = first(...q.at(8, q.e / 2)), t = q.at(q.tower.u, q.tower.v); if (r.warned && r.o && Math.hypot(r.o[0] - t[0], r.o[2] - t[1]) < 3) towers++; else bad.push(name(q)); }
-  ok(!bad.length, `over the line at each of ${towers} towers its own marksman shoots`, few(bad));
-  const eyes = borderWorld((x, z) => world.ground(x, z)).posts.map(w => w.eye).filter(Boolean), sides = [];
-  for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let q = null; for (let s = -3300; s < 3300 && !q; s += 50) { const c = [ax ? ax * 3485 : s, az ? az * 3485 : s]; if (beyond(...c) > 5 && eyes.every(e => Math.hypot(e[0] - c[0], e[2] - c[1]) > BORDER.reach + 20)) q = c; } const r = first(...q), { d } = back(...q); if (!(r.warned && r.o && beyond(r.o[0], r.o[2]) > beyond(...q) + 20 && d < 125)) sides.push(P(...q)); }
-  ok(!sides.length, 'and far from them, on all four sides, the shot comes out of the fog', few(sides)); g.stop();
+  run(BORDER.warnMs - BORDER.leadMs + 400); const first = guards(); ok(first.length === BORDER.swarm && first.every(d => beyond(d.x, d.z) > 60), 'before the time is out the swarm sets out from behind the line', first.length);
+  run(BORDER.leadMs - 800); ok(p.hp === 100 && !got('dboom').length && guards().every(d => d.mode !== 'dive') && guards().some(d => Math.hypot(d.x - p.x, d.z - p.z) < 130), 'they come up to him, none dives yet');
+  const t1 = run(6000, () => p.hp < 100); ok(p.alive && got('hurt')[0]?.edge === 1 && p.hp > 0, 'the first blast hurts', `${t1} ms, ${p.hp}`);
+  const n1 = got('dboom').length; put(-4, 2); run(3000); ok(got('border').at(-1).on === false && got('dboom').length === n1 && guards().every(d => d.mode !== 'dive'), 'back over the line they let him go');
+  p.hp = 100; put(6, 2); run(BORDER.leadMs, () => p.hp < 100); ok(p.hp < 100, 'who comes back at once is not warned anew', p.hp);
+  run(9000, dead); const k = got('kill')[0]; ok(!p.alive && k?.w === W_EDGE && k.killer === k.victim && p.kills === 0, 'they kill, by nobody', JSON.stringify(k));
+  run(400); ok(got('border').at(-1).on === false, 'and the warning is over'); run(BORDER.hold + 27000); ok(!air.size, 'they wait a little and fly home', air.size);
+  fresh(...MAIN.at(6, 2)); p.protectUntil = clock + 20000; run(18000); ok(p.hp === 100 && !got('dboom').length, 'nobody is struck under the protection of the spawn');
+  // the swarm shot down: a larger one follows, no coins for it
+  fresh(...MAIN.at(6, 2)); run(BORDER.warnMs - 600); const c0 = p.coins; let shot = 0; for (const d of guards()) if (g.raid.shot(d, [d.x, d.y, d.z], p)) shot++;
+  ok(shot === BORDER.swarm && !guards().length && p.coins === c0 && !g.raid.raid, 'the swarm can be shot down, for no coins', shot);
+  run(BORDER.gapMs + 1000, () => guards().length); ok(guards().length === BORDER.swarm + BORDER.more, 'then a larger one comes', guards().length);
+  // everywhere: every manned post, the line all round
+  const slow = [], deadly = (x, z, name) => { fresh(x, z); const ms = run(25000, dead); if (p.alive || ms > 20000) slow.push(`${name} ${ms} ms ${p.hp}`); };
+  let places = 0; for (const q of POSTS) if (q.tower) { places++; deadly(...q.at(8, q.e / 2), name(q)); }
+  for (let i = 0; i < 24; i++) { const a = i / 24 * 2 * Math.PI, m = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), q = [3482 * Math.cos(a) / m, 3482 * Math.sin(a) / m]; if (beyond(...q) > 2) { places++; deadly(...q, P(...q)); } }
+  ok(places > 45 && !slow.length, `over the line at ${places} places round the city nobody lasts 20 s`, few(slow));
+  // a house behind the line is no shelter
+  const rooms = []; for (let x = -3496; x <= 3496 && rooms.length < 6; x += 8) for (let z = -3496; z <= 3496; z += 8) { if (!(beyond(x, z) > 3) || world.roofOver(x, z) == null || world.buildingAt(x, z) || rooms.some(r => Math.hypot(r[0] - x, r[1] - z) < 300)) continue; rooms.push([x, z]); }
+  slow.length = 0; for (const q of rooms) { fresh(...q); run(60000, dead); if (p.alive) slow.push(P(...q) + ' ' + p.hp); } ok(rooms.length > 3 && !slow.length, `nor in ${rooms.length} houses there`, few(slow));
+  // beside the raid: its end does not send them home, they are not among its numbers
+  fresh(...MAIN.at(-200, 2)); g.dronesStart('waves'); run(DRONES.warnMs + 2000, () => g.raid.raid?.launched); put(6, 2); run(BORDER.warnMs - 400);
+  const r = g.raid.pub(); ok(guards().length === BORDER.swarm && r.air === air.size - BORDER.swarm, 'in a raid they are counted apart', JSON.stringify([r.air, air.size]));
+  g.dronesStop(); run(200); ok(guards().every(d => d.mode !== 'leave') && [...air.values()].every(d => d.duty || d.mode === 'leave'), 'and its end does not send them home'); g.stop();
 }
 console.log(fail ? `border-test: ${fail} failed` : 'border-test: all passed'); process.exitCode = fail ? 1 : 0;

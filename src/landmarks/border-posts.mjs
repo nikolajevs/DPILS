@@ -1,7 +1,7 @@
 /* ---------- the kinds of the quarantine posts at the edge of the map ----------
    What stands at a post of each kind, for the page, the game server and tools/border-line.mjs, which looks for the place
    of every post. The frame of a post: u along the road out of the city, v to the right of who drives out, metres from the
-   middle of the road on the line; e: half the width of the asphalt. Anybody may go up to u = 0, behind it the marksman shoots.
+   middle of the road on the line; e: half the width of the asphalt. Anybody may go up to u = 0, behind it the drones hunt.
 
    A thing: [kind, u, v, half its length along its own axis, half its depth, height, look, turn]. Its own axis is u, turned by
    `turn` (radians, from u to v); a truck, a van, a tent look to the city (−u) with no turn. How each is drawn: border-kit.js
@@ -16,7 +16,7 @@ const wide = e => e >= 4.4;                                   // an island of bl
 const side = e => Math.max(e + 0.45, e / 2 + 1.35 + 1.25);    // the middle of a block set across the edge of the road, clear of the lane
 const boomOf = e => ({ v: [wide(e) ? 0.55 : 0.06, Math.max(e - 0.5, e / 2 + 1.5)], post: Math.max(e - 0.35, e / 2 + 1.65), y: 0.98 });
 
-/* Where the marksman stands: half, floor, wall (the top of the boards before him), roof: metres over the foot */
+/* Where the sentry stands: half, floor, wall (the top of the boards before him), roof: metres over the foot */
 const TOWERS = {
   wood: { half: 1.5, floor: 6.4, wall: 7.5, roof: 9.3 },
   steel: { half: 1.35, floor: 7.4, wall: 8.45, roof: 10.2 },
@@ -56,7 +56,7 @@ const POSTS = {
       ...both(s => [['mast', -16, s * (e + 2.6), 0.1, 0.1, 9], ['mast', 5.5, s * (e + 2.6), 0.1, 0.1, 9]]), ['gen', 24, -(e + 6), 1.1, 0.6, 1.35], ...heap(11, -(e + 9)), ['barrels', 14.5, -(e + 10.2), 0.62, 0.62, 0.9, 2],
       ...both(s => hogs(-34, [s * (e + 1.6), s * (e + 3.2)])), ...both(s => hogs(28, [s * (e + 0.8), s * (e + 2.2), s * (e + 3.8)])), ...wall(36, e, 13),
     ] }),
-  // walls of freight containers on both sides of the way, the marksman in a nest on top of them
+  // walls of freight containers on both sides of the way, the sentry in a nest on top of them
   cont: e => ({
     span: 15, tower: ['cont', 1.6, e + 5.4], things: [
       ...approach(e, [-44, -28, -14], [-36, -20]), ...atLine(e),

@@ -76,7 +76,7 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_SNIPER, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -1106,14 +1106,14 @@ function feed(text, cls) {
 // the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
 // what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
 // name (die), the 'kill' that follows it the weapon and the distance (deadHow)
-const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом', [W_DRONE]: '  💥 FPV-дрон', [W_SNIPER]: '  🎯 застрелен на границе карантина' };   // the kill feed: the public transport and the drones of the raid kill nobody's
-const DEATH_WHY = { sniper: 'Снайпер карантина', crash: 'Авария', drone: 'FPV-дрон камикадзе', tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
+const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом', [W_DRONE]: '  💥 FPV-дрон', [W_EDGE]: '  💥 дрон карантина' };   // the kill feed: the public transport and the drones of the raid kill nobody's
+const DEATH_WHY = { edge: 'Дрон карантина', crash: 'Авария', drone: 'FPV-дрон камикадзе', tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
 function deadCard(kick, title, how) {
   const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
   for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
 }
 function deadHow(m) {
-  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train', [W_CRASH]: 'crash', [W_SNIPER]: 'sniper' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train', [W_CRASH]: 'crash', [W_EDGE]: 'edge' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
   const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === W_CRASH ? 'Таран' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : m.mus ? MUSKET.name : (armOf(m.w) || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
@@ -1581,7 +1581,7 @@ function onMsg(m) {
       }
       hurtAmp = Math.min(1, 0.5 + dmg / 70); el('mpHurt').style.opacity = String(hurtAmp);
       el('mpHurt').hidden = false; updatePanel();
-      if (m.hp <= 0) die(m.fall || m.drone || m.sniper ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : m.drone ? 'drone' : m.crash ? 'crash' : m.sniper ? 'sniper' : '');
+      if (m.hp <= 0) die(m.fall || m.drone || m.edge ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : m.drone ? 'drone' : m.crash ? 'crash' : m.edge ? 'edge' : '');
       break;
     }
     case 'push': {   // the blast throws: the server sends the velocity, the jump carries it up and the slide aside (player.js)

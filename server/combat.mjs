@@ -144,7 +144,7 @@ export const W_CAR = 13;   // the kill feed: run over by a player's car (the car
 export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
 export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
 export const W_CRASH = 18;   // the kill feed: killed in a car by its crash (crew.mjs) — nobody's, or the driver's who rammed it
-export const W_SNIPER = 19;   // the kill feed: shot by the marksman of the quarantine post behind the edge of the city (border.mjs)
+export const W_EDGE = 19;   // the kill feed: a drone of the quarantine behind the edge of the city (border.mjs)
 /* The knives: weapons like the guns — bought, found, carried in one of the two slots or in the pack, dropped by the fallen —
    only without rounds and sights. Their indices, and their numbers in the kill feed, are W_KNIFE + 0…3, past the numbers
    above; their models are models/item_knife0…3.glb. slash — the left button, stab — the right one: dmg, gapMs from blow to

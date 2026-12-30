@@ -35,7 +35,7 @@ function onSquare(x, z) {
 }
 // a body can stand here: the ground of the walk (its height returned), or null
 function standAt(x, z) {
-  if (beyond(x, z) > -2 || inBuilding(x, z) || inWater(x, z) || parkedAt(x, z) || railNear(x, z, 2.5)) return null;   // beyond: not over the line of the quarantine, a marksman shoots there
+  if (beyond(x, z) > -2 || inBuilding(x, z) || inWater(x, z) || parkedAt(x, z) || railNear(x, z, 2.5)) return null;   // beyond: not over the line of the quarantine, its drones hunt there
   const g = walkLift(x, z); if (g - terrainH(x, z) - fortGround(x, z) > 1.2) return null;   // a bridge, an overpass, a platform: not over the ground
   let wall = false;
   COL.near(x, z, 1.2, (id, d) => { if (!wall && COL.s[id * 6 + 5] !== POLE_DOWN && d < BODY + 0.3 + COL.s[id * 6 + 4] && g + 0.3 < wallTop(id) && g + 1.8 > wallBottom(id)) wall = true; });
