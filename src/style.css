@@ -2533,7 +2533,7 @@ body.lit #touch .t-light { background: rgba(255, 226, 140, .9); border-color: #f
 .gar-car b { font-size: 14px; font-weight: 600; }
 .gar-car span:last-child { font-size: 13px; color: var(--sk-gold); }
 .gar-car.own span:last-child { color: var(--sk-green); }
-.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 900% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
+.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 1100% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
 .gar-note .gar-thumb { width: min(64%, 440px); max-width: none; }
 .gar-tips, .gar-tips span { display: flex; align-items: center; gap: 9px; }
 .gar-tips { grid-column: 1 / -1; justify-content: space-between; padding: 12px var(--sk-pad); color: var(--sk-muted); font-size: 13px; }

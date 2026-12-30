@@ -12,6 +12,7 @@ import { CAR_SPEC } from '../../server/vehicles.mjs';
    front wheels, the floor between the axles, the sills, the tail (m). The clearance of CAR_SPEC is the lowest of all */
 export const BELLY = {
   car_vaz2107: [0.28, 0.22, 0.24, 0.3], car_gaz24: [0.36, 0.19, 0.26, 0.22], car_uaz469: [0.43, 0.35, 0.46, 0.4],
+  car_niva: [0.33, 0.27, 0.32, 0.38], car_niva1600: [0.42, 0.31, 0.33, 0.4],
   car_e39: [0.16, 0.19, 0.19, 0.23], car_e60: [0.15, 0.12, 0.16, 0.21], car_m3: [0.1, 0.13, 0.12, 0.16],
   car_quattro: [0.28, 0.33, 0.27, 0.32], car_impreza: [0.2, 0.24, 0.21, 0.27], car_outlander: [0.34, 0.25, Infinity, 0.32],
 };

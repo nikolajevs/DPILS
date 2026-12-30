@@ -10,10 +10,10 @@
      p, n (3 numbers to a vertex), m, nm (the matrices that take them into the frame of the model), index | null, flip (a
      mirroring matrix), j, w (the four bones of a vertex) | null, bone (of a stiff piece on a skeleton, −1 without),
      vc: the colour of each vertex, 3 numbers | null, uv: { name: 2 numbers to a vertex }, maps: { c, r, a, e: { d: RGBA bytes, size, uv: its name, m: its matrix } | null },
-     col, glow: [r, g, b], rough, metal, spec, ao: numbers, rm, mm: the map r tells the
-     roughness, the metal; cut: the opacity under which a triangle is a hole, 0 if there are none, opacity }] }
-   → per cell { position, normal, color, surf (roughness, metal, specular, occlusion), glow | null, skinIndex, skinWeight, index } */
-const S = 17;   // numbers to a cube: weight, place 3, normal 3, colour 3, surface 4, glow 3
+     col, glow: [r, g, b], rough, metal, spec, ao: numbers, rm, mm, paint: the map r tells the
+     roughness, the metal, the paint of a car (src/render/metal.js); cut: the opacity under which a triangle is a hole, 0 if there are none, opacity }] }
+   → per cell { position, normal (the fourth number: the share of paint), color, surf (roughness, metal, specular, occlusion), glow | null, skinIndex, skinWeight, index } */
+const S = 18;   // numbers to a cube: weight, place 3, normal 3, colour 3, surface 4, glow 3, paint
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 
@@ -64,7 +64,7 @@ function pour(bin, o, unit) {
       const i = t[k], j = t[(k + 1) % 3], l = t[(k + 2) % 3], c = a[k] = id[i], q = S * c, r = bin.a;
       r[q] += w; r[q + 1] += w * p[3 * i]; r[q + 2] += w * p[3 * i + 1]; r[q + 3] += w * p[3 * i + 2]; r[q + 4] += w * nn[3 * i]; r[q + 5] += w * nn[3 * i + 1]; r[q + 6] += w * nn[3 * i + 2];
       const d = C && C.d, g = h[k], tint = o.vc; for (let v = 0; v < 3; v++) r[q + 7 + v] += w * (d ? LIN[d[g + v]] : 1) * o.col[v] * (tint ? tint[3 * i + v] : 1);
-      let rough = o.rough, metal = o.metal; if (R) { const g = R.at(i, j, l); if (o.rm) rough *= R.d[g + 1] / 255; if (o.mm) metal *= R.d[g + 2] / 255; }
+      let rough = o.rough, metal = o.metal; if (R) { const g = R.at(i, j, l); if (o.rm) rough *= R.d[g + 1] / 255; if (o.mm) metal *= R.d[g + 2] / 255; if (o.paint) r[q + 17] += w * R.d[g] / 255; }
       r[q + 10] += w * rough; r[q + 11] += w * metal; r[q + 12] += w * o.spec; r[q + 13] += w * (O ? 1 + (O.d[O.at(i, j, l)] / 255 - 1) * o.ao : 1);
       if (glows) { const g = E ? E.at(i, j, l) : 0; for (let v = 0; v < 3; v++) r[q + 14 + v] += w * o.glow[v] * (E ? LIN[E.d[g + v]] : 1); }
       if (o.j) { for (let s = 4 * i; s < 4 * i + 4; s++) if (o.w[s] > 0) bin.bone(c, o.j[s], o.w[s] * w); } else if (o.bone >= 0) bin.bone(c, o.bone, w);
@@ -91,6 +91,7 @@ function arrays(bin, skinned) {
   used.forEach((c, i) => {
     const q = S * c, w = 1 / r[q], l = 127 / (len(r[q + 4], r[q + 5], r[q + 6]) || 1);
     for (let k = 0; k < 3; k++) { position[3 * i + k] = r[q + 1 + k] * w; normal[4 * i + k] = Math.round(r[q + 4 + k] * l); color[3 * i + k] = r[q + 7 + k] * w; glow[3 * i + k] = r[q + 14 + k] * w; if (glow[3 * i + k] > 0.004) glows = true; }
+    normal[4 * i + 3] = Math.round(127 * r[q + 17] * w);
     for (let k = 0; k < 4; k++) surf[4 * i + k] = Math.round(255 * Math.min(1, r[q + 10 + k] * w));
     if (!skinned) return;   // the four bones that hold it most, their shares of the whole
     const s = bin.skin[c], o = []; for (let k = 0; k < s.length; k += 2) o.push([s[k], s[k + 1]]);
