@@ -6,13 +6,15 @@ import { LITE, TOUCH } from '../render/device.js';
 import { oneLight } from '../render/one-light.js';
 import { MAX_TORCH, TORCH, TORCH_PARS } from '../render/torch-light.js';   // the flashlights of the players: turns of the same loop
 import '../render/lamp-shadows.js';   // its line of the sun first
+import { reduceMotion } from '../core/env.js';
 import { COL } from '../world/data.js';
 import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { WATER_CAR } from '../../server/vehicles.mjs';
 
 // Centres measured on the glass, half-width, half-height, sweep towards the wing and slope with height.
 // The BMWs have a second, dimmer ring next to the projector, the Quattro and the quad a second lamp (twin) as bright as
-// the first; the tail lamps of the quad are round. The older cars have warm halogen light.
+// the first; the tail lamps of the quad are round. The older cars have warm halogen light. strobe: its headlights flash
+// while it stands (strobeSide).
 const LAMPS = {
   car_vaz2107: { front: [1.777, 0.656, 0.48, 0.108, 0.059, 0.08, 0.12], back: [-2.228, 0.694, 0.49, 0.164, 0.06, 0.03, -0.13], square: true },
   car_gaz24:   { front: [2.096, 0.77, 0.723, 0.084, 0.084], back: [-2.55, 0.805, 0.766, 0.05, 0.043, 0, 0.16] },
@@ -23,7 +25,7 @@ const LAMPS = {
   car_impreza: { front: [1.953, 0.642, 0.562, 0.09, 0.05, 0.42, -0.3], back: [-2.05, 0.766, 0.57, 0.15, 0.05, 0.36], square: true, cool: 0.2 },
   car_outlander: { front: [0.982, 0.757, 0.367, 0.044, 0.044, 0.38, -0.06], twin: [1.04, 0.726, 0.245, 0.028, 0.028, 0.38, -0.06], back: [-1.075, 0.757, 0.41, 0.044, 0.044, 0.18], round: true, cool: 0.6 },
   car_e39:     { front: [2.121, 0.61, 0.597, 0.052, 0.052, 0.34, -0.13], ring: [2.165, 0.61, 0.442, 0.057, 0.057, 0.25, -0.13], back: [-2.382, 0.765, 0.602, 0.14, 0.05, 0.22], cool: 0.7 },
-  car_m3:      { front: [1.9, 0.582, 0.638, 0.046, 0.046, 0.2], ring: [1.942, 0.573, 0.514, 0.049, 0.049], back: [-2.275, 0.802, 0.61, 0.1, 0.048, 0.37, 0.08], cool: 0.9 },
+  car_m3:      { front: [1.9, 0.582, 0.638, 0.046, 0.046, 0.2], ring: [1.942, 0.573, 0.514, 0.049, 0.049], back: [-2.275, 0.802, 0.61, 0.1, 0.048, 0.37, 0.08], cool: 0.9, strobe: true },
   car_e60:     { front: [2.062, 0.65, 0.664, 0.052, 0.05, 0.53, -0.43], ring: [2.119, 0.65, 0.542, 0.045, 0.044, 0.48, -0.43], back: [-2.393, 0.825, 0.65, 0.097, 0.052, 0.42, 0.2], cool: 1 },
 };
 const warm = new THREE.Color(1, 0.78, 0.48), cool = new THREE.Color(0.82, 0.92, 1);
@@ -31,10 +33,10 @@ const red = new THREE.Color(1, 0.015, 0.006);
 
 // A thin luminous surface fitted to each reflector. Single-sided so the bonnet and the cabin see no
 // light source. Only bloom spreads beyond the lens. One shared mesh geometry per end of each model.
-function lensGeometry(spec, front) {
+function lensGeometry(spec, front, sides = [-1, 1]) {
   const pos = [], col = [], idx = [], n = 24;
   function pair([x, y, z, w, h, sweep = 0, slope = 0], square, profile) {
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const start = pos.length / 3;
       for (const [radius, intensity] of profile) for (let i = 0; i < n; i++) {
         const a = i * Math.PI * 2 / n, u = Math.cos(a), v = Math.sin(a);
@@ -62,11 +64,17 @@ function lensGeometry(spec, front) {
   return g;
 }
 
-function lens(c, spec, front) {
-  const geometry = front ? (spec.headGeo ??= lensGeometry(spec, true)) : (spec.tailGeo ??= lensGeometry(spec, false));
-  const m = new THREE.Mesh(geometry, lensMaterial(front ? warm.clone().lerp(cool, spec.cool || 0) : red));
+function lens(c, geometry, material) {
+  const m = new THREE.Mesh(geometry, material);
   m.renderOrder = 5; c.g.add(m);
   return m;
+}
+// head: one mesh for both headlights, or the left and the right one of a car that strobes them
+function lamps(c, spec) {
+  spec.headGeo ??= spec.strobe ? [lensGeometry(spec, true, [-1]), lensGeometry(spec, true, [1])] : [lensGeometry(spec, true)];
+  spec.tailGeo ??= lensGeometry(spec, false);
+  const tone = warm.clone().lerp(cool, spec.cool || 0), light = lensMaterial(tone.clone());
+  return { tone, head: spec.headGeo.map(g => lens(c, g, light)), tail: lens(c, spec.tailGeo, lensMaterial(red)), spec };
 }
 export function lensMaterial(color) {
   return worldSpace(new THREE.MeshBasicMaterial({
@@ -81,13 +89,13 @@ export const lensSample = () => new THREE.Mesh(new THREE.BufferGeometry().setAtt
 
 export function disposeCarLights(c) {
   if (!c.lamps) return;
-  c.lamps.head.material.dispose();
+  c.lamps.head[0].material.dispose();
   c.lamps.tail.material.dispose();
 }
 
 // Fixed shader budget, even in a full match. terrUniforms supplies the uLamp* group to lit materials.
 // Each matrix holds the rotated axes and the midpoint of the two lenses. The bottom row is free for
-// the half-spacing, colour mix and power. No extra texture units or shadow passes.
+// the half-spacing, colour mix, power and side (-1 the left lamp alone, 1 the right one, 0 both). No extra texture units or shadow passes.
 const MAX_CARS = LITE ? 1 : 3;
 const beams = Array.from({ length: MAX_CARS }, () => new THREE.Matrix4());
 U.uLampCars = { value: beams };
@@ -127,35 +135,55 @@ const candidates = [], origin = new THREE.Vector3();
 const nearer = (a, b) => a.lamps.distance - b.lamps.distance;
 export function beamOff() { U.uLampCarCount.value = 0; }
 
+// The strobe of a standing car (the owner's wish, 2026-12-30): a few short flashes of the left headlight, a pause, as many
+// of the right one. Day and night, with a driver or without; the car moves off and the headlights are the usual ones again.
+// Milliseconds. For those who asked their system for less motion: one slow blink a side, no flicker.
+const STROBE = reduceMotion ? { flashes: 1, on: 500, off: 250, pause: 250 } : { flashes: 3, on: 50, off: 50, pause: 90 };
+const STOOD = 700, STILL = 0.3;   // it has stood so long, slower than so many m/s: a change from forward to reverse is not a stop
+// a flash to the dipped beam: on the road and the walls (one lamp for two), and the glass itself by day, when it must outshine the sun on the car, and by night
+const STROBE_POWER = 1.6, FLASH_DAY = 20, FLASH_NIGHT = 4;
+// -1 the left one is lit, 1 the right one, 0 neither
+function strobeSide(t) {
+  const { flashes, on, off, pause } = STROBE, beat = on + off, side = flashes * beat + pause, at = t % (2 * side), k = at % side;
+  return k < flashes * beat && k % beat < on ? (at < side ? -1 : 1) : 0;
+}
+
 // Run after place() for every car, including the first frame after taking the wheel.
 export function carLights(cars, own) {
+  const now = performance.now();
   const night = THREE.MathUtils.smoothstep(U.night.value, 0.25, 0.6);
   candidates.length = 0;
   for (const c of cars.values()) {
-    const on = c.driver && !(c.sub > WATER_CAR.stall);
+    const spec = LAMPS[c.kind] || LAMPS.car_vaz2107, dry = !(c.sub > WATER_CAR.stall);
+    const on = c.driver && dry;
     const brake = on && (c === own ? c.brakePedal > 0.05 : !!c.brakeSlip);
     const lit = on ? night : 0;
-    if (!c.lamps && !brake && !lit) continue;
-    const spec = LAMPS[c.kind] || LAMPS.car_vaz2107;
-    const l = c.lamps ??= { head: lens(c, spec, true), tail: lens(c, spec, false), spec };
-    l.head.visible = lit > 0;
-    l.head.material.opacity = lit;
+    if (spec.strobe && Math.hypot(c.v || 0, c.vl || 0) > STILL) c.rolledAt = now;
+    const strobe = spec.strobe && dry && !(now - c.rolledAt < STOOD), side = strobe ? strobeSide(now) : 0;
+    if (!c.lamps && !brake && !lit && !strobe) continue;
+    const l = c.lamps ??= lamps(c, spec);
+    l.head.forEach((m, k) => { m.visible = strobe ? side === 2 * k - 1 : lit > 0; });
+    l.head[0].material.opacity = strobe ? 1 : lit;
+    if (spec.strobe) l.head[0].material.color.copy(l.tone).multiplyScalar(strobe ? THREE.MathUtils.lerp(FLASH_DAY, FLASH_NIGHT, night) : 1);
     l.tail.visible = brake || lit > 0;
     l.tail.material.opacity = brake ? 1 : 0.32 * lit;
-    if (!lit) continue;
+    // between two flashes the car keeps its place among the nearest, with no power: another's beams do not blink in its stead
+    l.side = side; l.power = strobe ? side && STROBE_POWER * night : lit;
+    if (strobe ? !night : !lit) continue;
     l.distance = c === own ? 0 : c.g.position.distanceTo(camera.position);
     if (l.distance < 130) candidates.push(c);
   }
   candidates.sort(nearer);
   const count = Math.min(MAX_CARS, candidates.length);
   for (let i = 0; i < count; i++) {
-    const c = candidates[i], { spec, distance } = c.lamps, [x, y, z] = spec.front;
+    const c = candidates[i], { spec, distance, power, side } = c.lamps, [x, y, z] = spec.front;
     origin.set(x, y, 0).applyQuaternion(c.g.quaternion).add(c.g.position);
     wallLimits(i, c, origin);
     const m = beams[i].makeRotationFromQuaternion(c.g.quaternion).setPosition(origin);
     m.elements[3] = z;
     m.elements[7] = spec.cool || 0;
-    m.elements[11] = night * (1 - THREE.MathUtils.smoothstep(distance, 85, 130));
+    m.elements[11] = power * (1 - THREE.MathUtils.smoothstep(distance, 85, 130));
+    m.elements[15] = side;
   }
   U.uLampCarCount.value = count;
 }
@@ -197,6 +225,7 @@ const BEAM = `
     vec2 core = side / ( 0.18 + d * 0.18 );
     vec2 edge = side / ( 0.33 + d * 0.50 );
     vec2 lobes = 0.78 * exp2( -1.65 * core * core ) + 0.22 * exp2( -2.8 * edge * edge );
+    lobes *= clamp( 1.0 + vec2( -car[3].w, car[3].w ), 0.0, 1.0 );
     float sum = lobes.x + lobes.y;
     float power = min( sum, 1.45 ) * height * vis * car[2].w * ( 1.0 - smoothstep( 24.0, 65.0, d ) ) / ( 1.0 + 0.0015 * d * d );
     if ( power < 0.001 ) continue;
