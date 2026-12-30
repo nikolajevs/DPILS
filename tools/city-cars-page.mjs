@@ -7,6 +7,8 @@
    A place is taken when the game itself could put the car there (carEnv().free: no house, wall, trunk or bus in it) with
    its wheels on level ground, when the car drives out of it by its own physics (driveStep), and when a way as wide as a car leads
    from it to a street: an unlocked car behind a shut fence is no use to anybody.
+   The quads are small and at home off the road, so after the cars they get places of their own between them: a drive, a
+   verge, a stall by the woods and the water, one every QUAD metres, at the edges of the city too.
    How close they stand depends on the houses round the place: SPACE metres from each other among many, up to WIDE where
    there are few, none where nobody lives. Not in the fortress: the siege is fought there and its ways are kept free. */
 import { CAR_SPEC, driveStep, groundPose, toWorld, wheelSpots } from '../server/vehicles.mjs';
@@ -25,10 +27,10 @@ import { BLD, CARROAD, COL, LINES, ROAD, buildingAt, inBuilding, inWater } from 
 import { terrainH } from '../src/world/terrain.js';
 import { walkH } from '../src/world/walkgrid.js';
 
-const SPACE = 180, WIDE = 300;
-export const KINDS = ['car_vaz2107', 'car_gaz24', 'car_uaz469', 'car_outlander'];
+const SPACE = 180, WIDE = 300, QUAD = 380, BY = 30;   // BY: a quad from a car
+export const KINDS = ['car_vaz2107', 'car_gaz24', 'car_uaz469', 'car_outlander', 'car_niva', 'car_niva1600'], QUADS = KINDS.indexOf('car_outlander');
 // how often each kind is met, by the place: a yard, a shop, a work place, other car parks, a private house, a verge
-const MIX = { yard: [6, 3, 1, 0], shop: [5, 4, 1, 0], work: [3, 3, 4, 0], other: [5, 3, 2, 0], drive: [5, 2, 3, 2], verge: [5, 1, 3, 2], kerb: [5, 4, 1, 0] };
+const MIX = { yard: [6, 3, 1, 0, 1, 1.2], shop: [5, 4, 1, 0, 1, 1.2], work: [3, 3, 4, 0, 1.5, 1.2], other: [5, 3, 2, 0, 1.5, 1.5], drive: [4, 2, 2, 2, 2, 2], verge: [4, 1, 2, 2, 2, 2], kerb: [5, 4, 1, 0, 1, 1.2] };
 
 let a = 20261230; const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const shuffle = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
@@ -118,12 +120,12 @@ function vergeClear(c) {
   return offGates(c);
 }
 
-let todo = null, taken, out, stat;
-const crowded = (x, z, r) => { let hit = false; taken.near(x, z, r, () => { hit = true; }); return hit; };
+let todo = null, taken, quads, out, stat;
+const near2 = (grid, x, z, r) => { let hit = false; grid.near(x, z, r, () => { hit = true; }); return hit; }, crowded = (x, z, r) => near2(taken, x, z, r);
 function take(cand) {
-  const { x, z, p } = cand; if (awayFrom(x, z)) return; const n = lived(x, z); if (n < 3 || crowded(x, z, space(n))) return;
+  const { x, z, p } = cand; if (awayFrom(x, z)) return; const n = lived(x, z); if (cand.quad ? n < 1 || crowded(x, z, BY) || near2(quads, x, z, QUAD) : n < 3 || crowded(x, z, space(n))) return;
   if (near(rails, x, z, 5) || near(TRAMGRID, x, z, 4)) return;
-  stat.tried++; const kind = pick(MIX[p]), S = CAR_SPEC[kind]; let c = null;
+  stat.tried++; const kind = cand.quad ? KINDS[QUADS] : pick(MIX[p]), S = CAR_SPEC[kind]; let c = null;
   if (p === 'verge' || p === 'kerb') {
     const off = p === 'kerb' ? cand.hw - GAP - S.hw : cand.hw + GAP + S.hw, side = rnd() < 0.85 ? 1 : -1;   // its right side off the street, as a rule
     const [dx, dz] = [cand.nz * side, -cand.nx * side], q = [x + cand.nx * off, z + cand.nz * off];
@@ -136,18 +138,20 @@ function take(cand) {
   if (!c) { stat.notFree++; return; }
   if (!wayOut(c.x, c.z)) { stat.shut++; return; }
   if (drives(c, 1) < 3.5 && drives(c, -1) < 3.5) { stat.stuck++; return; }
-  taken.add(c.x, c.z, 0); stat.by[p] = (stat.by[p] || 0) + 1;
+  taken.add(c.x, c.z, 0); if (KINDS.indexOf(kind) === QUADS) { quads.add(c.x, c.z, 0); stat.quads++; } stat.by[p] = (stat.by[p] || 0) + 1;
   out.push([KINDS.indexOf(kind), +c.x.toFixed(2), c.y, +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), p]);
 }
 /* the work goes in pieces of ms (tools/city-cars.mjs asks again until left is 0): first the car parks, then the private
-   houses, then the kerbs and the verges between them */
+   houses, then the kerbs and the verges between them, the quads last */
 export function plan(ms) {
   const t0 = performance.now();
   if (!todo) {
-    prepare(); taken = cells(100); out = []; stat = { tried: 0, notFree: 0, stuck: 0, shut: 0, by: {} };
+    prepare(); taken = cells(100); quads = cells(100); out = []; stat = { quads: 0, tried: 0, notFree: 0, stuck: 0, shut: 0, by: {} };
     const parks = stallList().map(([x, z, dx, dz, prof]) => ({ x, z, dx, dz, p: ['yard', 'shop', 'work', 'other'][prof] }));
     const drivesOf = (window.GARDENS || []).filter(g => g[0] === 7).map(([, x, z, hd]) => { const an = hd / 1800 * Math.PI, s = rnd() < 0.5 ? 1 : -1; return { x, z, dx: Math.cos(an) * s, dz: Math.sin(an) * s, p: 'drive' }; });
-    todo = [...shuffle(parks), ...shuffle(drivesOf), ...shuffle(sides('kerb')), ...shuffle(sides('verge'))].reverse();
+    const cars = [...shuffle(parks), ...shuffle(drivesOf), ...shuffle(sides('kerb')), ...shuffle(sides('verge'))];
+    const small = shuffle(cars.filter(c => c.p === 'drive' || c.p === 'verge' || c.p === 'other').map(c => ({ ...c, quad: true })));
+    todo = [...cars, ...small].reverse();
   }
   while (todo.length && performance.now() - t0 < ms) take(todo.pop());
   return { left: todo.length, stat, cars: todo.length ? out.length : out.sort((p, q) => p[1] - q[1] || p[3] - q[3]) };

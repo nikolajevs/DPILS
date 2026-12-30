@@ -44,7 +44,7 @@ function part(o, m, bone, seen) {
   const glow = mt.emissive ? [mt.emissive.r, mt.emissive.g, mt.emissive.b].map(v => v * mt.emissiveIntensity) : [0, 0, 0], skin = o.isSkinnedMesh;
   return {
     p: read(A.position, 3), n: read(A.normal, 3), m: m.elements.slice(), nm: new THREE.Matrix3().getNormalMatrix(m).elements, index: g.index ? g.index.array : null, flip: m.determinant() < 0, j: skin ? read(A.skinIndex, 4) : null, w: skin ? read(A.skinWeight, 4) : null, bone,
-    vc: mt.vertexColors && A.color ? read(A.color, 3) : null, uv, maps, col: [mt.color.r, mt.color.g, mt.color.b], glow, rough: mt.roughness ?? 1, metal: mt.metalness ?? 0, spec: mt.specularIntensity ?? 1, ao: mt.aoMapIntensity ?? 1, rm: !!mt.roughnessMap, mm: !!mt.metalnessMap,
+    vc: mt.vertexColors && A.color ? read(A.color, 3) : null, uv, maps, col: [mt.color.r, mt.color.g, mt.color.b], glow, rough: mt.roughness ?? 1, metal: mt.metalness ?? 0, spec: mt.specularIntensity ?? 1, ao: mt.aoMapIntensity ?? 1, rm: !!mt.roughnessMap, mm: !!mt.metalnessMap, paint: !!mt.userData.paint,
     cut: mt.alphaTest || (mt.transparent ? 0.5 : 0), opacity: mt.opacity,
   };
 }

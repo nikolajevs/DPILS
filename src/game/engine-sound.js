@@ -41,6 +41,11 @@ export const ENGINES = {
   car_uaz469: { cyl: 4, fire: [0, 180, 540, 360], bank: [0, 0, 0, 0], run: [0.42, 0.36, 0.36, 0.42], pipe: [2.1], cross: 0, tail: 0.35,
     muf: 820, boom: [72, 3.5, 1.0], W: 130, rasp: 0.48, rough: 0.24, imb: 0.12, tick: 0.36, tickF: 4300, intake: [360, 0.55], carb: 0.45, pop: 0.5,
     gearT: 21, axleT: 41, gearW: 1.0, axleW: 0.9, idle: 750, crank: 1.0, block: 0.55, gain: 1.12 },
+  // ВАЗ-2121: 1.6 l, the four of the «Жигули» bored out, the firing order 1-3-4-2, a shorter pipe; the transfer case that never
+  // rests sings over it at every speed
+  car_niva: { cyl: 4, fire: [0, 540, 180, 360], bank: [0, 0, 0, 0], run: [0.46, 0.33, 0.33, 0.46], pipe: [2.3], cross: 0, tail: 0.45,
+    muf: 880, boom: [88, 3.2, 1.1], W: 128, rasp: 0.44, rough: 0.2, imb: 0.1, tick: 0.32, tickF: 5400, intake: [400, 0.42], carb: 0.42, pop: 0.5,
+    gearT: 22, axleT: 43, gearW: 0.95, axleW: 0.85, idle: 850, crank: 0.8, block: 0.5, gain: 1.05 },
   // Audi WR: 2.1 l inline five with a turbo, the firing order 1-2-4-5-3 every 144° of the crank — the warble between a
   // four and a six; a straight rally pipe, the turbine takes the edge off the pulses, bangs in it with the gas shut
   car_quattro: { cyl: 5, fire: [0, 144, 576, 288, 432], bank: [0, 0, 0, 0, 0], run: [0.52, 0.42, 0.36, 0.42, 0.52], pipe: [2.4], cross: 0, tail: 0.55,
@@ -72,6 +77,7 @@ export const ENGINES = {
     pipe: [2.7, 2.7], cross: 0.25, tail: 0.65, muf: 1500, boom: [86, 2, 1.0], W: 105, rasp: 0.18, rough: 0.06, imb: 0.03, tick: 0.08, tickF: 7000,
     intake: [680, 0.55], carb: 0.32, pop: 0.8, gearT: 19, axleT: 41, gearW: 0, axleW: 0.08, idle: 800, crank: 0.4, block: 0.12, gain: 1.15 },
 };
+ENGINES.car_niva1600 = ENGINES.car_niva;   // one engine
 
 /* the processor, on the audio thread (AudioWorkletGlobalScope). Written for es2020 without class fields: the bundle
    keeps this function's text as it is, and it must not lean on a helper outside it */

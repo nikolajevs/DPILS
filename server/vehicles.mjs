@@ -51,6 +51,9 @@ import { TYRE, WEAR, driveWear, heatStep } from './breakdown.mjs';
    driver, then the rear ones by the left door, by the right one and in the middle; the rally cars have a cage and spare
    wheels instead of a rear seat, the quad (saddle: people sit astride, in the open, over its roof line h) takes one
    behind the driver. camUp — how high over h the chase camera's own middle is (CAM.up of src/game/vehicles.js): over the heads of a quad's riders */
+// how the two «Нивы» drive: the worn VAZ-2121 and the well-kept 1600 are one car
+const NIVA = { droop: 0.17, bump: 0.2, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 1, rg: 1.12, cg: 0.43, hcg: 0.64, mu: 0.76, muOff: 0.65, gears: [3.24, 1.99, 1.29, 1.0], fin: 5.3, idle: 850, red: 5800,
+  accel: 4.6, maxV: 36, brake: 7.1, rev: 8, shift: 0.5, hand: 2.6, arb: 0.05, fly: 5000, slack: 0.9, damp: 0.72, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.17, rollOff: 0.4, offK: 0.014, step: 0.44, cam: 7 };
 export const CAR_SPEC = {
   car_vaz2107: { mass: 1030, tank: 39, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 0.8, muOff: 0.5, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
@@ -61,6 +64,12 @@ export const CAR_SPEC = {
   car_uaz469: { mass: 1540, tank: 78, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
     droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.72, muOff: 0.64, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 5.7, maxV: 31, brake: 6.8, rev: 7, shift: 0.6, hand: 2.4, arb: 0, fly: 4000, slack: 1, damp: 0.7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 7.8 },
+  // the «Нива»: a «Жигули» on tall wheels, short and stiff, all four driven for good (the centre differential locked): slower
+  // than the VAZ on the road, at home off it like the UAZ and quicker there
+  car_niva: { mass: 1150, tank: 42, x0: -1.939, x1: 1.772, hw: 0.84, h: 1.589, belt: 1.06, clear: 0.26, wb: 2.2, track: 1.406, wheelR: 0.359, seat: [-0.25, 1.27, -0.394], pass: [[-0.25, 1.27, 0.394], [-1.03, 1.28, -0.36], [-1.03, 1.28, 0.36], [-1.03, 1.28, 0]],
+    ...NIVA },
+  car_niva1600: { mass: 1150, tank: 42, x0: -1.921, x1: 1.741, hw: 0.84, h: 1.611, belt: 1.09, clear: 0.29, wb: 2.2, track: 1.427, wheelR: 0.364, seat: [-0.25, 1.3, -0.385], pass: [[-0.25, 1.3, 0.385], [-1.02, 1.3, -0.36], [-1.02, 1.3, 0.36], [-1.02, 1.3, 0]],
+    ...NIVA },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips

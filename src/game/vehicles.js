@@ -43,6 +43,8 @@ import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
 import { farCar, farCarSample, farKind } from './car-far.js';
+import { paintModel } from './car-paint.js';
+import { paintOf } from './car-paints.mjs';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { bellyFx, bellyInit, endBelly } from './car-belly.mjs';
 import { tyrePuff, waterSplash } from './nades.js';
@@ -206,7 +208,7 @@ function carOf(id, kind) {
   let c = cars.get(id);
   if (c && c.kind !== kind) { removeCar(id); c = null; }
   if (!c) {
-    c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, riders: newRiders(kind), buf: [], g: new THREE.Group(), parts: null, eng: null,
+    c = { id, kind, paint: paintOf(id, kind), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, riders: newRiders(kind), buf: [], g: new THREE.Group(), parts: null, eng: null,
       pitchRate: 0, rollRate: 0, loads: null, settled: false, pyaw: 0, ax: 0, ay: 0,
       wheelSpin: [0, 0, 0, 0], brakeSlip: null, trk: Array.from({ length: 4 }, () => ({ on: false, puffs: 0 })) };
     const spec = CAR_SPEC[kind];
@@ -214,7 +216,7 @@ function carOf(id, kind) {
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
     const reach = Math.hypot(-spec.x0, spec.hw, spec.h); c.g.userData.round = reach + 1.5; c.g.userData.placed = true;   // behind the houses it is not drawn (src/render/out-of-view.js)
     scene.add(c.g, c.contact); addMover(c.g, reach); cars.set(id, c);
-    model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); farKind(kind, t, partsOf(t).wheels); });
+    model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); paintModel(m, kind, c.paint); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); farKind(kind, t, partsOf(t).wheels); });
   }
   return c;
 }
@@ -591,7 +593,7 @@ function carView() {
 // X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
 /* the horn: held at the wheel (the key of the grenades, idle there), heard by all 200 m round; the bots before the car jump
    aside (server/bots.mjs carDodge). A car of its own kind has its own pair of notes (Hz), the quad one */
-const HORN = { car_vaz2107: [405, 490], car_gaz24: [350, 440], car_uaz469: [330, 415], car_outlander: [470] }, HORN_D = [420, 525], HORN_R = 200, HORN_MS = 6000;
+const HORN = { car_vaz2107: [405, 490], car_gaz24: [350, 440], car_uaz469: [330, 415], car_niva: [395, 480], car_niva1600: [395, 480], car_outlander: [470] }, HORN_D = [420, 525], HORN_R = 200, HORN_MS = 6000;
 function carHorn(on) {
   const c = CAR.horn || CAR.me; if (!c || on === !!CAR.horn || (on && drowned(c))) return;
   CAR.horn = on ? c : null; if (on) hornOn(c); else hornOff(c);

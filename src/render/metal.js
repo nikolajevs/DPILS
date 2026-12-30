@@ -32,6 +32,18 @@ THREE.ShaderChunk.opaque_fragment += `
   if ( uMirFade.y <= 0.0 ) gl_FragColor.a = 0.2;
 #endif
 `;
+/* The colour of a car (src/game/car-paint.js). The file of a car says what of it is paint: the red channel of the picture its
+   metal and roughness come from (tools/car-paint.mjs). A copy of its material in another colour has that colour as its own
+   (diffuse: over the paint of the model) and the metal of it; both are for the paint alone, the rest — the bumpers, the
+   seats, the rust — stays as in the picture. The model's own material is white and goes past it. No program of its own. */
+THREE.ShaderChunk.metalnessmap_fragment += `
+#if defined( CAR_BODY ) && defined( USE_MAP ) && defined( USE_METALNESSMAP )
+  if ( diffuse != vec3( 1.0 ) ) {
+    diffuseColor.rgb = mix( diffuseColor.rgb / diffuse, min( diffuseColor.rgb, vec3( 1.0 ) ), texelMetalness.r );
+    metalnessFactor = texelMetalness.b * mix( 1.0, metalness, texelMetalness.r );
+  }
+#endif
+`;
 function carBody(m) {
   metalSky(m);
   for (const x of Array.isArray(m) ? m : [m]) if (x.isMeshStandardMaterial && !x.transparent) x.defines.CAR_BODY = '';

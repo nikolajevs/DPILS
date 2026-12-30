@@ -9,10 +9,12 @@
      models/car_quattro.glb  Audi Ur-Quattro, rally livery  by RDoman         (b9ccdd8ddc154ee99ab153794042fd07)
      models/car_impreza.glb  Subaru Impreza, rally, white   by jeandiz        (e0dfd3b6d19947df85002fd8de0a3a02), CC BY-NC 4.0
      models/car_outlander.glb   Outlander, a quad bike      by Mariks14       (068e9e38826b4a4aab4fa9a8f3e6c2f5)
+     models/car_niva.glb     VAZ-2121 «Niva», with cabin    by mckechniegreg6 (26ebf5872bce4ff4ad2baee41882d6b2)
+     models/car_niva1600.glb VAZ-2121 1600, 4x4 stripes     by zhe_kan        (2c50095886bd4b679f06b3d85225b999)
    (the M3 comes as one file: put the source/*.glb of its archive at .claude/car-src/m3/scene.glb)
    The download needs a Sketchfab account and its token (sketchfab.token, see tools/sf-dl.mjs):
      node tools/sf-dl.mjs <uid> .claude/car-src/zip/<name>.zip gltf   and unzip it into .claude/car-src/<name>/
-     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|m3|quattro|impreza|outlander|all]
+     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|m3|quattro|impreza|outlander|niva|niva1600|all]
 
    Unlike the removed parked BMWs (one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
    they keep their detail, their textures and their cabin, and their wheels come apart. Every file leaves here in the
@@ -37,6 +39,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { compactPrimitive, dedup, join, meshopt, palette, prune, simplifyPrimitive, textureCompress, weldPrimitive } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { PAINT, markPaint, washPaint } from './car-paint.mjs';
 
 const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 'all';
 // yaw: the turn about +y that brings the source's nose to +x; tyre: the nodes holding the four tyres (the four lowest
@@ -57,7 +60,12 @@ const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 
 // given that colour instead; dark: [materials, how much darker]; tint: see-through ones kept so (the red of the tail lamps); atlas: materials that go
 // together into one picture of 2048 px: [the materials, width and height of the cell, the colour behind the see-through
 // parts (else the picture as it is), metalness, roughness]; slim: [nodes, share, error] simplified with an eye on the
-// normals, the first line that fits a node; error: how far the surface may move, in shares of the piece's size
+// normals, the first line that fits a node; error: how far the surface may move, in shares of the piece's size; a fourth
+// number: a piece of hard edges, shaded flat
+// plain: materials that keep nothing but their colour picture and their metal one (the panes: a glass with a relief is a
+// program of its own); even: materials whose relief is flat: no normal map (and no picture of metal, if they are flat too); owner: nodes named Object_<n> by the exporter
+// take the name of their parent; cutNode: only these nodes are cut (split); plate: [material, the number drawn on it];
+// PAINT of car-paint.mjs: what of the car is paint, for the cars of the city in other colours
 // glow: when given, only these materials keep their emissive (the E60 lit its badges, stitching and screws at night)
 const CFG = {
   uaz469: { out: 'models/car_uaz469.glb', yaw: Math.PI / 2, wheelbase: 2.38, tyre: /^u wheel(\.\d+)?$/, glass: /^glass$/ },
@@ -87,6 +95,16 @@ const CFG = {
     glow: /^lcd_screen$/, fine: /^(livery|interior|wheel)_base$/ },
   outlander: { out: 'models/car_outlander.glb', yaw: 0, wheelbase: 1.3, tyre: /^STD_(Carcass|TrailBlocks)_(FL|FR|RL|RR)$/, glass: /Optical$/,
     round: /_(FL|FR|RL|RR)$/, steer: /^STD_(Bars|BarEnd|Brake_L|Display|HandGrip|SwitchBracket|SwitchPod|ThrottleArm)/, bars: [[0.18, 0.99, 0], [0.447, -0.894, 0]] },
+  niva: { out: 'models/car_niva.glb', yaw: Math.PI / 2, wheelbase: 2.2, tyre: /^wheel_low(\.\d+)?$/, steer: /^steeringwheel_low$/, glass: /^niva_glass$/, clear: 0.3, plain: /^niva_glass$/,
+    drop: /^niva_needle$/, fine: /^niva_bodyshell_(base|normal)$/ },
+  niva1600: { out: 'models/car_niva1600.glb', yaw: Math.PI / 2, wheelbase: 2.2, owner: true, cutNode: /^Interior_4$/, split: /^Chassi$/, tyre: /^Tire_(14|22|30|38)$/, steer: /^piece_Chassi_22$/,
+    glass: /^SP_Glass_window$/, clear: 0.25, glow: /^$/, plain: /^SP_Glass_window$/, even: /^SP_/, plate: [/^Germany_plate/, 'DP-1600'],
+    dropNode: /^(Cube\.001_1|Plane_2|Cube\.002_3|Tire_47|Tire\.001_48|Cube_49|Bolt_50|Cylinder_51|Cylinder\.001_52|Cylinder\.002_53|water_tank_64|Box_66|Trunk.*|battare.*|Oil filter.*|Box engin toch_73|Fomka_74|Map_75|Kompas_76|GPS_77|[Bb]eer.*|tent_80|LMP_81|Cube_82|Box\.001_84|Bump Rally.*|Wheel wing_90)$/,
+    dull: /^(Dark|Chassi)$/, dark: [/^$/, 1], flat: /^SP_(Bump_steel|Decor_steel|Rubb_window)$/, tint: /^$/,
+    atlas: [[/^Tire$/, 900, 900, null, 0, 0.85], [/^material$/, 512, 512, null, 0.9, 0.45], [/^SP_Bump_Plastic$/, 640, 640, null, 0, 0.6], [/^SP_Plastic_Decore$/, 640, 640, null, 0, 0.5],
+      [/^SP_Decor_Chrome$/, 512, 512, null, 0.9, 0.3], [/^SP_Light$/, 512, 512, null, 0, 0.2], [/^SB_Plastic_light$/, 384, 384, null, 0.7, 0.3], [/^Germany_plate/, 512, 128, null, 0, 0.5]],
+    slim: [[/^Tire_/, 0.12, 0.01], [/^Tire\.001/, 0.1, 0.01], [/^Cube_(16|24|32|40)$/, 0.34, 0.02, true], [/^Bolt/, 0.12, 0.05], [/^Cylinder(_|\.001)/, 0.1, 0.01], [/^Cylinder\.002/, 0.06, 0.02], [/^Text/, 0.04, 0.05],
+      [/^Body_55$/, 0.55, 0.0006], [/^Wiper/, 0.12, 0.02, true], [/^Chassi/, 0.3, 0.003]] },
 };
 const DROP_EXT = ['KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_clearcoat'];
 
@@ -266,6 +284,9 @@ async function fewMaterials(doc, prims, cfg) {
     dropMaps(p); p.setAttribute('TEXCOORD_0', A.setArray(a)).setMaterial(mat);
   }
 }
+// a Latvian number plate, 520 × 112 mm
+const plate = text => `<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="224"><rect width="1040" height="224" rx="20" fill="#15171a"/><rect x="8" y="8" width="1024" height="208" rx="14" fill="#e9ebe8"/><path d="M22 8h72v208H22a14 14 0 0 1-14-14V22A14 14 0 0 1 22 8z" fill="#1c3f94"/>
+  <circle cx="51" cy="72" r="24" fill="none" stroke="#f2cf2b" stroke-width="7" stroke-dasharray="6 6.6"/><g font-family="DejaVu Sans, Liberation Sans, Arial" font-weight="bold" text-anchor="middle"><text x="51" y="190" font-size="48" fill="#fff">LV</text><text x="568" y="176" font-size="172" fill="#15171a" textLength="850" lengthAdjust="spacingAndGlyphs">${text}</text></g></svg>`;
 // a piece simplified to a share of its triangles, the edges it breaks chosen by the shape and by the shading
 function slim(p, share, error) {
   weldPrimitive(p); const n = p.getIndices().getCount(); if (share >= 1 || n < 600) return;
@@ -274,11 +295,27 @@ function slim(p, share, error) {
   p.setIndices(p.getIndices().clone().setArray(idx)); compactPrimitive(p); return idx.length / 3;
 }
 
+// a piece of hard edges (the blocks of a tread, a wiper: every facet has corners of its own, which the simplifier above
+// leaves alone): the corners of a place made one, the facets that remain shaded flat
+function slimHard(p, share, error) {
+  const A = p.getAttribute('POSITION').getArray(), I = p.getIndices().getArray(), at = new Map(), first = [], one = Uint32Array.from(I, i => { const k = `${Math.round(A[3 * i] * 1e4)},${Math.round(A[3 * i + 1] * 1e4)},${Math.round(A[3 * i + 2] * 1e4)}`; if (!at.has(k)) { at.set(k, first.length); first.push(i); } return at.get(k); });
+  const [idx] = MeshoptSimplifier.simplify(one, Float32Array.from(first.flatMap(i => [A[3 * i], A[3 * i + 1], A[3 * i + 2]])), 3, Math.floor(I.length * share / 3) * 3, error, []);
+  const from = Array.from(idx, i => first[i]), N = new Float32Array(3 * from.length);
+  for (const sem of p.listSemantics()) if (sem !== 'NORMAL') { const B = p.getAttribute(sem), b = B.getArray(), n = B.getElementSize(), c = new b.constructor(from.length * n); from.forEach((v, i) => { for (let j = 0; j < n; j++) c[i * n + j] = b[v * n + j]; }); p.setAttribute(sem, B.clone().setArray(c)); }
+  const P = p.getAttribute('POSITION').getArray();
+  for (let i = 0; i < N.length; i += 9) {
+    const u = [0, 1, 2].map(k => P[i + 3 + k] - P[i + k]), v = [0, 1, 2].map(k => P[i + 6 + k] - P[i + k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
+    for (let j = 0; j < 9; j++) N[i + j] = n[j % 3] / l;
+  }
+  p.setAttribute('NORMAL', p.getAttribute('NORMAL').clone().setArray(N)).setIndices(p.getIndices().clone().setArray(Uint32Array.from(from, (_, i) => i))); return idx.length / 3;
+}
+
 async function build(name) {
   flippedNormals = 0;
   const cfg = CFG[name], src = `${srcDir}/${name}/scene.`, doc = await io.read(src + (fs.existsSync(src + 'glb') ? 'glb' : 'gltf')), root = doc.getRoot();
   const scene = root.getDefaultScene() || root.listScenes()[0];
-  if (cfg.corners || cfg.split) cut(doc, root.listNodes().filter(n => n.getMesh() && listScene(n) === scene), cfg);
+  if (cfg.owner) for (const n of root.listNodes()) if (/^Object_\d+$/.test(n.getName())) n.setName(n.getParentNode().getName());
+  if (cfg.corners || cfg.split) cut(doc, root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && !(cfg.cutNode && !cfg.cutNode.test(n.getName()))), cfg);
   if (cfg.thin) for (const n of root.listNodes()) if (n.getMesh() && under(n, cfg.thin[0])) for (const p of n.getMesh().listPrimitives()) { weldPrimitive(p); simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: cfg.thin[1], error: 0.02 }); }
   const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && !(cfg.dropNode && under(n, cfg.dropNode)) && n.getMesh().listPrimitives().some(p => p.getMode() === 4 && !cfg.drop?.test(p.getMaterial()?.getName() || '')));
 
@@ -289,8 +326,15 @@ async function build(name) {
       if (seen.has(k)) meshNodes.splice(meshNodes.indexOf(n), 1); seen.add(k);
     }
   }
+  for (const m of root.listMaterials()) {
+    if (cfg.even?.test(m.getName())) {
+      m.setNormalTexture(null); const t = m.getMetallicRoughnessTexture(); if (t) m.getMetallicRoughnessTextureInfo().setTexCoord(0);
+      if (t && cfg.flat.test(m.getName())) { const c = (await sharp(Buffer.from(t.getImage())).toColourspace('srgb').stats()).channels; m.setMetallicRoughnessTexture(null).setRoughnessFactor(c[1].mean / 255).setMetallicFactor(c[2].mean / 255); }
+    }
+    if (cfg.plate?.[0].test(m.getName())) m.getBaseColorTexture().setImage(await sharp(Buffer.from(plate(cfg.plate[1]))).png().toBuffer()).setMimeType('image/png');
+  }
   if (cfg.atlas) await fewMaterials(doc, meshNodes.flatMap(n => n.getMesh().listPrimitives()), cfg);
-  if (cfg.slim) for (const n of meshNodes) { const s = cfg.slim.find(s => s[0].test(n.getName())); if (s) for (const p of n.getMesh().listPrimitives()) { const was = p.getIndices().getCount() / 3, now = slim(p, s[1], s[2]); if (process.env.DEBUG && now) console.log('slim', n.getName().padEnd(34), was, '→', now, (now / was).toFixed(2), 'of', s[1]); } }
+  if (cfg.slim) for (const n of meshNodes) { const s = cfg.slim.find(s => s[0].test(n.getName())); if (s) for (const p of n.getMesh().listPrimitives()) { const was = p.getIndices().getCount() / 3, now = (s[3] ? slimHard : slim)(p, s[1], s[2]); if (process.env.DEBUG && now) console.log('slim', n.getName().padEnd(34), was, '→', now, (now / was).toFixed(2), 'of', s[1]); } }
 
   // 1. the turn to the city's axes, then the scale from the wheelbase measured between the tyres
   const R = rotY(cfg.yaw);
@@ -360,12 +404,15 @@ async function build(name) {
     for (const e of DROP_EXT) m.setExtension(e, null);
     if (cfg.metal?.test(m.getName())) m.setBaseColorFactor([0.16, 0.16, 0.17, 1]).setMetallicFactor(0.7).setRoughnessFactor(0.45);
     if (cfg.glow && !cfg.glow.test(m.getName())) m.setEmissiveFactor([0, 0, 0]).setEmissiveTexture(null);
+    if (cfg.plain) { m.setDoubleSided(true); if (cfg.plain.test(m.getName())) m.setNormalTexture(null).setOcclusionTexture(null).setMetallicRoughnessTexture(null); }
     if (cfg.glass.test(m.getName())) {
       const c = m.getBaseColorFactor();
       m.setAlphaMode('BLEND').setBaseColorFactor([Math.min(c[0], 0.12), Math.min(c[1], 0.14), Math.min(c[2], 0.15), cfg.clear || Math.max(0.35, Math.min(c[3], 0.55))]).setMetallicFactor(0).setRoughnessFactor(0.05).setDoubleSided(true);
     }
   }
   for (const e of root.listExtensionsUsed()) if (DROP_EXT.includes(e.extensionName) || e.extensionName === 'KHR_lights_punctual') e.dispose();
+
+  if (PAINT[name]?.wash) await washPaint(doc, PAINT[name]);
 
   // 6. merge: untextured materials into a palette, then the pieces of each group into one mesh per material
   await doc.transform(prune(), dedup(), palette({ min: 3 }), join({ keepNamed: false }), prune(), dedup());
@@ -378,6 +425,8 @@ async function build(name) {
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [big / 2, big / 2], pattern: /_(mr|occ|emissive)$/, quality: 86 }),
     prune(), dedup(),
   );
+  if (cfg.plain) { for (const m of root.listMaterials()) if (!m.getNormalTexture()) m.setOcclusionTexture(null); await doc.transform(prune()); }   // its relief was even and went: the shade alone would be one program more
+  if (PAINT[name]) await markPaint(doc, PAINT[name]);
 
   // 7. the measurements for the driving code
   const all = union(Object.values(groups).flat().map(g => g.b));
