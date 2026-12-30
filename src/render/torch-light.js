@@ -65,7 +65,7 @@ export const TORCH = `
       }
     }
     float shape = 0.9 * exp2( - 46.0 * wide * wide ) + 0.17 * ( 1.0 - smoothstep( 0.36, 0.5, wide ) );
-    float power = lamp.w * vis * shape * ( 1.0 - smoothstep( ${(FAR * 0.55).toFixed(1)}, ${FAR.toFixed(1)}, ahead ) ) * ahead * ahead / ( ( ahead * ahead + 5.0 ) * ( 1.0 + 0.009 * ahead * ahead ) );   // held back close by: a wall at arm's length is lit, not burnt white
+    float power = lamp.w * vis * shape * ( 1.0 - smoothstep( ${(FAR * 0.55).toFixed(1)}, ${FAR.toFixed(1)}, ahead ) ) * ahead * ahead / ( ( ahead * ahead + 9.0 ) * ( 1.0 + 0.006 * ahead * ahead ) );   // held back close by: a wall at arm's length is lit, not burnt white
     if ( power < 0.001 ) continue;
     vec3 tint = vec3( 1.0, 0.95, 0.85 );
     reflectedLight.indirectDiffuse += tint * ( 2.0 * power ) * BRDF_Lambert( material.diffuseColor );   // what the lit spot throws back at the faces turned aside
