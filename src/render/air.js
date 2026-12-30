@@ -195,11 +195,15 @@ function airPass(depth, to, spare, draw, density) {
     renderer.autoClear = false; eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorldInverse); eye.projectionMatrix.copy(camera.projectionMatrix); eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse); eye.coordinateSystem = camera.coordinateSystem;
     renderer.setRenderTarget(to); renderer.render(airScene, eye); renderer.autoClear = auto;
   }
+  airSmooth(to, spare, draw);
+  return true;
+}
+// the grain of a target of a quarter smoothed away, the depth of its alpha in mind
+function airSmooth(to, spare, draw) {
   const u = blur.uniforms;
   u.tSrc.value = to.texture; u.uDir.value.set(1 / to.width, 0); draw(blur, spare);
   u.tSrc.value = spare.texture; u.uDir.value.set(0, 1 / to.height); draw(blur, to);
-  return true;
 }
 const airCompile = target => { if (!ON) return; renderer.setRenderTarget(target); renderer.compile(airScene, eye); renderer.setRenderTarget(null); };
 
-export { AIR_GLSL, ON as AIR_ON, airCompile, airMaterials, airOff, airPass };
+export { AIR_GLSL, ON as AIR_ON, airCompile, airMaterials, airOff, airPass, airSmooth };

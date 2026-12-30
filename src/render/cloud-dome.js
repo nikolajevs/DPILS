@@ -105,7 +105,7 @@ vec3 domeOver(vec3 col, vec3 d, float s, vec3 sun) {
   return mix(col, mix(col, cc, k.b), c.a);   // the far ones sink into the haze
 }`;
 
-let tick = () => {}, renew = () => {}, ask = () => {};
+let tick = () => {}, renew = () => {}, ask = () => {}, noise = null;
 if (DOME) {
   const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
@@ -133,7 +133,7 @@ if (DOME) {
   tick = cover => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     draw(() => {
-      if (!mat.uniforms.tShape.value) { mat.uniforms.tShape.value = block(SHAPE, SHAPE_FRAG); mat.uniforms.tFray.value = block(FRAY, FRAY_FRAG); }
+      if (!mat.uniforms.tShape.value) { mat.uniforms.tShape.value = noise = block(SHAPE, SHAPE_FRAG); mat.uniforms.tFray.value = block(FRAY, FRAY_FRAG); }
       if (whole) { whole = false; begin(cover, 0); some(1e9); [B, C] = [C, B]; [A, C] = [C, A]; A.at = B.at; begin(cover, CYCLE); }   // the first of all, or after a leap of the clock: at once
       some(Math.max(1, Math.min(4, Math.ceil(tiles.length * dt / CYCLE))));
       if (next >= tiles.length) { [A, B, C] = [B, C, A]; begin(cover, CYCLE); }
@@ -147,8 +147,9 @@ if (DOME) {
 }
 /* domeTick(cover): before each frame; domeLeap(): the clock has leapt, the clouds are to be lit anew at once; domeOff(f): f with
    the flat clouds, for the pictures of other hours (the cubes of the reflections); domeAsk(): the program of the march,
-   the longest of the page to compile, asked for ahead of the first picture */
-const domeTick = cover => tick(cover), domeLeap = () => renew(), domeAsk = () => ask();
+   the longest of the page to compile, asked for ahead of the first picture; domeNoise(): the large block of noise, for others,
+   null until it is drawn */
+const domeTick = cover => tick(cover), domeLeap = () => renew(), domeAsk = () => ask(), domeNoise = () => noise;
 function domeOff(f) { if (!DOME) return f(); const v = DOME_U.uDome.value, y = v.y; v.y = 0; try { return f(); } finally { v.y = y; } }
 
-export { DOME, DOME_GLSL, DOME_U, domeAsk, domeLeap, domeOff, domeTick };
+export { DOME, DOME_GLSL, DOME_U, domeAsk, domeLeap, domeNoise, domeOff, domeTick };
