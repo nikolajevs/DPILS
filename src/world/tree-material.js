@@ -32,6 +32,10 @@ const SKYLIT = `geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)
           #endif`;
 // (GLSL) a card of leaves is a little round, the hanging spray of a birch less so: NORMAL of the corner that lies OFFSET from its middle, SIZE the same before it was turned
 const PUFF = 'NORMAL = normalize(NORMAL + vec3(OFFSET, 0.0) * ((mod(aCard.w, 4.0) == 2.0 ? 0.2 : 0.55) / max(length(SIZE), 1e-3)));';
+/* A card of leaves asks the sun's map once, for its middle: the leaves of a clump turn to the eye, and by its own points the
+   shade would run over them as the eye goes. One texel of the map there is a leaf or the gap beside it, and which of the two
+   changes with every redraw: so the look-up is spread over as many metres round the middle (sunSoft, src/render/renderer.js) */
+const LEAF_SOFT = 0.45;
 const DITH = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))';
 /* c.z is the atlas cell + 1, the same at every corner of a card, yet interpolated it comes out a hair above or below
    the whole number (3.0 as 2.9999998), and mod/floor of 2 − ε pointed the pine needles at a cell off the atlas: a pine
@@ -62,18 +66,26 @@ const TREE_BEGIN = `#include <begin_vertex>
   #endif
   float tGone = treeGone(aBend.y, tTurn), tLeaf = clamp(pow(tSc * tSc * tSy, 0.3333), 0.8 * tSy, 1.6 * tSy);
   transformed = (tGone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(transformed, aBend.x, tTurn)) - normal * (aBend.w * ${THICK.toFixed(2)} * (1.0 - sqrt(tSy / tSc)));`;
-// replaces <project_vertex>: wind sway (slow: a period of 7-14 s for the trunk, 7 s for the leaf cards), then the card corner is pushed out in view space
+/* replaces <project_vertex>: wind sway (slow: a period of 7-14 s for the trunk, 7 s for the leaf cards), then the card corner is pushed out in view space.
+   STILL: no wind, for the shadow maps. The sun's are kept between frames and drawn anew a few times a second (src/render/sun-cascades.js),
+   and a leaf asks them for the place it has without the wind (worldPosition). A crown drawn there as the wind held it that moment stood up
+   to 15 cm off, three times the bias: a clump lay in its own shade or did not, and with every redraw clumps all over a crown lit up and went out. */
 const TREE_VERT = `
   vec4 mvPosition = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     mvPosition = instanceMatrix * mvPosition;
   #endif
   vec4 tWorld = modelMatrix * mvPosition; ${BAKED ? '' : 'mvPosition.y += terrainH(tWorld.xz);'}
+  #ifndef STILL
   mvPosition.xz += vec2(0.8, 0.45) * ((sin(uTime * 0.45 + tWorld.x * 0.05 + tWorld.z * 0.07) + 0.5 * sin(uTime * 0.9 + tWorld.x * 0.13)) * max(transformed.y - 1.2, 0.0) * 0.006 * tSy);
+  #endif
   mvPosition = modelViewMatrix * mvPosition;
   vCard = vec3(0.5, 0.5, 0.0); vBark = aCard.w > 0.5 ? vec3(0.0) : aCard.xyz;
   if (aCard.w > 0.5) {
-    float tA = aCard.z + sin(uTime * 0.9 + aCard.z * 40.0 + tWorld.x * 0.3 + tWorld.z * 0.3) * 0.04;
+    float tA = aCard.z;
+    #ifndef STILL
+    tA += sin(uTime * 0.9 + aCard.z * 40.0 + tWorld.x * 0.3 + tWorld.z * 0.3) * 0.04;
+    #endif
     vec2 tC = aCard.xy * tLeaf * (1.0 - tGone);
     vec2 tO = vec2(tC.x * cos(tA) - tC.y * sin(tA), tC.x * sin(tA) + tC.y * cos(tA));
     mvPosition.xy += tO;
@@ -83,11 +95,18 @@ const TREE_VERT = `
   gl_Position = projectionMatrix * mvPosition;`;
 /* how much of the model is drawn at its distance, by its level (aBend.z): all of it (1), a share of its pixels, or, under 0,
    what the level before it leaves of them; nothing (0, −1): the whole model behind the eye */
-const TREE_FADE = `
+const TREE_DIST = `
   vec3 tFoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  float tD = length(vec3(tFoot.xz - uTreeEye.xy, uTreeEye.z)), tLod = aBend.z * 3.0, tIn = smoothstep(${IN[1].toFixed(2)}, 1.0, tD / uTreeLod.y);
+  float tD = length(vec3(tFoot.xz - uTreeEye.xy, uTreeEye.z)), tLod = aBend.z * 3.0, tIn = smoothstep(${IN[1].toFixed(2)}, 1.0, tD / uTreeLod.y);`;
+const TREE_FADE = `${TREE_DIST}
   vFade = tLod < 0.5 ? 1.0 - smoothstep(${IN[0].toFixed(2)}, 1.0, tD / uTreeLod.x) : tLod < 1.5 ? 1.0 - tIn : tIn < 1.0 ? tIn - 1.0 : 1.0 - smoothstep(${MID.toFixed(2)}, 1.0, tD / uTreeLod.z);
   if (vFade == 0.0 || vFade <= -1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
+/* The same share for the shadow maps, where the full model gives way to the light one. Both threw their whole shadow over
+   the band, each on the other: a tree went dark in two steps as the eye passed, a third of its clumps at a time */
+const SHADE_FADE = `${TREE_DIST}
+  vFade = tLod < 1.5 ? 1.0 - tIn : tLod < 2.5 && tIn < 1.0 ? tIn - 1.0 : 1.0;
+  if (vFade == 0.0 || vFade <= -1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
+const FADED = `if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;`;
 const TREE_ATTR = 'attribute vec4 aCard; attribute vec4 aBend; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + BEND_GLSL;
 let matTree = null, matTreeDepth = null;
 // the bark photographs, tileable and neutral: birch white with black lenticels (tools/gen-birch-bark.py),
@@ -116,10 +135,11 @@ function treeMaterials(leaf) {
     Object.assign(s.uniforms, bark);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uShape = U.shape; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', PUFF.replace(/NORMAL/g, 'vNormal').replace('OFFSET', 'tO').replace('SIZE', 'tC')) + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
-    s.fragmentShader = SHAPE_PARS + '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = SHAPE_PARS + '#undef OPAQUE\n#define SUN_SOFT sunSoft\nfloat sunSoft = 0.0;\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
         vec4 lt = leafTex(vCard); float isLeaf = step(0.5, vCard.z);
         if (isLeaf > 0.5) {
+          sunSoft = ${LEAF_SOFT.toFixed(2)};
           float cut = mix(0.45, 0.2, smoothstep(30.0, 220.0, length(vViewPosition)));
           diffuseColor.rgb *= pow(lt.rgb, vec3(2.2));
           diffuseColor.a = clamp((lt.a - cut) / max(fwidth(lt.a), 1e-3) + 0.5, 0.0, 1.0);
@@ -136,7 +156,7 @@ function treeMaterials(leaf) {
           }
           barkCut = h; barkSp = sp;
         }
-        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;   // after the reads: they take their mip levels from the pixels beside${SHAPE_STOP}
+        ${FADED}   // after the reads: they take their mip levels from the pixels beside${SHAPE_STOP}
         `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (barkSp > 0.5) roughnessFactor = barkSp < 1.5 ? mix(0.95, 0.55, smoothstep(0.45, 0.8, barkCut)) : mix(1.0, 0.86, barkCut);   // the birch's white bark has a dull sheen, its lenticels and the rough bark none
         `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -157,9 +177,9 @@ function treeMaterials(leaf) {
   matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true; matTree.userData.twice = TWICE;   // its shader moves the crowns: src/render/culling.js
   matTreeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   matTreeDepth.onBeforeCompile = s => { terrUniforms(s);
-    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time;
-    s.vertexShader = TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT);
-    s.fragmentShader = 'uniform sampler2D uLeaf; varying vec3 vCard;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', 'float la = leafTex(vCard).a; if (vCard.z > 0.5 && la < 0.4) discard;');
+    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod;
+    s.vertexShader = '#define STILL\nuniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT + '\n#ifdef USE_INSTANCING' + SHADE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
+    s.fragmentShader = 'uniform sampler2D uLeaf; varying vec3 vCard; varying float vFade;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', `float la = leafTex(vCard).a; if (vCard.z > 0.5 && la < 0.4) discard; ${FADED}`);
   };
 }
 /* Pictures of each kind for the far trees: of VARIANTS trees turned and so bent their own ways — a tree of the variation v
