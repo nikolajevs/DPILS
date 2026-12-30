@@ -32,7 +32,7 @@ export const BOT_FAR = { away: 260, every: 4, look: 500 };
 // within that disc. There are nearly as many districts as bots and they cover the whole city: a district holds one to
 // three bots (the centre six), so they do not gather in heaps. The training of the page keeps the one field round the
 // square (no hubs). The centres stand on streets and squares (most of each disc walkable); loot: the pickups of the
-// district (loot.mjs), 8 unless given
+// district (loot.mjs), 12 unless given
 export const BOT_HUBS = [
   { name: 'Центр', cx: -1487, cz: 1263, r: 450, w: 7 },
   { name: 'Крепость', cx: -2650, cz: -250, r: 420, w: 3 },
@@ -49,37 +49,37 @@ export const BOT_HUBS = [
   { name: 'Стропское озеро', cx: 2600, cz: -3000, r: 380, w: 1 },
   { name: 'Озеро Губищес', cx: 1380, cz: -110, r: 320, w: 2 },
   { name: 'Воздушный мост', cx: -587, cz: -1678, r: 350, w: 2 },
-  { name: 'Белый лебедь', cx: -330, cz: 1650, r: 330, w: 2, loot: 4 },
-  { name: 'Теплоцентраль №1', cx: -1050, cz: 1850, r: 300, w: 1, loot: 4 },
-  { name: 'Локомотивное депо', cx: -450, cz: -720, r: 330, w: 1, loot: 4 },
-  { name: 'Автобусный парк', cx: -1250, cz: -780, r: 360, w: 1, loot: 4 },
-  { name: 'Motoru iela', cx: -2250, cz: -820, r: 340, w: 1, loot: 4 },
-  { name: 'Kārklu iela', cx: -1850, cz: -60, r: 330, w: 1, loot: 4 },
-  { name: 'Dīķu iela', cx: -750, cz: 200, r: 330, w: 1, loot: 4 },
-  { name: 'A. Pumpura iela', cx: -150, cz: -180, r: 340, w: 2, loot: 4 },
-  { name: 'Višķu iela', cx: -250, cz: -1200, r: 350, w: 1, loot: 4 },
-  { name: 'Šaurā iela', cx: 380, cz: -1600, r: 340, w: 1, loot: 4 },
-  { name: 'Завод химволокна', cx: 950, cz: -2050, r: 380, w: 1, loot: 4 },
-  { name: 'Rēzeknes iela', cx: -400, cz: -2280, r: 360, w: 1, loot: 4 },
-  { name: 'Pļavu iela', cx: -1750, cz: -2650, r: 330, w: 1, loot: 4 },
-  { name: 'Mežciems', cx: -2800, cz: -3250, r: 400, w: 1, loot: 4 },
-  { name: 'Cēsu iela', cx: -2650, cz: -1450, r: 380, w: 1, loot: 4 },
-  { name: 'Valkas iela', cx: 1150, cz: 420, r: 330, w: 2, loot: 4 },
-  { name: 'Jelgavas iela', cx: 640, cz: 880, r: 340, w: 2, loot: 4 },
-  { name: 'Stiklu iela', cx: 1250, cz: 1120, r: 350, w: 1, loot: 4 },
-  { name: 'Patversmes iela', cx: 560, cz: 1500, r: 340, w: 1, loot: 4 },
-  { name: 'Ūdensvada iela', cx: -20, cz: 2050, r: 330, w: 1, loot: 4 },
-  { name: 'Восточная промзона', cx: 1900, cz: 850, r: 400, w: 1, loot: 4 },
-  { name: '4. līnija', cx: 1880, cz: -10, r: 320, w: 1, loot: 4 },
-  { name: 'Stropu ciemats', cx: 2650, cz: -2150, r: 360, w: 1, loot: 4 },
-  { name: 'Apšu iela', cx: 2850, cz: 1800, r: 360, w: 1, loot: 4 },
-  { name: 'Гривская крепость', cx: -3030, cz: 302, r: 330, w: 1, loot: 4 },
-  { name: 'Ķiršu iela', cx: -2720, cz: 1420, r: 360, w: 1, loot: 4 },
-  { name: 'Raiņa iela', cx: -2400, cz: 2080, r: 400, w: 1, loot: 4 },
-  { name: 'Nīderkūnes iela', cx: -950, cz: 2950, r: 380, w: 1, loot: 4 },
-  { name: 'Garā iela', cx: 250, cz: 2850, r: 400, w: 1, loot: 4 },
-  { name: 'Judovka', cx: 1250, cz: 2820, r: 400, w: 1, loot: 4 },
-  { name: 'Nīderkūni', cx: -3200, cz: 2950, r: 380, w: 1, loot: 4 },
+  { name: 'Белый лебедь', cx: -330, cz: 1650, r: 330, w: 2, loot: 8 },
+  { name: 'Теплоцентраль №1', cx: -1050, cz: 1850, r: 300, w: 1, loot: 8 },
+  { name: 'Локомотивное депо', cx: -450, cz: -720, r: 330, w: 1, loot: 8 },
+  { name: 'Автобусный парк', cx: -1250, cz: -780, r: 360, w: 1, loot: 8 },
+  { name: 'Motoru iela', cx: -2250, cz: -820, r: 340, w: 1, loot: 8 },
+  { name: 'Kārklu iela', cx: -1850, cz: -60, r: 330, w: 1, loot: 8 },
+  { name: 'Dīķu iela', cx: -750, cz: 200, r: 330, w: 1, loot: 8 },
+  { name: 'A. Pumpura iela', cx: -150, cz: -180, r: 340, w: 2, loot: 8 },
+  { name: 'Višķu iela', cx: -250, cz: -1200, r: 350, w: 1, loot: 8 },
+  { name: 'Šaurā iela', cx: 380, cz: -1600, r: 340, w: 1, loot: 8 },
+  { name: 'Завод химволокна', cx: 950, cz: -2050, r: 380, w: 1, loot: 8 },
+  { name: 'Rēzeknes iela', cx: -400, cz: -2280, r: 360, w: 1, loot: 8 },
+  { name: 'Pļavu iela', cx: -1750, cz: -2650, r: 330, w: 1, loot: 8 },
+  { name: 'Mežciems', cx: -2800, cz: -3250, r: 400, w: 1, loot: 8 },
+  { name: 'Cēsu iela', cx: -2650, cz: -1450, r: 380, w: 1, loot: 8 },
+  { name: 'Valkas iela', cx: 1150, cz: 420, r: 330, w: 2, loot: 8 },
+  { name: 'Jelgavas iela', cx: 640, cz: 880, r: 340, w: 2, loot: 8 },
+  { name: 'Stiklu iela', cx: 1250, cz: 1120, r: 350, w: 1, loot: 8 },
+  { name: 'Patversmes iela', cx: 560, cz: 1500, r: 340, w: 1, loot: 8 },
+  { name: 'Ūdensvada iela', cx: -20, cz: 2050, r: 330, w: 1, loot: 8 },
+  { name: 'Восточная промзона', cx: 1900, cz: 850, r: 400, w: 1, loot: 8 },
+  { name: '4. līnija', cx: 1880, cz: -10, r: 320, w: 1, loot: 8 },
+  { name: 'Stropu ciemats', cx: 2650, cz: -2150, r: 360, w: 1, loot: 8 },
+  { name: 'Apšu iela', cx: 2850, cz: 1800, r: 360, w: 1, loot: 8 },
+  { name: 'Гривская крепость', cx: -3030, cz: 302, r: 330, w: 1, loot: 8 },
+  { name: 'Ķiršu iela', cx: -2720, cz: 1420, r: 360, w: 1, loot: 8 },
+  { name: 'Raiņa iela', cx: -2400, cz: 2080, r: 400, w: 1, loot: 8 },
+  { name: 'Nīderkūnes iela', cx: -950, cz: 2950, r: 380, w: 1, loot: 8 },
+  { name: 'Garā iela', cx: 250, cz: 2850, r: 400, w: 1, loot: 8 },
+  { name: 'Judovka', cx: 1250, cz: 2820, r: 400, w: 1, loot: 8 },
+  { name: 'Nīderkūni', cx: -3200, cz: 2950, r: 380, w: 1, loot: 8 },
 ];
 // the weapons (keep src/game/mp.js in step): pellets per shot, damage of a pellet to the body and to the head, range,
 // the least time between shots, and vel — the muzzle velocity in m/s: the bullet really flies (server/game.mjs steps it),
@@ -412,7 +412,7 @@ export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];
 export const LOADOUT = [0, 3];
 export const PACK = [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I) and 23 free cells
 export const ITEMS = {
-  gun: { name: 'Оружие', respawnMs: 180000 },   // a long gun inside a warehouse or upstairs in a house
+  gun: { name: 'Оружие', respawnMs: 180000 },   // a long gun in an open building (LOOT)
   ammo: { name: 'Патроны', respawnMs: 25000 },   // a box of rounds for one gun (AMMO below): the crate on the map names its gun
   nade: { name: 'Граната', respawnMs: 30000 },
   smoke: { name: 'Дымовая граната', respawnMs: 35000 },
@@ -432,7 +432,13 @@ export const AMMO_NAME = ['Патроны к автомату', 'Патроны 
 export const AMMO_SHORT = ['АК', 'Дробь', 'СВД', 'Пистолет', 'Пулемёт', 'M4A1', 'SCAR-L', 'AR-15', 'РГ-6'];   // the label of a box in a cell
 export const ammoKey = w => 'a' + w;
 export const ammoOf = k => (typeof k === 'string' && /^a\d$/.test(k) && +k.slice(1) < WEAPONS.length ? +k.slice(1) : -1);   // the gun of a box key, −1: not a box
-export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR: 1.7, medGapMs: 800, sightMax: 2, mroMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/mroMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
+/* The loot of the open buildings (server/loot.mjs, loot-rooms.mjs) by their kind: a home of one or two storeys, a block of
+   flats, a warehouse, a shop, a landmark (the arsenals of the fortress and the car services too). A building has slots by
+   its size; fill: the chance that a slot holds a thing, gun: that the thing is a gun. */
+export const LOOT = {
+  house: { fill: 0.6, gun: 0.25 }, block: { fill: 0.6, gun: 0.3 }, hall: { fill: 0.75, gun: 0.4 }, shop: { fill: 0.85, gun: 0.35 }, landmark: { fill: 0.85, gun: 0.45 },
+};
+export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 72, pickR: 1.7, medGapMs: 800, sightMax: 2, mroMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/mroMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
 /* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
    of his account between the fights — the guns, the sights, the med kits and the grenades he won or bought — with the
    coins (латы, Ls). In the lobby he puts a kit together from the stash; the join takes it out of the stash into the
