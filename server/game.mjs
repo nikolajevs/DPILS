@@ -1242,7 +1242,7 @@ export function createGame(opts) {
   const strike = createMelee({
     now, players, hurt, send, poseOf: (v, t, drawn) => poseAt(v, t, drawn ? v.shown : v.hist),
     foesOf: p => (roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && now() > v.protectUntil && !(inCar(v) && !CAR_SPEC[inCar(v).kind].saddle))),   // who sits in a closed car is out of its reach
-    clear: (p, o, d, len) => world.freePath(o, d, len) >= len - 0.05 && !carsAlong(o, d, len).some(c => bodyRay(c, o, d, len) < len - 0.05),
+    open: (o, d, len) => Math.min(world.freePath(o, d, len), ...carsAlong(o, d, len).map(c => bodyRay(c, o, d, len))),
     sees: (q, p) => !opts.dac || q.dac.seen.has(p.id) || ally(p, q),
   });
   function stab(p, heavy, dir, lag, drawn) {

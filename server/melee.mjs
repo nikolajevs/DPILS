@@ -26,16 +26,18 @@ export function bladeHit(eye, d, blow, foes, clear) {
   return null;
 }
 
-/* game: { now, players, foesOf(p), poseOf(v, t, drawn), clear(p, o, d, len), hurt, send, sees(q, p) } of createGame */
-export function createMelee({ now, players, foesOf, poseOf, clear, hurt, send, sees }) {
+/* game: { now, players, foesOf(p), poseOf(v, t, drawn), open(o, d, len): how far nothing solid stands on the way, hurt, send,
+   sees(q, p) } of createGame */
+export function createMelee({ now, players, foesOf, poseOf, open, hurt, send, sees }) {
   // a blow of p: heavy — the stab; dir: his look, a unit vector; lag: how far back his page drew the others
   return function stab(p, heavy, dir, lag, drawn) {
     const t = now(), blow = heavy ? KNIFE.stab : KNIFE.slash;
     if (t < (p.knifeNext || 0) || t - p.lastShot < KNIFE.lockMs) return;   // knifeNext: the arm is still on its way back
     p.knifeAt = t; p.knifeNext = t + blow.gapMs * 0.85;   // the network brings two blows nearer together than they were struck
-    const eye = [p.x, p.y, p.z], hit = bladeHit(eye, dir, blow, foesOf(p).map(v => ({ v, pose: poseOf(v, t - lag, drawn) })), (o, d, len) => clear(p, o, d, len));
+    const eye = [p.x, p.y, p.z], hit = bladeHit(eye, dir, blow, foesOf(p).map(v => ({ v, pose: poseOf(v, t - lag, drawn) })), (o, d, len) => open(o, d, len) >= len - 0.05);
     const msg = { t: 'knife', id: p.id, k: heavy ? 1 : undefined };
     if (hit) { msg.v = hit.v.id; msg.zone = hit.zone; msg.at = hit.at.map(x => +x.toFixed(2)); msg.bd = hit.way.map(x => +x.toFixed(2)); }
+    else { const l = open(eye, dir, blow.reach); if (l < blow.reach - 0.02) { msg.at = eye.map((e, i) => +(e + dir[i] * l).toFixed(2)); msg.bd = dir.map(x => +x.toFixed(2)); } }   // a wall, a car or the ground under the blade: every page scratches it
     for (const q of players.values()) if (q.conn && (q === p || (Math.hypot(q.x - p.x, q.z - p.z) < KNIFE.seen && sees(q, p)))) send(q, msg);
     if (hit) hurt(p, hit.v, hit.back ? KNIFE.backDmg : blow.dmg, hit.zone, W_KNIFE, eye, hit.way, 1);
   };
