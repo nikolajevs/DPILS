@@ -75,8 +75,12 @@ const STONE = '#cdbfa4';
 RUNS.push(...[[-872.3, 1415.7, -878.1, 1406.3, -893.1, 1380.3, -909.8, 1350.7], [-928.1, 1321.8, -937, 1307.8, -944.7, 1295, -949.9, 1286.4, -954.7, 1277.6, -962.6, 1264.8, -971.5, 1250.3], [-983.1, 1229.4, -1023.2, 1161.3], [-738.9, 1661.9, -741.1, 1655.1, -757.2, 1627.4], [-813, 1510.7, -847.3, 1455.5], [-849.9, 1451.2, -858.9, 1436.8], [-807.7, 1502.7, -850.3, 1433.9], [-759.2, 1584.4, -795.5, 1525.8]].map(p => ['frame', 0.9, p, GREY]),
   ...[[-887, 1332.5, -901.5, 1341.8, -857.2, 1417.2, -853.9, 1415.4], [-782.9, 1496.6, -802.2, 1508.3, -852, 1425.1, -849.4, 1423.6]].map(p => ['bars', 1.65, p, DARK, ['block', STONE, 0.3], [1.05, 'block', STONE]]),
   ['bars', 1.3, [-784.2, 1535.8, -794.7, 1518.8, -785.3, 1512.4], DARK, ['plaster', '#d9cfb4', 0.18], [0.5, 'plaster', '#8fa3b3']]);
+/* Vienības iela (Mapillary 2020–2021; at(s, d) of src/landmarks/vienibas-street.mjs): the railing between the carriageway and the platform of
+   the tram before the university, the frames of tube at the crossings of Imantas iela and before the two roundabouts */
+RUNS.push(['bars', 1.1, [-1430.2, 1500.9, -1442.2, 1480.7, -1460.1, 1450.6, -1472.1, 1430.3], DARK],
+  ...[[-1372.9, 1621.6, -1372.1, 1619], [-1380.4, 1610.8, -1379.5, 1607], [-1672.1, 1083.7, -1677.7, 1074.2, -1681.3, 1067.1, -1683.7, 1059.7], [-1841.6, 555, -1838.8, 547.5, -1836.7, 541.3]].map(p => ['frame', 0.9, p, GREY]));
 // the runs of the city (Y.city) that go for them, by their first point
-const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6]];
+const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6], [-1473.2, 1430.9]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
 const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];
@@ -89,6 +93,7 @@ HEDGES.push(...[[1147, 165.4, 1166.4, 181.9, 1174.3, 188], [1179.1, 191.6, 1198.
   [1230.9, 214.5, 1250.7, 229.6, 1260.3, 236.9], [1267.5, 242.6, 1280, 252.5], [1282.3, 254.4, 1294, 263.8]].map(p => ['clip', 0.9, p, 0.8]));   // before the stalls of the market
 HEDGES.push(['free', 1.9, [-529.6, 1230.1, -519.5, 1223.6, -512, 1218.8], 1.1]);   // Krišjāņa Valdemāra iela by Stacijas iela
 HEDGES.push(...[[-1449, 870.9, -1409.1, 848], [-1399.6, 842.5, -1366.7, 823.6]].map(p => ['clip', 1, p, 0.7]));   // Kandavas iela, before the school 17
+HEDGES.push(...[[-1446.1, 1506.3, -1463.3, 1477.5], [-1466.9, 1471.4, -1484.5, 1441.9]].map(p => ['clip', 0.8, p, 0.7]));   // Vienības iela, along the park of the university
 HEDGES.push(['clip', 1.7, [-1144.6, 1350.5, -1118.9, 1335.1], 1]);   // before Lāčplēša iela 40
 // safe to call again: what it put there before goes first
 function byHand(Y) {

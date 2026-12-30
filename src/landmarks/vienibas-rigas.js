@@ -5,13 +5,15 @@ import { WH, walkSlab as walkRing } from '../world/walkgrid.js';
 import { TERR, subTris } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
+import { LAY } from '../core/paving.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { lmBar, lmBoxL, lmLathe } from './helpers.js';
 import { lmBench } from './heat-plant.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { std } from '../render/materials.js';
 import { addLight } from '../world/lamp-light.js';
-import { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, SPLAT, T1, T2, TRK_A, TRK_B, at, cornerArc, dE2, dF, dN, dW, eE2, eF, eN, eastEdge, meet, nW, side, unit, wN } from './vienibas-paving.js';
+import { ARC_E, CC, CR, FOOT, HN, HW, KERB, KN, NODE, PLAT_K, P_RING, T1, T2, TRK_A, TRK_B, at, cornerArc, dF, dN, dW, eF, eN, meet, nW, side, unit, wN } from './vienibas-paving.js';
+import { A as VN } from './vienibas-street.mjs';
 
 /* ---- Vienības iela × Rīgas iela and Vienības iela in front of the Unity House ----
    Drawn after the Mapillary panoramas of July 2021 (the newest of the place); the shapes are in
@@ -30,10 +32,10 @@ function lmVienibasRigas(K0) {
   const G = K0.plain, PAVE = hb('#a19584'), GRANITE = hb('#b1aca3'), CURB = hb('#a9a69e'), ASPH = hb('#525355'), IRON = hb('#1d2023'), STEEL = hb('#5b6064');
   const floor = new GB(false), slab = new GB(false), band = new GB(false), asph = new GB(false), mark = new GB(false), WHITE = hb('#e8e6df');
   // a flat polygon (pairs x, z) into builder b at height y, split to follow the terrain where it is on
-  const flat = (b, pts, y, col, fine = true) => {
+  const flat = (b, pts, y, col, fine = true, kind = 0) => {
     let r = new Float32Array(pts.flat()); if (area2(r) < 0) r = reversed(r);
     const t0 = triangulate([r]), { flat: f, tris } = TERR.on && fine ? subTris(t0.flat, t0.tris, 0.2) : t0; b.ensure(f.length / 2); const v0 = b.v;
-    for (let i = 0; i < f.length; i += 2) b.vert(f[i], y, f[i + 1], 0, 1, 0, col);
+    for (let i = 0; i < f.length; i += 2) { const k = b.vert(f[i], y, f[i + 1], 0, 1, 0, col); if (kind) { const [s, d] = VN.along(f[i], f[i + 1]); b.laid(k, s, d, kind); } }
     for (let i = 0; i < tris.length; i += 3) b.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
     return r;
   };
@@ -45,16 +47,15 @@ function lmVienibasRigas(K0) {
   const face = (L, y0, y1, col, ref) => { for (let i = 0; i < L.length - 1; i++) { const n = side(unit(L[i], L[i + 1]), ref);
     polyA(G, [[L[i][0], y0, L[i][1]], [L[i + 1][0], y0, L[i + 1][1]], [L[i + 1][0], y1, L[i + 1][1]], [L[i][0], y1, L[i][1]]], col, n[0], 0, n[1]); } };
 
-  // the paved floor, and the flush granite kerb where it meets the asphalt of the node (P_RING 4 … 14)
+  // the paved floor, and the flush granite kerb where it meets the asphalt of the node (P_RING 5 … 15), the asphalt filled out to it
   flat(floor, P_RING, 0, PAVE);
-  strip(band, P_RING.slice(4, 15), 0.09, 0.004, GRANITE);
+  strip(band, P_RING.slice(5, 16), 0.09, 0.004, GRANITE); flat(asph, [NODE, ...ARC_E], 0, ASPH, false);
 
   // the west corner: raised sidewalk, kerb arc of radius CR, the asphalt filled out to it
-  { const T1o = at(T1, dN, 0, wN, 2.62), T2o = at(T2, dW, 0, nW, 2.62), Ko = meet(T1o, dN, T2o, dW);
-    const inner = cornerArc(CR - 0.02), ring = flat(slab, [T1o, ...inner, T2o, Ko], WH + 0.003, PAVE, false); walkRing(ring, WH);
-    face([T2o, Ko, T1o], 0, WH, sh(PAVE, 0.72), [dN[0] + dW[0], dN[1] + dW[1]]);
-    // the asphalt out to the kerb, from the edges of the two carriageways (HW) round the arc
-    const Kin = meet(at(NODE, dN, 0, wN, HW - 0.1), dN, at(NODE, dW, 0, nW, HW - 0.1), dW);
+  { const T1o = at(T1, dN, 0, wN, 5.3), T2o = at(T2, dW, 0, nW, 2.62), Ko = meet(T1o, dN, T2o, dW);
+    const inner = cornerArc(CR - 0.02), ring = flat(slab, [T1o, ...inner, T2o, Ko], WH + 0.003, hb('#aca598'), false, LAY.BRICK); walkRing(ring, WH);   // of the pavers of the walks that go on from it
+    // the asphalt out to the kerb, from the edges of the two carriageways (HN, HW) round the arc
+    const Kin = meet(at(NODE, dN, 0, wN, HN - 0.1), dN, at(NODE, dW, 0, nW, HW - 0.1), dW);
     flat(asph, [Kin, at(T1, wN, 0, wN, -(KERB - HW + 0.1)), ...cornerArc(CR + 0.05), at(T2, nW, 0, nW, -(KERB - HW + 0.1))], 0, ASPH, false);
     const out = cornerArc(CR + 0.06), mid = cornerArc(CR + 0.03), back = cornerArc(CR - 0.06);
     for (let i = 0; i < out.length - 1; i++) {
@@ -89,15 +90,15 @@ function lmVienibasRigas(K0) {
     polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#1f56a8'), toward[0], 0, toward[1]); polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#8c9196'), -toward[0], 0, -toward[1]);
     const c2 = [c[0] + toward[0] * 0.01, c[1] + toward[1] * 0.01], Q = (a, h) => [c2[0] + s[0] * a, y0 + h, c2[1] + s[1] * a];
     polyA(G, [Q(-0.24, 2.21), Q(0.24, 2.21), Q(0, 2.66)], hb('#f1f1ee'), toward[0], 0, toward[1]); };
-  for (const [Z, d, nA, nB, yA, yB] of [[[-1543.6, 1323.5], dN, wN, eN, WH, 0], [[-1546.9, 1335.2], dW, nW, [-nW[0], -nW[1]], WH, 0]]) {
+  for (const [Z, d, nA, nB, yA, yB, HK] of [[[-1543.6, 1323.5], dN, wN, eN, WH, 0, KN], [[-1546.9, 1335.2], dW, nW, [-nW[0], -nW[1]], WH, 0, KERB]]) {
     const s = (Z[0] - NODE[0]) * d[0] + (Z[1] - NODE[1]) * d[1], n = [-d[1], d[0]];
-    for (let j = 0; j < 5; j++) { const c = -2.2 + j * 1.1, v = mark.v;
+    for (let j = HK > KERB ? -2 : 0; j < (HK > KERB ? 7 : 5); j++) { const c = -2.2 + j * 1.1, v = mark.v;
       for (const [a, b] of [[-2, -0.25], [-2, 0.25], [2, -0.25], [2, 0.25]]) { const p = at(NODE, d, s + a, n, c + b); mark.vert(p[0], 0, p[1], 0, 1, 0, WHITE); }
       mark.triUp(v, v + 1, v + 3); mark.triUp(v, v + 3, v + 2); }
     for (const [n, y] of [[nA, yA], [nB, yB]]) {
-      tact(at(NODE, d, s - 1.5, n, KERB + 0.45), at(NODE, d, s + 1.5, n, KERB + 0.45), 0.3, y + 0.012);
+      tact(at(NODE, d, s - 1.5, n, HK + 0.45), at(NODE, d, s + 1.5, n, HK + 0.45), 0.3, y + 0.012);
       // traffic keeps right: on this side it comes from out the leg (d) when n is right of its heading −d
-      const fromOut = n[0] * d[1] - n[1] * d[0] > 0, p = at(NODE, d, fromOut ? s + 2.6 : s - 2.6, n, KERB + 0.55);
+      const fromOut = n[0] * d[1] - n[1] * d[0] > 0, p = at(NODE, d, fromOut ? s + 2.6 : s - 2.6, n, HK + 0.55);
       sign([p[0], p[1], y], fromOut ? d : [-d[0], -d[1]]);
     }
   }
@@ -110,16 +111,13 @@ function lmVienibasRigas(K0) {
     const a = [A[0] - n[0] * 0.55, A[1] - n[1] * 0.55], b = [B[0] - n[0] * 0.55, B[1] - n[1] * 0.55], d = unit(a, b);
     tact([a[0] + d[0] * 0.6, a[1] + d[1] * 0.6], [b[0] - d[0] * 0.6, b[1] - d[1] * 0.6], 0.2, WH + 0.009);
   };
-  /* along the square, west of the western track, in line with the east sidewalk of Vienības iela; north of where the
-     northbound carriageway splits off it narrows between that and the track, and ends where 2 m are left */
+  // along the square, between the kerb of Vienības iela and the western track, as far as the walk of the northbound carriageway
   { const dB = unit(TRK_B[0], TRK_B[1]), wB = side(dB, [-1, 0.6]), e0 = at(TRK_B[0], dB, 0, wB, 1.45);
-    const wide = p => (p[0] - e0[0]) * wB[0] + (p[1] - e0[1]) * wB[1];   // how far p lies west of the edge towards the track
-    const Ws = at(NODE, dN, SPLAT, eN, 5.62), M = eastEdge(5.62), rate = dE2[0] * wB[0] + dE2[1] * wB[1];
-    const Wn = at(M, dE2, rate < 0 ? Math.max(0, wide(M) - 2) / -rate : 0, eE2, 0), En = at(Wn, wB, -wide(Wn), eE2, 0), Es = meet(Ws, eN, e0, dB);
-    platform([Ws, M, Wn, En, Es], Es, En, [-wB[0], -wB[1]]);
+    const [Ws, , Wn] = PLAT_K, En = meet(Wn, eN, e0, dB), Es = meet(Ws, eN, e0, dB);
+    platform([...PLAT_K, En, Es], Es, En, [-wB[0], -wB[1]]);
     face([Es, Ws], 0, WH, sh(PAVE, 0.72), dN.map(v => -v)); face([Wn, En], 0, WH, sh(PAVE, 0.72), dB.map(v => -v));
-    // the guard railing at its back, behind the kerb of the carriageway, open at the crossing
-    const rl = [at(NODE, dN, SPLAT + 0.4, eN, 3.45), eastEdge(3.45), at(Wn, eE2, -(5.62 - 3.45), dE2, 0)];
+    // the guard railing at its back, behind the kerb of the carriageway, from the crossing on along the walk to Parādes iela
+    const rl = [[550, 5.35], [588, 5.35], [600, 5.25], [609, 5.5], [612, 5.9], [615, 6.9], [618.4, 8]].map(p => VN.at(...p));
     for (let i = 0; i < rl.length - 1; i++) {
       const A = rl[i], B = rl[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]), d = unit(A, B), P = (s, y) => [A[0] + d[0] * s, WH + y, A[1] + d[1] * s];
       lmBar(G, P(0, 0.98), P(L, 0.98), 0.05, IRON); lmBar(G, P(0, 0.16), P(L, 0.16), 0.04, IRON);

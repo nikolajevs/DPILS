@@ -38,6 +38,7 @@ import { kvSolids } from '../src/landmarks/valdemara-street.mjs';
 import { A as cietoksna, B as cietoksnaWest, ctSolids } from '../src/landmarks/cietoksna-street.mjs';
 import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
 import { viSolids } from '../src/landmarks/viestura-street.mjs';
+import { N as vienibas, vnSolids } from '../src/landmarks/vienibas-street.mjs';
 import { DP_BLOCKS, DP_LOW, DP_WALLS, LAID, Y as POOL, lay, poolAt, poolBed } from '../src/landmarks/dubrovin-plan.mjs';
 import { lcSolids } from '../src/landmarks/lacplesa-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
@@ -335,7 +336,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
-  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa and Viestura iela
+  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...vnSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura and Vienības iela
   for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
