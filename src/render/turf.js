@@ -68,17 +68,20 @@ const turfGround = part => `
           tfSun = 1.0 - 0.7 * smoothstep(0.0, 0.012, over);
         }`}
         tfTip = low * smoothstep(0.35, 0.95, ta.z) * 0.15;
-${part === 'base' ? '' : `        if (vTurf < 0.4) {
-          vec3 e = turfEdge(vWxz, gdx, gdy); float d = vTurf + (gr.z - 1.0) * 0.03, grass = smoothstep(e.x - 0.014 - px, e.x + 0.024 + px, d);
+${part === 'base' ? '' : `        // in a corner of lawn narrower than the mesh vTurf hardly changes and is no distance: grass there, no stone
+        vec2 dv = vec2(dFdx(vTurf), dFdy(vTurf)); float area = gdx.x * gdy.y - gdx.y * gdy.x;
+        float sure = smoothstep(0.45, 0.8, length(vec2(dv.x * gdy.y - dv.y * gdx.y, dv.y * gdx.x - dv.x * gdy.x)) / max(abs(area), 1e-9));
+        if (vTurf < 0.4) {
+          vec3 e = turfEdge(vWxz, gdx, gdy); float d = vTurf + (gr.z - 1.0) * 0.03, grass = mix(1.0, smoothstep(e.x - 0.014 - px, e.x + 0.024 + px, d), sure);
           vec3 dry = vec3(0.17, 0.135, 0.075) * (0.45 + 0.55 * gr.z), dirt = vec3(0.066, 0.056, 0.045) * gr.z * (1.0 + gr.w * vec3(0.4, 0.0, -0.4));
           vec3 litter = mix(dirt, dry, 0.25 + 0.6 * smoothstep(0.3, 0.8, e.z + 0.5 * (gr.z - 1.0)));
-          diffuseColor.rgb = mix(litter, mix(diffuseColor.rgb, dry, (0.25 + 0.45 * e.y) * (1.0 - smoothstep(e.x, e.x + 0.12, d))), grass); tfTip *= grass;
+          diffuseColor.rgb = mix(litter, mix(diffuseColor.rgb, dry, sure * (0.25 + 0.45 * e.y) * (1.0 - smoothstep(e.x, e.x + 0.12, d))), grass); tfTip *= grass;
           ${part === 'rim' ? `// the stone, the seams on both its sides, and what lies on it
           float on = max(grass, smoothstep(-0.02 - px, -0.008 + px, d - 0.05 * e.y * e.z)), seam = max(1.0 - smoothstep(0.003, 0.006 + px, abs(vTurf + 0.092)), 0.0) * (1.0 - smoothstep(0.004, 0.02, px));
           vec4 sg = asphaltGrain(vWxz, gdx, gdy); dN = mix(sg.xy * 0.7, dN, on);
           vec3 stone = vec3(0.148, 0.132, 0.11) * sg.z * mix(1.0, gr.z, 0.4) * (0.82 + 0.36 * e.z);
           diffuseColor.rgb = mix(mix(stone, dirt, seam), diffuseColor.rgb, on);
-          diffuseColor.a = max(on, smoothstep(-0.097 - px, -0.092 + px, vTurf)) * smoothstep(${f(-RIM)}, ${f(-RIM + 0.03)}, vTurf);` : ''}
+          diffuseColor.a = sure * max(on, smoothstep(-0.097 - px, -0.092 + px, vTurf)) * smoothstep(${f(-RIM)}, ${f(-RIM + 0.03)}, vTurf);` : ''}
         }`}
       }`;
 /* The photograph of grass (textures/ground_grass.webp) has a blade to a pixel. Over six metres, as the parks take it, a pixel of it
