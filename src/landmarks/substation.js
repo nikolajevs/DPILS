@@ -9,6 +9,7 @@ import { subTris } from '../world/terrain.js';
 import * as THREE from 'three';
 import { glowTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---- Substation "Daugavpils" 330/110 kV and the transformer substations of Ķīmiķu ciemats ----
    The 330/110 kV substation "Daugavpils" (OSM way 115788081, ref 30, operator Augstsprieguma tīkls,
@@ -535,7 +536,7 @@ function lmSubstation(K) {
   { const pos = [], uv = [], idx = [];
     for (const [x, z, h] of pools) { const k = pos.length / 3; pos.push(x - h, 0.14, z - h, x + h, 0.14, z - h, x + h, 0.14, z + h, x - h, 0.14, z + h); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(k, k + 2, k + 1, k, k + 3, k + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(0.82, 0.88, 1.0), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(0.82, 0.88, 1.0), transparent: true, opacity: 0.3, ...ADD, depthWrite: false, fog: false }));
     m.renderOrder = 5; m.frustumCulled = false; m.visible = false; scene.add(m); SS_POOLS = m; }
 }
 

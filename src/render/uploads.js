@@ -19,7 +19,7 @@ const UPLOADS = { off: false, lists: 0, values: 0, sent: 0 };
 // three fills one array of each for all the materials, and each material holds it in a holder of its own; the others have one holder (U, src/render/renderer.js)
 const LIGHTS = new Set(['sunLights', 'sunLightShadows', 'pointLights', 'hemisphereLights', 'ambientLightColor', 'sunShadowMatrix', 'sunShadowCascade']);
 const SHARED = new Set([...LIGHTS,
-  'uLampGrid', 'uLampOn', 'uLampSec', 'uLampCars', 'uLampCarCount', 'uLampCarWalls', 'uLampTorch', 'uLampTorchCount', 'uLampTorchWalls', 'uShFade', 'uShCam', 'uShSunM', 'uShSun', 'uFogGlow', 'uFogSun', 'uMirFade',
+  'uLampGrid', 'uLampOn', 'uLampSec', 'uLampCars', 'uLampCarCount', 'uLampCarWalls', 'uLampTorch', 'uLampTorchCount', 'uLampTorchWalls', 'uShFade', 'uShCam', 'uShSunM', 'uShSun', 'uFogGlow', 'uFogSun', 'uMirFade', 'uSmoke',
   'uTerrA', 'uTerrB', 'uPatchS', 'uDetA', 'uDetB', 'uDetC', 'uDetE', 'uWet', 'uRainCover', 'uRainCoverY', ...Array.from({ length: 10 }, (_, i) => ['uPatchA' + i, 'uPatchB' + i]).flat()]);
 const NUMBER = new Set([0x1406, 0x8b50, 0x8b51, 0x8b52, 0x8b5a, 0x8b5b, 0x8b5c, 0x1404, 0x8b53, 0x8b54, 0x8b55, 0x8b56, 0x1405]);   // float, vec2 … vec4, mat2 … mat4, int, ivec2 … ivec4, bool, uint
 const numbers = u => (u.seq ? u.seq.every(numbers) : NUMBER.has(u.type));

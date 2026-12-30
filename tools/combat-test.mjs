@@ -47,6 +47,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
+import { smokeFill, smokeLay, smokeTable } from '../src/render/smoke-fog.mjs';
 import { ARMS, DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, regenRate, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, armOf, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
@@ -1780,6 +1781,18 @@ console.log('the smoke screen: its shape in time, the depth of smoke on a sight 
   ok(smokeDepth(full, [-20, 1.5, ch.rc - 0.1], [20, 1.5, ch.rc - 0.1]) < SMOKE.hide, 'one grazing its edge goes through too little to be hidden');
   ok(smokeDepth(full, [0, 1.5, 0], [0, 1.5, 0.5]) < SMOKE.hide && smokeDepth(full, [0, 1.5, 0], [0, 1.5, 3]) >= SMOKE.hide, 'inside it you see a step ahead, not the far side');
   ok(smokeDepth(full, [-20, -1, 0], [20, -1, 0]) === 0, 'under the surface there is no smoke');
+  { // the smoke the pages draw (src/render/smoke-fog.mjs) hides what the rule hides, for the whole life of a screen, and dims nothing beside it
+    let seed = 3; const rnd = (a, b) => a + ((seed = (seed * 16807) % 2147483647) / 2147483647) * (b - a), bad = [];
+    for (const age of [300, 1000, 2500, 8000, 13000, 14700]) {
+      const c = { x: 0, y: 0, z: 0, ...smokeCore(SMOKE.radius, age, SMOKE.durMs) }, t = smokeTable(); smokeFill(t, [c], c); let light = 0, hidden = 0, dim = 0, clear = 0;
+      for (let i = 0; i < 20000; i++) {
+        const a = [rnd(-14, 14), rnd(0.1, 6), rnd(-14, 14)], b = [rnd(-7, 7), rnd(0, 3), rnd(-7, 7)], L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), q = smokeLay(t, a, a.map((v, k) => (b[k] - v) / L), L), m = smokeDepth([c], a, b);
+        if (m >= SMOKE.hide) { hidden++; light += Math.exp(-q); } else if (m === 0) { clear++; if (q > 1) dim++; }
+      }
+      if (light > 0.06 * hidden || dim > 0.12 * clear) bad.push([age, light / hidden, dim / clear]);
+    }
+    ok(!bad.length, 'the smoke drawn hides what the rule hides', JSON.stringify(bad));
+  }
   ok(smokeDepth(full, [-20, 1.5, 0], [-12, 1.5, 0]) === 0, 'a sight line that stops short of the screen is clear');
   let clock = 1e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'smokebots' });
@@ -2776,7 +2789,7 @@ console.log('siege dome ballistics (createGame, controlled clock):');
 }
 
 /* ---------- 2r. the «Горячие небеса» raid: the warning, the swarm from one side, the open street, a sealed house, a
-   window, a drone shot down (server/drones.mjs) ---------- */
+   window, a drone shot down (server/drones.mjs), the search of a house by storeys, the lures (drone-sweep.mjs) ---------- */
 console.log('drone raid event (createGame, controlled clock):');
 {
   const IN = [-5, -5, 5, 5], TOP = 4;   // a house of 10 × 10 m, 4 m high, walls 0.4 m; win: a window 2 m wide in every wall
@@ -2919,6 +2932,88 @@ console.log('drone raid event (createGame, controlled clock):');
     let dived = false; s.run(20000, () => { dived ||= sc.mode === 'dive'; p.hp = 100; }); ok(!dived && g.raid.drones.has(sc.id), 'the scout itself never dives');
     const rows = [[1, 0, 0, 0], [2, 499, 0, 0], [3, 501, 0, 0], [4, 0, 0, -2000]]; ok(g.raid.near(rows, 0, 0).length === 2 && g.raid.near(undefined, 0, 0) === undefined, 'a page gets only the drones round its player');
     g.stop();
+  }
+  // a house of three storeys, a window 2 m wide in every wall of each: the swarm comes down and looks into them storey by storey
+  const S3 = 3, tall = () => {
+    const inside = (x, z) => Math.abs(x) < 5 && Math.abs(z) < 5, H = 9.3, wins = [];
+    for (let f = 0; f < 3; f++) for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) wins.push({ x: nx * 5, y: f * S3 + 1.6, z: nz * 5, nx, nz, f, hw: 1, hh: 0.8 });
+    const facade = { ring: [-5, -5, 5, -5, 5, 5, -5, 5], floors: 3, wins };
+    const w = flatWorld((x, z, y) => {
+      if (!inside(x, z)) return null; const up = y % S3, wall = Math.abs(x) > 4.6 || Math.abs(z) > 4.6;
+      if (y > H) return null; if (wall && !(y < 9 && up > 0.8 && up < 2.4 && (Math.abs(x) < 1 || Math.abs(z) < 1))) return { y: H };
+      return y > 8.7 || (y > 2 && up < 0.3) ? { y: H } : null;   // the slabs between the storeys, the roof
+    });
+    return { ...w, walkable: () => true, roofOver: (x, z) => (inside(x, z) ? H : null), facadeAt: (x, z) => (inside(x, z) ? facade : null), facadesNear: (x, z, R) => (Math.hypot(x, z) < R + 7.1 ? [facade] : []) };
+  };
+  // a man deep in a corner of the storey k, no window's middle opposite; each(d): of every drone at every step
+  const search = (k, each, secs = 120) => { let seed = 5; return withRandom(() => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296), () => {
+    const s = make(tall()), { g } = s, p = s.p[0], put = () => { s.place(p, 3.4, 0.6); p.y = k * S3 + 0.3 + 1.7; };
+    put(); g.dronesStart('waves'); s.run(DRONES.warnMs + secs * 1000, () => { put(); for (const d of g.raid.drones.values()) each(d, s); }); const A = s.c[0]; g.stop(); return A;
+  }); };
+  const inShare = DRONES.inShare; DRONES.inShare = 0;   // the search from outside; the flight into the rooms has checks of its own below
+  for (const k of [0, 2]) {
+    const at = new Set(), told = { hung: 0, ms: 0 }; let inRoom = 0, most = 0, now = 0, tick = 0;
+    const A = search(k, (d, s) => {
+      if (s.clock !== tick) { most = Math.max(most, now); now = 0; tick = s.clock; }
+      if (d.mode === 'look') { now++; if (d.job.win >= 0 && !d.job.way.length) at.add(Math.floor(d.y / S3)); if (d.lock) told.hung++; }
+      if (Math.abs(d.x) < 4.6 && Math.abs(d.z) < 4.6 && d.y < 9.3 && d.mode !== 'dive') inRoom++;
+    });
+    ok(at.size === 3, `a man on the storey ${k + 1} of three: the drones look into the windows of every storey`, [...at].join(' '));
+    ok(most > 1 && most <= Math.min(DRONES.sweepMax, 3), 'several at once, a small house no more than it has room for', String(most));
+    ok(!inRoom, 'they look from outside: none in a room but in the dive', inRoom + ' steps');
+    ok(told.hung && A.all('hurt').some(m => m.drone) && A.all('dsweep').length, 'whom they see they hang before, then dive at him; he is told of the search');
+  }
+  { // it hangs before the window long enough to be shot down through it; searched from the top; with sweepMax 0 they only circle
+    let d0 = null, from = 0, held = 0, first = null; const keep = DRONES.sweepMax;
+    search(1, (d, s) => { if (d.mode === 'look' && first == null && d.job.win >= 0) first = d.job.fl; if (d.lock && !d0) { d0 = d; from = s.clock; } if (d === d0 && d.mode === 'dive' && !held) held = s.clock - from; });
+    ok(first === 2 && held >= 800 && held <= 1500, 'the search begins at the top storey; about a second passes from the look to the dive', `${first} ${held}`);
+    DRONES.sweepMax = 0; let low = 0; search(1, d => { if (d.mode === 'look') low++; }); DRONES.sweepMax = keep;
+    ok(!low, 'the search turned off by the settings');
+  }
+  DRONES.inShare = inShare;
+  { // a smoke hides a man from the drones: over it none dives at him, when it is gone they do
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0], keep = DRONES.lureR; DRONES.lureR = 0;
+    s.place(p, 0, 0); p.siege = 'x'; g.dronesStart('waves'); s.run(DRONES.warnMs + 1500, () => !g.raid.drones.size); g.raid.raid.queue.length = 0;
+    const d = [...g.raid.drones.values()][0]; g.raid.drones.clear(); p.smokes = 1; msg(A, { t: 'throw', dx: 0, dy: -1, dz: 0, sp: 1, kind: 'smoke' });
+    for (let i = 0; i < 150 && !A.last('zone'); i++) { s.clock += 1000 / 30; g.stepNades(); } const z = A.last('zone'); s.clock += SMOKE.growMs; g.raid.drones.set(d.id, d);
+    const sees = () => { s.place(p, z.x, z.z); Object.assign(d, { K: DRONE_KINDS[0], x: z.x + 20, y: 14, z: z.z, vx: 0, vy: 0, vz: 0, grp: null, way: null, mode: 'search', job: null, lock: null, low: 0, seek: p.id, seekAt: 1e12, scanAt: 0, sweepAt: 1e12 }); s.run(100); return d.mode === 'dive'; };
+    p.siege = null; ok(z && !sees(), 'a drone twenty metres off does not see a man in the smoke'); s.clock += SMOKE.durMs; ok(sees(), 'the smoke gone, it dives at him'); DRONES.lureR = keep; g.stop();
+  }
+  { // through the broken glass into the rooms: only where it is broken, one at a time, all over the storey, and out again; never with inShare 0
+    const run = (share, mend) => {
+      const keep = DRONES.inShare, st = { in: 0, most: 0, spots: new Set(), hit: 0, back: 0, shut: 0 }; DRONES.inShare = share; let tick = 0, now = 0, was = new Set();
+      const A = search(1, (d, s) => {
+        const { g } = s;
+        if (s.clock !== tick) { st.most = Math.max(st.most, now); now = 0; tick = s.clock; if (mend) g.panes.clear(); else for (const n of [0, S3, 2 * S3]) g.panes.blast(7, n + 1.6, 0, 3); s.p[0].protectUntil = 1e12; }   // only the windows of one side, x = 5; the man is sought, but not struck
+        const room = Math.abs(d.x) < 4.6 && Math.abs(d.z) < 4.6 && d.y < 9.3; if (!room) { if (was.delete(d.id) && d.mode === 'look') st.back++; return; }
+        now++; st.in++; was.add(d.id); st.spots.add(Math.round(d.x / 3) + ' ' + Math.round(d.z / 3));
+      }, 100); DRONES.inShare = keep; st.told = A.all('dpane').length; st.side = A.all('dpane').every(m => m.x === 5); return st;
+    };
+    const st = run(1, false); ok(st.in > 100 && st.told && st.side && st.most === 1, 'through a broken window a drone flies into the rooms, one at a time, and the pages hear which', JSON.stringify({ ...st, spots: st.spots.size }));
+    ok(st.spots.size >= 8 && st.back > 0, 'it goes round the whole storey and leaves by the window again', `${st.spots.size} ${st.back}`);
+    ok(!run(1, true).in && !run(0, false).in, 'never through a whole pane, nor with inShare 0');
+  }
+  { // the lures: a grenade, a smoke and a napalm thrown by a player turn the drones near by, not the ones far off, nor a scout
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0], kind = k => DRONE_KINDS.find(K => K.k === k);
+    s.place(p, 0, 0); p.siege = 'x'; g.dronesStart('waves'); s.run(DRONES.warnMs + 1500, () => g.raid.drones.size < 4); g.raid.raid.queue.length = 0;
+    const [a, b, far, sc] = [...g.raid.drones.values()]; g.raid.drones.clear(); for (const d of [a, b, far, sc]) g.raid.drones.set(d.id, d);
+    const hang = (d, x, k) => Object.assign(d, { K: kind(k), x, y: 40, z: 0, vx: 0, vy: 0, vz: 0, grp: null, way: null, mode: 'search', job: null, lock: null, low: 0, seek: p.id, sx: x, sz: 0, seekAt: 1e12, scanAt: 1e12, sweepAt: 1e12 });
+    const near = d => Math.hypot(d.x - at.x, d.y - at.y, d.z - at.z); let at = null;
+    for (const [k, name] of [['frag', 'a grenade'], ['smoke', 'a smoke'], ['napalm', 'a napalm']]) {
+      hang(a, 90, 'fpv'); hang(b, -120, 'fast'); hang(far, DRONES.lureR + 60, 'fpv'); hang(sc, 60, 'scout'); p.nades = p.smokes = p.napalms = 1; s.clock += 5000;
+      A.msgs.length = 0; msg(A, { t: 'throw', dx: 0, dy: 0.3, dz: -1, sp: 12, kind: k }); for (let i = 0; i < 90; i++) { s.clock += 1000 / 30; g.stepNades(); }
+      at = A.last('boom') || A.last('zone'); ok(at && a.job?.at && b.job?.at && far.mode === 'search' && !far.job && !sc.job, name + ' turns the drones near by to it, not the far one, nor the scout', JSON.stringify({ at, a: a.mode, b: b.mode, far: far.mode, sc: sc.mode }));
+      let close = 0, low = 1e9; s.run(9000, () => { if (near(a) < 14 && near(b) < 14) close++; low = Math.min(low, a.y); }); ok(close > 20 && low > 2, 'both flit round it, off the ground', `${close} steps, ${low.toFixed(1)} m`);
+      s.run(30000, () => a.mode === 'look' || b.mode === 'look'); ok(a.mode === 'search' && b.mode === 'search' && !a.job, 'then they are back at their search');
+    }
+    hang(a, 60, 'fpv'); a.mode = 'dive'; a.target = p.id; const keep = DRONES.lureR; ok(g.raid.lure(0, 0, 0, 5000) === 1 && a.mode === 'dive', 'a drone in its dive is not turned');
+    DRONES.lureR = 0; ok(g.raid.lure(0, 0, 0, 5000) === 0, 'the lures turned off by the settings'); DRONES.lureR = keep;
+    g.dronesStop(); ok(g.raid.lure(0, 0, 0, 5000) === 0, 'the raid over: nothing turns them back'); g.stop();
+  }
+  { // a grenade in a room of the house sends them to its windows, the storey of the blast first
+    const s = make(tall()), { g } = s, p = s.p[0]; s.place(p, 0, 40); p.siege = 'x'; g.dronesStart('waves'); s.run(DRONES.warnMs + 1500, () => !g.raid.drones.size); g.raid.raid.queue.length = 0;
+    const d = [...g.raid.drones.values()].find(q => q.K.k !== 'scout'); g.raid.drones.clear(); g.raid.drones.set(d.id, d); Object.assign(d, { x: 40, y: 30, z: 0, vx: 0, vy: 0, vz: 0, grp: null, mode: 'search' });
+    ok(g.raid.lure(0, S3 + 0.5, 0, 8000) === 1 && d.job.H, 'a blast in a room of a house: the drone goes to its windows'); let k = null; s.run(9000, () => { if (d.job?.win >= 0 && !d.job.way.length) k = Math.floor(d.y / S3); return k == null; }); ok(k === 1, 'first of all to those of the storey of the blast', String(k)); g.stop();
   }
 }
 

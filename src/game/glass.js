@@ -13,6 +13,7 @@ import { addPane, mendPanes, setPane } from '../render/broken-glass.js';
 import { areaOf, fh, pieceAt, piecePoly, pieces, sectors } from '../render/fracture.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { terrainH } from '../world/terrain.js';
+import { PANE_DMG as DMG } from '../../server/panes.mjs';   // by weapon: 1 brings a pane of ordinary size down
 
 /* ---------- windows that break ----------
    Every pane between the bars of a window breaks on its own (the shader draws it: src/render/broken-glass.js; the pattern of
@@ -29,9 +30,9 @@ import { terrainH } from '../world/terrain.js';
      its shader picks there (STATE.facPanes, src/render/facade-atlas.mjs) — the bullet ends on the wall, in the glass (glassHit);
    - the landmarks, the schools and the shops: the tiles with glass laid on their walls (src/landmarks/glazing.js).
    Every page sees the same shots and blasts, and the pattern of a pane comes from its place, so every page breaks the same
-   windows the same way; a new round mends them (clearGlass). */
+   windows the same way; a new round mends them (clearGlass). The server keeps by the same rules which windows of the homes
+   stand open (server/panes.mjs): the drones of a raid fly in through them, and it says so (dronePane). */
 const S = 256, BAR = 0.05;   // a cell of the facade atlas; a bar this near the point struck does not save the pane beside it
-const DMG = [0.55, 0.34, 0.85, 0.45, 0.5, 0.55, 0.5, 0.5, 1];   // by weapon (server/combat.mjs WEAPONS): 1 brings a pane of ordinary size down
 const rnd = (a, b) => a + Math.random() * (b - a);
 let glassFn = null, sprayFn = null;
 const onGlass = fn => { glassFn = fn; };   // fn(kind, [x, y, z], strength): 'crack' a hole in a pane, 'break' it comes down, 'tink' a piece lands

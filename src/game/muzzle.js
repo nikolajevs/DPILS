@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { camera } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- the muzzle flash ----------
    A shot's flash is three things, as a camera sees a real one: a ball of flame across the barrel (the burst of burning
@@ -90,7 +91,7 @@ const BRIGHT = new THREE.Color(2.6, 2.1, 1.5);   // brighter than white: the blo
 const Q = new THREE.Quaternion();
 function makeFlash({ size = 1, wrap = m => m } = {}) {
   const T = textures(), group = new THREE.Group(), roll = new THREE.Group();
-  const mat = (map, add) => wrap(worldSpace(new THREE.MeshBasicMaterial({ map, color: BRIGHT, transparent: true, opacity: 0, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false })));
+  const mat = (map, add) => wrap(worldSpace(new THREE.MeshBasicMaterial({ map, color: BRIGHT, transparent: true, opacity: 0, ...(add ? ADD : {}), depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false })));
   const ball = new THREE.Mesh(PLANE, mat(T.ball[0])), fa = new THREE.Mesh(TONGUE_X, mat(T.flame[0])), fb = new THREE.Mesh(TONGUE_Y, mat(T.flame[1])), glow = new THREE.Mesh(PLANE, mat(T.glow, true));
   for (const m of [ball, fa, fb, glow]) { m.frustumCulled = false; m.renderOrder = 5; }
   roll.add(fa, fb, ball); group.add(roll, glow); group.visible = false;

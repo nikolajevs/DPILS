@@ -5,6 +5,7 @@ import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
 import { $, hide, write } from '../core/env.js';
 import { fxClear, fxTick, fxWall } from './storm-fx.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- the «Шторм»: the shrinking zone of the last twenty minutes of a match, drawn over the city ----------
    The server owns the circle (server/storm.mjs: it begins beyond the whole field and shrinks in nine stages towards a
@@ -142,7 +143,7 @@ function build() {
   const bm = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
     vertexShader: WALL_VS, fragmentShader: BEACON_FS,
-    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,   // the guide column stands over the roofs: visible across the whole city
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, ...ADD,   // the guide column stands over the roofs: visible across the whole city
   });
   worldSpace(bm);
   beacon = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 1, 24, 1, true), bm);

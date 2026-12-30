@@ -35,6 +35,7 @@ import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { placeWheels } from './car-wheels.mjs';
+import { STATE } from '../core/state.js';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { packWear } from '../../server/breakdown.mjs';
@@ -136,12 +137,17 @@ function loader() {
 }
 /* The car of the garage stands by its owner from the first second of a fight: its file, the packing of its ten pictures and their
    way to the video card fell into that second. A computer fetches the kind of the last fight while the player is in the lobby. */
+/* A model that comes in the middle of a fight is made ready a few milliseconds in a frame: in one go it held the game for 60 ms
+   (an E60, RTX 3050, 2026-12-30). breathe(most): the next frame, once this turn has taken more than most ms */
+let spell = 0;
+function breathe(most = 4) { return STATE.mp && performance.now() - spell > most ? new Promise(r => requestAnimationFrame(() => setTimeout(() => { spell = performance.now(); r(); }))) : undefined; }
 const LAST_KIND = 'dpils.carKind';
 export function carSoon() { try { const k = localStorage.getItem(LAST_KIND); if (isCarKind(k)) model(k); } catch (e) { /* at the join then */ } }
 function model(kind) {
-  if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
+  if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], async g => {
+    spell = performance.now();   // the loader has had its share of this turn: what follows goes on in turns of its own (breathe)
     g.scene.traverse(o => { if (o.isMesh) { carBody(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
-    shadowParts(g.scene); shadeBody(g.scene, CAR_SPEC[kind]); glassTemplate(kind, g.scene);
+    try { await breathe(0); shadowParts(g.scene); await shadeBody(g.scene, CAR_SPEC[kind]); await breathe(0); await glassTemplate(kind, g.scene, breathe); } catch (e) { console.error(e); res(null); return; }
     sendAhead(g.scene).then(() => res(g.scene));   // its pictures first, one a frame (src/render/send-ahead.js)
   }, undefined, () => res(null)))).catch(() => null));
   return tpl.get(kind);
@@ -169,16 +175,17 @@ function shadowParts(m) {
    are dark, the rubber is darker than its picture. The model alone was lit evenly down to the road, the arches as bright
    as the wings, and the car looked cut out and laid over the city */
 const low = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
-function shadeBody(m, S) {
+async function shadeBody(m, S) {
   m.updateMatrixWorld(true);
-  const wheels = partsOf(m).wheels, v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), hub = new THREE.Vector3(), done = new Map();
-  m.traverse(o => {
-    if (!o.isMesh || o.material.transparent) return;
+  const wheels = partsOf(m).wheels, v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), hub = new THREE.Vector3(), done = new Map(), all = [];
+  m.traverse(o => { if (o.isMesh && !o.material.transparent) all.push(o); });
+  for (const o of all) {
     let w = null; for (let p = o; p; p = p.parent) if (wheels.includes(p)) { w = p; break; }
     if (done.has(o.geometry)) o.geometry = o.geometry.clone();   // one geometry in two places: each has its own shade
     done.set(o.geometry, o);
     const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal, c = new Uint8Array(pos.count * 3); nm.getNormalMatrix(o.matrixWorld); if (w) w.getWorldPosition(hub);
     for (let i = 0; i < pos.count; i++) {
+      if (!(i & 1023)) await breathe();
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); if (nor) n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); else n.set(0, 0, 0);
       let k;
       if (w) {
@@ -196,7 +203,7 @@ function shadeBody(m, S) {
       c[3 * i] = c[3 * i + 1] = c[3 * i + 2] = Math.round(255 * k);
     }
     o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); o.material.vertexColors = true;
-  });
+  }
 }
 function partsOf(m) {   // the nodes tools/car.mjs leaves apart: the four wheels at their hubs and the steering wheel
   let root = null; m.traverse(o => { if (!root && o.userData && o.userData.hubs) root = o; });

@@ -28,6 +28,7 @@ import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
 import { $, hide, reduceMotion, write } from '../core/env.js';
 import { HOLY } from '../../server/combat.mjs';
+import { ADD } from '../render/add-blend.js';
 
 const S = { on: false, id: 0, points: [], hold: null, left: 0, recvAt: 0, startAt: 0, capR: HOLY.capR, capMs: HOLY.capMs, holdMs: HOLY.holdMs, buffs: { ...HOLY.buffs }, buffName: { ...HOLY.buffName }, flashes: [], hill: { ...HOLY.hill }, enlisted: 0, crown: null };   // buffs and their labels come with the 'holy' message: the admin panel can tune them live (server/events.mjs)
 let ME = { unit: '' };   // the unit of the server (unitOf in game.mjs): the own team of the players, or the player alone
@@ -93,7 +94,7 @@ const MOTE_VS = [
   '}',
 ].join('\n');
 const MOTE_FS = 'uniform vec3 uColor; uniform float uOpacity; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; float g = pow(max(0.0, 1.0 - d * 2.0), 2.0); gl_FragColor = vec4(uColor * (1.0 + g), g * vA * uOpacity); }';
-const glow = (vs, fs, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const glow = (vs, fs, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, ...ADD });
 
 /* ---------- the altar: stone, roof, gilding (made once, shared by the four and kept for the next race) ---------- */
 let MAT = null;
@@ -282,16 +283,13 @@ function reveal(roots) {
     }
   });
 }
+// one altar at a time, a frame apart (holyTick), the crown after the last: all at once they took 37 ms of the frame of the call
 function build() {
-  const fresh = [];
-  for (const pt of S.points) if (!pt.vis) {
-    pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label);
-    fresh.push(pt.vis.group, pt.vis.base, pt.vis.ring);
-  }
-  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) {
-    S.crown = buildCrown(S.points); fresh.push(S.crown.crown, ...S.crown.arcs);
-  }
-  if (fresh.length) { scene.add(...fresh); reveal(fresh); }
+  const pt = S.points.find(p => !p.vis); let fresh;
+  if (pt) { pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label); fresh = [pt.vis.group, pt.vis.base, pt.vis.ring]; }
+  else if (!S.crown && S.points.length) { S.crown = buildCrown(S.points); fresh = [S.crown.crown, ...S.crown.arcs]; }
+  else return;
+  scene.add(...fresh); reveal(fresh);
 }
 function drop(o) {
   scene.remove(o);
@@ -337,7 +335,6 @@ export function setHoly(m) {
   if (m.hill) S.hill = m.hill;
   const byI = new Map(S.points.map(pt => [pt.i, pt]));
   S.points = m.points.map(p => { const old = byI.get(p.i); return { ...p, vis: old ? old.vis : null }; });
-  build();
   document.body.classList.add('holy');   // the panel itself: holyTick, only for those in the race or on the hill
   if (first) buildChips();
   paintChips();
@@ -440,6 +437,7 @@ export function holyTick(dt) {
     }
   }
   if (!S.on) return;
+  build();
   const now = performance.now(), t = now / 1000;
   const left = Math.max(0, S.left - (now - S.recvAt));
   write($('holyTimer'), fmt(left));

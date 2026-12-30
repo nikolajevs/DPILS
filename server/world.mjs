@@ -16,7 +16,7 @@ import { openHouses } from './loot-rooms.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
-import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pip as ringPip, rampY, storeyOf, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { shopBase, shopDoors, shopPlans, shopRamps } from '../src/buildings/shops-plan.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
@@ -186,7 +186,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
-    const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
+    const b = byId[id]; if (!b) continue; b.plan = p; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
       if (p.ser || p.hand) {   // a standard block: its walls on the rectangle of its series (the page's BLD ring); an arsenal of the fortress: on its measured outline
         b.ring = p.outer; b.bb = bboxOf(p.outer);
@@ -237,6 +237,33 @@ export function loadWorld({ pageWalls = true } = {}) {
       const y = b.wh ? b.wh.roof ? b.wh.roof(x, z) : b.wh.top : ground(x, z) + b.top; if (y != null && (top == null || y > top)) top = y;   // wh.roof: a house of parts of different heights (null: open sky)
     }
     return top;
+  }
+  /* the house of several storeys round (x, z) as the drones search it from outside (drone-sweep.mjs): its outline, its
+     storeys and its open windows — the middle of each, its outward normal, its storey and half its width and height (the
+     panes of one opening are one window). null: no such house there, or one with no window. Worked out once a house, when somebody asks */
+  const tall = b => b.plan?.house && b.plan.floors > 1;
+  function facadeAt(x, z) {
+    for (const b of grid.get(cell(x, z)) || []) {
+      const bb = b.bb; if (!tall(b) || x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || !ringPip(x, z, b.ring) || (b.holes && b.holes.some(h => ringPip(x, z, h)))) continue;
+      return facadeOf(b);
+    }
+    return null;
+  }
+  function facadeOf(b) {
+    if (b.facade !== undefined) return b.facade;
+    const p = b.plan, lvl = b.wh.level ?? b.wh.gb ?? b.wh.floor - p.yb, wins = [];   // what the heights of its windows are over (gb: of a plan from the void kit, 0)
+    for (const w of p.gaps?.length ? p.gaps : p.wins) {
+      const m = (w.s0 + w.s1) / 2, y = (w.y0 + w.y1) / 2, q = { x: w.x1 + w.tx * m, y: lvl + y, z: w.z1 + w.tz * m, nx: w.nx, nz: w.nz, f: storeyOf(p, lvl + y - b.wh.floor), hw: (w.s1 - w.s0) / 2, hh: (w.y1 - w.y0) / 2 };
+      const o = wins.find(o => o.nx * q.nx + o.nz * q.nz > 0.7 && Math.hypot(o.x - q.x, o.y - q.y, o.z - q.z) < 1.4);
+      if (!o) wins.push(q); else { o.hw = Math.max(o.hw, Math.hypot(o.x - q.x, o.z - q.z) + q.hw); o.hh = Math.max(o.hh, Math.abs(o.y - q.y) + q.hh); }
+    }
+    return b.facade = wins.length ? { ring: p.outer, floors: p.floors, wins } : null;
+  }
+  // the same for every such house within R of (x, z): a blast there (panes.mjs)
+  function facadesNear(x, z, R) {
+    const o = new Set();
+    for (const cx of new Set([x - R, x + R])) for (const cz of new Set([z - R, z + R])) for (const b of grid.get(cell(cx, cz)) || []) { const bb = b.bb; if (tall(b) && x > bb[0] - R && x < bb[2] + R && z > bb[1] - R && z < bb[3] + R && facadeOf(b)) o.add(b.facade); }
+    return o;
   }
   // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it. y: the
   // height of its feet, where one ground lies over another (the gates of the fortress)
@@ -414,7 +441,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   }
   // land with no house on it: what a point has to be before the walls, the fences and the trees round it are asked
   function landAt(x, z) {
-    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine, all round the city, a marksman shoots (border.mjs): no way, no spawn, no loot there
+    if (beyond(x, z) > -0.6) return false;   // behind the line of the quarantine, all round the city, its drones hunt (border.mjs): no way, no spawn, no loot there
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) return !(buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null);
@@ -448,7 +475,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, landAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
+  const city = { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, openAt, landAt, swimmable, wallCross, wallCut, clearLine, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, facadeAt, facadesNear, buildingAt, water, waterAt, waterDepth, foliage, ladders, spots, garrison, count: B.length };
   // the city for one game: the fences that its cars break are broken in it alone (fence-shots.mjs own)
   city.own = () => { const F = fenceIdx.own(); return { ...city, ...physOf(F), walkable, fences: F, city }; };   // walkable: the city's own, with the fences, the walls and the trees; that of the physics knows only the houses
   return city;

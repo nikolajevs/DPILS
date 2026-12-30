@@ -659,6 +659,15 @@ function closeInv(resume = true) {
   // Restore the mouse only if this panel released it and no other window needs it.
   if (resume && wasLocked && !document.querySelector('.mp-settings:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .mp-chat.open')) resumeGame();
 }
+/* A copy of the panel with a thing in every kind of slot, for the interface that is painted while the city loads (src/ui/warm-hud.js):
+   built by the code of the real one, its first opening stopped the game for 0.2–0.6 s. Before the first fight only */
+function invSample() {
+  if (data) return null;
+  const gun = (i, on) => ({ i, name: WSRV[i].name, mag: 10, magSize: 30, reserve: 90, reserveOnly: 90, on, key: String(i + 1), dmg: 30, head: 90, pellets: 1, gapMs: 100, range: 200, reloadMs: 2000, auto: true, attach: on ? 'sight' : null });
+  data = { issued: { g0: 1 }, weapons: [gun(0, true), gun(3, false)], pack: [gun(1), gun(2), { kind: 'med', name: 'Аптечка' }, { kind: 'optic', name: 'Оптика' }, ...Array(26).fill(null)], nades: 2, smokes: 1, napalms: 0, nadeMax: 2, meds: 0, medMax: 3,
+    sights: { sight: 1, optic: 1 }, hp: 63, medKey: 'H', nadeKey: 'G', smokeKey: 'B', napalmKey: 'N', reloadKey: 'R', reloadW: -1, reloadAt: 0, name: 'Игрок', kills: 3, deaths: 1 };
+  try { build(); paint(); return box.cloneNode(true); } finally { data = refs = null; body.textContent = meChip.textContent = ''; }
+}
 const toggleInv = () => (open ? closeInv() : openInv());
 const invOpen = () => open;
 // Chrome releases pointer lock on Escape keyup, even if the game only reclaimed it
@@ -677,4 +686,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, pickupName, slotSvg, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, knifeTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, pickupName, slotSvg, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, knifeTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invSample, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

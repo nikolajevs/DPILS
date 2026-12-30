@@ -20,13 +20,27 @@ function toTex(cv, srgb, repeat) {
    uploaded yet has nothing to let go. A request that fails (a dropped connection, the server restarting) is asked
    again after 2, 6 and 18 s: it used to leave the stand-in for the whole session — once the lawn of every park lay in
    the white pixel of its photograph, a pale mint field (docs/city-places.md). After the last try it warns and the
-   stand-in stays (the ground photographs stand in with their average colour, src/landmarks/parks.js). */
+   stand-in stays (the ground photographs stand in with their average colour, groundTex). */
 function loadInto(file, tex, tries = 3, wait = 2000) {
   picture(file).then(im => { tex.dispose(); tex.image = im; tex.needsUpdate = true; uploaded(tex); }, () => {
     if (tries > 0) setTimeout(() => loadInto(file, tex, tries - 1, wait * 3), wait);
     else console.warn(`${file} did not load: its stand-in stays`);
   });
   return tex;
+}
+/* The photographs of the ground (CC0, textures/): the lawns, the earth of the parks' yards. One texture for all that ask for
+   it. A pixel of its average colour (its mean in linear light, as the sampler reads it) stands in until the file has come, so
+   the ground is never black and has its colour at once; the texture object itself is kept, only its image swaps. The
+   stand-in was white: the lawn multiplies its colour by the photograph (× 1.7), and where the file did not come (a failed
+   request) every park lay pale mint in the sun, a shadow on it the only green */
+const grounds = new Map();
+function groundTex(url, mean) {
+  if (grounds.has(url)) return grounds.get(url);
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const g = c.getContext('2d'); g.fillStyle = mean; g.fillRect(0, 0, 1, 1);
+  const t = new THREE.Texture(c);   // a plain Texture: both the canvas and the loaded image upload as TexImageSource (a DataTexture would not take the image)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  grounds.set(url, t); return loadInto(url, t);   // the pixel's storage let go first, if it was drawn already
 }
 /* What a ground looks like near the eye, by its kind: 0 grass, 1 asphalt, 2 paving, 3 gravel, 4 earth. The grass and the
    gravel are photographs (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"): the procedural noise below
@@ -72,4 +86,4 @@ function macroTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { READ, detailTex, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };
+export { READ, detailTex, fbm, glowTex, groundTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };

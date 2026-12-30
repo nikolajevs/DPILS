@@ -19,7 +19,7 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, armOf, armOfKey, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, handFlags, isKnife, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_EDGE, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, armOf, armOfKey, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, handFlags, isKnife, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { BACK, outside, stormBody } from './comeback.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
@@ -27,6 +27,7 @@ import { LEVELS, botName, createBrain } from './bots.mjs';
 import { GUARD, dutiesOf } from './garrison.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
+import { BLAST_MS } from './drone-sweep.mjs';
 import { createBorder } from './border.mjs';
 import { createMelee } from './melee.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
@@ -36,6 +37,7 @@ import { PETROL, pumpAt } from './petrol.mjs';
 import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
 import { blastWear, crashWear, fireWear, kept, packWear, readWear, shotWear, worsen, WEAR } from './breakdown.mjs';
 import { brokenFences } from './fences.mjs';
+import { PANE_BLAST, createPanes } from './panes.mjs';
 import { CITY, createCityCars } from './city-cars.mjs';
 import { CRASH, FIRE_IN, blastThrough, crashHurt, crashLaw, forgetMotion, jolt, platesOn, rammer, throughMetal } from './crew.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet, carVel, flatSag, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelShot, wheelSpots, wheelStroke } from './vehicles.mjs';
@@ -108,6 +110,7 @@ export function createGame(opts) {
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   const broken = brokenFences(world, players, now);   // the fences the cars went through (fences.mjs)
+  const panes = createPanes(world);   // the windows shot out and blown out, for the drones of a raid (panes.mjs)
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
   const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2), packWear(c)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
@@ -570,7 +573,7 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, sniper: w === W_SNIPER ? 1 : undefined, knife: isKnife(w) ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, knife: isKnife(w) ? 1 : undefined, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, edge: w === W_EDGE ? 1 : undefined, knife: isKnife(w) ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, knife: isKnife(w) ? 1 : undefined, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     if (v.dac) {
       v.dac.killer = p.id;
@@ -622,6 +625,7 @@ export function createGame(opts) {
     }
     zones.set(z.id, z);
     all({ t: 'zone', ...zoneMsg(z) });
+    raid.lure(z.x, z.y + 0.5, z.z, z.dur);   // the drones of a raid turn to it (drones.mjs)
     douse(t0);   // a screen laid into a burning patch starts putting it out at once, a patch laid into a screen fizzles at once
   }
   // the smoke puts the fire out: a cell under a screen's dense core (smokeCore, as it stands now — it swells out of the
@@ -697,6 +701,8 @@ export function createGame(opts) {
     // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
     const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
     brain.noise(players.get(n.by) || null, n.p[0], n.p[1], n.p[2], SEE_HEAR.blast);   // a blast is heard far: the bots turn to it
+    if (!n.wet) panes.blast(n.p[0], n.p[1], n.p[2], n.kind === 'gl' ? PANE_BLAST.gl : PANE_BLAST.nade);
+    raid.lure(n.p[0], n.p[1], n.p[2], BLAST_MS);   // and so do the drones of a raid
     // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
     all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
@@ -1023,8 +1029,8 @@ export function createGame(opts) {
     }
   }
   timers.push(setInterval(() => stepRegen(now()), 200));
-  // the quarantine post at the edge of the city: a warning behind its line, then a marksman
-  const border = createBorder({ players, now, send, hurt, bid: () => nextBid++, over: () => !!(MATCH && roundOver), ground: (x, z) => world.ground(x, z) });
+  // the quarantine at the edge of the city: a warning behind its line, then a swarm of drones (they fly in drones.mjs)
+  const border = createBorder({ players, now, send, over: () => !!(MATCH && roundOver), guard: (...a) => raid.guard(...a), drones: () => raid.drones });
   timers.push(setInterval(() => border.step(), 200));
   // ---- the bullets in the air: a shot is no longer applied at the click, it flies. Each pellet is a projectile stepped
   // forward in game time (advanceBullets, called by the 30 Hz clock and before every new shot). The geometry of the hit is
@@ -1209,7 +1215,7 @@ export function createGame(opts) {
       // the metal of the cars below the beltline: a door slows the bullet as a thin wall does, the engine stops it (the glass lets it through)
       const plates = []; for (const c of carsAlong(eye, d, wallEye)) if (c !== inCar(p)) plates.push(...platesOn(c, eye, d, wallEye) || []);
       const met = plates.length ? throughMetal(sp.walls, plates, W.pen || 0, wallEye) : { end: wallEye, walls: sp.walls, k: 1 }; wallEye = met.end;
-      const mz = Math.min(MUZZLE, wallEye);
+      const mz = Math.min(MUZZLE, wallEye); panes.shot(eye, d, wallEye, wi);
       const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], wall = wallEye - mz, bid = nextBid++;
       const walls = met.walls.filter(w => w.at < wallEye).map(w => ({ at: w.at - mz, f: w.f, car: w.car }));   // the exit faces from the barrel, and the speed left after each (car: a plate of a car)
       let bounce = null;
@@ -1784,7 +1790,7 @@ export function createGame(opts) {
   const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise == null ? undefined : +it.rise.toFixed(2) });   // rise: only in a building, 0 on its ground floor
   const activeItems = () => packLoot([...items.values()].filter(it => it.active));
   function newRound() {
-    items = scatterItems(); broken.clear();   // the fences stand again (the pages: 'round')
+    items = scatterItems(); broken.clear(); panes.clear();   // the fences stand again and the windows are whole (the pages: 'round')
     all({ t: 'round', loot: activeItems() });
   }
   function tickItems(t) {
@@ -2257,11 +2263,11 @@ export function createGame(opts) {
   // (W_DRONE), the bullets bring them down (advanceBullets), the snapshot carries them to the pages (src/game/drones.js)
   const raid = createRaid({
     world, players, now, all, fmtSpan, area,
-    hurt: (v, dmg, at) => hurt(v, v, dmg, 0, W_DRONE, at),
+    hurt: (v, dmg, at, w = W_DRONE) => hurt(v, v, dmg, 0, w, at),
     through: (v, o, pt) => blastThrough(inCar(v), o, pt),
     knock: (v, vx, vy, vz) => { if (inCar(v)) return; if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else push(v, vx, vy, vz); },
     earn: (p, n, why) => earn(p, n, why), tell: send,
-    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast), cars: blastCars,
+    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast), cars: blastCars, smoke: smokeCoresAt, panes,
     evOn: () => evOn('drones'),
     busy: () => (storm ? 'storm' : siege ? 'siege' : holy ? 'holy' : roundOver ? 'round' : ''),
   });
@@ -2311,7 +2317,7 @@ export function createGame(opts) {
       });
       const moving = cl.filter((_, i) => !crews[i].some(Boolean) || crews[i].some(id => id && a.seen.has(id)));   // seen with anybody in it, whoever owns it; a coasting empty car stays in the snap
       send(p, { t: 'snap', now: t, p: rows, c: moving.length ? moving : undefined, d: raid.near(d, p.x, p.z) });
-    }   // d: the drones of the raid in the air (near the player)
+    }   // d: the drones in the air, of the raid and of the quarantine (near the player)
   }, 1000 / R.tickHz);
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
@@ -2325,7 +2331,7 @@ export function createGame(opts) {
     for (const n of [...nades.values()]) {
       for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
         const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by && !n.crew?.includes(v.id)).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
-        world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS;
+        const was = n.p; world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS; if (!n.wet) panes.flew(was, n.p);
         if (n.impact && n.touch) { n.struck = true; break; }   // the launcher's round struck: it goes off there (or is a dud)
         if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
       }
@@ -2426,6 +2432,7 @@ export function createGame(opts) {
     siegeState: () => siegePublic(),   // the public picture of the siege: the panel reads the phase and the altar
     get raid() { return raid; },   // the «Горячие небеса» raid (drones.mjs): the tests read the drones and drive the flight
     stepDrones: () => raid.step(now()),   // the warning, the waves, the flight and the blasts, for the tests
+    get panes() { return panes; },   // the windows broken in this game (panes.mjs), for the tests
     dronesStart: kind => raid.start(now(), kind),   // the warning on demand, by the plan `kind` or by lot (the raid follows it): 'ok', or the reason it refused ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
     dronesStop: () => raid.stop(),   // the admin ends the raid: the drones fly home
     dronesNext: ms => raid.next(ms),   // the next raid rescheduled by the admin
@@ -2435,7 +2442,7 @@ export function createGame(opts) {
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
     warmBots: ms => !!HUBS && brain.warm(FIELDS, ms),   // the ground of the districts judged ahead: true while there is more
     stepBots,   // and the bots' think by the test clock, for the fall test
-    stepBorder: () => border.step(now()),   // the marksman of the quarantine post, by the test clock
+    stepBorder: () => border.step(now()),   // the quarantine at the edge of the city, by the test clock
     stepRegen: () => stepRegen(now()),   // the health that comes back by itself, by the test clock
     stepItems: () => tickItems(now()),   // and the pickups and reload completion, for the bot-tactics tests
     stepMatch: () => { if (MATCH) tickMatch(); },   // the match's own clock: the door, the storm's stages, the burn outside and the end, for the tests

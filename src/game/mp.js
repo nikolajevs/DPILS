@@ -14,7 +14,6 @@ import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush, moverSample } from '../render/lamp-shadows.js';
 import { unseen } from '../render/out-of-view.js';
 import { REC } from '../render/parts.js';
-import { warmHud, warming } from '../ui/warm-hud.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel, farSamples } from './far-models.js';
@@ -77,11 +76,12 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_SNIPER, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- online shooter: deathmatch on the city map ----------
    The server (server/index.mjs) owns health, kills and respawns. This module: the connection, the other players
@@ -357,7 +357,7 @@ function upgradeAK() {
 function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.group); r.tag.remove(); remotes.delete(id); marks.delete(id); }
 // the cargo mark over a carrier: a red pillar seen through walls (the mark is for everyone) and 🎯 before the nick
 const MARK_GEO = new THREE.CylinderGeometry(0.16, 0.34, 30, 8, 1, true);
-const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.3, ...ADD, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
 function markRemote(id, on) {
   const r = remotes.get(id); if (!r) return;
   if (on && !r.markBeam) { r.markBeam = new THREE.Mesh(MARK_GEO, MARK_MAT); r.markBeam.position.y = 16; r.markBeam.renderOrder = 6; r.markBeam.userData.noProbe = true; r.group.add(r.markBeam); }
@@ -1106,14 +1106,14 @@ function feed(text, cls) {
 // the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
 // what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
 // name (die), the 'kill' that follows it the weapon and the distance (deadHow)
-const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом', [W_DRONE]: '  💥 FPV-дрон', [W_SNIPER]: '  🎯 застрелен на границе карантина' };   // the kill feed: the public transport and the drones of the raid kill nobody's
-const DEATH_WHY = { sniper: 'Снайпер карантина', crash: 'Авария', drone: 'FPV-дрон камикадзе', tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
+const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом', [W_DRONE]: '  💥 FPV-дрон', [W_EDGE]: '  💥 дрон карантина' };   // the kill feed: the public transport and the drones of the raid kill nobody's
+const DEATH_WHY = { edge: 'Дрон карантина', crash: 'Авария', drone: 'FPV-дрон камикадзе', tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
 function deadCard(kick, title, how) {
   const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
   for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
 }
 function deadHow(m) {
-  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train', [W_CRASH]: 'crash', [W_SNIPER]: 'sniper' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train', [W_CRASH]: 'crash', [W_EDGE]: 'edge' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
   const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === W_CRASH ? 'Таран' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : m.mus ? MUSKET.name : (armOf(m.w) || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
@@ -1581,7 +1581,7 @@ function onMsg(m) {
       }
       hurtAmp = Math.min(1, 0.5 + dmg / 70); el('mpHurt').style.opacity = String(hurtAmp);
       el('mpHurt').hidden = false; updatePanel();
-      if (m.hp <= 0) die(m.fall || m.drone || m.sniper ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : m.drone ? 'drone' : m.crash ? 'crash' : m.sniper ? 'sniper' : '');
+      if (m.hp <= 0) die(m.fall || m.drone || m.edge ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : m.drone ? 'drone' : m.crash ? 'crash' : m.edge ? 'edge' : '');
       break;
     }
     case 'push': {   // the blast throws: the server sends the velocity, the jump carries it up and the slide aside (player.js)
@@ -1656,6 +1656,9 @@ function onMsg(m) {
       break; }
     case 'dronesEnd': clearDrones(); break;
     case 'dshot': hitTracer(m.bid, m.d, 'nade'); if (m.by === MP.id) kit('ready'); break;   // a bullet met a drone: the tracer ends there in sparks, its blast ('dboom') comes at once
+    case 'dsweep': feed('Дроны обыскивают ваш дом по этажам: в окнах вас видно. Граната, дым или напалм снаружи отвлекут их', 'dead'); tone(1100, 1500, 0.09, 0.2, 'square'); break;
+    case 'din': feed('Дрон влетел в разбитое окно и облетает комнаты', 'dead'); tone(1300, 1700, 0.08, 0.2, 'square'); tone(1300, 1700, 0.08, 0.2, 'square', 0.12); break;
+    case 'dpane': glassBlast(m.x, m.y, m.z, 1); break;   // a drone of the raid goes in through this window: what hangs in its frame is knocked out (server/panes.mjs)
     case 'dspot': feed('Дрон-разведчик заметил вас: сюда летят дроны', 'dead'); tone(1500, 1500, 0.07, 0.2, 'square'); tone(1500, 1500, 0.07, 0.2, 'square', 0.14); break;
     case 'dboom': { droneGone(m.id); const K = DRONE_KINDS[m.k] || DRONE_KINDS[0]; blastFx({ ...m, id: 0, size: K.radius }, 1.15 * K.radius); if (m.by) feed((m.by === MP.id ? 'Вы сбили ' : (m.bn || 'Игрок') + ' сбил ') + K.name, m.by === MP.id ? 'mine' : 'sys'); break; }   // a drone went off: the warhead's blast by its kind, the plain one's a little bigger than a grenade's; id 0: the grenades have numbers of their own
     case 'item': itemBack(m); break;
@@ -1734,13 +1737,13 @@ function enterFight() {
   msg.textContent = 'Готовлю место появления…';
   try { loadSounds(ac()); } catch (e) {}   // start the requests while the spawn is still covered
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
-  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon'); warmHud();
+  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon');
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
     if (n === 2) { drawMini(); mapTick(100); }   // build the index and the map tiles near the spawn before the HUD appears
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
-    else calm = dt < WARM_CALM && !lazyLeft(true) && !warming() ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
+    else calm = dt < WARM_CALM && !lazyLeft(true) ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
     if (vm) vm.setWeapon(MP.weapon);
     lampRush(false); STATE.warmView = false;

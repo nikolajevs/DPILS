@@ -98,23 +98,27 @@ export function glassSample(geo, src) {
   return new THREE.Mesh(geo, glassMaterial(src, NONE()));
 }
 
-/* ---------- the panes of a model, once a kind ---------- */
-export function glassTemplate(kind, scene) {
+/* ---------- the panes of a model, once a kind ----------
+   breathe(): between the parts of the work, so that it does not hold a frame of the fight (vehicles.js) */
+export async function glassTemplate(kind, scene, breathe) {
   const S = CAR_SPEC[kind]; if (S.saddle) return;
   scene.updateMatrixWorld(true);
   const parts = [];   // the connected pieces: { o, tri: [the triangles], lo, hi, n, area }
-  scene.traverse(o => {
-    if (!o.isMesh || Array.isArray(o.material) || !isGlass(o.material)) return;
+  const sheer = []; scene.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && isGlass(o.material)) sheer.push(o); });
+  for (const o of sheer) {
     const P = o.geometry.attributes.position, I = o.geometry.index, n = P.count, q = new Float32Array(3 * n), key = new Map(), id = new Int32Array(n), par = [];
-    if (!I) return;
+    if (!I) continue;
     for (let i = 0; i < n; i++) {
+      if (!(i & 511)) await breathe();
       V.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).toArray(q, 3 * i);
       const s = Math.round(V.x * 400) + ',' + Math.round(V.y * 400) + ',' + Math.round(V.z * 400); let k = key.get(s); if (k === undefined) { key.set(s, k = par.length); par.push(k); } id[i] = k;
     }
     const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    await breathe();
     for (let i = 0; i < I.count; i += 3) { const a = root(id[I.getX(i)]); par[root(id[I.getX(i + 1)])] = a; par[root(id[I.getX(i + 2)])] = root(a); }
     const at = new Map();
     for (let i = 0; i < I.count; i += 3) {
+      if (!(i % 1536)) await breathe();
       const k = root(id[I.getX(i)]); let e = at.get(k); if (!e) at.set(k, e = { o, q, tri: [], lo: [9, 9, 9], hi: [-9, -9, -9], n: [0, 0, 0], area: 0 });
       const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; e.tri.push(t);
       for (const j of t) for (let c = 0; c < 3; c++) { e.lo[c] = Math.min(e.lo[c], q[3 * j + c]); e.hi[c] = Math.max(e.hi[c], q[3 * j + c]); }
@@ -122,9 +126,10 @@ export function glassTemplate(kind, scene) {
       const side = Math.abs(B.z) > Math.max(Math.abs(B.x), Math.abs(B.y)) ? Math.sign(B.z) : Math.sign(B.y) || 1; e.n[0] += B.x * side; e.n[1] += B.y * side; e.n[2] += B.z * side;
     }
     parts.push(...at.values());
-  });
+  }
   const panes = [];
   for (const e of parts.sort((a, b) => b.area - a.area)) {
+    await breathe();
     if (e.area < 0.05 || e.hi[1] < S.belt + 0.12 || e.lo[1] + e.hi[1] < 2 * S.belt - 0.04) continue;   // the lamps, the dials, the mirrors
     const l = Math.hypot(...e.n) || 1, n = e.n.map(v => v / l), cx = (e.lo[0] + e.hi[0]) / 2, cz = (e.lo[2] + e.hi[2]) / 2;
     const type = Math.abs(n[2]) > 0.5 ? 'side' : cx > (S.x0 + S.x1) / 2 ? 'front' : 'rear';

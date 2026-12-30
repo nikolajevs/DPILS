@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { buildingAt, onRoad } from '../world/data.js';
 import { sky, walkLift } from '../world/terrain.js';
+import { lampsAt } from '../world/lamp-light.js';
 import { grassCut } from '../world/grass.js';
 import { archTraceGround } from '../world/rigas-arch-profile.mjs';
 import { STATE } from '../core/state.js';
-import { U, camera, scene } from '../render/renderer.js';
+import { U, camera, hemi, scene } from '../render/renderer.js';
+import { smokeFill } from '../render/smoke-fog.mjs';
 import { worldSpace } from '../render/world-space.js';
 import { reduceMotion } from '../core/env.js';
 import { fbm } from './muzzle.js';
@@ -18,6 +20,7 @@ import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeC
 import { nadeWater, nadeWaterMp } from './nade-water.js';
 import { groundH } from '../fortress/ground-height.js';
 import { BALL, HAZE, FLAME, FLAME_N, drop as dropFlame, fireClear, fireSamples, fireTick, layGlow, put, turn } from './fire.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- grenades ----------
    The server flies every grenade and says where and when it goes off (server/game.mjs, damage and all). Each page
@@ -240,11 +243,13 @@ const SCORCH_TEX = paint(1, (i, x, y, out) => {
 // The smoke scatters (scatter): a cloud is not lit like a wall — it sends the light all round, and seen against the sun
 // it glows through. So the sun does not light it as a surface (a puff turned to the camera with the sun behind it went
 // black-brown at sunset); it takes the colours the sky's own clouds have at this hour instead (world/terrain.js, set by
-// lighting.js): the lit one on its side to the sun, the dark one on the far side, and the lit one again through the
-// puff when the camera looks into the sun. The lamps, the hemisphere and the flash of a blast (point lights) light it
-// as before.
+// lighting.js) with some of the sun in them (smokeLight): the lit one on its side to the sun, the dark one on the far side,
+// and the lit one again through the puff when the camera looks into the sun. The sides are those of the cloud as much as of
+// the puff (half the normal is the way to the eye): each puff shaded as a ball of its own made a heap of dark spots. The
+// lamps, the hemisphere and the flash of a blast (point lights) light it as before.
 const SMK_LIT = { value: new THREE.Vector3(1.35, 1.3, 1.22) }, SMK_DARK = { value: new THREE.Vector3(0.36, 0.43, 0.56) };   // the day's, till the sky is there
-const NO_SUN = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0');
+const NO_SUN = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0');
+if (NO_SUN === THREE.ShaderChunk.lights_fragment_begin) throw new Error('nades.js: the sun of lights_fragment_begin changed (three.js update?)');
 function particleMat(m, key, scatter = false) {
   const base = THREE.Material.prototype.onBeforeCompile;   // the page's own patch (world/terrain.js) stays: these are worldSpace, it lifts nothing
   m.onBeforeCompile = function (s) {
@@ -253,12 +258,11 @@ function particleMat(m, key, scatter = false) {
     s.fragmentShader = 'varying vec2 vP;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vP.x;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vP.y * vec3(2.4, 1.0, 0.3);');
     if (!scatter) return;
-    const su = sky && sky.material && sky.material.uniforms;
-    s.uniforms.uSmkLit = su && su.uCloudLit ? su.uCloudLit : SMK_LIT; s.uniforms.uSmkDark = su && su.uCloudDark ? su.uCloudDark : SMK_DARK; s.uniforms.uSmkSun = U.sunDir;
+    s.uniforms.uSmkLit = SMK_LIT; s.uniforms.uSmkDark = SMK_DARK; s.uniforms.uSmkSun = U.sunDir;
     s.fragmentShader = 'uniform vec3 uSmkLit, uSmkDark, uSmkSun;\n' + s.fragmentShader
       .replace('#include <lights_fragment_begin>', NO_SUN)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ vec3 sv = normalize((viewMatrix * vec4(uSmkSun, 0.0)).xyz);\n'
-        + '  float k = 0.5 + 0.5 * dot(normal, sv), f = pow(max(0.0, dot(normalize(-vViewPosition), sv)), 5.0);\n'
+        + '  float k = 0.5 + 0.5 * dot(normalize(normal + normalize(vViewPosition)), sv), f = pow(max(0.0, dot(normalize(-vViewPosition), sv)), 5.0);\n'
         + '  totalEmissiveRadiance += diffuseColor.rgb * (mix(uSmkDark, uSmkLit, k) + uSmkLit * f * 0.6); }');
   };
   m.customProgramCacheKey = () => key;
@@ -287,8 +291,10 @@ function cloud(geo, mat, max, order) {
   mesh.userData.noProbe = true; scene.add(mesh);
   return { mesh, aP, list: [], free: Array.from({ length: max }, () => ({ ...PD })) };
 }
-const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false }), 'nade-smoke', true);
-const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
+// The alpha of the picture tells the passes after it whose shades to lay on (post.js: 1 a common thing, −1 the grass, which
+// takes next to none). They read the depth of what stands behind the smoke, so a puff brings it down to −1 by as much as it covers.
+const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 'nade-smoke', true);
+const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, ...ADD, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
 function emit(sys, o) {
@@ -465,7 +471,7 @@ function addZone(m) {
   const durMs = m.durMs != null ? m.durMs : m.left != null ? m.left : 8000, age = m.left != null && m.durMs != null ? Math.max(0, m.durMs - m.left) : 0;
   // born: the zone's clock runs by the wall clock, not by the sum of the frames: a tab left in the background (its
   // frames held back) or a hitch would leave it behind the server's, and the server's zoneEnd would cut it off unfaded
-  const z = { kind: m.kind, x: m.x, y: m.y, z: m.z, r: m.r || 4, t: age / 1000, born: performance.now() - age, dur: durMs / 1000, acc: 0, acc2: 0, acc3: 0, acc4: 0, n: 0, fk: 1, core: null, can: null, nx: m.x, ny: m.y + 0.1, nz: m.z, hx: 1, hz: 0, by: m.by || 0, cells: null, heat: 0, hx0: m.x, hy0: m.y, hz0: m.z, charred: false };
+  const z = { kind: m.kind, x: m.x, y: m.y, z: m.z, r: m.r || 4, t: age / 1000, born: performance.now() - age, dur: durMs / 1000, acc: 0, acc2: 0, acc3: 0, acc4: 0, n: 0, fk: 1, core: null, can: null, nx: m.x, ny: m.y + 0.1, nz: m.z, hx: 1, hz: 0, by: m.by || 0, cells: null, heat: 0, hx0: m.x, hy0: m.y, hz0: m.z, charred: false, lamp: 0 };
   zones.set(m.id, z);
   if (m.kind === 'fire') { lightFire(z, m, n); return; }
   if (m.kind === 'beacon') {   // the cargo's signal smoke: a red-orange plume rising tall over the landing
@@ -473,7 +479,7 @@ function addZone(m) {
     for (let i = 0; i < Math.round(22 * near); i++) { const a = rnd(0, 6.283), r = rnd(0, z.r * 0.3); emit(SMOKE, { x: m.x + Math.cos(a) * r, y: m.y + rnd(0.1, 0.8), z: m.z + Math.sin(a) * r, vx: Math.cos(a) * rnd(0.3, 1), vy: rnd(1.5, 3), vz: Math.sin(a) * rnd(0.3, 1), drag: 1.2, rise: rnd(2.2, 3.6), wind: 0.35, life: rnd(4, 7), s0: rnd(0.8, 1.2), s1: rnd(3, 5), grow: 2.2, roll: rnd(0, 6.28), spin: rnd(-0.3, 0.3), c0: [1, 0.42, 0.22], c1: [0.9, 0.28, 0.14], op: rnd(0.75, 0.9), fin: 0.12, fout: 0.3, floor: m.y, frame: i % 3 }); }
     return;
   }
-  layCanister(z, n);
+  layCanister(z, n); z.lamp = lampsAt(m.x, m.y + 1.8, m.z) * PUFF * 0.4 / Math.PI;   // 0.4: the mean of what falls on the sides of a puff
   if (z.t > 0.3) return;   // joined late: the screen is already standing, its body comes up at once (tickSmoke)
   // the ignition: a pop of smoke round the canister and a few sparks of the burning filler at its head
   for (let i = 0; i < 10; i++) { const a = rnd(0, 6.283), sp = rnd(1, 2.5); emit(SMOKE, { x: z.nx, y: z.ny, z: z.nz, vx: Math.cos(a) * sp, vy: rnd(0.4, 1.2), vz: Math.sin(a) * sp, drag: 2.5, rise: 0.3, wind: 0.3, life: rnd(1.2, 2), s0: 0.2, s1: rnd(0.9, 1.4), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.6, 0.6), c0: JET_C, c1: SMOKE_C0, op: 0.8, fin: 0.03, fout: 0.4, floor: z.y, frame: i % 3, zone: z }); }
@@ -591,8 +597,12 @@ function tickSmoke(z, dt) {
   const want = Math.round(SCREEN_N * (0.25 + 0.75 * grow)), rx = c.rc * 0.95 + 0.2, ry = c.hc * 0.78;
   const RX = z.r * 0.85 * 0.95 + 0.2, RY = SMK.height * 0.78, DR = 1.1;
   for (let k = 0, most = z.t > 0.3 && z.n < want * 0.5 ? 14 : 6; z.n < want && k < most; k++) {
-    let u, v, w, l; do { u = rnd(-1, 1); v = Math.sqrt(Math.random()); w = rnd(-1, 1); l = u * u + v * v + w * w; } while (l > 1);   // the dome filled up to its crown, not heaped at its foot
-    emit(SMOKE, { x: z.x + u * rx, y: z.y + 0.3 + v * ry, z: z.z + w * rx, vx: (u * (RX - rx) + rnd(-0.15, 0.15)) * DR, vy: v * (RY - ry) * DR, vz: (w * (RX - rx) + rnd(-0.15, 0.15)) * DR, drag: DR, rise: rnd(0.03, 0.12), wind: 0.12, life: Math.min(rnd(5, 8), z.dur - z.t + 0.2), s0: rnd(1.2, 1.8), s1: rnd(3.8, 5.4), grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.12, 0.12), c0: SMOKE_C0, c1: SMOKE_C1, op: rnd(0.88, 1), fin: 0.6, fout: 0.75, floor: z.y, frame: (Math.random() * 3) | 0, zone: z, body: true });
+    // the dome filled up to its crown, not heaped at its foot; and each third puff, a smaller one, along the foot of its edge:
+    // there the smoke lies ragged on the ground, not cut off by a line
+    const foot = Math.random() < 0.34, S = foot ? 0.7 : 1; let u, v, w, l;
+    if (foot) { const a = rnd(0, 6.283), r = rnd(0.72, 1.04); u = Math.cos(a) * r; v = rnd(0, 0.32); w = Math.sin(a) * r; }
+    else do { u = rnd(-1, 1); v = Math.sqrt(Math.random()); w = rnd(-1, 1); l = u * u + v * v + w * w; } while (l > 1);
+    emit(SMOKE, { x: z.x + u * rx, y: z.y + 0.3 + v * ry, z: z.z + w * rx, vx: (u * (RX - rx) + rnd(-0.15, 0.15)) * DR, vy: v * (RY - ry) * DR, vz: (w * (RX - rx) + rnd(-0.15, 0.15)) * DR, drag: DR, rise: rnd(0.03, 0.12), wind: 0.12, life: Math.min(rnd(5, 8), z.dur - z.t + 0.2), s0: rnd(1.2, 1.8) * S, s1: rnd(3.8, 5.4) * S, grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.12, 0.12), c0: SMOKE_C0, c1: SMOKE_C1, op: rnd(0.88, 1), fin: 0.6, fout: 0.75, floor: z.y, frame: (Math.random() * 3) | 0, zone: z, body: true });
     z.n++;
   }
   // wisps fraying off the top and drifting off with the wind
@@ -793,13 +803,28 @@ function tickZones(dt) {
   else fireLight.intensity = 0;
   HAZE.k += ((lit ? Math.min(1, lit.heat * 1.6) : 0) - HAZE.k) * Math.min(1, dt * 2.5);
   for (let i = spent.length - 1; i >= 0; i--) { const c = spent[i]; if ((c.t += dt) > SPENT_LIFE) { scene.remove(c.m); spent.splice(i, 1); } }
-  stepGobs(dt); drawVeil(dt);
+  stepGobs(dt); drawVeil(dt); fillSmoke();
+}
+// the light in the smoke at this hour: the colours of the clouds and a part of the sun
+function smokeLight() {
+  const su = sky && sky.material && sky.material.uniforms; if (!su || !su.uCloudLit) return;
+  const a = su.uCloudLit.value, b = su.uCloudDark.value, s = U.sunCol.value, c = v => v.isColor ? [v.r, v.g, v.b] : [v.x, v.y, v.z];
+  SMK_LIT.value.fromArray(c(a)); SMK_DARK.value.fromArray(c(b)); V.set(s.r, s.g, s.b); SMK_LIT.value.addScaledVector(V, 0.3); SMK_DARK.value.addScaledVector(V, 0.2);
+}
+// the body of the screens for the shaders (src/render/smoke-fog.mjs), in the colours the puffs have now
+const PUFF = 0.66;   // what a puff gives back of the light on it: the mean of its picture times SMOKE_C0 … SMOKE_C1
+function fillSmoke() {
+  const t = U.smoke.value; smokeFill(t, smokeCores(), camera.position); const n = t[3]; if (!n) return;
+  const h = hemi.intensity / Math.PI / 2, s = hemi.color, g = hemi.groundColor;
+  V.set(s.r + g.r, s.g + g.g, s.b + g.b).multiplyScalar(h).add(SMK_LIT.value).multiplyScalar(PUFF).toArray(t, 0); t[3] = n;
+  V.set(s.r + g.r, s.g + g.g, s.b + g.b).multiplyScalar(h).add(SMK_DARK.value).multiplyScalar(PUFF).toArray(t, 4); t[7] = clock % 600;
+  U.sunDir.value.toArray(t, 8);
 }
 // the screens now, for the page's own judgements: whether a sight line is blind (the name tags, mp.js — the bots of the
 // server judge theirs by the same smokeCore), how deep the camera is in one (the sounds), and where they lie (the map)
 function smokeCores() {
   const out = [];
-  for (const z of zones.values()) if (z.kind === 'smoke' && z.core) out.push({ x: z.x, y: z.y, z: z.z, rc: z.core.rc, hc: z.core.hc });
+  for (const z of zones.values()) if (z.kind === 'smoke' && z.core) out.push({ x: z.x, y: z.y, z: z.z, rc: z.core.rc, hc: z.core.hc, lamp: z.lamp });
   return out;
 }
 const smokeHides = (a, b, cores = smokeCores()) => cores.length > 0 && smokeDepth(cores, a, b) >= SMK.hide;
@@ -912,7 +937,7 @@ function tickNades(dt) {
     if (n.age > 4) { scene.remove(n.mesh); freeTrail(n.trail); list.delete(id); }   // the server's blast message got lost
   }
   tickSpoons(dt);
-  tickZones(dt);
+  smokeLight(); tickZones(dt);
   glow.t += dt; shake.t += dt;
   stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); fireTick(dt);
   for (let i = SCORCHES.list.length - 1; i >= 0; i--) {
@@ -945,7 +970,7 @@ function clearBlasts() {
   SCORCHES.clear(); SCORCHES.flush();
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
-  zones.clear(); burning.clear(); GOBS.length = 0; fireClear(); fireLight.intensity = 0; veil = 0; VEIL.mesh.count = 0;
+  zones.clear(); burning.clear(); GOBS.length = 0; fireClear(); fireLight.intensity = 0; veil = 0; VEIL.mesh.count = 0; U.smoke.value[3] = 0;
   glow.t = shake.t = 9;
 }
 

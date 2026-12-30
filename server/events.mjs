@@ -15,7 +15,7 @@ import { HOLY, CARGO, SIEGE, DRONES, RAID_PLANS } from './combat.mjs';
 import { MATCH, STORM } from './storm.mjs';
 
 export const EVENT_KINDS = ['holy', 'cargo', 'storm', 'siege', 'drones'];
-const DRONE_KEYS = ['firstMs', 'gapMs', 'warnMs', 'durMs', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'waveShare', 'humanW', 'mixFast', 'mixHeavy', 'mixScout', 'heavyHp', 'speed', 'diveSpeed', 'see', 'radius', 'dmg', 'maxDive', 'throughShare', 'plans'];
+const DRONE_KEYS = ['firstMs', 'gapMs', 'warnMs', 'durMs', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'waveShare', 'humanW', 'mixFast', 'mixHeavy', 'mixScout', 'heavyHp', 'speed', 'diveSpeed', 'see', 'radius', 'dmg', 'maxDive', 'throughShare', 'sweepMax', 'lureR', 'inShare', 'plans'];
 // the defaults: the rules as written in combat.mjs and storm.mjs, captured before any override
 const DEF = {
   holy: { firstMs: HOLY.firstMs, gapMs: HOLY.gapMs, durMs: HOLY.durMs, warnMs: HOLY.warnMs, capMs: HOLY.capMs, capR: HOLY.capR, holdMs: HOLY.holdMs, prizeKills: HOLY.prizeKills, buffs: { ...HOLY.buffs } },
@@ -33,9 +33,9 @@ const RANGE = {
   cargo: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], groundMs: [10000, 21600000], markMs: [0, 1800000], alt: [20, 500], speed: [1, 30], pickR: [1, 10], beaconR: [1, 30], 'loot.med': [0, 9], 'loot.nade': [0, 9], 'loot.smoke': [0, 9], 'loot.napalm': [0, 9], 'loot.optic': [0, 9] },
   storm: { share: [0.05, 0.5], suddenMs: [0, 300000], suddenDps: [1, 100], rEnd: [5, 100] },
   siege: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], regMs: [30000, 1800000], prepMs: [10000, 600000], durMs: [60000, 3600000], warnMs: [5000, 600000], holdMs: [10000, 600000], capR: [3, 50], balance: [0, 20], prizeKills: [0, 100] },
-  drones: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], warnMs: [5000, 600000], durMs: [30000, 1800000], countMin: [1, 300], countMax: [1, 300], airMax: [5, 200], wavesMin: [1, 20], wavesMax: [1, 20], waveShare: [0.1, 0.95], humanW: [1, 50], mixFast: [0, 1], mixHeavy: [0, 1], mixScout: [0, 1], heavyHp: [1, 1000], speed: [8, 40], diveSpeed: [15, 70], see: [40, 300], radius: [2, 15], dmg: [10, 300], maxDive: [1, 10], throughShare: [0, 1], ...Object.fromEntries(Object.keys(RAID_PLANS).map(k => ['plans.' + k, [0, 10]])) },
+  drones: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], warnMs: [5000, 600000], durMs: [30000, 1800000], countMin: [1, 300], countMax: [1, 300], airMax: [5, 200], wavesMin: [1, 20], wavesMax: [1, 20], waveShare: [0.1, 0.95], humanW: [1, 50], mixFast: [0, 1], mixHeavy: [0, 1], mixScout: [0, 1], heavyHp: [1, 1000], speed: [8, 40], diveSpeed: [15, 70], see: [40, 300], radius: [2, 15], dmg: [10, 300], maxDive: [1, 10], throughShare: [0, 1], sweepMax: [0, 40], lureR: [0, 600], inShare: [0, 1], ...Object.fromEntries(Object.keys(RAID_PLANS).map(k => ['plans.' + k, [0, 10]])) },
 };
-const INT_KEYS = new Set(['capR', 'prizeKills', 'rEnd', 'balance', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'maxDive']);
+const INT_KEYS = new Set(['capR', 'prizeKills', 'rEnd', 'balance', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'maxDive', 'sweepMax']);
 const clone = o => JSON.parse(JSON.stringify(o));
 function put(o, k, v) { const ps = k.split('.'); let t = o; for (let i = 0; i < ps.length - 1; i++) t = t[ps[i]] = t[ps[i]] || {}; t[ps[ps.length - 1]] = v; }
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));

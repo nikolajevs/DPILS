@@ -2,7 +2,7 @@
    a raid of FPV kamikaze drones. This module draws the drones themselves — the model (models/drone.glb, tools/drone.mjs:
    the frame with the warhead slung under it, four props of its own that spin), placed from the snapshots a little in
    the past as the bodies are (interpolated, net-clock.mjs), turned along their flight and leaning into it: the nose down as
-   they speed up, all the way down the dive, banked in a turn — with a faint disc of the spinning blades over each
+   they speed up, all the way down the dive, banked in a turn; one that searches a house (mode 3) faces its windows — with a faint disc of the spinning blades over each
    motor. The nearest few are the model; the rest — a raid brings up to two hundred — are one small mesh drawn in one call
    for all of them, with the discs and the lamps in two more. The kinds (DRONE_KINDS, server/combat.mjs) differ by size,
    tint, the colour of the lamp under the frame, the pitch of the whine and the mark on the minimap.
@@ -105,10 +105,10 @@ export function setDrones(m) {
 }
 export function dronesSnap(arr, at) {   // at: the moment of the snapshot by the server's clock
   const t = performance.now(), seen = new Set();
-  if (arr) for (const [id, x, y, z, , m, k] of arr) {
+  if (arr) for (const [id, x, y, z, h, m, k] of arr) {
     seen.add(id);
     const d = list.get(id) || addDrone(id, DRONE_KINDS[k] ? k : 0);
-    d.buf.push({ t: at, x, y, z, m }); if (d.buf.length > 10) d.buf.shift();
+    d.buf.push({ t: at, x, y, z, h, m }); if (d.buf.length > 10) d.buf.shift();
     d.seen = t;
   }
   for (const d of [...list.values()]) if (!seen.has(d.id) && t - d.seen > 600) dropDrone(d);   // gone without a blast: flown out of the city
@@ -130,7 +130,7 @@ function paint() {
   const warn = S.phase === 'warn', raid = S.phase === 'raid';
   const sub = warn ? '«' + S.name + '» · ' + S.from : raid ? (S.wave ? 'Волна ' + S.wave.i + ' из ' + S.wave.of : '«' + S.name + '»') + ' · ' + S.from : 'отбой тревоги';
   const sEl = $('droneSub'); if (sEl.textContent !== sub) sEl.textContent = sub;
-  const note = warn ? S.hint[0].toUpperCase() + S.hint.slice(1) + '. Уходите под крышу и держитесь подальше от окон' : raid ? 'В воздухе ' + S.air + ' · сбито ' + S.downs + ' из ' + (S.total || S.launched) + ' · дрон сбивается выстрелом' : 'Сбито дронов: ' + S.downs;
+  const note = warn ? S.hint[0].toUpperCase() + S.hint.slice(1) + '. Уходите под крышу и держитесь подальше от окон' : raid ? 'В воздухе ' + S.air + ' · сбито ' + S.downs + ' из ' + (S.total || S.launched) + ' · сбивается выстрелом, отвлекается гранатой, дымом и напалмом' : 'Сбито дронов: ' + S.downs;
   const nEl = $('droneNote'); if (nEl.textContent !== note) nEl.textContent = note;
   $('droneHud').dataset.phase = S.phase;
 }
@@ -141,12 +141,12 @@ function pose(d, t) {
   const b = d.buf; if (!b.length) return null;
   if (t >= b[b.length - 1].t) {   // past the last snapshot: on along its speed, a little
     const a = b[b.length - 1], s = Math.min(0.25, (t - a.t) / 1000);
-    return { x: a.x + d.vx * s, y: a.y + d.vy * s, z: a.z + d.vz * s, m: a.m };
+    return { x: a.x + d.vx * s, y: a.y + d.vy * s, z: a.z + d.vz * s, h: a.h, m: a.m };
   }
-  if (t <= b[0].t) return { x: b[0].x, y: b[0].y, z: b[0].z, m: b[0].m };
+  if (t <= b[0].t) return { x: b[0].x, y: b[0].y, z: b[0].z, h: b[0].h, m: b[0].m };
   for (let i = b.length - 1; i > 0; i--) if (b[i - 1].t <= t) {
     const a = b[i - 1], c = b[i], k = (t - a.t) / Math.max(1, c.t - a.t);
-    return { x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k, z: a.z + (c.z - a.z) * k, m: c.m };
+    return { x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k, z: a.z + (c.z - a.z) * k, h: c.h, m: c.m };
   }
   return null;
 }
@@ -165,7 +165,7 @@ export function dronesTick(dt) {
     // the speed from the last two snapshots: the lean, the heading, the Doppler
     const b = d.buf; if (b.length >= 2) { const a = b[b.length - 2], c = b[b.length - 1], s = Math.max(0.03, (c.t - a.t) / 1000); const k = Math.min(1, dt * 6); d.vx += ((c.x - a.x) / s - d.vx) * k; d.vy += ((c.y - a.y) / s - d.vy) * k; d.vz += ((c.z - a.z) / s - d.vz) * k; }
     const hs = Math.hypot(d.vx, d.vz), sp = Math.hypot(hs, d.vy);
-    const yaw = hs > 1 ? Math.atan2(d.vx, d.vz) : d.yaw, dyaw = wrap(yaw - d.yaw);
+    const yaw = p.m === 3 ? p.h : hs > 1 ? Math.atan2(d.vx, d.vz) : d.yaw, dyaw = wrap(yaw - d.yaw);
     d.yaw = wrap(d.yaw + dyaw * Math.min(1, dt * 8));
     const lean = 0.42 * Math.min(1, hs / 24), dive = p.m === 1 ? Math.atan2(-d.vy, Math.max(1, hs)) : 0.3 * Math.atan2(-d.vy, Math.max(4, hs));
     const pitch = Math.max(-0.5, Math.min(1.5, lean + dive)), roll = Math.max(-0.7, Math.min(0.7, -dyaw / Math.max(dt, 1e-3) * 0.12));

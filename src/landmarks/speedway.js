@@ -14,6 +14,7 @@ import { nearOnly } from '../render/near.js';
 import { drawBaked, standBaked } from '../world/bake.js';
 import { GB, polyA } from '../core/geometry.js';
 import { bbox, hash, hb, lin, pip, sh, triangulate } from '../core/util.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---- Speedway stadium Lokomotīve, Jelgavas iela 54 ----
    The home of the speedway club Lokomotīve: the track opened in 1963 (405 m, 373 m since 1996). Plan from OpenStreetMap:
@@ -327,7 +328,7 @@ function lmSpeedway(K) {
   { const m = L.mesh(LMM.spwLamp); if (m) scene.add(m); }
   { const pos = [], uv = [], idx = []; for (const [x, z, h] of pools) { const k = pos.length / 3; pos.push(x - h, 0.07, z - h, x + h, 0.07, z - h, x + h, 0.07, z + h, x - h, 0.07, z + h); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(k, k + 2, k + 1, k, k + 3, k + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(0.7, 0.78, 0.95), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(0.7, 0.78, 0.95), transparent: true, opacity: 0.2, ...ADD, depthWrite: false, fog: false }));
     m.renderOrder = 5; m.frustumCulled = false; m.visible = false; scene.add(m); SPW.pools = m; }
 }
 

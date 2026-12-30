@@ -6,6 +6,7 @@ import { COVER_GLSL, rainCoverTick } from '../render/rain-cover.js';
 import { setWet } from '../render/wet.js';
 import { sky, terrainH } from '../world/terrain.js';
 import { groundH } from '../fortress/ground-height.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- the electric storm: the lightning, the arcs, the charged air and the light of the flashes ----------
    storm.js keeps the zone (the circle from the server, the wall, the HUD, the maps); this module is its weather, all
@@ -76,7 +77,7 @@ function ribbon(max, order, core, glow) {
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, 0);
   const m = worldSpace(new THREE.ShaderMaterial({
     uniforms: { uPx: UPX, uGrow: { value: 1 }, uBranch: { value: 1 }, uFlash: { value: 0 }, uCore: { value: new THREE.Color(...core) }, uGlow: { value: new THREE.Color(...glow) } },
-    vertexShader: RIB_VS, fragmentShader: RIB_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: RIB_VS, fragmentShader: RIB_FS, transparent: true, depthWrite: false, ...ADD, side: THREE.DoubleSide,
   }));
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.visible = false; mesh.userData.noProbe = true;
   scene.add(mesh);
@@ -259,7 +260,7 @@ function airCloud(n, verts, vs, fs, uniforms, blend, Ctor) {
   const g = new THREE.BufferGeometry(), seed = new Float32Array(n * verts * 4), pos = new Float32Array(n * verts * 3), end = new Float32Array(n * verts);
   for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random(), Math.random()]; for (let k = 0; k < verts; k++) { seed.set(s, (i * verts + k) * 4); end[i * verts + k] = k; } }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4)); g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-  const m = worldSpace(new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, blending: blend }));
+  const m = worldSpace(new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, ...(blend === THREE.AdditiveBlending ? ADD : { blending: blend }) }));
   const o = new Ctor(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = 22; o.userData.noProbe = true;
   scene.add(o);
   return o;
@@ -272,7 +273,7 @@ function build() {
   const tex = glowTex();
   for (let i = 0; i < BOLT_N; i++) {
     const R = ribbon(560, 23, [5.5, 6.5, 9.0], [0.22, 0.48, 1.7]);
-    const glow = new THREE.Sprite(worldSpace(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+    const glow = new THREE.Sprite(worldSpace(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, transparent: true, depthWrite: false, ...ADD, fog: false })));
     glow.visible = false; glow.renderOrder = 23; glow.frustumCulled = false; glow.userData.noProbe = true; scene.add(glow);
     bolts.push({ R, glow, t: 9, end: 0, grow: 0.06, pt: [], pa: [], I: 0, br: 1, d: 1e4, ground: true, ang: 0, hy: 0, reach: 1, x: 0, z: 0 });
   }
