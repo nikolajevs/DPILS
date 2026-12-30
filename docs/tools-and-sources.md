@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/car-curbs-01a2c8e6` | Реакция машины на заезд и съезд с бордюра | `server/vehicles.mjs`, `src/game/vehicles.js`, `tools/car-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
