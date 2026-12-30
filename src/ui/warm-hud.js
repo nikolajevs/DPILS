@@ -30,14 +30,16 @@ const look = (id, css = '', set = {}, more = null) => () => {
   more?.(c); return c;
 };
 const all = (c, sel, f) => c.querySelectorAll(sel).forEach(f);
-const charge = c => all(c, '.ng-fill', e => { e.style.strokeDashoffset = '20'; });
+// the arcs of the throw half filled. A gradient of a picture that is hidden (the real one) paints nothing: the copy strokes with its own
+const charge = c => { const g = c.querySelector('linearGradient'); if (g) g.id += 'Warm'; all(c, '.ng-fill', e => { e.style.strokeDashoffset = '20'; if (g && !c.dataset.kind) e.style.stroke = `url(#${g.id})`; }); };
 const feedRows = c => all(c, '#mpFeed', e => e.append(...['', 'mine', 'dead', 'sys', 'coin'].map(k => made(k, 'Бой ➜ 🎯 🎁 ⚡'))));
 const chips = c => {
   const svg = '<svg viewBox="0 0 24 24"><path d="M12 3v18M5 8h14"/></svg>';
-  all(c, '#holyPoints', e => e.append(...['', 'owned mine', 'owned rival', 'contest'].map(k => made('holy-chip ' + k, svg + '<b>Храм</b><small class="holy-who">ваш</small><div class="holy-prog"><i style="width:60%"></i></div>'))));
+  all(c, '#holyPoints', e => e.append(...['', 'owned mine', 'owned rival', 'contest'].map(k => made('holy-chip ' + k, svg + '<b>Храм</b><small class="holy-who">ваш</small><div class="holy-prog"><i style="width:41.3%"></i></div>'))));
   all(c, '#holyBuffs', e => e.append(made('holy-buff', svg)));
 };
-const panels = c => { chips(c); all(c, '.siege-side', (e, i) => e.classList.add(i ? 'wait' : 'kbd')); all(c, '#siegeProgFill', e => { e.style.width = '60%'; }); all(c, 'b:empty, small:empty, .drone-note, .siege-note', e => { e.textContent = 'Ивент'; }); };
+const only = id => c => { panels(c); for (const e of [...c.children]) if (e.id !== id) e.remove(); };   // an event has the column to itself as a rule
+const panels = c => { chips(c); all(c, '.siege-side', (e, i) => e.classList.add(i ? 'wait' : 'kbd')); all(c, '#siegeProgFill', e => { e.style.width = '41.3%'; }); all(c, 'b:empty, small:empty, .drone-note, .siege-note', e => { e.textContent = 'Ивент'; }); };
 const tags = () => {
   const box = made(''); box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
   const at = (e, x) => { e.style.transform = `translate(${x}px, 300.5px)`; box.append(e); };
@@ -47,6 +49,19 @@ const tags = () => {
   box.lastChild.previousSibling.style.opacity = '.6'; return box;
 };
 const plain = cls => () => { const e = document.querySelector('.' + cls); if (!e) return null; const c = e.cloneNode(true); for (const x of [c, ...c.querySelectorAll('[hidden]')]) x.hidden = false; c.style.display = cls === 'car-hud' ? 'flex' : 'block'; return c; };
+/* The glow and the shadow of a shape (filter: drop-shadow) are blurred by a program for each width of the blur, and a mark that jumps in
+   grows: every width up to the widest */
+const glows = () => { const box = made('', [0.4, 0.7, 1, 1.5, 2, 2.6, 3.3, 4, 5, 6, 7, 8, 10, 12].map((r, i) => `<i style="position:fixed;left:${60 + 50 * i}px;top:90px;width:${i % 2 ? 9 : 26}px;height:26px;background:#fff;border-radius:3px;filter:drop-shadow(0 0 ${r}px #e22);will-change:transform"></i>`).join('')); return box; };
+// the inventory with a thing in every kind of slot (src/game/inventory.js build)
+let picture = '';   // a small picture of its own, unpacked before it is asked for
+async function drawPicture() { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#9ab'; x.arc(48, 48, 40, 0, 7); x.fill(); picture = c.toDataURL(); const i = new Image(); i.src = picture; await i.decode(); }
+const things = c => all(c, '#mpInvBody', e => {
+  all(c, '#mpInvMe', m => { m.innerHTML = '<b>Игрок</b><span class="inv-hp" data-hp="mid"><span class="inv-hpbar"><i style="width:41.3%"></i></span><b>60</b></span>'; });
+  const pic = `<span class="inv-pic"><img src="${picture}" alt=""></span>`, slot = (cls, kind, more = '') => `<div class="inv-slot ${cls}" data-kind="${kind}"><kbd class="inv-key">1</kbd>${pic}${more}</div>`;
+  const gun = on => slot('inv-w filled ' + on, 'gun', '<b class="inv-hand">в руках</b><span class="inv-w-line"><b class="inv-w-name">АК</b><span class="inv-w-ammo">30</span></span><button class="inv-slot inv-att filled" type="button" tabindex="-1">' + pic + '</button><span class="inv-w-mag"><i style="width:41.3%"></i><i class="rl" style="width:23.7%"></i></span>');
+  e.innerHTML = `<div class="inv-col inv-eq"><section class="inv-sec"><div class="inv-head"><h3>Оружие</h3><small>на игроке</small></div><div class="inv-ws">${gun('on')}${gun('')}</div></section><section class="inv-sec"><div class="inv-belt">${slot('inv-b filled', 'nade', '<b class="inv-cnt">2</b>')}${slot('inv-b empty', 'smoke', '<b class="inv-cnt">0</b>')}</div></section></div>` +
+    `<div class="inv-col inv-bag"><section class="inv-sec"><div class="inv-pack" style="--cols:5">${slot('inv-c filled', 'gun', '<small class="inv-lbl">АК</small>')}${slot('inv-c filled', 'med')}${slot('inv-c', 'x')}${slot('inv-c', 'x')}${slot('inv-c', 'x')}</div><div class="inv-card">${pic}</div></section></div>`;
+});
 const chat = c => all(c, '#mpChatLog', e => e.append(made('line', '<b class="tf">Игрок</b> привет'), made('line team', '<b>Игрок</b> привет')));
 
 /* What is on the screen at once, a set after a set. Half seen through (opacity) whatever flares up and fades: seen through it is
@@ -58,12 +73,16 @@ const LOOKS = [
   [look('nadeUi', '', {}, charge), look('nadeMenu'), look('nadeWarn', 'left:300.5px;top:200.5px;--ang:.7rad', { 'data-edge': '1' }), look('mpHit', '', { class: 'kill' })],
   [look('nadeUi', '', { 'data-full': '1' }, charge), look('nadeMenu', '', { class: 'calm' }), look('mpFlash', 'opacity:.7'), look('mpSupp', 'opacity:.8')],
   [look('nadeUi', '', { 'data-full': '1', 'data-kind': 'smoke' }, charge), look('mpCover', 'opacity:.5'), look('mpDot'), look('mpBreath')],
-  [look('evStack', '', {}, panels), look('mpBanner', '', { class: 'siege' }, c => { c.textContent = 'ШТУРМ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)', { class: 'edge' }), look('cargoPoint', 'transform:translate(700.5px, 300.5px)', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; }))],
-  [look('evStack', '', {}, c => { panels(c); all(c, '#siegeHud', e => e.classList.add('signed')); all(c, '#holyHud, #stormHud, #droneHud', e => e.remove()); }), look('holyPoint', 'transform:translate(500.5px, 300.5px)'), look('holyFlash', 'opacity:.5'), look('siegeFlash', 'opacity:.55;background:radial-gradient(ellipse at center, rgba(120,170,255,.5), rgba(63,127,214,.26) 58%, transparent 82%)')],
+  [look('evStack', '', {}, only('holyHud')), look('mpBanner', '', { class: 'holy' }, c => { c.textContent = 'ЦАРЬ ГОРЫ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)', { class: 'edge' }), look('holyFlash', 'opacity:.5')],
+  [look('evStack', '', {}, c => { only('siegeHud')(c); all(c, '#siegeAltar', e => { e.hidden = true; }); }), look('mpBanner', '', { class: 'siege' }, c => { c.textContent = 'ШТУРМ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)'), look('siegeFlash', 'opacity:.55;background:radial-gradient(ellipse at center, rgba(120,170,255,.5), rgba(63,127,214,.26) 58%, transparent 82%)')],
+  [look('evStack', '', {}, c => { only('siegeHud')(c); c.firstElementChild?.classList.add('signed'); }), look('cargoPoint', 'transform:translate(700.5px, 300.5px)', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; }))],
+  [look('evStack', '', {}, c => { panels(c); all(c, '#holyHud, #siegeHud', e => e.remove()); }), glows],
   [look('stormHurt', '', { class: 'hit' }), look('stormTint'), look('stormFlash', 'opacity:.5'), plain('car-hud'), plain('car-tip')],
   [look('mpScope'), look('mpHud', '', {}, feedRows)],
   [look('mpScope', '', { 'data-ret': 'red' }), look('mpHurt', 'opacity:.6')],
   [look('mpDead', '', {}, c => all(c, '#mpDeadHow', e => { e.innerHTML = '<span>АК</span><span class="hd">в голову</span>'; })), look('mpHud', '', {}, feedRows)],
+  [look('mpInv', 'z-index:8', {}, things), look('mpHurt', 'opacity:.5')],
+  [look('mpBoard', '', {}, c => all(c, '#mpBoardList', e => { e.innerHTML = '<div>Игрок 1</div>'; })), look('mpFlash', 'opacity:.2')],
   [look('mpDead', '', {}, c => all(c, '#mpRespawn', e => { e.disabled = false; })), look('mpCover', 'opacity:.7')],
 ];
 
@@ -75,6 +94,7 @@ async function warmHud(nextFrame) {
   const box = made('mp ffa'); box.setAttribute('aria-hidden', 'true'); box.inert = true; box.style.display = 'contents'; document.body.append(box);   // no box of its own: its children lie among the real ones
   const shown = view.classList.contains('shown'); for (const e of tops) e.style.opacity = VEIL; view.classList.add('shown');
   try {
+    await drawPicture();
     for (const set of LOOKS) {
       box.replaceChildren(...set.map(f => f()).filter(Boolean));
       for (let i = 0; i < FRAMES; i++) await nextFrame();

@@ -229,6 +229,7 @@ async function spikes(code, least) {
 /* What a player does, step by step, and the frames that came late in each: steps ['mark', name], ['wait', ms], ['key', code],
    ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text], ['die'], ['respawn', the number of
    a place or 'rand'] (after 3.3 s on the screen of the dead), ['fell', 1 in the head] (the nearest bot falls to the player),
+   ['move', {x, z, tx, tz}] (from now on he sprints there and back, his head thrown about; {}: only the head; ['move'] stops him),
    ['event', 'holy', 'siege', 'drones', 'cargo' or ''] (the ones that go on are stopped, this one begins). Of a page just loaded it tells what the game gets
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
@@ -240,13 +241,14 @@ async function play(steps, traced) {
     else if (what === 'wait') await page.waitForTimeout(v); else if (what === 'key') await page.keyboard.press(v);
     else if (what === 'down') await page.mouse.down(); else if (what === 'up') await page.mouse.up(); else if (what === 'wheel') await page.mouse.wheel(0, v);
     else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'hold') await page.keyboard.down(v); else if (what === 'release') await page.keyboard.up(v); else if (what === 'car') await car(...v);
+    else if (what === 'move') { if (v?.x != null) await at({ x: v.x, z: v.z, yaw: 0 }); await page.evaluate(PAGE_FN.move, v || null); }
     else if (what === 'die') { const p = me(); game.hurt(p, p, 1000, 0, 10, [p.x, p.y, p.z]); }
     else if (what === 'respawn') { await page.evaluate(v => { const e = document.getElementById('mpRespawnAt'); e.value = String(v); e.dispatchEvent(new Event('change')); }, v ?? 'rand'); await page.waitForTimeout(3300); await page.keyboard.press('Enter'); }
     else if (what === 'event') { for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (v) console.log('event ' + v + ': ' + ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; } })[v]()); }
     else if (what === 'fell') { const p = me(), b = [...game.players.values()].filter(q => q.bot && q.alive).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]; if (b) { b.protectUntil = 0; game.hurt(p, b, 1000, v ? 1 : 0, 0, [p.x, p.y, p.z], [Math.sin(-p.yaw), 0, -Math.cos(p.yaw)], 1); } }
     else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
-  const out = await lateOut(); safe = true; near = 0;
+  await page.evaluate(PAGE_FN.move, null); const out = await lateOut(); safe = true; near = 0;
   if (traced) lastTrace = await browser.stopTracing(); return out;
 }
 const lateOut = () => page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; });

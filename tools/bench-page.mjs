@@ -62,6 +62,21 @@ export async function draws(frames) {
   return { by, rows: rows.slice(0, 50) };
 }
 
+/* Until the next call the player sprints (11 m/s) between (x, z) and (tx, tz) and looks about as in a fight: along the way with a sway, and every
+   1.3 s a flick of 90 to 180° within a fifth of a second. The steps of a player (tools/bench.mjs play) go on meanwhile. Without a
+   place only the head is thrown about, and the keys carry him (a respawn). null: he stops */
+export function move(q) {
+  const C = window.__city, P = C.P, me = window.__move = (window.__move || 0) + 1; if (!q) return;
+  const { x = P.x, z = P.z, tx = x, tz = z - 1, v = 11 } = q, there = q.x != null, len = Math.hypot(tx - x, tz - z), t0 = performance.now(), head = Math.atan2(x - tx, z - tz), turns = [0, 2.2, -1.6, 3.14, 0.4, -2.6, 1.5]; let was = 0, k0 = -1, from = 0;
+  const step = () => {
+    if (window.__move !== me) return; requestAnimationFrame(step); if (C.STATE.mpDead) return;
+    const t = (performance.now() - t0) / 1000, s = t * v % (2 * len), k = (s > len ? 2 * len - s : s) / len, n = Math.floor(t / 1.3), to = turns[n % turns.length];
+    if (n !== k0) { from = was; k0 = n; } const f = Math.min(1, (t - n * 1.3) / 0.2); was = from + (to - from) * f * f * (3 - 2 * f);
+    if (there) { P.x = x + (tx - x) * k; P.z = z + (tz - z) * k; P.y = C.walkLift(P.x, P.z) + 1.7; }
+    P.yaw = head + was + 0.2 * Math.sin(t * 5); P.pitch = 0.08 * Math.sin(t * 3);
+  }; requestAnimationFrame(step);
+}
+
 /* The frames that came late (over 40 ms) from now on, into window.__late: [the step and what lay over the city, the time since the
    frame before, the work of the page's processor in it, the programs so far, the second]. Over the city: «card» the start card,
    «dark» the dark screen of a respawn, «dead» the screen of the dead; nothing of these: the player sees every late frame */
