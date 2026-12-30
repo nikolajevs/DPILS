@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/viestura-tree-c7ba` | Убрать дерево с проезжей части Viestura iela за переходом на Saules iela | `src/landmarks/saules-street.mjs`, `trunks.js`, `tools/viestura-street-test.mjs` |
 
 ## Автономный цикл улучшений
 
