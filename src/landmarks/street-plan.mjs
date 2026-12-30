@@ -14,7 +14,12 @@ function axis(P) {
     }
     return [best[1], best[2]];
   };
-  return { mid, at, along, length: S[S.length - 1] };
+  /* a line given by places [s, d] with those of its own bends between them, so that it does not cut the corners of the street */
+  const way = pts => pts.flatMap(([s, d], i) => {
+    if (!i) return [[s, d]]; const [s0, d0] = pts[i - 1], K = S.filter(k => (k - s0) * (k - s) < 0 && Math.abs(k - s0) > 0.3 && Math.abs(k - s) > 0.3); if (s < s0) K.reverse();
+    return [...K.map(k => [k, d0 + (d - d0) * (k - s0) / (s - s0)]), [s, d]];
+  });
+  return { mid, at, along, way, length: S[S.length - 1] };
 }
 // the points of a line p (flat x, z pairs) with their place on the axis: [x, z, s, d]
 const pieces = (p, along) => { const Q = []; for (let i = 0; i < p.length; i += 2) Q.push([p[i], p[i + 1], ...along(p[i], p[i + 1])]); return Q; };

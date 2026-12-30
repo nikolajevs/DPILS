@@ -18,7 +18,7 @@ const ASPH = -1, BRICK = 1, SLAB = 3, FLAT = 8, FIELD = 9;
 
 /* ---- A ---- the kerbs: [s, the west one, the east one]. South of the square the street is 7–9.9 m wide, on the square four lanes and the
    bay of the buses, north of Parādes iela 7–8 m with the tram beside it */
-const EDGES_A = [[0, -5.4, 4.2], [6, -4, 4.2], [50, -4, 4.2], [60, -4.6, 2.9], [122, -4.6, 2.9], [137, -5.4, 2.4], [165, -5.3, 2.4], [190, -5, 4.6], [236, -5, 4.6], [247, -5.3, 4.6], [336, -5.3, 4.6], [355, -3.4, 3.7], [450, -3.4, 3.7], [463, -3.7, 4.5], [500, -3.7, 4.5], [508, -4.2, 3.6], [662, -4.2, 3.6],
+const EDGES_A = [[0, -4, 4.2], [50, -4, 4.2], [60, -4.6, 2.9], [122, -4.6, 2.9], [137, -5.4, 2.4], [165, -5.3, 2.4], [190, -5, 4.6], [236, -5, 4.6], [247, -5.3, 4.6], [336, -5.3, 4.6], [355, -3.4, 3.7], [450, -3.4, 3.7], [463, -3.7, 4.5], [500, -3.7, 4.5], [508, -4.2, 3.6], [662, -4.2, 3.6],
   [676, -4.4, 3.8], [688, -5, 5.6], [697, -5.2, 6.8], [716, -5.2, 6.8], [721, -5.2, 7.6], [744, -5.2, 7.6], [756, -5.2, 5.2], [770, -5.2, 5], [786, -5, 5.6], [798, -4, 6.3], [812, -3.9, 6.3], [821, -3.9, 3.6], [838, -3.9, 4], [850, -3.9, 4.2], [975, -4.4, 4.2], [983, -4.6, 4.3], [1012, -4.3, 3.4], [1040, -4.4, 3.4], [1064, -5, 3.1], [1084, -4.8, 2.4],
   [1090, -5, 2.3], [1094, -10.7, 2.1], [1130, -10.7, 2.3], [1136, -4.5, 2.5], [1146, -4.1, 2.8], [1157, -3.8, 3.1], [1191, -3.1, 3.8], [1226, -2.8, 4.2], [1239, -2.35, 4.1], [1249, -2.35, 4], [1262, -2.9, 3.95], [1281, -3.1, 3.8], [1304, -2.9, 4.1], [1316, -2.5, 4.3], [1326, -3.2, 4.9], [1334, -5.3, 5.2], [1345.6, -5.3, 5.2]];
 /* The strips of cobbles left between the asphalt and the kerbs in the old part of the street, and the lay-by before the houses 72 and 74
@@ -48,7 +48,7 @@ const WALKS_A = [
    those of the city: theirs goes on from it */
 const CROSS_A = [[0, 9], [55, 7, WEST], [130, 7], [239.5, 8], [264, 7, EAST], [310, 7, WEST], [347, 15], [457, 6.5], [562, 6.5], [613, 7, WEST], [677, 9, WEST]];
 const ct = s => s < 700 ? [s, -4.75 - (s > 135 && s < 340 ? 0.95 : 0) - (s >= 60 && s < 128 ? 0.4 : 0), 1] : [s, -4.75, 1];
-const LAMPS_A = [...[26, 64, 96, 157, 193, 226, 285, 328, 388, 420, 480, 514, 587, 620, 654].map(ct), [706, -5.9, 1], [734, -5.9, 1], [757, -5.9, 1], [712, 9, -1], [748, 8.6, -1],
+const LAMPS_A = [...[26, 64, 96, 157, 193, 226, 285, 328, 388, 420, 480, 514, 587, 620, 654].map(ct), [706, -5.9, 1], [738.5, -5.9, 1], [757, -5.9, 1], [712, 9, -1], [748, 8.6, -1],
   ...[801, 824, 849, 874, 901, 921, 944, 966].map(s => [s, s < 940 ? -4.6 : -4.75, 1]), [1029, -5, 1], [1053, -5.4, 1], [1086, -5.6, 1], [1139, -5.1, 1], [1171, -4.1, 1], [1203, -3.7, 1], [1233, -3.1, 1], [1265, -3.4, 1], [1301, -3.5, 1], [1323, -3.5, 1]];
 const CT_A = street(A, { edges: EDGES_A, walks: WALKS_A, strips: [...COBBLES, LAYBY], cross: CROSS_A, lamps: LAMPS_A });
 
@@ -97,14 +97,15 @@ function ctWalk(l) {
 }
 /* What is paved besides, level with the ground, the carriageways over it: [axis, the points (s, d), half the width, the pattern, the
    colour]: the crossings of the track in red and light bands, the walk to the stop, the round of red pavers behind the shelters of the
-   square, the lay-by and the bed of stones before the shops on the north side */
+   square, the lay-by, the bed of stones before the shops on the north side */
 const PATHS = [[A, [[1214, 4.1], [1214, 8.2]], 1.9, BRICK, RED], [A, [[1295.5, 3.9], [1295.5, 8.2]], 2.4, BRICK, RED], [A, [[1159.3, -9.6], [1159.3, -5.4]], 1.3, FLAT, ASPHALT], [A, [[723.5, 11.2], [723.5, 19.5]], 9.5, BRICK, RED], [A, [[877.5, 4.4], [877.5, 8.5]], 1.4, BRICK, GREY],
-  [A, [[999, 3], [999, 10.4]], 1.1, FLAT, DARK],   // between the two carriageways of Kandavas iela, where the arms of the crossing leave a gap
+  [A, [[999, 3], [999, 10.4]], 1.1, FLAT, DARK], [A, [[2, -4.3], [5.4, -2.9]], 0.9, FLAT, DARK],   // between the two carriageways of Kandavas iela and at the corner of 18. novembra iela, where the arms of the crossing leave a gap
  
+  [A, [[485.1, -7.4], [485.1, -34]], 4.6, BRICK, GREY],   // the yard behind the arcade
   [B, [[122, 4], [150, 4]], 0.95, FIELD, STONE], [B, [[121, 6.6], [153, 6.4]], 1.7, BRICK, LIGHT], [B, [[118, 9.8], [154, 9.6]], 1.6, BRICK, GREY], [B, [[36, 10.9], [58, 10.6]], 1.8, BRICK, GREY]];
 // and the strips inside the kerbs, each as wide as the asphalt leaves it
-const inside = (X, T, [g, a, b, w], lay, col) => { const S = [a, ...(X === A ? EDGES_A : EDGES_B).map(e => e[0]).filter(s => s > a + 1 && s < b - 1), b]; return [X, S.map(s => [s, T.kerbAt(g, s) - g * w / 2]), w / 2 + 0.05, lay, col]; };
-const ctPaths = () => [...PATHS, ...COBBLES.map(c => inside(A, CT_A, c, FIELD, STONE)), inside(A, CT_A, LAYBY, BRICK, LIGHT), inside(B, CT_B, BAY, FIELD, STONE)].map(([X, pts, hw, lay, col]) => ({ cls: 6, pts: pts.flatMap(([s, d]) => X.at(s, d)), hw, lay, col }));
+const inside = (X, T, [g, a, b, w], lay, col) => { const S = [a, ...(X === A ? EDGES_A : EDGES_B).map(e => e[0]).filter(s => s > a + 1 && s < b - 1), b]; return [X, S.map(s => [s, T.kerbAt(g, s) - g * w / 2]), w / 2 + 0.15, lay, col]; };
+const ctPaths = () => [...PATHS, ...COBBLES.map(c => inside(A, CT_A, c, FIELD, STONE)), inside(A, CT_A, LAYBY, BRICK, LIGHT), inside(B, CT_B, BAY, FIELD, STONE)].map(([X, pts, hw, lay, col]) => ({ cls: 6, pts: X.way(pts).flatMap(([s, d]) => X.at(s, d)), hw, lay, col }));
 
 // the zebras that no footway of the map gives: by Raiņa iela, by Rīgas iela, before Sporta iela
 const CROSSINGS = [[A, 129.3, -7.6], [A, 129.3, 7.6], [A, 135.8, -1.3], [A, 669, -0.2], [A, 686, 0.2], [A, 677, -8.2], [A, 1295.5, 0.6]].map(([X, s, d]) => [...X.at(s, d), true]);
@@ -114,7 +115,7 @@ const middle = (X, T, a, b) => [a, ...(X === A ? EDGES_A : EDGES_B).map(e => e[0
 const STROKES = [[A, [[701, -1.75], [757, -1.75]], 0.06, [3, 3]], [A, [[692, 1.5], [757, 1.6]], 0.06], [A, [[692, 1.8], [757, 1.9]], 0.06], [A, [[713, 5.05], [752, 5.05]], 0.06, [1, 1]], [A, [[694, 5.05], [711, 5.05]], 0.06], ...[696, 699, 702, 705, 708].map(s => [A, [[s, 5.2], [s + 1.4, 6.6]], 0.12]),
   [A, middle(A, CT_A, 802, 973), 0.06, [3, 6]], [A, middle(A, CT_A, 1022, 1064), 0.06, [3, 3]], [A, middle(A, CT_A, 1088, 1291), 0.06, [3, 6]], [A, middle(A, CT_A, 1300, 1334), 0.06], ...[1094, 1136].map((s, i) => [A, [[s, -4.9], [i ? 1130 : 1100, -4.9]], 0.06, [1, 1]]), [A, [[1100, -4.9], [1130, -4.9]], 0.06, [1, 1]],
   [B, middle(B, CT_B, 45, 136), 0.06], [B, [[63, 3.6], [112, 3.5]], 0.06, [1, 1]], [B, [[286, 0.4], [328, 0.1]], 0.06], [B, [[296, -1.6], [326, -0.1]], 0.06], [B, [[362, 0], [440, 0.4]], 0.06, [3, 6]], [B, [[446, 0.5], [540, 0.6]], 0.06], [B, [[572, 0], [640, -0.3]], 0.06, [3, 6]]];
-const ctStrokes = () => STROKES.map(([X, pts, hw, dash]) => ({ p: pts.flatMap(([s, d]) => X.at(s, d)), hw, dash }));
+const ctStrokes = () => STROKES.map(([X, pts, hw, dash]) => ({ p: X.way(pts).flatMap(([s, d]) => X.at(s, d)), hw, dash }));
 
 /* The trees at the kerbs: KERBSIDE in the pavers, each in a square of earth, but for those in the strips of cobbles, which stand
    among the stones by the kerb; ROW in the grass behind it. Where and how high as the
@@ -148,12 +149,18 @@ const BENCHES = [[A, 251, 5.9, -1], [A, 831, 10.4, -1], [A, 841, 11, -1], [A, 84
 /* The yellow pavers with ribs for the feet of the blind along the platform and before the stops: [from s, to s, from d, to d] on A */
 const TACTILE = [[818.2, 826, 6.95, 7.35, 7.3, 7.7], [826, 839, 7.3, 7.7, 8, 8.4], [839, 857.8, 8, 8.4, 8.1, 8.5], [818, 818.6, 7.4, 11, 7.4, 11], [823, 823.6, 7.6, 11, 7.6, 11], [854, 854.6, 8.5, 11.8, 8.5, 11.8], [857.4, 858, 8.5, 11.8, 8.5, 11.8], [1018, 1036, 5, 5.4, 4.45, 4.85], [1158.4, 1175.6, -4.55, -4.15, -4.2, -3.8]];
 /* Where the shelters of the stops stand, in place of what the rule of src/transit/stops.js gives: the stop of the feed (x, z) and the
-   places: the three on the square, the one before Sporta iela */
-const STOPS = [{ stop: A.at(713.7, 5.1), at: [[706, 10.3], [722.5, 10.7], [729, 10.7]].map(q => A.at(...q)) }, { stop: A.at(1220.6, -5), at: [A.at(1163.6, -5.6)] }];
+   places: the three on the square, the one before Sporta iela, the one by the bay behind it */
+const STOPS = [{ stop: A.at(713.7, 5.1), at: [[706, 10.3], [722.5, 10.7], [729, 10.7]].map(q => A.at(...q)) }, { stop: A.at(1220.6, -5), at: [A.at(1163.6, -5.6)] }, { stop: [-1681.7, 582.4], at: [B.at(84, 8.5)] }];
+
+/* The arcade between the gymnasium at 33 and the house 35, open to the yard: the line of its face from house to house (s, d) on A, how many
+   arches, half of a pier along it, how thick it is and how high */
+const ARCADE = { a: [480.3, -6.7], b: [489.8, -7.75], n: 3, pier: 0.42, deep: 0.6, h: 4.9 };
+// its piers: from (ax, az) to (bx, bz) along the middle of the wall
+function arcadePiers() { const { a, b, n, pier, deep } = ARCADE, L = Math.hypot(b[0] - a[0], b[1] - a[1]); return Array.from({ length: n + 1 }, (_, i) => { const c = Math.max(pier, Math.min(L - pier, i * L / n)), q = [c - pier + 0.3, c + pier - 0.3].map(v => A.at(a[0] + (b[0] - a[0]) * v / L, a[1] + (b[1] - a[1]) * v / L - deep / 2)); return [...q[0], ...q[1]]; }); }
 
 // what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
-const ctSolids = () => [...CABINETS.map(([X, s, d, w, h]) => [X, s, d, w, 0.24, h]), ...BINS.map(([X, s, d]) => [X, s, d, 0.05, 0.26, 0.63])].map(([X, s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...X.at(s - k, d), ...X.at(s + k, d), half, h]; });
-// the lamps of the streets that cross it do not stand on its carriageway
-const ctNoLamp = (x, z) => near(x, z) && [[A, CT_A, 6], [B, CT_B, 40]].some(([X, T, a]) => { const [s, d] = X.along(x, z); return s > a && s < X.length - (X === B ? 62 : 4) && d > T.kerbAt(-1, s) - 0.4 && d < T.kerbAt(1, s) + 0.4; });
+const ctSolids = () => [...CABINETS.map(([X, s, d, w, h]) => [X, s, d, w, 0.24, h]), ...BINS.map(([X, s, d]) => [X, s, d, 0.05, 0.26, 0.63])].map(([X, s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...X.at(s - k, d), ...X.at(s + k, d), half, h]; }).concat(arcadePiers().map(q => [...q, ARCADE.deep / 2, ARCADE.h]));
+// the lamps of the streets that cross it do not stand on its carriageway, nor one in the narrow walk of Lāčplēša iela behind the corner
+const ctNoLamp = (x, z) => near(x, z) && (Math.hypot(x + 1209.8, z - 1374.8) < 1 || [[A, CT_A, 6], [B, CT_B, 40]].some(([X, T, a]) => { const [s, d] = X.along(x, z); return s > a && s < X.length - (X === B ? 62 : 4) && d > T.kerbAt(-1, s) - 0.4 && d < T.kerbAt(1, s) + 0.4; }));
 
-export { A, B, BENCHES, BINS, CABINETS, COBBLES, CROSSINGS, CROSS_A, CT_A, CT_B, CT_TREES, EDGES_A, EDGES_B, FEET, LAYBY, PIT, PITS, PIT_AT, ROADS, SIGNS, STOPS, STROKES, TACTILE, WALKS_A, WALKS_B, ctNoLamp, ctPaths, ctPit, ctSolids, ctStrokes, ctWalk, midOf };
+export { A, ARCADE, B, BENCHES, BINS, CABINETS, COBBLES, CROSSINGS, CROSS_A, CT_A, CT_B, CT_TREES, EDGES_A, EDGES_B, FEET, LAYBY, PIT, PITS, PIT_AT, ROADS, SIGNS, STOPS, STROKES, TACTILE, WALKS_A, WALKS_B, ctNoLamp, ctPaths, ctPit, ctSolids, ctStrokes, ctWalk, midOf };

@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/project-thread-vwbpsi` | Cietokšņa iela по фото | `src/landmarks/cietoksna*`, `street-plan.mjs`, `street-patches.js`, `streets.js`, `street-tags.js` |
 
 ## Автономный цикл улучшений
 

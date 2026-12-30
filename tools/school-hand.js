@@ -63,7 +63,7 @@ RUNS.push(['bars', 2.2, [-1628.4, 1645.2, -1565.1, 1607], DARK, ['block', '#9b97
    walls of rubble before the houses that stand back, the low wall with bars by the gymnasium; past Parādes iela the frames of tube between
    the track and the shops, past Kandavas iela the railings along the track, the walls that hold the lawns by the walk on the other side;
    frames beside the footway before and behind the bridge */
-RUNS.push(['pickets', 1.5, [-1037.6, 1649.6, -1045.7, 1636.4], '#6b5a49', BRICK], ['stone', 0.9, [-1036.1, 1622.2, -1058.7, 1585.6], '#9a9284'], ['stone', 0.5, [-1110.5, 1528.5, -1127.5, 1501.4], '#9a9284'], ['stone', 0.5, [-1153.9, 1427.2, -1166.1, 1407.1], '#a39b8c'],
+RUNS.push(['pickets', 1.5, [-1037.6, 1649.6, -1045.7, 1636.4], '#6b5a49', BRICK], ['stone', 0.9, [-1036.1, 1622.2, -1058.7, 1585.6], '#9a9284'], ['stone', 0.5, [-1110.5, 1528.5, -1123.5, 1507.8], '#9a9284'], ['stone', 0.5, [-1153.9, 1427.2, -1166.1, 1407.1], '#a39b8c'],
   ...[[-1205.2, 1342.6, -1208.3, 1337.4], [-1210.6, 1333.6, -1215.9, 1324.7]].map(p => ['bars', 1.8, p, DARK, CREAM_PIER, [0.7, 'plaster', '#cfc6b0']]),
   ...[[-1399.9, 1022.3, -1406.5, 1011.1], [-1481.4, 884.6, -1490.9, 870, -1502.7, 849, -1514.4, 828], [-1525.4, 808.5, -1545.5, 773.9, -1560.9, 748.1], [-1603.6, 675, -1616.6, 651.9], [-1633.8, 651.4, -1637, 640, -1639.4, 633.4, -1642.3, 628.7]].map(p => ['bars', 1.1, p, '#2f4143']),
   ...[[-1409.1, 1006.8, -1457.4, 925], [-1909.9, 472, -1923.7, 467.5, -1950.7, 463.9], [-1967.7, 462.3, -2007.4, 456.5]].map(p => ['frame', 0.9, p, GREY]),
