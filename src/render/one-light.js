@@ -12,8 +12,8 @@ import * as THREE from 'three';
    those who add their own to them (lamp-shadows.js sunMoving, wall-grain.js, grass.js, tree-material.js).
    Only where the lamps are those of the city: any point lights without shadows and one sun. The lobby and the pictures
    of the inventory have others, and are lit as before. A computer keeps the unrolled loops.
-   src: the chunk of three, once lamp-shadows.js has added its line to the sun; last: one more turn of the loop after the
-   sun, which sets directLight or passes on (continue). A program that is lit so has ONE_LIGHT defined. */
+   src: the chunk of three, once lamp-shadows.js has added its line to the sun; last: the two turns of the loop after the
+   sun (the car, the flashlight), which set directLight or pass on (continue). A program that is lit so has ONE_LIGHT defined. */
 const LOOP = /#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_SUN_LIGHTS; i \+\+ \) \{([\s\S]*?)RE_Direct\( directLight[^;]*;\s*\}\s*#pragma unroll_loop_end/;
 function oneLight(src, last) {
   const from = src.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )'), upto = src.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), old = src.slice(from, upto), sun = LOOP.exec(old);
@@ -25,7 +25,7 @@ function oneLight(src, last) {
 	#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0
 	SunLightShadow sunLightShadow;
 	#endif
-	for ( int turn = 0; turn < NUM_POINT_LIGHTS + 2; turn ++ ) {
+	for ( int turn = 0; turn < NUM_POINT_LIGHTS + 3; turn ++ ) {
 		if ( turn < NUM_POINT_LIGHTS ) {
 			pointLight = pointLights[ turn ];
 			getPointLightInfo( pointLight, geometryPosition, directLight );

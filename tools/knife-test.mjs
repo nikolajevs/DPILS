@@ -1,0 +1,107 @@
+/* The knife (server/melee.mjs) and the flashlight's flag, no browser needed: node tools/knife-test.mjs (npm test runs it).
+   1. the blows: the damage, the reach, the pace, the back, the wall, the teammate, the car; one body a blow;
+   2. the lag: he is struck where the attacker's page drew him;
+   3. the gun and the knife: no shot right after a blow, the knife breaks a reload off;
+   4. the flags of the hands in the snapshot; a bot notices a lit man in the dark sooner. */
+import { F_KNIFE, F_LIGHT, KNIFE, WEAPONS, W_KNIFE, knifeOf } from '../server/combat.mjs';
+import { createGame } from '../server/game.mjs';
+import { makePhysics } from '../server/physics.mjs';
+
+let fail = 0;
+const ok = (c, name, extra = '') => { console.log((c ? '  ok   ' : '  FAIL ') + name + (c || extra === '' ? '' : ' — ' + extra)); if (!c) fail++; };
+const flat = (buildingAt = () => null) => ({ ...makePhysics(buildingAt, () => 0, null), ground: () => 0, buildingAt, walkable: (x, z) => !buildingAt(x, z) });
+let clock = 1e6;
+const teams = { me: 'DVN', mate: 'DVN' };
+function fight(opts, run) {
+  const g = createGame({ world: flat(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'knife', accounts: { byKey: k => (k ? { name: k } : null) }, clans: n => (teams[n] ? { id: teams[n], tag: teams[n], name: teams[n] } : null), ...opts });
+  const enter = (key, x, z, yaw = 0) => {
+    const msgs = [], c = { msgs, send: m => msgs.push(JSON.parse(m)), close() {}, all: t => msgs.filter(m => m.t === t) }, h = g.attach(c); let seq = 0;
+    c.p = h.player; c.msg = m => h.message(JSON.stringify(opts.dac ? { seq: ++seq, ...m } : m)); c.at = { x, y: 1.7, z, yaw, pitch: 0, w: 0 };
+    c.state = m => { Object.assign(c.at, m); c.msg({ t: 'state', ...c.at }); };
+    c.msg({ t: 'join', dac: 1, key, name: key, x, z, yaw }); clock += 3000; c.state(); return c;
+  };
+  try { return run(enter, g); } finally { g.stop(); }
+}
+const F = [0, 0, -1], calm = (...cs) => { clock += 1500; for (const c of cs) if (c.p.alive) c.state(); clock += 400; };   // the rewound poses settle
+const blow = (a, k, aim = F, more = {}) => { const n = a.all('hit').length; a.msg({ t: 'knife', k: k ? 1 : 0, aim, ...more }); return a.all('hit').slice(n); };
+
+for (const dac of [false, true]) {
+  console.log(dac ? 'with the anticheat:' : 'the blows:');
+  fight({ dac }, enter => {
+    const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI);   // face to face
+    calm(a, b);
+    let h = blow(a, false);
+    ok(h.length === 1 && h[0].dmg === KNIFE.slash.dmg && !h[0].head && b.p.hp === 100 - KNIFE.slash.dmg, `a slash takes ${KNIFE.slash.dmg}, in the face no more`, JSON.stringify(h));
+    ok(a.all('knife').at(-1)?.v === b.p.id && b.all('hurt').at(-1)?.knife === 1, 'the pages hear of the blow and of the wound');
+    ok(!blow(a, false).length, 'no second blow at once');
+    clock += KNIFE.slash.gapMs; h = blow(a, false);
+    ok(h.length === 1 && b.p.hp === 100 - 2 * KNIFE.slash.dmg, 'the next one after the pause of the arm', b.p.hp);
+    clock += KNIFE.slash.gapMs; h = blow(a, false);
+    const k = b.all('kill').at(-1); ok(h[0]?.kill && k.w === W_KNIFE && k.killer === a.p.id && a.p.kills === 1, 'the third kills: the kill feed says the knife', JSON.stringify(k));
+  });
+  fight({ dac }, enter => {
+    const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b);
+    ok(blow(a, true)[0]?.dmg === KNIFE.stab.dmg && b.p.alive, `a stab takes ${KNIFE.stab.dmg}`);
+    clock += KNIFE.slash.gapMs; ok(!blow(a, true).length, 'and the arm is slower after it');
+    clock += KNIFE.stab.gapMs; ok(blow(a, false)[0]?.kill, 'a stab and a slash kill');
+  });
+  fight({ dac }, enter => {
+    const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, 0.6); calm(a, b);
+    ok(blow(a, false)[0]?.kill && !b.p.alive, 'a slash into the back kills');
+  });
+  fight({ dac }, enter => {
+    const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI / 2); calm(a, b);
+    ok(blow(a, false)[0]?.dmg === KNIFE.slash.dmg && b.p.alive, 'from the side it does not');
+  });
+}
+console.log('what it reaches:');
+fight({}, enter => {
+  const a = enter('me', 0, 0), b = enter('foe', 0, -2.6, Math.PI); calm(a, b);
+  ok(!blow(a, false).length, 'nobody at 2.6 m'); clock += 1000; b.state({ z: -1.9 }); calm(a, b); ok(blow(a, false).length === 1, 'at 1.9 m he is reached');
+  b.state({ x: 0.75, z: -1.2 }); calm(a, b); ok(blow(a, false).length === 1, 'a slash sweeps aside'); b.p.hp = 100; clock += 1500; ok(!blow(a, true).length, 'a stab goes straight');
+  b.state({ x: 0, z: -1.2, y: 1.1, h: 1.1 }); calm(a, b); clock += 1500; ok(blow(a, true).length === 1, 'who has crouched is struck without looking down'); b.p.hp = 100;
+  b.state({ y: 1.7, h: 1.7, z: 1.2 }); calm(a, b); ok(!blow(a, false).length, 'nobody behind the own back');
+  ok(!blow(a, false, [0, 0, 'x']).length && !blow(a, false, null).length, 'nonsense strikes nobody');
+});
+fight({}, enter => {
+  const a = enter('me', 0, 0), m = enter('mate', 0, -0.9), b = enter('foe', 0.35, -1.5, Math.PI); calm(a, m, b);
+  const h = blow(a, false); ok(h.length === 1 && h[0].id === b.p.id && m.p.hp === 100, 'the teammate is spared', JSON.stringify(h));
+  const c = enter('foe2', -0.3, -1.2, Math.PI); calm(a, m, b, c); const n = a.all('hit').length; blow(a, false); ok(a.all('hit').length === n + 1, 'one body a blow');
+});
+fight({ world: flat((x, z) => (Math.abs(x) < 3 && z < -0.7 && z > -0.95 ? { top: 3 } : null)) }, enter => {
+  const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b); ok(!blow(a, false).length && !blow(a, true).length && b.p.hp === 100, 'not through a wall');
+  { const k = a.all('knife').at(-1); ok(!k.v && k.at?.length === 3 && Math.abs(k.at[2]) < 1.3 && k.bd?.length === 3, 'the pages hear where the wall stopped the blade', JSON.stringify(k)); }
+});
+fight({}, (enter, g) => {
+  const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b);
+  b.p.ride = { id: 77, kind: 'car_e39', x: 0, z: -1.3, y: 0, yaw: 0, pitch: 0, roll: 0, v: 0, driver: 0, riders: [b.p.id] }; ok(!blow(a, false).length, 'not into a closed car'); b.p.ride = null;
+});
+console.log('the lag:');
+fight({}, enter => {
+  const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b); const seen = clock; b.p.shown.length = 0; b.p.shown.push([seen - 100, 0, 1.7, -1.3, 1.7, Math.PI, 0], [seen, 0, 1.7, -1.3, 1.7, Math.PI, 0], [seen + 60, 0, 1.7, -3.4, 1.7, Math.PI, 0]);
+  a.p.rtt = 100; clock += 60; b.state({ z: -3.4 }); clock += 60; ok(blow(a, false, F, { at: seen }).length === 1, 'he is struck where he was drawn');
+  clock += 1500; ok(!blow(a, false, F, { at: clock }).length, 'not where he was long ago');
+});
+console.log('the gun and the knife:');
+fight({}, enter => {
+  const a = enter('me', 0, 0), b = enter('foe', 0, -30, Math.PI); calm(a, b); const mag = a.p.mag[0], shoot = () => a.msg({ t: 'shoot', w: 0, rays: [F], aim: F });
+  blow(a, false); shoot(); ok(a.p.mag[0] === mag, 'no shot in the same moment as a blow'); clock += KNIFE.lockMs + 10; shoot(); ok(a.p.mag[0] === mag - 1, 'then the gun fires');
+  a.msg({ t: 'reload', w: 0 }); ok(a.p.reloadDone > clock, 'a reload runs'); a.state({ f: F_KNIFE }); ok(!a.p.reloadDone, 'the knife in the hand breaks it off'); clock += WEAPONS[0].gapMs + 5000; a.state({ f: 0 }); ok(a.p.mag[0] === mag - 1, 'and no rounds came of it');
+  ok(a.p.flags === 0 && (a.state({ f: 255 }), a.p.flags === 15 && knifeOf(a.p.flags) === 3) && (a.state({ f: 8 | F_LIGHT }), a.p.flags === F_LIGHT && knifeOf(a.p.flags) === -1) && (a.state({ f: 'x' }), a.p.flags === 0), 'only the known flags are taken');
+});
+console.log('the flags:');
+await new Promise(done => {
+  const g = createGame({ world: flat(), area: { cx: 0, cz: 0 }, name: 'flags' }), msgs = [[], []], hs = msgs.map(l => g.attach({ send: m => l.push(JSON.parse(m)), close() {} })), say = (i, m) => hs[i].message(JSON.stringify(m));
+  say(0, { t: 'join', name: 'a', x: 0, z: 0, yaw: 0 }); say(1, { t: 'join', name: 'b', x: 3, z: 0, yaw: 0 });
+  say(0, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, w: 0, f: F_LIGHT }); say(1, { t: 'state', x: 3, y: 1.7, z: 0, yaw: 0, pitch: 0, w: 0 });
+  setTimeout(() => { const s = msgs[1].filter(m => m.t === 'snap').at(-1), row = i => s?.p.find(r => r[0] === hs[i].player.id); ok(row(0)?.[8] === F_LIGHT && row(1)?.length === 8, 'the snapshot tells of the light; who has neither costs nothing more', JSON.stringify(s?.p)); g.stop(); done(); }, 300);
+});
+{
+  // a bot twenty-five metres off, a man standing still in the dark at the edge of its sight: how long until it is sure of him
+  const time = f => { let sum = 0; for (let n = 0; n < 12; n++) fight({ light: 0.45 }, (enter, g) => {
+    const a = enter('me', 0, 0); g.addBot?.('bot'); g.addBot?.('bot'); const bot = [...g.players.values()].find(p => p.bot); if (!bot) { sum = NaN; return; }
+    for (const p of [...g.players.values()]) if (p.bot && p !== bot) g.players.delete(p.id);
+    let t = 0; for (; t < 20 && !bot.bot.target; t += 0.05) { clock += 50; a.state({ f }); Object.assign(bot, { x: 12, z: -26, y: 1.7, yaw: Math.PI - 0.5, pitch: 0 }); bot.bot.goal = null; g.stepBots(0.05); } sum += t; }); return sum / 12; };
+  const dark = time(0), lit = time(F_LIGHT); ok(lit < dark * 0.75, `a bot notices a lit man in the dark sooner: ${lit.toFixed(1)} s against ${dark.toFixed(1)}`, `${lit} ${dark}`);
+}
+process.exit(fail ? 1 : 0);

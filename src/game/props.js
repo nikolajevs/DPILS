@@ -7,7 +7,7 @@ import { onePass, worldSpace } from '../render/world-space.js';
 import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 
-const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', mro: 'models/item_mro.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb', drone: 'models/drone.glb' };   // drone: the FPV kamikaze of the «Горячие небеса» raid (src/game/drones.js)
+const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', mro: 'models/item_mro.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb', drone: 'models/drone.glb', knife0: 'models/item_knife0.glb', knife1: 'models/item_knife1.glb', knife2: 'models/item_knife2.glb', knife3: 'models/item_knife3.glb' };   // drone: the FPV kamikaze of the «Горячие небеса» raid (src/game/drones.js)
 const templates = {};
 const waiters = [];
 let left = Object.keys(FILES).length;

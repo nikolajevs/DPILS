@@ -591,6 +591,16 @@ function kitSound(ctx, out, kind) {
       touch('metal', 0.051, 1.25, 4400, 0.121); break;
     case 'bag': cloth(0.24, 0.32, -0.23, 2350); touch('metal', 0.081, 1.16, 3200, 0.018, -0.22);
       touch('soft', 0.14, 0.86, 830, 0.245, -0.1); break;
+    case 'knifeOut':   // the snap of the sheath, the steel sliding out of it
+      cloth(0.12, 0.13, 0.2, 1300); touch('soft', 0.09, 1.3, 2100, 0, 0.2, 0.06);
+      whoosh(ctx, out, { vol: 0.1, dur: 0.17, from: 3600, to: 7400, q: 5, delay: 0.03, pan: 0.2, peak: 0.75 });
+      touch('metal', 0.075, 2.3, 11000, 0.17, 0.18, 0.12); break;
+    case 'knifeIn':
+      whoosh(ctx, out, { vol: 0.07, dur: 0.12, from: 6400, to: 3000, q: 5, pan: 0.2, peak: 0.3 });
+      touch('soft', 0.12, 1.1, 1500, 0.11, 0.2, 0.08); cloth(0.1, 0.12, 0.2, 1100, 0.08); break;
+    case 'torch':   // the rubber button of the flashlight
+      pl(ctx, out, actBuf(ctx, 'dry'), { vol: 0.12, rate: 1.7, lp: 6200, pan: -0.12, cut: 0.03 });
+      pl(ctx, out, actBuf(ctx, 'dry'), { vol: 0.07, rate: 1.35, lp: 4200, pan: -0.12, cut: 0.03, delay: 0.055 }); break;
     case 'med':   // tear the wrapper and press the dressing
       cloth(0.27, 0.19, -0.21, 3200); cloth(0.21, 0.29, 0.1, 1740, 0.126);
       touch('soft', 0.13, 1.03, 1250, 0.214, 0.08); break;
@@ -870,6 +880,20 @@ function noise(ctx) {
 function glassSound(ctx, out, kind, vol = 1, d = 0, pan = 0, occ = 0) {
   const n = GLASS_N.get(kind);
   return !!n && snd(ctx, out, 'glass-' + kind + '-' + Math.floor(Math.random() * n), { vol, pan, send: 0.23, lp: shadow(lpFor(d), 610, occ), delay: d / 340, rate: 0.88 + Math.random() * 0.26 });
+}
+// air cut by something quick: noise in a narrow band that slides from one pitch to the other, loudest at `peak` of its length
+function whoosh(ctx, out, { vol, dur, from, to, q = 1.6, delay = 0, pan = 0, peak = 0.45 }) {
+  const s = src(ctx, noise(ctx)), t = ctx.currentTime + delay, f = biquad(ctx, 'bandpass', from, 0, q), g = ctx.createGain(), p = ctx.createStereoPanner(); s.loop = true;
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + dur * peak); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  p.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(f); f.connect(g); g.connect(p); p.connect(out); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+// the knife: 'slash' and 'stab' — the swing through the air; 'flesh' — the blade in a body
+function swingSound(ctx, out, kind, vol = 1, d = 0, pan = 0) {
+  const k = 0.93 + Math.random() * 0.14, v = vol / (1 + d * 0.12);
+  if (kind === 'slash') { whoosh(ctx, out, { vol: 0.62 * v, dur: 0.2 * k, from: 700 * k, to: 2300 * k, pan, peak: 0.5 }); whoosh(ctx, out, { vol: 0.16 * v, dur: 0.14, from: 3200, to: 6800 * k, q: 3, delay: 0.035, pan, peak: 0.5 }); }
+  else if (kind === 'stab') { whoosh(ctx, out, { vol: 0.5 * v, dur: 0.26 * k, from: 420 * k, to: 1500 * k, pan, peak: 0.68 }); whoosh(ctx, out, { vol: 0.1 * v, dur: 0.12, from: 2600, to: 5200 * k, q: 3, delay: 0.12, pan, peak: 0.6 }); }
+  else { whoosh(ctx, out, { vol: 0.55 * v, dur: 0.13 * k, from: 2600 * k, to: 520, q: 1.1, delay: d / 340, pan, peak: 0.12 }); snd(ctx, out, pick(FAM['debris-soft']), { vol: 0.5 * v, rate: 0.72 * k, lp: 1500, pan, delay: d / 340 }); }
 }
 function noisePlay(ctx, out, o) {
   const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true;
@@ -1249,4 +1273,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, soundsSoon, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, soundsSoon, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, swingSound, thunderSound };

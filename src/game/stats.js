@@ -1,5 +1,5 @@
 import { $ } from '../core/env.js';
-import { WEAPONS, W_NADE, W_FIRE, W_CAR, W_CRASH } from '../../server/combat.mjs';
+import { WEAPONS, W_NADE, W_FIRE, W_CAR, W_CRASH, W_KNIFE } from '../../server/combat.mjs';
 import { setPic } from './inventory.js';
 import { onPic } from './inv-icons.js';
 import { keys } from './player.js';
@@ -17,7 +17,7 @@ window.addEventListener('pagehide', save); window.addEventListener('beforeunload
 
 function record(T, type, d) {
   if (type === 'shot') T.shots++;
-  else if (type === 'hit') { T.hits++; T.dmg += d.dmg || 0; }
+  else if (type === 'hit') { if (!d.knife) T.hits++; T.dmg += d.dmg || 0; }
   else if (type === 'kill') {
     T.kills++; if (d.head) T.heads++;
     T.by[d.w] = (T.by[d.w] || 0) + 1;
@@ -62,6 +62,7 @@ const weapons = [
   ...WEAPONS.map((w, id) => ({ id, name: w.name, key: 'g' + id })),
   { id: W_NADE, name: 'Граната', key: 'nade' },
   { id: W_FIRE, name: 'Напалм', key: 'napalm' },
+  { id: W_KNIFE, name: 'Нож', key: 'knife' },
   { id: W_CAR, name: 'Наезд', key: '' },
   { id: W_CRASH, name: 'Таран', key: '' },
 ];

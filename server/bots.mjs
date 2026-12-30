@@ -16,7 +16,7 @@
    fire ladder (ladders.js at the root) onto a flat roof, holds its edge crouched
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
-import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, MUSKET, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { AMMO_BOX, FALL, F_LIGHT, GL, HIT, HOLY, INV, MUSKET, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 import { GUARD } from './garrison.mjs';
 import { byRound } from './gunplay.mjs';
 import { CAR_SPEC, carVel } from './vehicles.mjs';
@@ -963,17 +963,17 @@ export function createBrain(g) {
         if (q.id === b.target && aw < 1) aw = 1;   // a target in hand (a fight already on) is known
         const marked = q.markUntil > now;   // the cargo carrier is marked for everyone: the position is known even through walls
         if (marked && dh < L.sight * 1.8) markedAt = { id: q.id, x: q.x, y: q.y, z: q.z, at: now };
-        const known = aw >= 1, flash = now - (q.lastShot || 0) < SEE.flashMs, sp = speedOf(q, now);
+        const known = aw >= 1, flash = now - (q.lastShot || 0) < SEE.flashMs, sp = speedOf(q, now), lamp = lt < 0.8 && !!(q.flags & F_LIGHT), sight = lamp ? L.sight : sightR;   // lamp: his flashlight is on in the dark, it hides him no more
         let view = 1;
         if (dh > 1.5) { const a = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fzz) / dh))); view = a < SEE.fov ? 1 : a < SEE.side ? SEE.sideK * (sp > 3 || flash ? 2.5 : 1) : 0; }
         if (!known && b.target !== q.id && ((dh < SEE.stepWalk && sp > 1) || (dh < SEE.stepRun && sp > 7))) hearAt(p, q.x, q.y, q.z, dh * 0.1, now, q.id);   // steps close by
         let e = 0;
         const hid = !known && b.unseen.get(q.id) > now;   // wholly behind a wall a moment ago, and not close
-        if (!hid && d < (known ? sightR * 1.3 : flash ? sightR * 1.6 : sightR) && (known || view > 0)) { e = exposure(p, q, cores, known); if (!e && !known && d > SEE.near) b.unseen.set(q.id, now + rnd(0.6, 1) * SEE.unseen); }
+        if (!hid && d < (known ? sight * 1.3 : flash ? sight * 1.6 : sight) && (known || view > 0)) { e = exposure(p, q, cores, known); if (!e && !known && d > SEE.near) b.unseen.set(q.id, now + rnd(0.6, 1) * SEE.unseen); }
         if (e > 0.02) {
           let rate = L.notice * (known ? 3 : 1) / (SEE.base + SEE.perM * d) * e * (known ? 1 : view);
           rate *= sp > 7 ? 1.5 : sp > 3 ? 1.2 : sp > 0.6 ? 0.9 : 0.55;   // a still body is hard to pick out, a running one jumps to the eye
-          rate *= flash ? 3 : 0.35 + 0.65 * lt;   // the dark hides, a muzzle flash does not
+          rate *= flash ? 3 : lamp ? 1.3 : 0.35 + 0.65 * lt;   // the dark hides, a muzzle flash does not
           if (!known && Math.atan2(q.y - p.y, Math.max(1, dh)) > SEE.up) rate *= SEE.upK;   // up on a roof or in a window: seldom looked at
           aw = Math.min(1.6, aw + rate * ldt);
         } else aw = Math.max(0, aw - SEE.forget * ldt);
