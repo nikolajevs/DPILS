@@ -437,7 +437,7 @@ function paint() {
     const reloading = data.reloadW === s;
     r.c.classList.toggle('on', w.on); r.c.classList.toggle('reloading', reloading); r.c.classList.toggle('lent', lent('g' + w.i));
     r.c.setAttribute('aria-pressed', w.on ? 'true' : 'false');
-    r.c.setAttribute('aria-label', w.name + (w.on ? ', в руках' : ', взять в руки — ' + w.key));
+    r.c.setAttribute('aria-label', w.name + (w.on ? ', в руках' : ', взять в руки' + (w.key && ' — ' + w.key)));
     r.key.textContent = w.key;
     setPic(r.pic, 'g' + w.i);
     r.nm.textContent = w.name;
@@ -498,7 +498,7 @@ function showCard() {
   const p = t => { const e = mk('p', 'inv-card-p', t); txt.append(e); return e; };
   const hint = mk('div', 'inv-card-hint');
   if (x.t === 'gun') {
-    const w = x.w, guns = allGuns();
+    const w = x.w, guns = allGuns(), click = 'Щелчок' + (w.key && ' или ' + w.key);
     setPic(pic, 'g' + w.i); pic.classList.add('wide');
     title.textContent = w.name;
     tag.textContent = x.where === 'pack' ? 'в рюкзаке' : w.on ? 'в руках' : 'на игроке';
@@ -515,8 +515,8 @@ function showCard() {
     txt.append(stats);
     p(w.knife ? knifeTag(w.knife) : gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? sightName(w.attach) : 'нет'));
     if (lent('g' + w.i)) p('Казённое: выдано на бой, на склад не уходит. После гибели ствол из рук достаётся другому только до конца боя.').classList.add('inv-card-lent');
-    hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
-      : w.on ? 'В руках · ' + (w.knife ? '' : data.reloadKey + ' — перезарядка · ') + 'колесо мыши — второе оружие' : 'Щелчок или ' + w.key + ' — взять в руки';
+    hint.textContent = x.where === 'pack' ? click + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
+      : w.on ? 'В руках · ' + (w.knife ? '' : data.reloadKey + ' — перезарядка · ') + 'колесо мыши — второе оружие' : click + ' — взять в руки';
   } else if (x.t === 'att') {
     const w = x.w;
     if (x.kind) {

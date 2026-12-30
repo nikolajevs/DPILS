@@ -854,11 +854,12 @@ function inHand() {
 /* The knife (knife.js). Its key takes the one he has, out of the pack too, and goes back to the weapon it replaced */
 const knifeHands = () => !MP.dead && !NAIM.on && !NTHROW.at && !P.swim && !P.vault && !driving() && !(MP.match && MP.match.phase === 'over');
 let beforeKnife = -1;
+const nearKnife = () => [...MP.loadout, ...MP.pack].find(isKnife);   // the one its key takes
 function knifeKey() {
   if (MP.dead) return;
   const has = w => MP.loadout.includes(w) || MP.pack.includes(w);
   if (knifeOn()) { switchWeapon(has(beforeKnife) ? beforeKnife : MP.loadout.find(w => w !== MP.weapon)); return; }
-  const w = [...MP.loadout, ...MP.pack].find(isKnife);
+  const w = nearKnife();
   if (w == null) { feed('Ножа нет — купите в магазине склада или ищите в открытых домах', 'sys'); return; }
   beforeKnife = MP.weapon; switchWeapon(w);
 }
@@ -1031,11 +1032,11 @@ function updatePanel() {
     for (const w of MP.loadout) { const d = document.createElement('span'); d.innerHTML = slotSvg(w); const b = document.createElement('b'); d.append(b, document.createElement('i')); sl.append(d); }
   }
   [...sl.children].forEach((d, s) => {
-    const w = MP.loadout[s], k = isKnife(w); d.classList.toggle('on', w === MP.weapon); d.querySelector('b').textContent = k ? keyName(SET.keys.knife) : w + 1;
+    const w = MP.loadout[s], k = isKnife(w); d.classList.toggle('on', w === MP.weapon); d.querySelector('b').textContent = !k ? w + 1 : w === nearKnife() ? keyName(SET.keys.knife) : '';
     if (k) { d.title = armOf(w).name; return; }
     d.querySelector('i').textContent = spare(w); d.title = WEAPONS[w].name + ' · запас ' + spare(w) + (boxesOf(w) ? ' (коробок: ' + boxesOf(w) + ')' : '');
   });
-  const knifeInfo = i => { const K = armOf(i); return { i, name: K.name, knife: K, on: i === MP.weapon, key: keyName(SET.keys.knife), dmg: K.slash.dmg, pellets: 1, gapMs: K.slash.gapMs, range: K.slash.reach }; };
+  const knifeInfo = i => { const K = armOf(i); return { i, name: K.name, knife: K, on: i === MP.weapon, key: i === nearKnife() ? keyName(SET.keys.knife) : '', dmg: K.slash.dmg, pellets: 1, gapMs: K.slash.gapMs, range: K.slash.reach }; };
   const gunInfo = i => isKnife(i) ? knifeInfo(i) : ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: MP.reloadAt && MP.reloadW === i ? MP.reloadMs : WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
   renderInv({ issued: MP.issued, weapons: MP.loadout.map(gunInfo), pack: MP.pack.map(w => w == null ? null : typeof w === 'number' ? gunInfo(w) : { kind: w, name: itemName(w) }), nades: MP.nades, smokes: MP.smokes, napalms: MP.napalms, nadeMax: NADE_MAX, meds: MP.meds, medMax: MED_MAX, sights: MP.sights, hp: MP.hp, medKey: keyName(SET.keys.med), nadeKey: keyName(SET.keys.grenade), smokeKey: keyName(SET.keys.smoke), napalmKey: keyName(SET.keys.napalm), reloadKey: keyName(SET.keys.reload), reloadW: MP.reloadAt ? MP.loadout.indexOf(MP.reloadW) : -1, reloadAt: MP.reloadAt, name: MP.name, kills: MP.kills, deaths: MP.deaths });
   el('mpScore').textContent = MP.kills + ' · ' + MP.deaths;
