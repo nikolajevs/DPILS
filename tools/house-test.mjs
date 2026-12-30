@@ -171,3 +171,21 @@ C.b.forEach((rec, id) => {
 });
 assert.ok(canopies > 1700 && low > 50, `${canopies} canopies, ${low} houses on low ground`);
 console.log(`solid at a man's height: ${solid} houses (${low} on low ground), open: ${canopies} canopies OK`);
+
+// The windows by which the drones of a raid search the houses of several storeys (world.facadeAt, server/drone-sweep.mjs):
+// each is a hole in the wall at its height and faces out; before nearly all of them there is room to hang
+{
+  let houses = 0, all = 0, shut = 0, room = 0, k = 0;
+  for (const [id, p] of homes) {
+    if (!(p.floors > 1) || k++ % 9) continue;
+    const d = p.doors[0], f = d && world.facadeAt(d.x - d.nx * 1.2, d.z - d.nz * 1.2); if (!f) continue; houses++;
+    assert.equal(f.floors, p.floors, `the storeys of the house ${id}`);
+    for (const w of f.wins) {
+      all++; assert.ok(w.f >= 0 && w.f < f.floors, `a window of the house ${id} on no storey`);
+      if (world.buildingAt(w.x - w.nx * 0.1, w.z - w.nz * 0.1, w.y)) shut++;
+      const x = w.x + w.nx * 3.6, z = w.z + w.nz * 3.6, r = world.roofOver(x, z); if (r == null || r < w.y) room++;
+    }
+  }
+  assert.ok(houses > 250 && shut < all * 0.02 && room > all * 0.9, `${houses} houses, ${shut} of ${all} windows shut, room before ${room}`);
+  console.log(`the windows the drones look into: ${all} of ${houses} houses OK`);
+}
