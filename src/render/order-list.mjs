@@ -9,11 +9,11 @@ const LAYER = 2;   // a layer of the ground: over what had a place before it, an
 const EMPTY = 3;   // the sky: where nobody left any
 const AGAIN = 4;   // depth alone, once more, where nothing stands that had a place after this one
 const OVER = 5;    // a layer blended over what is there: as LAYER, but it leaves nothing, all that comes after it lay over it before too
-const SHUT = 6;    // depth alone: where a thing stands behind it, that thing and its place go
+const SHUT = 6;    // depth alone: where a thing of this very place stands behind it, that thing and its place go
 const SHAPE = 7;   // a crown: the depth and the place of its nearest leaves, no colour
 const FILL = 8;    // and its colour, only where that depth is its own
 
-const TAKEN = 255, FIRST = 2;                     // the places: the ground 2 … 254, all that comes after it 255
+const TAKEN = 255, FIRST = 2;                     // the places: the ground 2 … 254 (the grass between the fields and the streets, where there are any), all that comes after it 255
 const UPPER = -37.85, GROUND = -29.5, LAST = 49;  // renderOrder: the upper depth grid and what is tested against it from UPPER, the end of the ground, the helpers of the later passes (the depth of the water)
 const MOST = [-50, -40];                          // the ground between the areas of the map and the areas (src/world/ground.js): each covers most of what lies under it
 
@@ -45,19 +45,23 @@ function byProgram(a, program) {
    'pierced' (the leaves, the lattices and the blades of grass alone), 'ground', 'sky', 'all').
    The crowns of the trees (userData.twice): leaves behind leaves, in no order, each worked out whole only to be covered by
    the next. They go twice: first the shape of them all (SHAPE), then the colour of what is left in front (FILL).
+   The blades of grass stand on the fields, and the streets lie on those: a finger or, a pavement, a hand over them. A
+   lawn that falls away behind a pavement is hidden by it, but the upper grid of depth runs a fifth of a metre under the
+   ground, and the blades at the foot of the pavement showed right through its slabs. So a blade takes a place over the
+   fields and under the streets: a street that is nearer than the blade is painted over it, one behind it is not.
    A sheet of depth alone after the last street (the edge of the fortress, the mouths of the tunnel) hides the things
    behind it, and the streets were painted without asking it: it is put down after the things and takes away what it hides
    (SHUT). Before them it would cut the streets that lie a finger under it. → false: something in the ground this order does not know, the list is as it was. */
 function arrange(q, { inHand, wipe, core, program = null, once = false }, without = '') {
   for (const a of ALL) a.length = 0;
-  let sky = null, place = FIRST, floor = 0;
+  let sky = null, place = FIRST, floor = 0, turf = 0;   // turf: the place of the blades
   for (const it of q) {
     const m = it.material, k = it.renderOrder, soft = blends(m);
     it.mark = MARK; it.place = TAKEN;
     if (k < -99 && !m.depthTest) { if (sky) return false; sky = it; it.mark = EMPTY; it.place = 0; continue; }
     if (k < GROUND) {
       if (!m.depthTest || place === TAKEN || soft && m.depthWrite) return false;
-      const low = k < UPPER;
+      const low = k < UPPER; if (!low && !turf) turf = place++;
       if (!m.colorWrite) it.mark = NONE; else it.place = place++;
       if (!low && upper.length && m.depthWrite && !m.colorWrite) { lids.push(it); continue; }
       if (lids.length) { for (const l of lids) upper.push(l); lids.length = 0; }   // a street comes after them: not the last
@@ -66,7 +70,7 @@ function arrange(q, { inHand, wipe, core, program = null, once = false }, withou
       if (m.userData.whole && MOST.includes(k) && it.object.isBatchedMesh) cores.push(it);
     } else if (k >= LAST || soft || !m.colorWrite) { it.mark = NONE; late.push(it); }
     else if (inHand(it.object)) hand.push(it);
-    else if (k < 0) blades.push(it);
+    else if (k < 0) { it.place = turf ||= place; blades.push(it); }
     else if (m.userData.twice && !once) crowns.push(it);
     else if (m.alphaTest > 0 || !m.depthWrite) pierced.push(it);
     else solid.push(it);
@@ -84,7 +88,7 @@ function arrange(q, { inHand, wipe, core, program = null, once = false }, withou
   for (const it of crowns) { it.mark = SHAPE; q[n++] = it; }
   for (const it of crowns) put(q, it.object, it.geometry, it.material, it.group, FILL, TAKEN);
   all(blades);
-  for (const it of lids) { it.mark = SHUT; it.place = TAKEN; q[n++] = it; }
+  for (const it of lids) { it.mark = SHUT; it.place = TAKEN; q[n++] = it; if (blades.length) put(q, it.object, it.geometry, it.material, it.group, SHUT, turf); }
   down(streets);
   const low = fields.length + softFields.length > 0;
   if (low) {
