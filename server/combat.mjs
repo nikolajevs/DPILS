@@ -145,6 +145,18 @@ export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
 export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
 export const W_CRASH = 18;   // the kill feed: killed in a car by its crash (crew.mjs) — nobody's, or the driver's who rammed it
 export const W_SNIPER = 19;   // the kill feed: shot by the marksman of the quarantine post behind the edge of the city (border.mjs)
+export const W_KNIFE = 20;   // the kill feed: the knife (KNIFE below)
+/* the knife (server/melee.mjs, src/game/knife.js): every fighter has it, besides the two guns. slash — the left button, stab —
+   the right one: dmg, gapMs from blow to blow, hitMs from the press to the blade's arrival, reach from the eyes, metres.
+   back: the cosine between the blow and the way the victim looks past which it is a blow into the back, and that kills.
+   lockMs: no shot so soon after a blow, no blow so soon after a shot; seen: how far the others are told of a blow */
+export const KNIFE = {
+  name: 'Нож', back: 0.5, backDmg: 300, lockMs: 200, seen: 90,
+  slash: { key: 'slash', dmg: 45, gapMs: 480, hitMs: 95, reach: 1.9 },
+  stab: { key: 'stab', dmg: 80, gapMs: 1000, hitMs: 210, reach: 1.75 },
+};
+// what the state of a player tells of his hands (f in 'state', the ninth number of a row of the snapshot; none of them: left out)
+export const F_KNIFE = 1, F_LIGHT = 2;   // the knife is in the hand; his flashlight is on
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body

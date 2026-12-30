@@ -19,7 +19,7 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, F_KNIFE, F_LIGHT, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_KNIFE, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { BACK, outside, stormBody } from './comeback.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
@@ -28,6 +28,7 @@ import { GUARD, dutiesOf } from './garrison.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
 import { createBorder } from './border.mjs';
+import { createMelee } from './melee.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { packLoot } from '../src/game/loot-list.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -406,7 +407,7 @@ export function createGame(opts) {
     }
     if (changed) sendBoard();
   }
-  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], shown: [], path: evenPath([3]), made: sentClock(), diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
+  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], shown: [], path: evenPath([3]), made: sentClock(), diedAt: 0, knifeAt: 0, knifeNext: 0, flags: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
@@ -551,7 +552,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) { p.bot.guard = dutyFor(p); p.bot.hub = p.bot.guard ? FORT : hubFor(p); } [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = body ? body.hp : R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.flags = 0; p.hp = body ? body.hp : R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     if (body?.carry) { p.mag = body.carry.mag.slice(); p.reserve = body.carry.reserve.slice(); }
@@ -569,11 +570,11 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, sniper: w === W_SNIPER ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, sniper: w === W_SNIPER ? 1 : undefined, knife: w === W_KNIFE ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     if (v.dac) {
       v.dac.killer = p.id;
-      history?.capture(p, v, serverId, WEAPONS[w]?.name || 'Другое');
+      history?.capture(p, v, serverId, w === W_KNIFE ? KNIFE.name : WEAPONS[w]?.name || 'Другое');
       if (v.dac.incident) send(v, { t: 'reportReady' });
     }
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
@@ -1171,6 +1172,7 @@ export function createGame(opts) {
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
     if (p.drive) return;   // the driver's hands are on the wheel; the passengers shoot (fire in src/game/mp.js)
+    if (t0 - p.knifeAt < KNIFE.lockMs) return;   // the hand is still on the knife
     endQuiet(p, t0);
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
     dropReload(p, wi, t0);
@@ -1235,6 +1237,19 @@ export function createGame(opts) {
         else if (Math.hypot(q.x-p.x, q.z-p.z) < 610) send(q, sound);
       }
     }
+  }
+  // the knife (melee.mjs): under the same rules as a shot
+  const strike = createMelee({
+    now, players, hurt, send, poseOf: (v, t, drawn) => poseAt(v, t, drawn ? v.shown : v.hist),
+    foesOf: p => (roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && now() > v.protectUntil && !(inCar(v) && !CAR_SPEC[inCar(v).kind].saddle))),   // who sits in a closed car is out of its reach
+    clear: (p, o, d, len) => world.freePath(o, d, len) >= len - 0.05 && !carsAlong(o, d, len).some(c => bodyRay(c, o, d, len) < len - 0.05),
+    sees: (q, p) => !opts.dac || q.dac.seen.has(p.id) || ally(p, q),
+  });
+  function stab(p, heavy, dir, lag, drawn) {
+    const t0 = now(); if (!validRay(dir)) { p.dac?.flag('packet', t0); return; }
+    if ((MATCH && roundOver) || inCar(p) || (siege && siege.phase === 'prep' && p.siege)) return;
+    endQuiet(p, t0); dropReload(p, -1, t0);
+    strike(p, heavy, dir, lag, drawn);
   }
   const crewOf = p => (p.ride ? [p.ride.driver, ...p.ride.riders] : null);   // thrown out of a car, a grenade does not touch those who sit beside the thrower
   // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
@@ -1598,7 +1613,8 @@ export function createGame(opts) {
           // what the state tells besides the place: the look, the crouch, the gun in the hands
           const look = () => {
             p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
-            if (p.reloadDone) dropReload(p, p.wep, t0);
+            p.flags = p.drive || p.ride ? 0 : num(m.f, 255) & (F_KNIFE | F_LIGHT);
+            if (p.reloadDone) dropReload(p, p.flags & F_KNIFE ? -1 : p.wep, t0);   // the knife in the hand breaks a reload off as another gun does
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
             p.path.add(t0, [p.x, p.y, p.z, p.yaw, p.pitch, p.eye], made);
@@ -1642,6 +1658,7 @@ export function createGame(opts) {
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           look();
         } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), m.stop, { nadeLag: Math.min(p.dac ? 2 * PING.rewind : 600, p.rtt), drawn: Number.isFinite(m.at) });
+        else if (m.t === 'knife' && p.alive) stab(p, m.k === 1, m.aim, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), Number.isFinite(m.at));
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);
         else if (m.t === 'use' && m.kind === 'med') useMed(p, t0);
@@ -2271,7 +2288,8 @@ export function createGame(opts) {
     for (const p of players.values()) if (p.alive) {
       let [x, y, z, yaw, pitch, eye] = p.path.at(t) || [p.x, p.y, p.z, p.yaw, p.pitch || 0, p.eye];
       const car = inCar(p); if (car) [x, y, z] = seatOf(told.get(car) || car, seatNo(p));
-      list.push([p.id, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +yaw.toFixed(3), +pitch.toFixed(3), +eye.toFixed(2), p.wep]);
+      const row = [p.id, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +yaw.toFixed(3), +pitch.toFixed(3), +eye.toFixed(2), p.wep]; if (p.flags) row.push(p.flags);
+      list.push(row);
       p.shown.push([t, x, y, z, eye, yaw, pitch]); if (p.shown.length > 16) p.shown.shift();   // a second of them (poseAt)
     }
     const smoke = smokeCoresAt(t), d = raid.snap(t);
