@@ -12,6 +12,7 @@ import { KV_TREES } from '../landmarks/valdemara-street.mjs';
 import { LC_TREES } from '../landmarks/lacplesa-street.mjs';
 import { VN_TREES } from '../landmarks/vienibas-street.mjs';
 import { CT_TREES, ctPit } from '../landmarks/cietoksna-street.mjs';
+import { SP_BARE, SP_TREES } from '../landmarks/sporta-street.mjs';
 import { KA_TREES } from '../landmarks/kandavas-street.mjs';
 import { VI_TREES } from '../landmarks/viestura-street.mjs';
 import { RG_TREES, rgNoTree } from '../landmarks/rigas-street.mjs';
@@ -136,7 +137,8 @@ async function buildTrees() {
   }
   banks.forEach(([x, z, sc], i) => { if (sc > 0.45) add(x, z, 2, sc, rnd(i, 22), sc); else add(x, z, SHRUB, sc * 2.7, rnd(i, 22), sc * 1.75); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
-  [...RG_TREES, ...PR_TREES, ...SA_TREES, ...IM_TREES, ...KV_TREES, ...LC_TREES, ...KA_TREES, ...CT_TREES, ...VI_TREES, ...VN_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas, Parādes, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša, Kandavas, Cietokšņa, Viestura and Vienības iela
+  [...RG_TREES, ...PR_TREES, ...SA_TREES, ...IM_TREES, ...KV_TREES, ...LC_TREES, ...KA_TREES, ...CT_TREES, ...VI_TREES, ...SP_TREES, ...VN_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas, Parādes, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša, Kandavas, Cietokšņa, Viestura, Sporta and Vienības iela
+  HAND.push(...SP_BARE.flat());
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
   if (LT) {

@@ -21,6 +21,7 @@ import { imNoLamp, imPaths, imWalk } from '../landmarks/imantas-street.mjs';
 import { CROSSINGS as CROSSINGS_KVA, kvPaths, kvWalk } from '../landmarks/valdemara-street.mjs';
 import { CROSSINGS as CROSSINGS_VNB, vnNoLamp, vnPaths, vnStrokes, vnWalk } from '../landmarks/vienibas-street.mjs';
 import { CROSSINGS as CROSSINGS_CIE, ctNoLamp, ctPaths, ctStrokes, ctWalk } from '../landmarks/cietoksna-street.mjs';
+import { CROSSINGS as CROSSINGS_SPO, spNoLamp, spPaths, spStrokes, spWalk } from '../landmarks/sporta-street.mjs';
 import { CROSSINGS as CROSSINGS_KAN, kaNoLamp, kaPaths, kaStrokes, kaWalk } from '../landmarks/kandavas-street.mjs';
 import { CROSSINGS as CROSSINGS_VIE, viNoLamp, viPaths, viStrokes, viWalk } from '../landmarks/viestura-street.mjs';
 import { RG_CAPS, rgNear, rgNoLamp, rgPaved } from '../landmarks/rigas-street.mjs';
@@ -319,9 +320,9 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
-    prWalk(l); vkWalk(l); imWalk(l); lcLine(l); kaWalk(l); l.gone = !viWalk(l) || !kvWalk(l) || !ctWalk(l) || !vnWalk(l) || !dpWalk(l);   // the sidewalks of Parādes, Valkas, Imantas, Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura and Vienības iela, the paths of Dubrovin park
+    prWalk(l); vkWalk(l); imWalk(l); lcLine(l); kaWalk(l); l.gone = !viWalk(l) || !kvWalk(l) || !ctWalk(l) || !spWalk(l) || !vnWalk(l) || !dpWalk(l);   // the sidewalks of Parādes, Valkas, Imantas, Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta and Vienības iela, the paths of Dubrovin park
   }
-  for (const p of [...prPaths(), ...vkPaths(), ...imPaths(), ...kvPaths(), ...kaPaths(), ...ctPaths(), ...viPaths(), ...vnPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
+  for (const p of [...prPaths(), ...vkPaths(), ...imPaths(), ...kvPaths(), ...kaPaths(), ...ctPaths(), ...viPaths(), ...spPaths(), ...vnPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
   for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].gone) sorted.splice(i, 1);
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
@@ -986,7 +987,7 @@ async function buildLines() {
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
-    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_SAU, ...CROSSINGS_IMA, ...CROSSINGS_KVA, ...CROSSINGS_LAC, ...CROSSINGS_KAN, ...CROSSINGS_CIE, ...CROSSINGS_VIE, ...CROSSINGS_VNB];
+    const MAPPED = [...CROSSINGS_LAT, ...CROSSINGS_PAR, ...CROSSINGS_VAL, ...CROSSINGS_SAU, ...CROSSINGS_IMA, ...CROSSINGS_KVA, ...CROSSINGS_LAC, ...CROSSINGS_KAN, ...CROSSINGS_CIE, ...CROSSINGS_VIE, ...CROSSINGS_SPO, ...CROSSINGS_VNB];
     const out = [], seen = new Set(), s = ZR.s;
     for (const f of sorted) { if (f.cls !== 6) continue; const p = f.pts; let len = 0; for (let i = 0; i < p.length - 2; i += 2) len += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (len > 45) continue;
       for (let i = 0; i < p.length - 2; i += 2) { const cx = p[i], cz = p[i + 1], ex = p[i + 2] - cx, ez = p[i + 3] - cz, fl = Math.hypot(ex, ez); if (fl < 0.5) continue;
@@ -1283,7 +1284,7 @@ async function buildLines() {
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
     if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
-      const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
+      const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : tags?.half ? 1 : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
       if (plan) { if (plan.sideOf(plan.along(dp[0], dp[1])[1]) > 0) for (const [x, z, nx, nz, one] of plan.lamps()) for (const g of one ? [1] : [1, -1]) LAMPS.push(x, z, Math.atan2(-nz * g, nx * g)); }   // in the grass between the two, an arm over either; one: on the walk, an arm over the street
       if (road && !roadLit.has(road)) { roadLit.add(road); for (const [x, z, nx, nz] of road.lamps()) LAMPS.push(x, z, Math.atan2(-nz, nx)); }
       const lp = plan || road ? [] : dual ? dp : pts;   // a carriageway of a pair is laid aside from its line at a fork, and its width changes along it
@@ -1293,7 +1294,7 @@ async function buildLines() {
         while (acc < L) {
           const off = ((dual ? dual.H[i] + (dual.H[i + 1] - dual.H[i]) * acc / L : hw) + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
-          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !imNoLamp(x, z) && !kaNoLamp(x, z) && !ctNoLamp(x, z) && !viNoLamp(x, z) && !vnNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
+          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !rgNoLamp(x, z) && !imNoLamp(x, z) && !kaNoLamp(x, z) && !ctNoLamp(x, z) && !spNoLamp(x, z) && !viNoLamp(x, z) && !vnNoLamp(x, z) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
         }
         acc -= L;
@@ -1973,7 +1974,7 @@ async function buildLines() {
         continue; }
       if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
   asphalt = null;
-  for (const { p, hw, dash } of [...kaStrokes(), ...ctStrokes(), ...viStrokes(), ...vnStrokes()]) { const q = densify(p, 0.15, 0); if (dash) dashes(marks, q, 0, hw, ...dash, WHITE); else ribbon(marks, q, 0, hw, WHITE); }   // the lines the plans of Kandavas, Cietokšņa, Viestura and Vienības iela paint
+  for (const { p, hw, dash } of [...kaStrokes(), ...ctStrokes(), ...viStrokes(), ...spStrokes(), ...vnStrokes()]) { const q = densify(p, 0.15, 0); if (dash) dashes(marks, q, 0, hw, ...dash, WHITE); else ribbon(marks, q, 0, hw, WHITE); }   // the lines the plans of Kandavas, Cietokšņa, Viestura, Sporta and Vienības iela paint
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz, ex, ez) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'e', x, z) || inZones(zonesNear(Hh.li, ex, ez, 0.2, tx, tz), 'e', ex, ez) || (sorted[Hh.li].isDual && overMid(Hh.li, x, z))); }
   STATE.GBC = null;
   const drawn = b => mat => { const m = b.mesh(mat); return m && snapGeo(m.geometry); };

@@ -36,6 +36,7 @@ import { vkSolids } from '../src/landmarks/valkas-street.mjs';
 import { saSolids } from '../src/landmarks/saules-street.mjs';
 import { kvSolids } from '../src/landmarks/valdemara-street.mjs';
 import { A as cietoksna, B as cietoksnaWest, ctSolids } from '../src/landmarks/cietoksna-street.mjs';
+import { spSolids } from '../src/landmarks/sporta-street.mjs';
 import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
 import { viSolids } from '../src/landmarks/viestura-street.mjs';
 import { N as vienibas, vnSolids } from '../src/landmarks/vienibas-street.mjs';
@@ -336,7 +337,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
-  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...vnSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura and Vienības iela
+  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta and Vienības iela
   for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
@@ -359,8 +360,8 @@ export function loadWorld({ pageWalls = true } = {}) {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Dubrovin park: the map of the water decides there
-  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...[880, 960, 1040, 1120, 1200, 1280, 1345].map(s => cietoksna.at(s, 0)), ...[60, 140, 220, 300, 380, 460, 540, 620].map(s => cietoksnaWest.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Vienības iela along the pond, Dubrovin park: the map of the water decides there
+  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...[880, 960, 1040, 1120, 1200, 1280, 1345].map(s => cietoksna.at(s, 0)), ...[60, 140, 220, 300, 380, 460, 540, 620].map(s => cietoksnaWest.at(s, 0)), ...[130, 210, 290, 370, 450].map(s => vienibas.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
      the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
   const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);
