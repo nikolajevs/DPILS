@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/car-roll-wheels-01a2c7e3` | Убрать скачки колёс при перевороте и подъёме машины | `src/game/vehicles.js`, `src/game/car-wheels.mjs`, `tools/car-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
