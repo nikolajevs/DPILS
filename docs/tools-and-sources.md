@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/clear-road-trees-c7ba` | Проверить округление стволов для сервера и поправить у Cietokšņa | `src/landmarks/cietoksna-street.mjs`, `trunks.js`, `tools/road-trees.mjs`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 
