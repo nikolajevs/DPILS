@@ -3,6 +3,7 @@ import { MP } from './mp.js';
 import { dropMaterials, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable } from './wardrobe.js';
 import { P } from './player.js';
+import { knifeView } from './knife.js';
 import { carOutside, carSelf } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { mirrorShow, onMirror } from '../render/mirror.js';
@@ -55,7 +56,7 @@ onMirror(on => {
   if (at) sit(at);
   else {
     root.position.set(P.x, P.y - P.eye, P.z); root.rotation.set(0, P.yaw, 0); root.visible = true;
-    av.update(step(), { vx: P.vx, vz: P.vz, yaw: P.yaw, pitch: P.pitch, h: P.eye, air: P.up > 0.02, vy: P.vy, dead: false, shotAt: MP.lastShot || 0, throwAt: MP.lastNade || 0 });
+    av.update(step(), { vx: P.vx, vz: P.vz, yaw: P.yaw, pitch: P.pitch, h: P.eye, air: P.up > 0.02, vy: P.vy, dead: false, knife: knifeView(performance.now()), shotAt: MP.lastShot || 0, throwAt: MP.lastNade || 0 });
   }
   root.updateMatrixWorld(true);
 });

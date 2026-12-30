@@ -820,6 +820,7 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .mp-ammo small:empty { display: none; }
 .mp-stat .mp-gun #mpAmmo[data-empty="1"] b { color: var(--hud-low); }
 .mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 12px/30px var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hud-dim); }
+.mp-stat .mp-gun #mpAmmo[data-knife="1"] b { font: 600 12px/30px var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hud-dim); }
 .mp-rl { width: 100%; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .14); overflow: hidden; opacity: 0; transition: opacity .2s; }
 .mp-gun:has(#mpAmmo[data-reload="1"]) .mp-rl { opacity: 1; }
 .mp-rl i { display: block; height: 100%; width: 0; background: #fff; }

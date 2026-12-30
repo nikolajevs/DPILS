@@ -252,6 +252,7 @@ const SLOT_SVG = [
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="25" y="9" width="13" height="2"/><rect x="9" y="8" width="17" height="5"/><polygon points="1,8 9,8 9,14 2,15"/><rect x="12" y="5" width="7" height="3"/><polygon points="14,13 18,13 17,19 13,19"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="27" y="7" width="2" height="2"/></svg>',   // AR-15: the fixed stock, the ACOG hump, the straight magazine
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="26" y="8.5" width="12" height="2.6"/><rect x="17" y="5.5" width="10" height="11" rx="2.5"/><rect x="2" y="7" width="15" height="1.8"/><rect x="1" y="5.5" width="2.2" height="7"/><rect x="9" y="8" width="8" height="3"/><polygon points="10,11 14,11 13,17 9.5,17"/><rect x="30.5" y="11" width="2" height="6"/><rect x="12" y="4" width="17" height="1.5"/></svg>',   // RG-6: the thin stock, the fat drum, the short barrel with its fore grip
 ];
+const KNIFE_SVG = '<svg viewBox="0 0 40 20" aria-hidden="true"><path d="M2 9.5 13 8.5v4L3 13.5c-1.5 0-2-4-1-4zM14 6.5h2v8h-2zM17 8.5h15c3 0 5 1.5 6 3.5-7 1.5-14 1-21 .5z"/></svg>';   // the knife on the belt (mp.js mpSlots)
 const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are filled)
   nade: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg>',
   smoke: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg>',
@@ -260,6 +261,7 @@ const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are fille
   ammo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="10" rx="1"/><path d="M3 12h18M8 9V6h8v3"/></svg>',
   sight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14v2H5zM6 8h2v10H6zM16 8h2v10h-2zM6 6h12v2H6z"/><circle cx="12" cy="12" r="1.6"/></svg>',
   mro: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6.5"/><circle cx="12" cy="10" r="1.6"/><path d="M10 2h4v2h-4zM9 16h6l1.5 4h-9z"/></svg>',
+  knife: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l6-6M7.5 13.5l3 3M9.5 13.5 19 4c1.5 3 .5 6.5-2 9l-4.5 3.5z"/></svg>',
   optic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="5" rx="2.5"/><rect x="6" y="14" width="3" height="5"/><rect x="15" y="14" width="3" height="5"/><rect x="10" y="6" width="4" height="3"/></svg>',
   '-sight': '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>',   // the empty sight slot
 };
@@ -664,4 +666,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, KNIFE_SVG, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

@@ -70,6 +70,7 @@ fight({}, enter => {
 });
 fight({ world: flat((x, z) => (Math.abs(x) < 3 && z < -0.7 && z > -0.95 ? { top: 3 } : null)) }, enter => {
   const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b); ok(!blow(a, false).length && !blow(a, true).length && b.p.hp === 100, 'not through a wall');
+  { const k = a.all('knife').at(-1); ok(!k.v && k.at?.length === 3 && Math.abs(k.at[2]) < 1.3 && k.bd?.length === 3, 'the pages hear where the wall stopped the blade', JSON.stringify(k)); }
 });
 fight({}, (enter, g) => {
   const a = enter('me', 0, 0), b = enter('foe', 0, -1.3, Math.PI); calm(a, b);

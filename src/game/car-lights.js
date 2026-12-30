@@ -4,6 +4,7 @@ import { U, camera } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { LITE, TOUCH } from '../render/device.js';
 import { oneLight } from '../render/one-light.js';
+import { MAX_TORCH, TORCH, TORCH_PARS } from '../render/torch-light.js';   // the flashlights of the players: turns of the same loop
 import '../render/lamp-shadows.js';   // its line of the sun first
 import { COL } from '../world/data.js';
 import { wallBottom, wallTop } from '../buildings/roofs.js';
@@ -67,7 +68,7 @@ function lens(c, spec, front) {
   m.renderOrder = 5; c.g.add(m);
   return m;
 }
-function lensMaterial(color) {
+export function lensMaterial(color) {
   return worldSpace(new THREE.MeshBasicMaterial({
     vertexColors: true, color, depthWrite: false, transparent: true,
     // Preserve the destination alpha: the contact shadow pass reads it as the surface's shadow weight.
@@ -167,7 +168,7 @@ uniform vec4 uLampCarWalls[ ${MAX_CARS * RAYS / 4} ];
 float carWall( int j, float d ) {
   float hit = uLampCarWalls[ j >> 2 ][ j & 3 ];
   return 1.0 - smoothstep( hit + 0.18, hit + 0.6, d );
-}
+}${TORCH_PARS}
 #endif
 `;
 // The light of car i at this point: the tint and the way to the lamps in directLight, the diffuse bounce at grazing angles added here.
@@ -211,19 +212,27 @@ const LIT = `
 #ifndef RECEIVE_STREET_LAMPS
   #define RECEIVE_STREET_LAMPS true
 #endif`;
-// a phone: the one car it draws the beams of is a turn of the loop over all lights (src/render/one-light.js)
+// a phone: the one car it draws the beams of and the one flashlight are turns of the loop over all lights (src/render/one-light.js)
 if (TOUCH) THREE.ShaderChunk.lights_fragment_begin = oneLight(THREE.ShaderChunk.lights_fragment_begin, `#ifdef NO_LAMPS
     continue;
     #else${LIT}
-    if ( uLampCarCount < 1 || ! ( RECEIVE_STREET_LAMPS ) ) continue;
-    const int i = 0; vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );${BEAM}
+    const int i = 0; vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );
+    if ( turn == NUM_POINT_LIGHTS + 1 ) {
+    if ( uLampCarCount < 1 || ! ( RECEIVE_STREET_LAMPS ) ) continue;${BEAM}
+    } else {
+    if ( uLampTorchCount < 1 ) continue;${TORCH}
+    }
     #endif`);
 THREE.ShaderChunk.lights_fragment_begin += `
 #if defined( RE_Direct ) && ! defined( NO_LAMPS ) && ! defined( ONE_LIGHT )${LIT}
-if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
+if ( uLampCarCount + uLampTorchCount > 0 ) {
   vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );
-  for ( int i = 0; i < ${MAX_CARS}; i++ ) {
-    if ( i >= uLampCarCount ) break;${BEAM}
+  for ( int n = 0; n < ${MAX_TORCH + MAX_CARS}; n++ ) {
+    if ( n < ${MAX_TORCH} ) {
+    int i = n; if ( i >= uLampTorchCount ) continue;${TORCH}
+    } else {
+    int i = n - ${MAX_TORCH}; if ( i >= uLampCarCount || ! ( RECEIVE_STREET_LAMPS ) ) break;${BEAM}
+    }
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }

@@ -247,6 +247,21 @@ This work is based on "Collimator Sight Holosun 3D Model" by seahamster_art, "Tr
 
 У обоих коллиматоров стекло в исходнике непрозрачное, частью общей текстуры: узел `szybka` у 510C и плоские грани в плоскостях линз у MRO конвейер выносит в отдельный материал `lens` (BLEND, альфа 0.14), иначе сквозь прицел не видно. У MRO убрана планка Пикатинни и вдвое сокращены треугольники. Итог: 510C 0,18 МБ / 1,0 тыс. треугольников, MRO 0,30 МБ / 6,1 тыс., оптика 0,29 МБ / 7,4 тыс. Красную точку рисует страница (`#mpDot`). Середина окна каждого коллиматора и расстояние от глаза до него в прицеливании — `DOT_VIEW` в [src/game/viewmodel.js](../src/game/viewmodel.js).
 
+## Ножи (`item_knife0…3.glb`)
+
+Четыре ножа, выбранные владельцем 30.12.2026. Все **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
+
+| Файл | Что | Откуда |
+|---|---|---|
+| `item_knife0.glb` | штык-нож АКМ (6Х4) | [AKM Type II Bayonet](https://sketchfab.com/3d-models/akm-type-ii-bayonet-70c48bcf87e34ee8abf26d838cec3457), автор [3D-Models-Geek](https://sketchfab.com/3D-Models-Geek) |
+| `item_knife1.glb` | штык-нож M9 | [M9 Bayonet knife](https://sketchfab.com/3d-models/m9-bayonet-knife-eb61a59f65e449d2a2eabbaef76a4a43), автор [Michael Karel](https://sketchfab.com/michaelkarel) |
+| `item_knife2.glb` | финка НР-40 | [Red Army Knife](https://sketchfab.com/3d-models/red-army-knife-4e878f4ce94b4a858ac87fe76e0a28de), автор [tnnv](https://sketchfab.com/tnnv) |
+| `item_knife3.glb` | керамбит | [Karambit](https://sketchfab.com/3d-models/karambit-dfd7606f189a413681305a39b8841ce8), автор [Diamonddogkz](https://sketchfab.com/Diamonddogkz) |
+
+This work is based on "AKM Type II Bayonet" by 3D-Models-Geek, "M9 Bayonet knife" by Michael Karel, "Red Army Knife" by tnnv and "Karambit" by Diamonddogkz (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
+
+Собираются [tools/knife.mjs](../tools/knife.mjs): середина рукояти в начале координат, клинок вдоль +z, обух вверх (+y), метры. Ножны и кобура убраны, красный пластик АКМ затонирован в бакелит, текстуры WebP 1024 px, геометрия сжата meshopt. Позы рук считаются от этой же системы координат ([src/game/knife-pose.js](../src/game/knife-pose.js)).
+
 ## Груз (`cargo.glb`)
 
 **CC-BY-4.0** со Sketchfab, атрибуция обязательна:

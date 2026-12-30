@@ -40,7 +40,7 @@ function canvasTex(size, ...draws) {   // several pictures: side by side
   draws.forEach((draw, i) => { g.setTransform(1, 0, 0, 1, i * size, 0); draw(g, size); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const HOLE = 0, PIERCE = 1, CLOD = 2, SPLAT = 3;   // the pictures of the marks
+const HOLE = 0, PIERCE = 1, CLOD = 2, SPLAT = 3, SCRATCH = 4;   // the pictures of the marks
 function drawHole(g, s) {   // a dark punched hole with a rim of dust and short cracks
   const c = s / 2;
   let r = g.createRadialGradient(c, c, 0, c, c, 26);
@@ -76,6 +76,13 @@ function drawSplat(g, s) {   // a few drops and their runs
   const c = s / 2;
   for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, l = Math.random() ** 1.6 * 27, q = 0.8 + Math.random() * 3.2 * (1 - l / 34); g.fillStyle = `rgba(255,255,255,${0.55 + Math.random() * 0.4})`; g.beginPath(); g.ellipse(c + Math.cos(a) * l, c + Math.sin(a) * l, q * (1 + l / 18), q, a, 0, 6.283); g.fill(); }
 }
+function drawScratch(g, s) {   // the cut of a knife: a thin bright line between two dark lips, thinning to its ends
+  const c = s / 2;
+  for (const [w, v, a] of [[5, 24, 0.55], [2.2, 215, 0.95]]) {
+    g.fillStyle = `rgba(${v},${v - 3},${v - 9},${a})`; g.beginPath(); g.moveTo(4, c + 2);
+    g.quadraticCurveTo(c, c - w - 1, s - 4, c - 2); g.quadraticCurveTo(c, c + w - 1, 4, c + 2); g.fill();
+  }
+}
 let TEX_PUFF = null;
 function puffTex() {   // a soft round blob: dust, smoke, sparks
   if (TEX_PUFF) return TEX_PUFF;
@@ -83,7 +90,7 @@ function puffTex() {   // a soft round blob: dust, smoke, sparks
   return TEX_PUFF;
 }
 /* ---------- bullet marks ---------- */
-const DECAL_LIFE = 30, HOLES = markPool(canvasTex(64, drawHole, drawPierce, drawClod, drawSplat), 180, -2, { cells: 4 });
+const DECAL_LIFE = 30, HOLES = markPool(canvasTex(64, drawHole, drawPierce, drawClod, drawSplat, drawScratch), 180, -2, { cells: 5 });
 // cell: the hole of a wall, or one through sheet and boards
 const addDecal = (x, y, z, n, size, tint, cell = HOLE) => HOLES.put(x + n[0] * 0.03, y + n[1] * 0.03, z + n[2] * 0.03, n, size * (0.8 + Math.random() * 0.5), tint, 1, cell);
 
@@ -302,6 +309,20 @@ function surfaceImpact(o, d, len, w, ev, walls) {
   }
   if (s.kind !== 'fence' && glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
   strike(s, w);
+}
+/* the blade of a knife stopped by something within len of o along d: a scratch, a few sparks off what is hard, crumbs off
+   what is not. Returns what the ear needs: 'glass' — the pane broke with its own sound —, 'car' or '' */
+function bladeImpact(o, d, len) {
+  const s = refine(o, d, len, 700, 0), n = s.n, ground = s.kind === 'ground';
+  const car = s.kind === 'car' || (ground && s.y - groundH(s.x, s.z, s.y) > 0.25);   // nothing the page keeps stands there: a car somebody drives
+  if (ground && !car && waterAt(s.x, s.z)) return '';
+  if (s.kind === 'wall' && glassHit(s, 3, d)) return 'glass';
+  const fx = FX[car ? 'car' : stuffOf(s)], out = (k, v, life, s0, s1, c, op, grav) => { for (let i = 0; i < k; i++) puff(s.x + n[0] * 0.03, s.y + n[1] * 0.03, s.z + n[2] * 0.03, n[0] * rnd(0.4, v) + rnd(-v, v) * 0.6, n[1] * rnd(0.4, v) + rnd(-0.2, 1) * v * 0.6, n[2] * rnd(0.4, v) + rnd(-v, v) * 0.6, rnd(0.6, 1) * life, s0, s1, c, op, grav); };
+  if (!car) addDecal(s.x, s.y, s.z, n, fx.pit ? 0.16 : 0.2, shaded(fx.tint, n), fx.pit ? CLOD : SCRATCH);
+  out(Math.min(6, fx.sparks), 2.4, 0.2, 0.022, 0.006, 0xffc873, 0.95, -9);
+  if (fx.chips) out(3, 1.4, 0.5, 0.02, 0.016, lit(fx.chips), 0.9, -9);
+  if (fx.n) out(1, 0.5, 0.4, 0.04, 0.16, lit(fx.dust), 0.35, -0.8);
+  return car ? 'car' : '';
 }
 // a bullet into a body at (x, y, z), going along d: a dark puff at the wound and a finer one out behind; a wall within
 // two and a half metres behind it takes a spatter
@@ -649,4 +670,4 @@ function fxSamples() {
   return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells, puffs];
 }
 
-export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke };
+export { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke };
