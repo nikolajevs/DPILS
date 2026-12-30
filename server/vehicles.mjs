@@ -826,7 +826,7 @@ function kerbStrike(c, s, env, was, at, hs, sag) {
     if (vn <= 0) continue;
     // A fast slide can trip over the leading side. Use the actual edge even when a long substep
     // makes the average slope along the wheel's path as shallow as a ramp.
-    if (h > TUMBLE.kerb && c.vl * left > 0 && -c.vl * nl > tripV(s) && vn > tripV(s)) {
+    if (h > TUMBLE.kerb && c.vl * left > 0 && Math.min(-c.vl * nl, vn) > tripV(s)) {
       const speed = Math.abs(c.vl);
       trip(c, s, Math.sign(c.vl), speed);
       return speed * 0.4;
@@ -847,6 +847,7 @@ function kerbStrike(c, s, env, was, at, hs, sag) {
     const hard = vn * q * KERB.wear; if (hard > (c.strike?.[1] || 0)) c.strike = [k, hard];
     knock = Math.max(knock, 0.35 * vn * q);
   }
+  if (!du && !dl && !turn) return knock;
   c.v += du; c.vl += dl;
   c.r += clamp(turn / (s.wb * s.wb * s.cg * (1 - s.cg)), -0.6, 0.6);
   // The side impulse acts below the centre of mass. The suspension absorbs part of the roll.
@@ -855,8 +856,8 @@ function kerbStrike(c, s, env, was, at, hs, sag) {
 }
 
 export function driveStep(c, inp, dt, env) {
-  const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
   c.kerb = 0;   // strongest tyre thud this frame, separate from damage and crash sounds
+  const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
   if (!c.wy || !c.loads) c.kerbDrop = null;
   let knock = 0;
   for (const k of ['v', 'vl', 'r', 'ws', 'wd', 'steer', 'key', 'pitch', 'roll', 'vy', 'pitchRate', 'rollRate', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT', 'esc', 'bc', 'gas', 'rev', 'held', 'shaft', 'shaftV', 'boost']) c[k] = c[k] || 0;
