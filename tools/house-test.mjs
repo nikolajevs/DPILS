@@ -144,11 +144,11 @@ for (const p of homes.values()) {
   }
 }
 // Rīgas, Parādes, Valkas, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša, Kandavas, Cietokšņa, Viestura and Sporta iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, saules-data.mjs, imantas-data.mjs, valdemara-data.mjs, lacplesa-data.mjs, kandavas-data.mjs, cietoksna-data.mjs, viestura-data.mjs, sporta-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
-// of Valkas iela 18. novembra 193V, Krišjāņa Valdemāra iela 21 and Vienības iela 11 over their driveways, the gymnasium at Cietokšņa iela 33, Lāčplēša iela 39B, 5.7 m wide, on Cietokšņa iela two sheds, 37, 6 m wide, and 42A and 46 over their driveways, Viestura iela 86, 5.9 m wide, and the house of brick at Sakņu iela 16/18 over its driveway
+// of Valkas iela 18. novembra 193V, Krišjāņa Valdemāra iela 21 and Vienības iela 11 over their driveways, the gymnasium at Cietokšņa iela 33, Lāčplēša iela 39B, 5.7 m wide, on Cietokšņa iela two sheds, 37, 6 m wide, and 42A and 46 over their driveways, Viestura iela 86, 5.9 m wide, the house of brick at Sakņu iela 16/18 over its driveway, and the shops 1.3 m deep before the ground floor of Stadiona iela 2
 {
   const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
   const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES, ...IMANTAS, ...VALDEMARA, ...LACPLESA, ...KANDAVAS, ...CIETOKSNA, ...VIESTURA, ...SPORTA]; assert.equal(found.size, S.length);
-  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000', 'cie9672', 'cie1152', 'cie5178', 'cie1260', 'cie1207', 'vie5145', 'vie31456']);
+  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000', 'cie9672', 'cie1152', 'cie5178', 'cie1260', 'cie1207', 'vie5145', 'vie31456', 'spo31460']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
 
