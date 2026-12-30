@@ -18,6 +18,7 @@ import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeC
 import { nadeWater, nadeWaterMp } from './nade-water.js';
 import { groundH } from '../fortress/ground-height.js';
 import { BALL, HAZE, FLAME, FLAME_N, drop as dropFlame, fireClear, fireSamples, fireTick, layGlow, put, turn } from './fire.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- grenades ----------
    The server flies every grenade and says where and when it goes off (server/game.mjs, damage and all). Each page
@@ -288,7 +289,7 @@ function cloud(geo, mat, max, order) {
   return { mesh, aP, list: [], free: Array.from({ length: max }, () => ({ ...PD })) };
 }
 const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false }), 'nade-smoke', true);
-const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
+const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, ...ADD, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
 function emit(sys, o) {

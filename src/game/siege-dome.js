@@ -31,6 +31,7 @@ import { reduceMotion } from '../core/env.js';
 import { DOME_RISE, SIEGE, domeFront } from '../../server/combat.mjs';
 import { P } from './player.js';
 import { quake } from './nades.js';
+import { ADD } from '../render/add-blend.js';
 
 export const siegeAudio = { up: null, down: null, hit: null, hum: null };   // mp.js wires it to the game's one audio context (sfx.js dome voices)
 const SQ = SIEGE.domeSquash;
@@ -761,7 +762,7 @@ function mats() {
   if (M) return M;
   const defines = POST ? {} : { LDR: 1 }, pd = coarse ? { ...defines, LITE: 1 } : defines;
   const plate = side => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: PLATE_VS, fragmentShader: PLATE_FS, defines: side === THREE.BackSide ? { ...pd, BACK: 1 } : pd, transparent: true, depthWrite: false, side, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  const light = (vs, fs, side) => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: vs, fragmentShader: fs, defines, transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending });
+  const light = (vs, fs, side) => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: vs, fragmentShader: fs, defines, transparent: true, depthWrite: false, side, ...ADD });
   M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide), spray: light(SPRAY_VS, SPRAY_FS, THREE.FrontSide) };
   return M;
 }

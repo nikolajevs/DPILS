@@ -22,14 +22,15 @@ import { FENCE_H, PATHS, POSTS, borderWorld, fencePieces, floats, forest, outwar
 import { borderSigns } from './border-signs.js';
 import { PIECE, SPECK, lazyLod, speck } from './lazy-tiles.js';
 import { SG } from './fuel-signs.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- the quarantine round the city: the posts, the fence, the floats on the water ----------
    What stands where, the line and the wood: border-plan.mjs. Here it is made solid for the page at the load, all of it, and
    drawn near the eye only (borderLod: a tile for every post, tiles of FENCE metres of the fence). The things: border-kit.js,
    the vehicles: border-cars.js, their surfaces: border-material.js, the signs: border-signs.js.
    What moves is made at the load and shown near: the booms before a bus, the gates of the live tracks before a train, the
-   marksmen, their searchlights (borderTick). The marksmen are drawn only, the server shoots (server/border.mjs); whom the
-   nearest of them and his searchlight look at is said by src/game/border.js (watch). All of it is invented. */
+   sentries, their searchlights (borderTick). The drones behind the line come from the server (server/border.mjs); whom the
+   nearest sentry and his searchlight look at is said by src/game/border.js (watch). All of it is invented. */
 const THINGS = { ...DRAW, ...CARS };
 const SOFT = new Set(['mast', 'flag', 'leg', 'board', 'hog', 'tent', 'light', 'foot', 'arrow']);   // nobody stands on top of these
 const STUFF = { bags: 'soil', berm: 'soil', crate: 'wood', hut: 'wood', logs: 'wood', leg: 'wood', board: 'metal', mast: 'metal', flag: 'metal', foot: 'metal', booth: 'metal', wc: 'metal', gen: 'metal', light: 'metal', arrow: 'metal', barrels: 'metal', hog: 'metal', fire: 'metal', truck: 'metal', apc: 'metal', jeep: 'metal', van: 'metal', bus: 'metal', wreck: 'metal', cont: 'metal' };   // what a bullet throws out of them (src/game/impacts.js), else concrete
@@ -116,24 +117,27 @@ function paint() {
   const m = B.mesh(M_MARK); if (m) { m.name = 'quarantine line'; m.renderOrder = -32.4; m.receiveShadow = true; scene.add(m); }
 }
 
-/* ---- what moves: the booms, the gates of the live tracks, the marksmen, the searchlights ---- */
+/* ---- what moves: the booms, the gates of the live tracks, the sentries, the searchlights ---- */
 const LIVE = { posts: [], beams: [], at: null };
 const SHOWN = 520;   // metres: how far one sees them
 const own = (fn, name) => { const B = new GB(true); fn(new BPen(B, 0, 0, 1, 0)); const m = B.mesh(MOVES); m.name = name; m.castShadow = m.receiveShadow = m.userData.moves = true; m.frustumCulled = false; m.userData.noProbe = true; scene.remove(m); return m; };
 const twin = (m, x, y, z) => { const t = new THREE.Mesh(m.geometry, m.material); t.name = m.name; Object.assign(t.userData, m.userData); t.castShadow = t.receiveShadow = true; t.frustumCulled = false; t.rotation.order = 'YZX'; t.position.set(x, y - terrainH(x, z), z); t.visible = false; scene.add(t); return t; };
-// the marksman at the breastwork, he looks along +s: a helmet, a vest with pouches, a rifle on its bipod
-function marksman(q) {
+// the sentry at the breastwork, he looks along +s: the pilot of the drones of the quarantine — a helmet, a vest with pouches,
+// goggles on the eyes, the remote control in his hands, a radio with a whip on his back
+function sentry(q) {
   const coat = K('#5c6442', BK.camo, 0), vest = K('#4a4a38', BK.cloth), skin = K('#b98d6e', BK.paint, 0), gun = M.black;
   for (const g of [-1, 1]) { q.rod([-0.12, g * 0.12, 0], [-0.06, g * 0.11, 0.86], 0.075, coat, 8, false, 0.095); q.crate(-0.2, 0.09, g * 0.12 - 0.055, g * 0.12 + 0.055, 0, 0.11, 0.03, M.black); q.box(0.0, 0.055, g * 0.12 - 0.06, g * 0.12 + 0.06, 0.42, 0.54, M.drab, 'fbrt'); }
   q.bar(-0.2, 0.1, [[0.17, 0.8], [0.2, 0.9], [0.18, 1.02], [0.225, 1.32], [0.17, 1.43], [0.08, 1.46]], 0, coat); q.bar(-0.225, 0.135, [[0.17, 0.93], [0.185, 1.0], [0.185, 1.3], [0.1, 1.38]], 0, vest); for (const v of [-0.13, 0, 0.13]) q.crate(0.13, 0.19, v - 0.055, v + 0.055, 0.96, 1.14, 0.02, M.drab); q.crate(-0.33, -0.22, -0.14, 0.14, 0.98, 1.34, 0.04, vest);
-  q.rod([0.0, 0, 1.42], [0.04, 0, 1.5], 0.055, skin, 8); q.lathe(0.05, 0, [[0, 1.47], [0.07, 1.49], [0.092, 1.58], [0.095, 1.68], [0.06, 1.75]], skin, 10); q.lathe(0.035, 0, [[0.125, 1.63], [0.135, 1.66], [0.125, 1.74], [0.085, 1.8], [0, 1.825]], coat, 12); q.box(0.12, 0.16, -0.075, 0.075, 1.6, 1.655, M.black);
-  // the arms, the rifle at the right shoulder
-  for (const [g, e, h] of [[1, [0.2, 0.3, 1.13], [0.3, 0.05, 1.33]], [-1, [0.38, -0.2, 1.2], [0.68, -0.02, 1.33]]]) { q.rod([-0.03, g * 0.24, 1.34], e, 0.062, coat, 8, true); q.rod(e, h, 0.05, coat, 8, true); q.crate(h[0] - 0.04, h[0] + 0.05, h[1] - 0.035, h[1] + 0.035, h[2] - 0.03, h[2] + 0.05, 0.015, M.drab); }
-  q.crate(0.0, 0.32, -0.005, 0.045, 1.28, 1.42, 0.012, M.wood); q.crate(0.3, 0.72, -0.01, 0.05, 1.33, 1.43, 0.012, gun); q.rod([0.7, 0.02, 1.4], [1.42, 0.02, 1.4], 0.014, gun, 8, true); q.rod([1.42, 0.02, 1.4], [1.54, 0.02, 1.4], 0.024, gun, 8, true); q.box(0.42, 0.52, 0.0, 0.04, 1.2, 1.33, gun); q.rod([0.28, 0.02, 1.5], [0.62, 0.02, 1.5], 0.026, gun, 9, true); q.rod([0.62, 0.02, 1.5], [0.7, 0.02, 1.5], 0.036, gun, 9, true); q.rod([0.7, 0.02, 1.5], [0.705, 0.02, 1.5], 0.03, M.glass, 9, true); for (const s of [0.38, 0.55]) q.box(s - 0.015, s + 0.015, 0.0, 0.04, 1.42, 1.48, gun); for (const g of [-1, 1]) q.rod([0.95, 0.02, 1.38], [1.02, 0.02 + g * 0.12, 1.12], 0.009, gun, 4);
+  q.rod([0.0, 0, 1.42], [0.04, 0, 1.5], 0.055, skin, 8); q.lathe(0.05, 0, [[0, 1.47], [0.07, 1.49], [0.092, 1.58], [0.095, 1.68], [0.06, 1.75]], skin, 10); q.lathe(0.035, 0, [[0.125, 1.63], [0.135, 1.66], [0.125, 1.74], [0.085, 1.8], [0, 1.825]], coat, 12);
+  // the goggles with their two stubs, the arms, the remote with its sticks and aerials, the radio
+  q.crate(0.085, 0.2, -0.088, 0.088, 1.585, 1.69, 0.02, gun); q.box(0.2, 0.203, -0.07, 0.07, 1.605, 1.67, M.glass); q.lathe(0.04, 0, [[0.108, 1.615], [0.112, 1.62], [0.112, 1.655], [0.108, 1.66]], M.drab, 12); for (const g of [-1, 1]) { q.rod([0.14, g * 0.075, 1.68], [0.13, g * 0.1, 1.77], 0.006, gun, 4); q.rod([0.13, g * 0.1, 1.77], [0.128, g * 0.104, 1.785], 0.013, gun, 6, true); }
+  for (const g of [-1, 1]) { const e = [0.1, g * 0.33, 1.13], h = [0.32, g * 0.13, 1.22]; q.rod([-0.03, g * 0.24, 1.34], e, 0.062, coat, 8, true); q.rod(e, h, 0.05, coat, 8, true); q.crate(h[0] - 0.04, h[0] + 0.05, h[1] - 0.035, h[1] + 0.035, h[2] - 0.03, h[2] + 0.05, 0.015, M.drab); }
+  q.crate(0.3, 0.42, -0.11, 0.11, 1.195, 1.255, 0.015, gun); for (const g of [-1, 1]) { q.rod([0.345, g * 0.055, 1.25], [0.34, g * 0.055, 1.295], 0.007, M.zinc, 5, true); q.rod([0.42, g * 0.07, 1.25], [0.5, g * 0.1, 1.4], 0.008, gun, 5, true); } q.box(0.37, 0.415, -0.04, 0.04, 1.255, 1.259, M.glass);
+  q.crate(-0.42, -0.33, -0.1, 0.1, 1.02, 1.3, 0.02, M.drab); q.rod([-0.38, 0.07, 1.3], [-0.42, 0.09, 2.35], 0.006, gun, 5, true);
 }
 function moving(W) {
   const arms = new Map(), leaves = new Map();
-  const man = own(marksman, 'marksman'), head = own(q => { q.rod([-0.28, 0, 0], [0.26, 0, 0], 0.27, M.dark, 14, true); q.rod([0.26, 0, 0], [0.33, 0, 0], 0.3, M.drab, 14, false); q.face(Array.from({ length: 14 }, (_, i) => { const a = i * Math.PI / 7; return [0.27, 0.26 * Math.cos(a), 0.26 * Math.sin(a)]; }), [1, 0, 0], K('#fff4dc', BK.lamp, 1), Array.from({ length: 14 }, () => [0, 0])); for (const g of [-1, 1]) q.box(-0.04, 0.04, g * 0.3 - 0.02, g * 0.3 + 0.02, -0.32, 0.05, M.drab); }, 'searchlight');
+  const man = own(sentry, 'sentry'), head = own(q => { q.rod([-0.28, 0, 0], [0.26, 0, 0], 0.27, M.dark, 14, true); q.rod([0.26, 0, 0], [0.33, 0, 0], 0.3, M.drab, 14, false); q.face(Array.from({ length: 14 }, (_, i) => { const a = i * Math.PI / 7; return [0.27, 0.26 * Math.cos(a), 0.26 * Math.sin(a)]; }), [1, 0, 0], K('#fff4dc', BK.lamp, 1), Array.from({ length: 14 }, () => [0, 0])); for (const g of [-1, 1]) q.box(-0.04, 0.04, g * 0.3 - 0.02, g * 0.3 + 0.02, -0.32, 0.05, M.drab); }, 'searchlight');
   for (const w of W.posts) {
     const { p, tower: T } = w, L = { w, p, x: p.O[0], z: p.O[1], booms: [], man: null, head: null, leaf: null, on: false, all: [] }; if (!T && !w.booms.length) continue;
     for (const b of w.booms) {   // an arm in its own frame: along +s from its hinge, a rag of a sign and lamps on it
@@ -148,19 +152,19 @@ function moving(W) {
     LIVE.posts.push(L);
   }
   // light added to what is behind it: soft where the cone turns its side to the eye. Two of them serve the nearest towers
-  const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, ...ADD, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; varying float vN; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = dot(normalize(normalMatrix * normal), normalize(p.xyz)); gl_Position = projectionMatrix * p; }',
     fragmentShader: `uniform float k; varying vec2 vUv; varying float vN; void main() { ${frag} gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a * k, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   const cone = new THREE.CylinderGeometry(1, 0.03, 1, 32, 1, true); cone.translate(0, 0.5, 0); cone.rotateZ(-Math.PI / 2);   // from the lamp along +x
   const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2); const beamMat = glow('float a = pow(1.0 - vUv.y, 1.8) * 0.12 * smoothstep(0.0, 0.7, abs(vN));'), spotMat = glow('float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r * r), 1.5) * 0.24;');
   for (let i = 0; i < 2; i++) { const beam = new THREE.Mesh(cone, beamMat), spot = new THREE.Mesh(disc, spotMat); beam.rotation.order = 'YZX'; for (const m of [beam, spot]) { m.renderOrder = 30; m.userData.moves = true; m.visible = m.frustumCulled = false; scene.add(m); } LIVE.beams.push({ beam, spot }); }
 }
-/* Whom the nearest marksman looks at: [x, y, z], or null — then the searchlights go to and fro over their roads */
+/* Whom the nearest sentry looks at: [x, y, z], or null — then the searchlights go to and fro over their roads */
 const watch = p => { LIVE.at = p; };
 const turn = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 const ease = o => o * o * (3 - 2 * o);
 function borderTick(dt, eye) {
-  if (!LIVE.posts.length) return; const k = 1 - Math.exp(-dt * 3), night = U.night.value, t = U.time.value; let near = []; for (const L of LIVE.posts) {
+  if (!LIVE.posts.length) return; const k = 1 - Math.exp(-dt * 3), dark = THREE.MathUtils.smoothstep(U.night.value, 0.88, 1), t = U.time.value; let near = []; for (const L of LIVE.posts) {
     const d = Math.hypot(eye.x - L.x, eye.z - L.z), on = d < SHOWN; if (on !== L.on) { L.on = on; for (const m of L.all) m.visible = on; } if (on) { L.d = d; near.push(L); }
   }
   near.sort((a, b) => a.d - b.d); let n = 0;
@@ -178,8 +182,8 @@ function borderTick(dt, eye) {
     if (!L.man) continue; const T = L.w.tower, at = L === near[0] ? LIVE.at : null, rest = p.at(-34 + 22 * Math.sin(t * 0.21 + p.no), 16 * Math.sin(t * 0.34 + p.no)), q = at || [rest[0], terrainH(...rest), rest[1]], dx = q[0] - T.x, dz = q[2] - T.z, yaw = Math.atan2(-dz, dx);
     L.man.rotation.y = turn(L.man.rotation.y, at ? yaw : Math.atan2(p.U[1], -p.U[0]) + 0.5 * Math.sin(t * 0.17 + p.no), k);
     const D = Math.hypot(dx, dz), pitch = Math.atan2(q[1] - L.y, D), far = Math.hypot(D, q[1] - L.y); L.head.rotation.y = turn(L.head.rotation.y, yaw, k); L.head.rotation.z += (pitch - L.head.rotation.z) * k;
-    if (night <= 0.35 || n >= LIVE.beams.length) continue;
-    const { beam, spot } = LIVE.beams[n++], r = 0.05 * far + 0.6, a = L.head.rotation.y, sx = T.x + Math.cos(a) * D, sz = T.z - Math.sin(a) * D; beam.visible = spot.visible = true; beam.position.set(T.x, L.y, T.z); beam.rotation.y = a; beam.rotation.z = L.head.rotation.z; beam.scale.set(far, r, r); beam.material.uniforms.k.value = spot.material.uniforms.k.value = night;
+    if (dark < 0.01 || n >= LIVE.beams.length) continue;   // U.night is 0.8 with the sun still up (the evening gold): no beam till it has set
+    const { beam, spot } = LIVE.beams[n++], r = 0.05 * far + 0.6, a = L.head.rotation.y, sx = T.x + Math.cos(a) * D, sz = T.z - Math.sin(a) * D; beam.visible = spot.visible = true; beam.position.set(T.x, L.y, T.z); beam.rotation.y = a; beam.rotation.z = L.head.rotation.z; beam.scale.set(far, r, r); beam.material.uniforms.k.value = spot.material.uniforms.k.value = dark;
     spot.position.set(sx, terrainH(sx, sz) + 0.12, sz); spot.rotation.y = a; spot.scale.set(2 * r * far / Math.max(4, L.y - q[1]) * 0.8, 1, 2 * r);
   }
   for (; n < LIVE.beams.length; n++) LIVE.beams[n].beam.visible = LIVE.beams[n].spot.visible = false;
