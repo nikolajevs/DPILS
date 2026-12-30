@@ -82,7 +82,7 @@ async function gotoItem(kind, throwing = false) {
       await page.waitForFunction(({ kind, x, z }) => {
         const C = window.__city;
         if (Math.hypot(C.camera.position.x - C.P.x, C.camera.position.z - C.P.z) >= 0.6) return false;
-        const g = C.scene.children.find(o => o.userData.item === kind && Math.hypot(o.position.x - x, o.position.z - z) < 0.05);
+        const g = C.scene.children.find(o => o.userData.item === kind && Math.hypot(o.position.x - x, o.position.z - z) < 0.1);
         return g && (kind === 'gun' || !!g.getObjectByProperty('isMesh', true)?.userData.shared);
       }, it, { timeout: 60000, polling: 250 });
       return [it.x, it.z];

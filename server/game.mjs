@@ -29,6 +29,7 @@ import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
 import { createBorder } from './border.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
+import { packLoot } from '../src/game/loot-list.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { PETROL, pumpAt } from './petrol.mjs';
 import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
@@ -1577,7 +1578,7 @@ export function createGame(opts) {
           if (body) { p.streak = body.streak; if (body.siege) { p.siege = body.siege.side; p.siegeBack = body.siege.back; } if (holy && body.holy === holy.id) p.holyIn = holy.id; }
           if (!body || !wearBack(p, body.carry)) { newKit(p); if (stash && p.acct) wearKit(p, stash.take(p.acct)); if (body) body.carry = null; }
           if (stash && p.acct) p.car = stash.car(p.acct); else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, back: was ? (body ? 2 : 1) : undefined, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, back: was ? (body ? 2 : 1) : undefined, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), loot: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           p.table = p.wire;   // he has the table now: what changed since the last one the others got is laid over it (sendBoard below)
           const mate = body ? null : besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (body) spawn(p, body.x, body.z, body.yaw, true, body);
@@ -1763,19 +1764,23 @@ export function createGame(opts) {
   // ---- map loot: one layout per round, the same for every player including late joiners ----
   const scatterItems = () => mapLoot(world, area, arena, HUBS, opts.itemCount);
   let items = scatterItems();
-  const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise && +it.rise.toFixed(2) });
-  const activeItems = () => [...items.values()].filter(it => it.active).map(itemPub);
+  const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise == null ? undefined : +it.rise.toFixed(2) });   // rise: only in a building, 0 on its ground floor
+  const activeItems = () => packLoot([...items.values()].filter(it => it.active));
   function newRound() {
     items = scatterItems(); broken.clear();   // the fences stand again (the pages: 'round')
-    all({ t: 'round', items: activeItems() });
+    all({ t: 'round', loot: activeItems() });
   }
   function tickItems(t) {
     stepBags(t);   // the dropped backpacks: walked over, emptied, gone after ECON.bagMs
+    // only the things in the squares of 8 m the living are in or beside: there are thousands
+    const near = new Set(), sq = (x, z) => (Math.floor(x / 8) + 5000) * 10000 + Math.floor(z / 8) + 5000, r = INV.pickR;
+    for (const p of players.values()) if (p.alive) for (const dx of [-r, r]) for (const dz of [-r, r]) near.add(sq(p.x + dx, p.z + dz));
     for (const it of items.values()) {
       if (!it.active) {
         if (t >= it.respawnAt) { it.active = true; it.w = lootWeapon(it.kind); all({ t: 'item', ...itemPub(it) }); }
         continue;
       }
+      if (!near.has(sq(it.x, it.z))) continue;
       for (const p of players.values()) {
         if (!p.alive || Math.abs(p.x - it.x) > INV.pickR || (it.kind === 'gun' && p.bot) || (p.musket && it.kind !== 'med')) continue;   // a guard of the fortress takes a kit, nothing else
         const dx = it.x - p.x, dz = it.z - p.z;

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
+import { openHouses } from './loot-rooms.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
@@ -427,34 +428,8 @@ export function loadWorld({ pageWalls = true } = {}) {
     if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
-  // Reachable loot locations, shared by all matches. Upstairs, the bot's stair route ends on a slab by a window.
-  // In a warehouse, walk a few metres in from an open gate, stopping short of the first rack or stack of crates.
-  let rooms;
-  function lootRooms() {
-    if (rooms) return rooms;
-    const upstairs = [], warehouses = [];
-    for (const { L, bld } of stairPosts()) {
-      const { x, z } = L.spot, y = L.yr;
-      if (!waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
-    }
-    for (const p of [...halls.values(), ...shops.values(), ...fuel.shops]) {
-      // The page raises the entire floor to the high side. Skip a steep hall if the item would be buried.
-      const high = planFloor(p);
-      for (const d of p.doors) {
-        if (!walkable(d.x + d.nx, d.z + d.nz)) continue;
-        let spot;
-        for (let r = 0.5; r <= 6; r += 0.5) {
-          const x = d.x - d.nx * r, z = d.z - d.nz * r;
-          if (!ringPip(x, z, p.inner) || !walkable(x, z) || waterAt(x, z)) break;
-          if (r < 3) continue;
-          const y = floorAt(x, z);
-          if (Math.abs(high - y) < 0.9 && !buildingAt(x, z, y + 1.7)) spot = { x, z, y };
-        }
-        if (spot) { warehouses.push(spot); break; }
-      }
-    }
-    return rooms = { upstairs, warehouses };
-  }
+  // the open buildings as places for loot (loot-rooms.mjs), shared by all the games
+  let rooms; const lootRooms = () => rooms ||= openHouses({ plans, houseOf: id => byId[id], planFloor, buildingAt, floorAt, walkable, waterAt });
   /* the places of the city there is something to go to, for the bots (game.mjs, bots.mjs): the filling stations, the car
      services, the shops, the landmarks one can walk into, the stops of the buses and the trams. k: which, r: how far
      round it one stands, w: how much it draws */

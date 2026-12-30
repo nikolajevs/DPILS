@@ -378,7 +378,7 @@ export function createBrain(g) {
   function needItem(p) {
     if (!g.items) return null; let best = null, bd = 45 ** 2; const others = rest(p);
     for (const it of g.items.values()) {
-      if (!it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs
+      if (it.home || !it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs; what lies in a home is left for the players
       const d = (it.x - p.x) ** 2 + (it.z - p.z) ** 2;
       if (d >= bd) continue;   // only count ammo for crates within reach
       const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || !p.musket && ((it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0)));   // a guard of the fortress has his musket and nothing else: he does not leave his post for a grenade
