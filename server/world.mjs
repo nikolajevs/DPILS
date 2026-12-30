@@ -360,7 +360,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Vienības iela along the pond, Dubrovin park: the map of the water decides there
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Vienības iela north of Kandavas iela, Dubrovin park: the map of the water decides there
   const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...[880, 960, 1040, 1120, 1200, 1280, 1345].map(s => cietoksna.at(s, 0)), ...[60, 140, 220, 300, 380, 460, 540, 620].map(s => cietoksnaWest.at(s, 0)), ...[130, 210, 290, 370, 450].map(s => vienibas.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
      the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */

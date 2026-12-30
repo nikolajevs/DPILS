@@ -283,7 +283,7 @@ const TAGS = [
   [693197802, -814.4, 1524.7, -916.4, 1585.4, { hw: 3.75 }],   // Raiņa iela behind the crossing, as wide as before it
   /* Vienības iela (Mapillary 2020–2021, the orthophoto of LGIA; OSM API, December 2026): from Raiņa iela to Saules iela and from Rīgas
      iela on single carriageways (road) whose either kerb goes its own way, past Parādes iela a boulevard whose two carriageways each go
-     one way (way), past the roundabout of Kandavas iela a road along the pond, all after a plan (src/landmarks/vienibas-street.mjs).
+     one way (way), past the roundabout of Kandavas iela a road over the low ground, all after a plan (src/landmarks/vienibas-street.mjs).
      half: one of a pair of ways in the data, so it takes no turn when the streets draw the side of their lamps by lot, and the lamps
      of the streets after it keep theirs */
   [704153548, -1316.5, 1699.6, -1261.2, 1791.9, { hw: 5.6, noWalk: true, noCentre: true, road: VN_A }],

@@ -9,7 +9,7 @@ import { ASPH, BRICK, FLAT, axis, street } from './street-plan.mjs';
    A place on the street is (s, d) on one of two axes: s metres along it northwards, d metres off it, + to the east (the even houses).
    - A: from Raiņa iela to the roundabout of Kandavas iela. Between Saules and Rīgas iela (431–539) it is the paved street before the
      Unity House, laid by src/landmarks/vienibas-rigas.js;
-   - N: from that roundabout to the one of Cietokšņa iela, along the pond. */
+   - N: from that roundabout to the one of Cietokšņa iela, over the low ground. */
 const A = axis([[-1261.2, 1791.9], [-1316.5, 1699.6], [-1371.4, 1605.1], [-1428.8, 1512.9], [-1482.5, 1422.6], [-1510.6, 1376], [-1539.7, 1330.4], [-1564.7, 1288.6], [-1590.3, 1240.9], [-1657.7, 1128.6], [-1692, 1069], [-1701, 1052]]);
 const N = axis([[-1752, 1053.7], [-1795.6, 979.4], [-1800.9, 969.6], [-1818.5, 940.9], [-1836.5, 909.6], [-1844.3, 880.2], [-1847.3, 793.1], [-1849.1, 703], [-1847.4, 597.8], [-1845.8, 583.2], [-1842.3, 570.1], [-1837.6, 558.5], [-1829.5, 530.4]]);
 const WEST = -1, EAST = 1;
