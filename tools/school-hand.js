@@ -59,6 +59,15 @@ RUNS.push(['bars', 2.2, [-1628.4, 1645.2, -1565.1, 1607], DARK, ['block', '#9b97
   ['panel', 2.2, [-761.5, 1115.5, -755.5, 1111.8]], ['sheet', 2.1, [-755.5, 1111.8, -750.5, 1108.6], '#6a4a3a'],
   ['bars', 1.9, [-786.6, 1117.4, -777.3, 1111.7], '#5a3f33'], ['bars', 1.9, [-775.8, 1110.8, -763.3, 1103.1], '#5a3f33'],
   ['mesh', 1.6, [-760.1, 1100.7, -706.4, 1067.6], '#7a5a46', GREY_POST]);
+/* Cietokšņa iela (Mapillary 2020–2022; at(s, d) of src/landmarks/cietoksna-street.mjs): pickets between piers of brick by Raiņa iela, the low
+   walls of rubble before the houses that stand back, the low wall with bars by the gymnasium; past Parādes iela the frames of tube between
+   the track and the shops, past Kandavas iela the railings along the track, the walls that hold the lawns by the walk on the other side;
+   frames beside the footway before and behind the bridge */
+RUNS.push(['pickets', 1.5, [-1037.6, 1649.6, -1045.7, 1636.4], '#6b5a49', BRICK], ['stone', 0.9, [-1036.1, 1622.2, -1058.7, 1585.6], '#9a9284'], ['stone', 0.5, [-1110.5, 1528.5, -1127.5, 1501.4], '#9a9284'], ['stone', 0.5, [-1153.9, 1427.2, -1166.1, 1407.1], '#a39b8c'],
+  ...[[-1205.2, 1342.6, -1208.3, 1337.4], [-1210.6, 1333.6, -1215.9, 1324.7]].map(p => ['bars', 1.8, p, DARK, CREAM_PIER, [0.7, 'plaster', '#cfc6b0']]),
+  ...[[-1399.9, 1022.3, -1406.5, 1011.1], [-1481.4, 884.6, -1490.9, 870, -1502.7, 849, -1514.4, 828], [-1525.4, 808.5, -1545.5, 773.9, -1560.9, 748.1], [-1603.6, 675, -1616.6, 651.9], [-1633.8, 651.4, -1637, 640, -1639.4, 633.4, -1642.3, 628.7]].map(p => ['bars', 1.1, p, '#2f4143']),
+  ...[[-1409.1, 1006.8, -1457.4, 925], [-1909.9, 472, -1923.7, 467.5, -1950.7, 463.9], [-1967.7, 462.3, -2007.4, 456.5]].map(p => ['frame', 0.9, p, GREY]),
+  ['plaster', 0.45, [-1583.9, 738.7, -1588.6, 728.7, -1597.6, 711.7], '#8f8c86'], ['block', 0.95, [-1607.1, 694.1, -1613.1, 683.7, -1620.3, 671.7], '#918c82']);
 // the runs of the city (Y.city) that go for them, by their first point
 const OUT_CITY = [[-840.8, 1162.7]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
