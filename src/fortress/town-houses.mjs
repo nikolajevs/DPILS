@@ -11,6 +11,7 @@
      floors  [the ground floor over the foot, a storey, storeys], H the top of the wall
      K       the kinds of bays: a letter → its openings [bottom, top, width, options]
      sides   [left end x, z, right end x, z, letters, their middles u, what else stands on the side] */
+import { hash } from '../core/hash.mjs';
 import { TOWN } from './town-data.mjs';
 import { RIGAS } from '../landmarks/rigas-data.mjs';
 import { PARADES } from '../landmarks/parades-data.mjs';
@@ -83,7 +84,9 @@ const passHouse = ring => {   // both ends of the side the driveway begins at: a
 // the sashes a window has across, as the panes near the eye and the broken ones count them (house-windows.js, glass.js)
 const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || o.shop && Math.round(o.hw / 0.8) || (2 * o.hw < 0.8 ? 1 : 2 * o.hw > 2.6 ? 3 : (T.win && T.win.p) || 2)));
 // a thin bar across the lower sashes, as the old windows of two sashes have it; 2: the glass of a shop front alone, its frame is drawn with the wall
+// whether the lamps over the goods burn all night in the shops of the house id: in three houses of four
+const shopLit = id => hash(id * 7919 + 77) < 0.75;
 const barsOf = (T, o) => (o.shop ? 2 : (o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
 const TOWN_DEEP = 0.2;   // how far the sashes stand back from the face of the wall
 
-export { CIETOKSNA, IMANTAS, KANDAVAS, LACPLESA, PARADES, RIGAS, SAULES, SPORTA, TOWN, VALDEMARA, VALKAS, VIENIBAS, VIESTURA, TOWN_DEEP, barsOf, panesOf, passHouse, townOf, townPass, townRecord, townSides };
+export { CIETOKSNA, IMANTAS, KANDAVAS, LACPLESA, PARADES, RIGAS, SAULES, SPORTA, TOWN, VALDEMARA, VALKAS, VIENIBAS, VIESTURA, TOWN_DEEP, barsOf, panesOf, passHouse, shopLit, townOf, townPass, townRecord, townSides };

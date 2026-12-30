@@ -71,7 +71,7 @@ export function torchEnd() {
     const g = lampAt(n++), [glass, cone] = g.children; D.set(T.dx, T.dy, T.dz); TO.copy(camera.position).sub(g.position.set(T.x, T.y, T.z)).normalize();
     g.visible = true; g.quaternion.setFromUnitVectors(Z, D);
     const face = Math.max(0, D.dot(TO)); glass.visible = face > 0.03; glass.scale.setScalar((0.8 + 2.4 * face ** 6) * (1 + T.d * 0.018));   // a glare in the eyes it looks into, a point of light from afar
-    cone.visible = U.night.value > 0.3 && T.d < 90 && face < 0.96;
+    cone.visible = !U.air.value && U.night.value > 0.3 && T.d < 90 && face < 0.96;   // with the light of the night air (src/render/air.js) the beam is drawn there
   }
   for (let i = n; i < lamps.length; i++) lamps[i].visible = false;
   if (list.length > 1) list.sort(nearer);
