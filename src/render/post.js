@@ -26,6 +26,7 @@ import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
 import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, terrUniforms } from './renderer.js';
+import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { lookIn } from './culling.js';
@@ -362,7 +363,7 @@ uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform in
 uniform vec4 uHaze; uniform vec2 uHazeZT;
 uniform vec3 uFilm; uniform float uSat; uniform float uLeaf; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
 varying vec2 vUv;
-${FILM_GLSL}${GRADE_GLSL}
+${FILM_GLSL}${GRADE_GLSL}${AIR_ON ? AIR_GLSL : ''}
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // Filter the fraction of lit air at half resolution, but take the path length at full resolution so even a
 // thin post or the edge of a window stops the shafts. Neighbours across a jump in depth contribute very little.
@@ -456,7 +457,7 @@ void main() {
     float scattered = lit * (1.0 + 1.95 * (1.0 - lit) * (1.0 - lit));
     col += uRayC * (phase * path * scattered);
   }
-  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
+${AIR_ON ? '  if (uAirPx.z > 0.0) col += airLight(zAt(vUv)) * uExposure;   // the lamps, the headlights and the torches in the air (air.js)\n' : ''}  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
   col = toScreen(grade(film(col, uFilm), uShade, uLight, uSat, uLeaf));
   col += (h12(gl_FragCoord.xy + uSeed) - 0.5) * (2.0 / 255.0);
   gl_FragColor = vec4(col, mix(1.0, dot(clamp(col, 0.0, 1.0), vec3(0.299, 0.587, 0.114)), uLuma));   // the brightness for the last pass
@@ -467,8 +468,8 @@ const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VE
 const PROJ = new THREE.Vector4(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // All targets stay at the scene's resolution or below. Only the last pass goes to the larger canvas.
-const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
-let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale;
+const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, air: null, air2: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
+let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale, matsAir = [];
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matHalf = fsMat(HALF_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uGrass: { value: 0 }, uPx: v2(), uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } });
@@ -481,8 +482,9 @@ if (POST) {
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
-    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
+    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
+  matsAir = airMaterials(DEPTH_GLSL, PROJ, fsMat);
   if (TOUCH) matUpscale = fsMat(UPSCALE_FRAG, { tSrc: t(), uPx: v2() });
 }
 function ppTargets() {
@@ -495,7 +497,7 @@ function ppTargets() {
   PP.end = edge || upscale ? PP.pic : null;
 }
 function allocateTargets(w, h, msaa) {
-  for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
+  for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.air, PP.air2, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
   PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o, { stencilBuffer: ORDER.able, resolveStencilBuffer: false }));
@@ -503,6 +505,7 @@ function allocateTargets(w, h, msaa) {
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
   PP.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
+  if (AIR_ON) { PP.air = small(2); PP.air2 = small(2); }
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
@@ -609,6 +612,7 @@ function renderFrame() {
       fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
     } else u.uRayMode.value = 1;
   }
+  if (AIR_ON) { const on = q.bloom ? airPass(PP.rt.depthTexture, PP.air, PP.air2, fsPass, 1) : airOff(); u.tAir.value = PP.air.texture; u.uAirPx.value.set(1 / PP.air.width, 1 / PP.air.height, on ? 1 : 0); }
   fsPass(matFinal, PP.end);   // onto the screen, or into PP.pic for the last pass
   if (!PP.end) return;
   if (q.edge) {
@@ -635,6 +639,7 @@ const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTa
 const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
+for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame, only) {
@@ -655,7 +660,8 @@ async function warmUp(report, nextFrame, only) {
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
-    for (const p of PASSES) compilePass(p); }
+    for (const p of PASSES) compilePass(p);
+    airCompile(PP.air); }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 /* The sun's shadow maps for the frame to come (src/render/sun-cascades.js). Their reach grows with the eye's height

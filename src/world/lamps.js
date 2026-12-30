@@ -64,15 +64,15 @@ function kindOf(x, z) {
    from above the halo dims; far away it keeps a few pixels on the screen and dims as it grows. */
 function haloMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { tGlow: { value: glowTex() } },
+    uniforms: { tGlow: { value: glowTex() }, uAir: U.air },
     vertexShader: `#include <common>
-      varying vec2 vUv; varying float vA;
+      varying vec2 vUv; varying float vA; uniform float uAir;
       void main() {
         vec4 c = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
         ${BAKED ? '' : 'c.y += terrainH( c.xz );'}
         vec3 e = cameraPosition - c.xyz; float d = length( e );
         float s = max( 1.0, d * 0.0025 );
-        vA = ( 0.2 + 0.8 * smoothstep( -0.05, 0.35, - e.y / d ) ) * smoothstep( 1.5, 4.0, d ) / ( s * s );
+        vA = ( 0.2 + 0.8 * smoothstep( -0.05, 0.35, - e.y / d ) ) * smoothstep( 1.5, 4.0, d ) / ( s * s ) * ( 1.0 - 0.7 * uAir * smoothstep( 125.0, 85.0, d ) );   // near the eye the lit air draws it (src/render/air.js)
         vec4 mv = viewMatrix * c; mv.xy += position.xy * 1.7 * s; mv.z += min( 1.2, d * 0.3 );   // towards the eye, off its own head
         vUv = uv; gl_Position = projectionMatrix * mv;
       }`,

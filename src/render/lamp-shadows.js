@@ -3,7 +3,7 @@ import { LIGHTDIR, U, camera, renderer } from './renderer.js';
 import { mirrorShow } from './mirror.js';
 import { PART, part } from './parts.js';
 import './sun-cascades.js';   // hooks the shadow renderer before this module does, so its hook also takes the maps drawn here
-import { LAMP_REACH, lampSlot, lampTable } from '../world/lamp-light.js';
+import { LAMP_REACH, lampSlot, lampTable, lampsRound } from '../world/lamp-light.js';
 import { terrainH } from '../world/terrain.js';
 
 /* ---------- the shadows of the lamps and of what moves ----------
@@ -117,14 +117,8 @@ const slots = Array.from({ length: KMAX }, (_, s) => {
   const [i, j] = tileOf(s);
   return { lamp: -1, score: 0, ready: 0, drawn: false, fresh: false, dyn: false, reach: 0, cam: new THREE.PerspectiveCamera(2 * Math.atan(TANH) * 180 / Math.PI, 1, NEAR, 10), fr: new THREE.Frustum(), vp: new THREE.Vector4(i, j, 1, 1) };
 });
-let slotOf = null, mark = null, stamp = 0, cells = null;   // per lamp: its slot (−1 none), the frame it was picked; the lamps (kinds 0, 1) by 40 m cells
-const CELL = 40, PICK = 150;   // the lamps within PICK metres of the eye compete for the slots
-const ckey = (i, j) => (i + 2048) * 4096 + j + 2048;
-function lampCells(tab) {
-  const m = new Map(), T = tab.T, F = tab.F;
-  for (let j = 0; j < tab.n; j++) { if ((T[4 * j + 3] & 3) > 1) continue; const k = ckey(Math.floor(F[4 * j] / CELL), Math.floor(F[4 * j + 2] / CELL)); let l = m.get(k); if (!l) m.set(k, l = []); l.push(j); }
-  return m;
-}
+let slotOf = null, mark = null, stamp = 0;   // per lamp: its slot (−1 none), the frame it was picked
+const PICK = 150;   // the lamps within PICK metres of the eye compete for the slots
 const M4 = new THREE.Matrix4();
 function frustumOf(cam, fr) { cam.updateMatrixWorld(); fr.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem); }
 function take(s, j, tab) {
@@ -142,17 +136,12 @@ const CS = new Float64Array(4096), CJ = new Int32Array(4096);
 let fadeR = PICK;
 // picks the K lamps nearest the eye (those behind it count a little farther) and gives the new ones free slots
 function pick(tab, cx, cy, cz, fx, fz) {
-  stamp++; let n = 0; const F = tab.F, r = Math.ceil(PICK / CELL);
-  const ci = Math.floor(cx / CELL), cj = Math.floor(cz / CELL);
-  for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
-    const l = cells.get(ckey(i, j)); if (!l) continue;
-    for (const k of l) {
-      const dx = F[4 * k] - cx, dz = F[4 * k + 2] - cz, dh = Math.hypot(dx, dz), d = Math.hypot(dh, (F[4 * k + 1] - cy) * 0.7);
-      if (d > PICK || n >= CS.length) continue;
-      const back = dh > 1 ? (dx * fx + dz * fz) / dh : 1;   // the pool of a lamp behind the eye is seen less
-      CS[n] = d * (1 + 0.6 * sstep(0.3, -0.5, back) * sstep(12, 30, dh)); CJ[n] = k; n++;
-    }
-  }
+  stamp++; let n = 0; const F = tab.F;
+  lampsRound(cx, cz, PICK, (k, dx, dz) => {
+    const dh = Math.hypot(dx, dz), d = Math.hypot(dh, (F[4 * k + 1] - cy) * 0.7); if (d > PICK || n >= CS.length) return;
+    const back = dh > 1 ? (dx * fx + dz * fz) / dh : 1;   // the pool of a lamp behind the eye is seen less
+    CS[n] = d * (1 + 0.6 * sstep(0.3, -0.5, back) * sstep(12, 30, dh)); CJ[n] = k; n++;
+  });
   // the K + 1 best, by selection (a few hundred candidates)
   fadeR = PICK; const want = Math.min(K, n);
   for (let a = 0; a <= want && a < n; a++) {
@@ -223,7 +212,7 @@ function frameShadows(scene) {
   STAT.movers = ROOT.children.length;
   // the lamps: on while they shine and the eye is low enough to see their pools
   const tab = lampTable(), lampOn = K > 0 && tab && U.uLampOn.value.x > 0 && alt < 90;
-  if (tab && !slotOf) { slotOf = new Int8Array(tab.n).fill(-1); mark = new Int32Array(tab.n); cells = lampCells(tab); }
+  if (tab && !slotOf) { slotOf = new Int8Array(tab.n).fill(-1); mark = new Int32Array(tab.n); }
   if (!lampOn) { if (slotOf) freeAll(); }
   else {
     pick(tab, cx, cy, cz, fx, fz);
@@ -348,5 +337,19 @@ float sunMoving() {
   if (!src.includes(SUNLINE)) throw new Error('lamp-shadows: the sun line of lights_fragment_begin changed (three.js update?)');
   THREE.ShaderChunk.lights_fragment_begin = src.replace(SUNLINE, SUNLINE + '\n\t\tdirectLight.color *= receiveShadow ? sunMoving() : 1.0;');
 }
+
+/* The same map for a point of the air (src/render/air.js): no surface, so no shift off it, and one tap */
+export const LAMP_MAP_AIR = `
+uniform highp sampler2DShadow tShAtlas; uniform vec4 uShFade[ 3 ]; uniform vec4 uShCam;
+float lampMapAir( int s, vec3 d, float foot, out float m ) {   // d: from the lamp to the point
+  m = 0.0; float fade = uShFade[ s >> 2 ][ s & 3 ], dq = - d.y;
+  if ( fade <= 0.0 || dq <= uShCam.y + 0.05 ) return 1.0;
+  vec2 c = vec2( d.x, - d.z ) / ( dq * uShCam.x ); float e = max( abs( c.x ), abs( c.y ) );
+  float f = foot + ${BELOW.toFixed(1)}, nr = uShCam.y, z = 0.5 * ( ( f + nr ) / ( f - nr ) - 2.0 * f * nr / ( ( f - nr ) * dq ) ) + 0.5;
+  if ( e >= 0.99 || z >= 1.0 ) return 1.0;
+  int t = s + 2 + ( s >= 2 ? 2 : 0 ); vec2 o = vec2( float( t & 3 ), float( t >> 2 ) );
+  m = fade * smoothstep( 1.0, 0.85, e );
+  return texture( tShAtlas, vec3( ( o + c * 0.5 + 0.5 ) * ${G}, z ) );
+}`;
 
 export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, moverReach, moverSample, setLampShadows };

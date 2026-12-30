@@ -188,15 +188,17 @@ export function carLights(cars, own) {
   U.uLampCarCount.value = count;
 }
 
-THREE.ShaderChunk.lights_pars_begin += `
-#ifndef NO_LAMPS
+// the beams as a shader has them; the lit air asks for them too (src/render/air.js)
+export const CAR_FAN = { MAX: MAX_CARS, RAYS, SLOPE }, CAR_PARS = `
 uniform mat4 uLampCars[ ${MAX_CARS} ];
 uniform int uLampCarCount;
 uniform vec4 uLampCarWalls[ ${MAX_CARS * RAYS / 4} ];
 float carWall( int j, float d ) {
   float hit = uLampCarWalls[ j >> 2 ][ j & 3 ];
   return 1.0 - smoothstep( hit + 0.18, hit + 0.6, d );
-}${TORCH_PARS}
+}`;
+THREE.ShaderChunk.lights_pars_begin += `
+#ifndef NO_LAMPS${CAR_PARS}${TORCH_PARS}
 #endif
 `;
 // The light of car i at this point: the tint and the way to the lamps in directLight, the diffuse bounce at grazing angles added here.
