@@ -7,7 +7,7 @@ import { hb, sh } from '../core/util.js';
 import { lmLathe } from './helpers.js';
 
 /* ---------- the small things on the walks of a street with a plan of its own ----------
-   Krišjāņa Valdemāra iela (src/landmarks/valdemara.js) and Kandavas iela (src/landmarks/kandavas.js): the road signs, the bins, the
+   Krišjāņa Valdemāra iela (src/landmarks/valdemara.js), Kandavas iela (src/landmarks/kandavas.js) and Viestura iela (src/landmarks/viestura.js): the road signs, the bins, the
    cabinets of the cables, the flagpoles. A place is (s, d) of the axis of the street { at, mid }: s metres along it, d metres off it. */
 const STEEL = hb('#8d9192'), WHITE = hb('#eceae4'), RED = hb('#c3202b'), BLUE = hb('#1f58b0'), BLACK = hb('#22262a'), CONCRETE = hb('#8d8a82'), YELLOW = hb('#e8b92c');
 const disc = r => Array.from({ length: 24 }, (_, i) => [r * Math.cos(i * Math.PI / 12), r * Math.sin(i * Math.PI / 12)]), quad = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]], tri = r => [[0, -r], [r * 0.87, r / 2], [-r * 0.87, r / 2]];
@@ -23,6 +23,9 @@ const FACES = {
   keep: [[disc(0.32), WHITE], [disc(0.3), BLUE], ...ARROW.map(p => [turned(p, -2.36), WHITE])],   // keep to the right of it: the arrow points down to the right
   ring: [[disc(0.32), WHITE], [disc(0.3), BLUE], ...[0.5, 2.6, 4.7].flatMap(a => ARROW.map(p => [turned(p.map(([v, h]) => [v * 0.8 - 0.14, h * 0.62]), a), WHITE]))],   // a roundabout: three arrows one after another
   park: [[quad(0.31, 0.31), WHITE], [quad(0.29, 0.29), BLUE], [quad(0.035, 0.2).map(([v, h]) => [v - 0.09, h]), WHITE], [quad(0.09, 0.035).map(([v, h]) => [v, h + 0.165]), WHITE], [quad(0.09, 0.035).map(([v, h]) => [v, h - 0.015]), WHITE], [quad(0.035, 0.125).map(([v, h]) => [v + 0.09, h + 0.075]), WHITE]],
+  nostop: [[disc(0.32), RED], [disc(0.26), BLUE], ...[1, -1].map(g => [turned(quad(0.27, 0.035), g * Math.PI / 4), RED])],   // no stopping
+  bus: [[quad(0.31, 0.45), WHITE], [quad(0.29, 0.43), BLUE], [quad(0.22, 0.22), WHITE], [quad(0.15, 0.13), BLACK], [quad(0.115, 0.05).map(([v, h]) => [v, h + 0.05]), WHITE]],   // a bus stop
+  lanes: [[quad(0.48, 0.31), WHITE], [quad(0.46, 0.29), BLUE], ...[-0.23, 0.23].flatMap(e => ARROW.map(p => [p.map(([v, h]) => [v + e, h * 1.1]), WHITE])), [[[-0.4, -0.02], [-0.24, -0.1], [-0.24, -0.03], [-0.33, 0.03]], WHITE], [[[-0.44, -0.07], [-0.3, 0.02], [-0.42, 0.12]], WHITE]],   // the ways the lanes lead: left and ahead, ahead
   stop: [[disc(0.36).filter((_, i) => i % 3 === 1), RED], [quad(0.24, 0.07), WHITE]],
 };
 function streetThings(G, { at, mid }) {

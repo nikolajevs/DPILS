@@ -1,5 +1,6 @@
 import { IMANTAS_PLAN } from '../landmarks/imantas-street.mjs';
 import { KA_EAST, KA_POND, KA_RAIL, KA_WEST } from '../landmarks/kandavas-street.mjs';
+import { VI_NORTH, VI_SOUTH } from '../landmarks/viestura-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -238,6 +239,23 @@ const TAGS = [
   [970688000, -1849.3, 1111.7, -1912.2, 1149.3, { hw: 3.2, noWalk: true, noCentre: true, road: KA_POND }],
   [233109383, -1912.2, 1149.3, -1937.2, 1372, { hw: 3, walkSide: 1, kerb: true, walk: { verge: 0, hw: 1.1 }, lamps: 1 }],
   [970688006, -1937.2, 1372, -1906.4, 1423.4, { hw: 3, noWalk: true, kerb: true, lamps: -1 }],
+  /* Viestura iela (Mapillary 2019–2025, the orthophoto of LGIA; OSM API, December 2026): from 18. novembra iela to the roundabout every
+     carriageway goes one way, the way of its line (way), and lies between kerbs of its own (road); the strips between the two, the
+     walks and the places for cars after a plan of its own (src/landmarks/viestura-street.mjs) */
+  [702143136, -705.4, 1684.3, -913.7, 1338.7, { hw: 3.2, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [22753690, -913.7, 1338.7, -918.6, 1330.4, { hw: 3.3, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [551378211, -918.6, 1330.4, -975, 1237.5, { hw: 3.2, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [551378209, -975, 1237.5, -1027.7, 1146.4, { hw: 2.7, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [181677259, -1027.7, 1146.4, -1088.6, 1045.7, { hw: 3.2, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [1417385402, -1088.6, 1045.7, -1140.3, 957.7, { hw: 3.9, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [1417385413, -1140.3, 957.7, -1162, 923.9, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [693612290, -1162, 923.9, -1234.2, 810.7, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [1417385414, -1234.2, 810.7, -1236.6, 806.7, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_NORTH }],
+  [551382825, -1038.8, 1153.2, -984.4, 1243, { hw: 3.2, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
+  [551382822, -984.4, 1243, -928.3, 1336.7, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
+  [22753691, -928.3, 1336.7, -872.7, 1429.8, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
+  [115889891, -814.4, 1524.7, -716.5, 1689.1, { hw: 3, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
+  [693197802, -814.4, 1524.7, -916.4, 1585.4, { hw: 3.75 }],   // Raiņa iela behind the crossing, as wide as before it
   /* Lāčplēša iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Teātra iela to Mihoelsa iela the old
      setts (sett) lie between strips of round cobbles at the kerbs (strip), before and behind it is asphalt. The walks go from the kerb
      to the walls (walls: src/landmarks/lacplesa-street.mjs), of pavers in courses (lay) but for a side of asphalt (asph: 1 the
@@ -273,6 +291,7 @@ const TAGS = [
      this street. */
 const SIGNALS = [
   [-1480.4, 903.1, 'j'],   // Kandavas iela and Cietokšņa iela, with the zebras over all four arms
+  [-805.6, 1518.6, 'j'], [-814.4, 1524.7, 'j'], [-913.7, 1338.7, 'j'], [-918.6, 1330.4, 'j'], [-928.3, 1336.7, 'j'], [-1027.7, 1146.4, 'j'], [-1038.8, 1153.2, 'j'],   // Viestura iela at Raiņa, Imantas and Saules iela
   [-730.5, 1667.8, 'j'], [-705.4, 1684.3, 'j'], [-704.8, 1709.6, 'j'], [-694.5, 1705.3, 'j'], [-20.9, 1323.7, 'j'], [210.2, 1074.7, 'j'],
   [336.8, 938.7, 'j'], [583.3, 675.2, 'j'], [707.5, 542.8, 'j'], [841.4, 398.9, 'j'], [974.3, 255.4, 'j'], [1135.3, 139.3, 'j'],
   [2504.1, -646.9, 'j'], [3160.4, -955.8, 'j'],
