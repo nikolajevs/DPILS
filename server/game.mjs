@@ -27,6 +27,7 @@ import { LEVELS, botName, createBrain } from './bots.mjs';
 import { GUARD, dutiesOf } from './garrison.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 import { createRaid } from './drones.mjs';
+import { BLAST_MS } from './drone-sweep.mjs';
 import { createBorder } from './border.mjs';
 import { createMelee } from './melee.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
@@ -622,6 +623,7 @@ export function createGame(opts) {
     }
     zones.set(z.id, z);
     all({ t: 'zone', ...zoneMsg(z) });
+    raid.lure(z.x, z.y + 0.5, z.z, z.dur);   // the drones of a raid turn to it (drones.mjs)
     douse(t0);   // a screen laid into a burning patch starts putting it out at once, a patch laid into a screen fizzles at once
   }
   // the smoke puts the fire out: a cell under a screen's dense core (smokeCore, as it stands now — it swells out of the
@@ -697,6 +699,7 @@ export function createGame(opts) {
     // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
     const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
     brain.noise(players.get(n.by) || null, n.p[0], n.p[1], n.p[2], SEE_HEAR.blast);   // a blast is heard far: the bots turn to it
+    raid.lure(n.p[0], n.p[1], n.p[2], BLAST_MS);   // and so do the drones of a raid
     // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
     all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
