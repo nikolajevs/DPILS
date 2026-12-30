@@ -780,9 +780,10 @@ export function createBrain(g) {
   }
   // the way out from under a car that comes at the bot: [x, z] (unit, across the car's way), or null
   function carDodge(p, b, L, now) {
-    if (!g.cars || p.drive || p.ride) return null;
+    if (!g.carsBy || p.drive || p.ride) return null;
     let best = null, bt = 1e9;
-    for (const c of g.cars.values()) {
+    for (const c of g.carsBy(p)) {
+      if (!c.v && !c.vl) continue;
       const [vx, vz] = carVel(c), sp = Math.hypot(vx, vz), honk = now - (c.hornAt || -1e9) < 1500 || !!c.hornOn && now - c.hornOn < 6000; if (sp < DODGE.minV) continue;
       const dx = p.x - c.x, dz = p.z - c.z, along = (dx * vx + dz * vz) / sp, S = CAR_SPEC[c.kind], front = along - S.x1;
       if (along < -S.x1 || front > (honk ? DODGE.horn : DODGE.far) || Math.abs(p.y - (p.eye || 1.7) - c.y) > 2.5) continue;
