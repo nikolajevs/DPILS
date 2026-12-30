@@ -144,7 +144,6 @@ vec3 airLight( float z ) {
   return s / w;
 }`;
 
-U.air = { value: 0 };   // 1 while the pass runs: the halos of the lamps (src/world/lamps.js) leave the glow near the eye to it
 const ON = !LITE;   // the light page has another table, and no passes to spare
 let geo = null, mat = null, beams = null, blur = null, mesh = null;
 const FR = new THREE.Frustum(), M = new THREE.Matrix4(), BALL = new THREE.Sphere();

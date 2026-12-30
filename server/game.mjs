@@ -37,6 +37,7 @@ import { PETROL, pumpAt } from './petrol.mjs';
 import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
 import { blastWear, crashWear, fireWear, kept, packWear, readWear, shotWear, worsen, WEAR } from './breakdown.mjs';
 import { brokenFences } from './fences.mjs';
+import { PANE_BLAST, createPanes } from './panes.mjs';
 import { CITY, createCityCars } from './city-cars.mjs';
 import { CRASH, FIRE_IN, blastThrough, crashHurt, crashLaw, forgetMotion, jolt, platesOn, rammer, throughMetal } from './crew.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet, carVel, flatSag, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelShot, wheelSpots, wheelStroke } from './vehicles.mjs';
@@ -109,6 +110,7 @@ export function createGame(opts) {
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   const broken = brokenFences(world, players, now);   // the fences the cars went through (fences.mjs)
+  const panes = createPanes(world);   // the windows shot out and blown out, for the drones of a raid (panes.mjs)
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
   const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2), packWear(c)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
@@ -699,6 +701,7 @@ export function createGame(opts) {
     // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
     const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
     brain.noise(players.get(n.by) || null, n.p[0], n.p[1], n.p[2], SEE_HEAR.blast);   // a blast is heard far: the bots turn to it
+    if (!n.wet) panes.blast(n.p[0], n.p[1], n.p[2], n.kind === 'gl' ? PANE_BLAST.gl : PANE_BLAST.nade);
     raid.lure(n.p[0], n.p[1], n.p[2], BLAST_MS);   // and so do the drones of a raid
     // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
     all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
@@ -1212,7 +1215,7 @@ export function createGame(opts) {
       // the metal of the cars below the beltline: a door slows the bullet as a thin wall does, the engine stops it (the glass lets it through)
       const plates = []; for (const c of carsAlong(eye, d, wallEye)) if (c !== inCar(p)) plates.push(...platesOn(c, eye, d, wallEye) || []);
       const met = plates.length ? throughMetal(sp.walls, plates, W.pen || 0, wallEye) : { end: wallEye, walls: sp.walls, k: 1 }; wallEye = met.end;
-      const mz = Math.min(MUZZLE, wallEye);
+      const mz = Math.min(MUZZLE, wallEye); panes.shot(eye, d, wallEye, wi);
       const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], wall = wallEye - mz, bid = nextBid++;
       const walls = met.walls.filter(w => w.at < wallEye).map(w => ({ at: w.at - mz, f: w.f, car: w.car }));   // the exit faces from the barrel, and the speed left after each (car: a plate of a car)
       let bounce = null;
@@ -1787,7 +1790,7 @@ export function createGame(opts) {
   const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise == null ? undefined : +it.rise.toFixed(2) });   // rise: only in a building, 0 on its ground floor
   const activeItems = () => packLoot([...items.values()].filter(it => it.active));
   function newRound() {
-    items = scatterItems(); broken.clear();   // the fences stand again (the pages: 'round')
+    items = scatterItems(); broken.clear(); panes.clear();   // the fences stand again and the windows are whole (the pages: 'round')
     all({ t: 'round', loot: activeItems() });
   }
   function tickItems(t) {
@@ -2264,7 +2267,7 @@ export function createGame(opts) {
     through: (v, o, pt) => blastThrough(inCar(v), o, pt),
     knock: (v, vx, vy, vz) => { if (inCar(v)) return; if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else push(v, vx, vy, vz); },
     earn: (p, n, why) => earn(p, n, why), tell: send,
-    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast), cars: blastCars,
+    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast), cars: blastCars, smoke: smokeCoresAt, panes,
     evOn: () => evOn('drones'),
     busy: () => (storm ? 'storm' : siege ? 'siege' : holy ? 'holy' : roundOver ? 'round' : ''),
   });
@@ -2328,7 +2331,7 @@ export function createGame(opts) {
     for (const n of [...nades.values()]) {
       for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
         const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by && !n.crew?.includes(v.id)).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
-        world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS;
+        const was = n.p; world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS; if (!n.wet) panes.flew(was, n.p);
         if (n.impact && n.touch) { n.struck = true; break; }   // the launcher's round struck: it goes off there (or is a dud)
         if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
       }
@@ -2429,6 +2432,7 @@ export function createGame(opts) {
     siegeState: () => siegePublic(),   // the public picture of the siege: the panel reads the phase and the altar
     get raid() { return raid; },   // the «Горячие небеса» raid (drones.mjs): the tests read the drones and drive the flight
     stepDrones: () => raid.step(now()),   // the warning, the waves, the flight and the blasts, for the tests
+    get panes() { return panes; },   // the windows broken in this game (panes.mjs), for the tests
     dronesStart: kind => raid.start(now(), kind),   // the warning on demand, by the plan `kind` or by lot (the raid follows it): 'ok', or the reason it refused ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
     dronesStop: () => raid.stop(),   // the admin ends the raid: the drones fly home
     dronesNext: ms => raid.next(ms),   // the next raid rescheduled by the admin

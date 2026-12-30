@@ -37,6 +37,7 @@ import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { SMOKE_GLSL } from './smoke-fog.mjs';
 import { PART, part } from './parts.js';
 import { unitsFrame } from './units.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
@@ -357,6 +358,8 @@ void main() {
 }`;
 const FINAL_FRAG = `${DEPTH_GLSL}
 ${RAY_GLSL}
+${SMOKE_GLSL}
+uniform mat4 uView; uniform vec3 uCamPos;
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tGlow;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
@@ -417,6 +420,10 @@ void main() {
     sceneCol = mix(sceneCol, blurred, smoothstep(0.02, 0.20, speedBlur));
   }
   vec3 col = sceneCol * uExposure;
+  // what a smoke screen hides (src/render/smoke-fog.mjs): the shades and the mirror below read the depth of what stands
+  // behind it, and drew the outline of a man on the white
+  float smk = 0.0;
+  if (uSmoke[0].w > 0.5) { vec3 v = viewRay(vUv); float l = length(v); smk = 1.0 - exp(-smokeLay(uCamPos, (v / l) * mat3(uView), min(zAt(vUv) * l, 1e4))); }
   if (uAo > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {
     float z = zAt(vUv), a = 0.0, c = 0.0, g = 0.0, w = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -425,7 +432,7 @@ void main() {
     }
     a /= w; c /= w; g = max(g / w, clamp(-sceneSample.a, 0.0, 1.0)); if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
-    a = mix(a, 1.0, 0.85 * g); c = mix(c, 1.0, g);   // in the grass: its blades are dark at the root themselves, and these passes make of them blots
+    a = mix(a, 1.0, max(0.85 * g, smk)); c = mix(c, 1.0, max(g, smk));   // in the grass: its blades are dark at the root themselves, and these passes make of them blots
     // light that reaches a corner has been thrown about its own walls: red comes back from brick, green from leaves, so
     // the corner keeps the colour of the surface instead of a grey smear (the many bounces of Jimenez et al., fitted
     // over the albedo; the hue of the pixel stands for the albedo here)
@@ -444,20 +451,20 @@ void main() {
       s += t.rgb * k; w += k;
     }
     vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
-    col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
+    col += m * (uExposure * (1.0 - smk));   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col = col * (1.0 - uBloom * ${VEIL}) + texture2D(tGlow, vUv).rgb * uBloom;
   if (uRayMode != 0) {
     vec3 ray = viewRay(vUv);
     float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
     float phase = smoothstep(0.15, 0.8, mu) * (0.15 + 0.85 / (1.0 + 19.0 * (1.0 - mu)));
-    float path = airPath(zAt(vUv) * length(ray));
+    float path = airPath(zAt(vUv) * length(ray)) * (1.0 - smk);
     float lit = uRayMode == 2 ? rayLight(path) : skyLight();
     // Make individual shafts visible through small gaps without lifting the whole sunlit street.
     float scattered = lit * (1.0 + 1.95 * (1.0 - lit) * (1.0 - lit));
     col += uRayC * (phase * path * scattered);
   }
-${AIR_ON ? '  if (uAirPx.z > 0.0) col += airLight(zAt(vUv)) * uExposure;   // the lamps, the headlights and the torches in the air (air.js)\n' : ''}  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
+${AIR_ON ? '  if (uAirPx.z > 0.0) col += airLight(zAt(vUv)) * (uExposure * (1.0 - smk));   // the lamps, the headlights and the torches in the air (air.js)\n' : ''}  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
   col = toScreen(grade(film(col, uFilm), uShade, uLight, uSat, uLeaf));
   col += (h12(gl_FragCoord.xy + uSeed) - 0.5) * (2.0 / 255.0);
   gl_FragColor = vec4(col, mix(1.0, dot(clamp(col, 0.0, 1.0), vec3(0.299, 0.587, 0.114)), uLuma));   // the brightness for the last pass
@@ -482,7 +489,7 @@ if (POST) {
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
-    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() } });
+    uSmoke: U.smoke, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
   matsAir = airMaterials(DEPTH_GLSL, PROJ, fsMat);
   if (TOUCH) matUpscale = fsMat(UPSCALE_FRAG, { tSrc: t(), uPx: v2() });
@@ -588,7 +595,7 @@ function renderFrame() {
     for (let k = n - 1; k > 0; k--) { from(matGlowUp.uniforms, PP.bl[k]); fsPass(matGlowUp, PP.bl[k - 1]); }
     renderer.autoClear = true;
   }
-  const u = matFinal.uniforms;
+  const u = matFinal.uniforms; u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tGlow.value = PP.bl[0].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
   filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uLeaf.value = T.leaf; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;

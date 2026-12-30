@@ -36,9 +36,9 @@ const NOISE_GLSL = `
 float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }`;
 // the haze of the page (src/render/renderer.js fog_fragment) laid on a premultiplied colour: only over the share it covers
-const FOG_PRE = THREE.ShaderChunk.fog_fragment.replace('clamp(mix(gl_FragColor.rgb, fogC, fogFactor), 0.0, 900.0)', 'clamp(mix(gl_FragColor.rgb, fogC * gl_FragColor.a, fogFactor), 0.0, 900.0)');
-if (FOG_PRE === THREE.ShaderChunk.fog_fragment) throw new Error('fire.js: the fog of the page changed');
-const fogU = () => ({ fogColor: { value: new THREE.Color() }, fogNear: { value: 0 }, fogFar: { value: 1 }, uFogGlow: U.fogGlow, uFogSun: U.sunDir, uMirFade: U.mirFade });
+const FOG_PRE = THREE.ShaderChunk.fog_fragment.replace('clamp(mix(gl_FragColor.rgb, fogC, fogFactor), 0.0, 900.0)', 'clamp(mix(gl_FragColor.rgb, fogC * gl_FragColor.a, fogFactor), 0.0, 900.0)').replace('mix(smokeCol(fogR), gl', 'mix(smokeCol(fogR) * gl_FragColor.a, gl');
+if (!/fogC \* gl_FragColor\.a/.test(FOG_PRE) || !/smokeCol\(fogR\) \* gl_FragColor\.a/.test(FOG_PRE)) throw new Error('fire.js: the fog of the page changed');
+const fogU = () => ({ fogColor: { value: new THREE.Color() }, fogNear: { value: 0 }, fogFar: { value: 1 }, uFogGlow: U.fogGlow, uFogSun: U.sunDir, uMirFade: U.mirFade, uSmoke: U.smoke });
 // premultiplied; the alpha of the picture is left alone: it carries marks of the scene (src/render/post.js)
 const PRE = { transparent: true, depthWrite: false, fog: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 

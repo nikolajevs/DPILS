@@ -12,7 +12,7 @@ import { railOffset } from './karklu-profile.mjs';
 import { upNoLamp } from './underpass.js';
 import { walkH } from './walkgrid.js';
 import { addLight, buildLampLight, lampDark, lampLight } from './lamp-light.js';
-import { scene } from '../render/renderer.js';
+import { U, scene } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
 import { FORT_LAMP, lampFar, lampFort, lampNear, lampThin } from './lamp-models.js';
