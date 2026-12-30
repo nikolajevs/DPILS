@@ -6,6 +6,7 @@ import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
+import { KP, bladePose, poseOut } from './knife-pose.js';
 import { joinParts, oneSkeleton } from './join-parts.js';
 
 /* ---------- the AK-47 (models/fp_ak47.glb, CC BY 4.0, see models/README.md; built by tools/fp-ak.mjs) ----------
@@ -154,7 +155,7 @@ function drawOver(m) {
   return m;
 }
 
-/* The view from the eyes. update(dt, s) every frame with s = { show, nade (the grenade in hand, see nadePose, or null), speed (m/s), reload (0…1, or −1), yaw, pitch, kick, climb (1 over a fence) };
+/* The view from the eyes. update(dt, s) every frame with s = { show, nade (the grenade in hand, see nadePose, or null), knife (the knife, see knife-pose.js, or null), speed (m/s), reload (0…1, or −1), yaw, pitch, kick, climb (1 over a fence) };
    fire() at each shot, equip() when the rifle is taken. The clips are chosen by state: reload over equip over fire
    over the steps (idle, walk, run); each fades in and out, and the steps get what the others leave. The reload is
    driven by its progress, so the magazine goes in when the game's reload ends whatever its length. */
@@ -211,6 +212,7 @@ function makeViewmodel(parent) {
     const mz = guns[i] ? guns[i].muzzle : muzzle, p = FL.get(mz);
     mz.add(flash.group); flash.group.position.set(0, 0, 0); flash.group.quaternion.copy(p.q); flash.group.scale.setScalar(p.s);
     scopes.forEach((n, k) => { if (n) n.visible = k === i; });
+    if (nadeOn || knifeOn) bare();   // a model that came while no gun is in the hands
   }
   // the picked-up sights (props.js): one per weapon, on the receiver (SIGHT_MOUNT, OPTIC_MOUNT). The AK's rides the
   // rifle's bone like the flash; the others ride their holder, from the grip of the file, and take the gun's own sight
@@ -235,7 +237,7 @@ function makeViewmodel(parent) {
       n.position.copy(V3(mountOf(kind, i))).sub(V3(HOLD[i].grip));
       g.box.add(n);
     }
-    scopes[i] = n; n.visible = cur === i && !nadeOn;
+    scopes[i] = n; n.visible = cur === i && !nadeOn && !knifeOn;
   }
   // every weapon of the game (WEAPONS, mp.js) has its own: the M4, the SCAR and the AR-15 were once folded onto the Minimi
   function attach(i, kind) { i = Math.max(0, Math.min(HOLD.length - 1, i | 0)); kind = kind || null; if (attachK[i] === kind && (!kind || scopes[i])) return; attachK[i] = kind; placeScope(i); }
@@ -374,20 +376,55 @@ function makeViewmodel(parent) {
     turnOf(ARM.L[2], Qh); reach(ARM.L, lCur, poleL, 0.04); turnOf(ARM.L[2], Qa); turnBy(ARM.L[2], Qa.invert().premultiply(Qh));   // the left hand keeps the turn of the clip
     if (grab) { grab = false; ARM.L[2].attach(pinBox); }   // the ring goes with the left hand from where it is now
   }
+  /* The knife in hand (src/game/knife.js): the same arms, the weapon gone, the grip in the right fist as the pistol grip
+     is, the blade out over the index finger, its edge to the knuckles; the left hand a loose guard. Where the hand goes
+     in a blow: knife-pose.js. */
+  const knifeBox = new THREE.Group(), kIn = new THREE.Quaternion(), kOff = new THREE.Vector3(), kCur = new THREE.Vector3(), klCur = new THREE.Vector3(), KO = poseOut();
+  const curl = ['01', '02', '03'].map(n => [B(new RegExp('^DEF-f_index' + n + 'R')), B(new RegExp('^DEF-f_middle' + n + 'R'))]).filter(([a, b]) => a && b);   // the finger off the trigger: it lies as the next one does
+  let knifeOn = false, knifeK = -1; const knives = []; knifeBox.visible = false;
+  if (ikOk) {
+    setFrame(rig);
+    const h = ak.hands.R, up = h.i.clone().sub(h.k).normalize(), fw = h.m.clone().sub(h.w).normalize(), y = fw.clone().addScaledVector(up, -fw.dot(up)).normalize().negate(), x = new THREE.Vector3().crossVectors(y, up);
+    const c = ak.palm.R.clone().addScaledVector(x, -0.03).addScaledVector(y, -0.012), M = new THREE.Matrix4().makeBasis(x, y, up).setPosition(c);
+    turnOf(ARM.R[2], Qt).invert(); kOff.copy(at(ARM.R[2], T)).sub(c); kIn.setFromRotationMatrix(M).invert(); kOff.applyQuaternion(kIn); kIn.copy(Qt.multiply(kIn.invert())).invert();   // the wrist from the middle of the grip, in the turn of the knife; from that turn to the hand's
+    relMatrix(ARM.R[2], new THREE.Matrix4()).invert().multiply(M).decompose(knifeBox.position, knifeBox.quaternion, knifeBox.scale);
+    ARM.R[2].add(knifeBox);
+  }
+  function fillKnife(k) {   // the chosen one of the four (KNIFE.kinds) in the fist, each made once
+    knifeK = k; if (!knives[k]) { const m = prop('knife' + k); if (m) { keep(m); knifeBox.add(knives[k] = m); } }
+    knives.forEach((m, i) => { if (m) m.visible = i === k; });
+  }
+  onProps(() => { if (knifeK >= 0) fillKnife(knifeK); });
+  function knifePose(dt, st, speed) {
+    clk += dt; setFrame(rig); bladePose(st, KO);
+    const run = Math.min(1, speed / 6), still = KO.fast ? 0.3 : 1;
+    T.copy(KO.p).add(cam0); T.y += (Math.sin(clk * 2) * 0.003 + Math.sin(clk * 10) * 0.012 * run) * still; T.x += Math.sin(clk * 5) * 0.012 * run * still;
+    kCur.lerp(T, KO.fast ? 1 : Math.min(1, dt * 24));
+    for (const [a, b] of curl) a.quaternion.copy(b.quaternion);
+    reach(ARM.R, T.copy(kOff).applyQuaternion(KO.q).add(kCur), PR0, 0.1);
+    turnOf(ARM.R[2], Qa); turnBy(ARM.R[2], Qa.invert().premultiply(Qh.copy(KO.q).multiply(kIn)));
+    const L = KP.left; T.copy(L.down).lerp(L.ready, eOut(cl(st.t / 0.32))).lerp(L.blow, KO.blow).add(cam0); T.y += Math.sin(clk * 10 + 1.6) * 0.012 * run;
+    klCur.lerp(T, Math.min(1, dt * 16));
+    turnOf(ARM.L[2], Qh); reach(ARM.L, klCur, poleL, 0.04); turnOf(ARM.L[2], Qa); turnBy(ARM.L[2], Qa.invert().premultiply(Qh));
+  }
+  const bare = () => { for (const m of akMeshes) m.visible = false; guns.forEach(g => { if (g) g.box.visible = false; }); scopes.forEach(n => { if (n) n.visible = false; }); };   // no gun in the hands
   const w = { idle: 1, walk: 0, run: 0, fire: 0, reload: 0, equip: 0 };
   let fireT = 9, equipT = 9, lastYaw = null, lastPitch = 0, swX = 0, swY = 0, glow = 0, climbT = 0;
   const dur = k => act[k] ? act[k].getClip().duration : 1;
   function update(dt, s) {
     glow = flash.tick(dt);
     // the grenade in hand: the weapon hidden, the arms posed for it; out of it, the weapon back
-    const nd = s.nade && ikOk ? s.nade : null;
-    holder.visible = !!s.show || !!nd;
-    if (nd && !nadeOn) { nadeOn = true; fillNade(nd.kind || 'nade'); nadeReset(); for (const m of akMeshes) m.visible = false; guns.forEach(g => { if (g) g.box.visible = false; }); scopes.forEach(n => { if (n) n.visible = false; }); }
+    const nd = s.nade && ikOk ? s.nade : null, kn = !nd && s.knife && ikOk ? s.knife : null;
+    holder.visible = !!s.show || !!nd || !!kn;
+    if (kn && knifeK !== kn.kind) fillKnife(kn.kind);
+    if (kn && !knifeOn) { knifeOn = true; knifeBox.visible = true; bare(); kCur.copy(KP.down.p).add(cam0); klCur.copy(KP.left.down).add(cam0); }
+    else if (!kn && knifeOn) { knifeOn = false; knifeBox.visible = false; if (!nd) setWeapon(cur); }
+    if (nd && !nadeOn) { nadeOn = true; fillNade(nd.kind || 'nade'); nadeReset(); bare(); }
     else if (nd && (nd.kind || 'nade') !== nadeKind) { fillNade(nd.kind || 'nade'); nadeReset(); }   // another kind taken straight from the one in hand (G, then B): the hand swaps it
-    else if (!nd && nadeOn) { nadeOn = false; nadeBox.visible = false; nadeIn.add(pinBox); pinBox.visible = false; setWeapon(cur); }
+    else if (!nd && nadeOn) { nadeOn = false; nadeBox.visible = false; nadeIn.add(pinBox); pinBox.visible = false; if (kn) bare(); else setWeapon(cur); }
     if (!holder.visible) { lastYaw = null; return; }
     fireT += dt; equipT += dt * 1.8;
-    const reloading = !nd && s.reload >= 0, equipping = !nd && !reloading && equipT < dur('equip'), firing = !nd && !reloading && !equipping && fireT < dur('fire');
+    const empty = !!(nd || kn), reloading = !empty && s.reload >= 0, equipping = !empty && !reloading && equipT < dur('equip'), firing = !empty && !reloading && !equipping && fireT < dur('fire');
     const loco = s.speed > 5 ? 'run' : s.speed > 0.6 ? 'walk' : 'idle';   // the same threshold as the body (avatar.js): the arms jog when the legs jog
     const want = { reload: reloading, equip: equipping, fire: firing };
     for (const k in want) w[k] += ((want[k] ? 1 : 0) - w[k]) * Math.min(1, dt * (want[k] ? 22 : 9));
@@ -403,7 +440,7 @@ function makeViewmodel(parent) {
     if (act.run) act.run.timeScale = Math.max(0.8, Math.min(1.3, s.speed / 9));
     if (shoulderL) ARM.L[0].position.copy(shoulderL);
     mixer.update(dt);
-    if (nd) nadePose(dt, nd, s.speed); else if (guns[cur]) grip(guns[cur]);
+    if (nd) nadePose(dt, nd, s.speed); else if (kn) knifePose(dt, kn, s.speed); else if (guns[cur]) grip(guns[cur]);
     // the rifle lags a little behind a turn of the view and settles back
     if (lastYaw !== null) {
       let dy = s.yaw - lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -417,7 +454,7 @@ function makeViewmodel(parent) {
     climbT += ((s.climb || 0) - climbT) * Math.min(1, dt * (s.climb ? 14 : 8));   // over a fence (player.js vaultTry): the gun goes down and aside, the hands busy
     sway.rotation.set((-swY + (s.kick || 0) * 0.014) * calm - 0.55 * climbT, -swX * calm + 0.25 * climbT, 0.45 * climbT); sway.position.z = (s.kick || 0) * 0.01 * calm; sway.position.y = -0.12 * climbT; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
     holder.quaternion.identity(); holder.position.set(0, 0, 0);
-    const d = !nd && adsT > 0.001 ? sightLine() : 0;
+    const d = !empty && adsT > 0.001 ? sightLine() : 0;
     if (d) {
       const e = adsT * adsT * (3 - 2 * adsT);
       AZ.copy(AR).sub(AF).normalize(); AX.crossVectors(AU.sub(AR), AZ).normalize(); AY.crossVectors(AZ, AX);
@@ -461,6 +498,7 @@ function makeViewmodel(parent) {
     muzzle(v) { return (guns[cur] ? guns[cur].muzzle : muzzle).getWorldPosition(v); },
     addWeapon, setWeapon, attach,
     has: i => i === 0 || !!guns[i],   // the arms hold this weapon (its model has come)
+    knifePoses: KP,   // as nadePoses
     canNade: ikOk,   // the arms can hold the grenade (update with s.nade)
     nadeAt(v) { return nadeBox.getWorldPosition(v); },   // where the grenade in hand is now (the arc of the aim starts there)
     nadePoses: NP,   // the poses of the throw, for tuning them in a running page
@@ -469,6 +507,7 @@ function makeViewmodel(parent) {
     handSamples() {
       const g = new THREE.Group();
       for (const k of ['nade', 'smoke', 'napalm']) { const h = held(k) || standIn(k); for (const o of [h.body || h, h.pin]) if (o) g.add(o.clone()); }
+      for (let i = 0; i < 4; i++) { const m = prop('knife' + i); if (m) { keep(m); g.add(m); } }
       for (const k of ['sight', 'mro', 'optic']) { const o = prop(k); if (o) { keep(o); o.visible = false; g.add(o); } }
       return g;
     },

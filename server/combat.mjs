@@ -151,12 +151,14 @@ export const W_KNIFE = 20;   // the kill feed: the knife (KNIFE below)
    back: the cosine between the blow and the way the victim looks past which it is a blow into the back, and that kills.
    lockMs: no shot so soon after a blow, no blow so soon after a shot; seen: how far the others are told of a blow */
 export const KNIFE = {
-  name: 'Нож', back: 0.5, backDmg: 300, lockMs: 200, seen: 90,
+  name: 'Нож', kinds: ['Штык-нож АКМ', 'Штык-нож M9', 'Финка НР-40', 'Керамбит'],   // the looks of it, models/item_knife0…3.glb: the player's own choice, the blows are the same
+  back: 0.5, backDmg: 300, lockMs: 200, seen: 90,
   slash: { key: 'slash', dmg: 45, gapMs: 480, hitMs: 95, reach: 1.9 },
   stab: { key: 'stab', dmg: 80, gapMs: 1000, hitMs: 210, reach: 1.75 },
 };
 // what the state of a player tells of his hands (f in 'state', the ninth number of a row of the snapshot; none of them: left out)
-export const F_KNIFE = 1, F_LIGHT = 2;   // the knife is in the hand; his flashlight is on
+export const F_KNIFE = 1, F_LIGHT = 2;   // the knife is in the hand (which of KNIFE.kinds: the two bits after these); his flashlight is on
+export const knifeOf = f => (f & F_KNIFE ? (f >> 2) & 3 : -1), handFlags = f => (f & F_KNIFE ? f & 15 : f & F_LIGHT);   // −1: no knife in the hand; what of a number from the page is taken
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body

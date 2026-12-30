@@ -3,7 +3,7 @@
    2. the lag: he is struck where the attacker's page drew him;
    3. the gun and the knife: no shot right after a blow, the knife breaks a reload off;
    4. the flags of the hands in the snapshot; a bot notices a lit man in the dark sooner. */
-import { F_KNIFE, F_LIGHT, KNIFE, WEAPONS, W_KNIFE } from '../server/combat.mjs';
+import { F_KNIFE, F_LIGHT, KNIFE, WEAPONS, W_KNIFE, knifeOf } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 
@@ -86,7 +86,7 @@ fight({}, enter => {
   const a = enter('me', 0, 0), b = enter('foe', 0, -30, Math.PI); calm(a, b); const mag = a.p.mag[0], shoot = () => a.msg({ t: 'shoot', w: 0, rays: [F], aim: F });
   blow(a, false); shoot(); ok(a.p.mag[0] === mag, 'no shot in the same moment as a blow'); clock += KNIFE.lockMs + 10; shoot(); ok(a.p.mag[0] === mag - 1, 'then the gun fires');
   a.msg({ t: 'reload', w: 0 }); ok(a.p.reloadDone > clock, 'a reload runs'); a.state({ f: F_KNIFE }); ok(!a.p.reloadDone, 'the knife in the hand breaks it off'); clock += WEAPONS[0].gapMs + 5000; a.state({ f: 0 }); ok(a.p.mag[0] === mag - 1, 'and no rounds came of it');
-  ok(a.p.flags === 0 && (a.state({ f: 255 }), a.p.flags === (F_KNIFE | F_LIGHT)) && (a.state({ f: 'x' }), a.p.flags === 0), 'only the known flags are taken');
+  ok(a.p.flags === 0 && (a.state({ f: 255 }), a.p.flags === 15 && knifeOf(a.p.flags) === 3) && (a.state({ f: 8 | F_LIGHT }), a.p.flags === F_LIGHT && knifeOf(a.p.flags) === -1) && (a.state({ f: 'x' }), a.p.flags === 0), 'only the known flags are taken');
 });
 console.log('the flags:');
 await new Promise(done => {
