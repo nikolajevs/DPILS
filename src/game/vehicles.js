@@ -34,6 +34,7 @@ import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
+import { placeWheels } from './car-wheels.mjs';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { packWear } from '../../server/breakdown.mjs';
@@ -237,23 +238,14 @@ function resetBrakes(c) {
 
 // The same sprung chassis frame used for the driver's seat and transmitted to observers.
 const MB = new THREE.Matrix4(), VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3();
-function place(c) {
+function place(c, dt) {
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
   VX.set(fx * cp, sp, fz * cp);
   VZ.set(-fz * cr - fx * sp * sr, cp * sr, fx * cr - fz * sp * sr);
   VY.crossVectors(VZ, VX);
   c.g.quaternion.setFromRotationMatrix(MB.makeBasis(VX, VY, VZ)); c.g.position.set(c.x, c.y, c.z); c.g.visible = true;
   const p = c.parts; if (!p) return;
-  const spec = CAR_SPEC[c.kind], radius = p.wheelR ?? spec.wheelR;
-  for (let i = 0; i < 4; i++) {
-    const w = p.wheels[i]; if (!w) continue;
-    const baseY = c.y + w.position.x * VX.y + w.position.z * VZ.y;
-    const axleY = i < 2 ? VX.y * Math.sin(c.steer) + VZ.y * Math.cos(c.steer) : VZ.y;
-    const radiusY = radius * Math.sqrt(Math.max(0, 1 - axleY * axleY));
-    const stroke = c.wy ? (roadUnder(c, i) - baseY + radiusY) / VY.y - radius : 0;
-    w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
-    w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -c.wheelSpin[i];
-  }
+  placeWheels(c, dt, VX.y, VY.y, VZ.y);
   if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * steerTurn(c.kind));
 }
 
@@ -1523,9 +1515,10 @@ function carTick(dt) {
     }
     wheelFx(c, dt);
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
-    place(c);
-    placeCarContact(c.contact, c, near);
-    if (near && c.parts) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
+    place(c, dt);
+    const contact = near && c.parts?.travel > 0;
+    placeCarContact(c.contact, c, contact);
+    if (contact) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);
