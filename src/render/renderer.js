@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EDGE_FOG } from './edge-fog.mjs';
+import { SMOKE_GLSL, smokeTable } from './smoke-fog.mjs';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { $, progress } from '../core/env.js';
 import { FLOAT_RT, LITE } from './device.js';
@@ -95,13 +96,13 @@ sun.shadow.radius = 1;
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.15 * Math.PI); scene.add(hemi);
 // uniforms shared by many materials
 const CAR_SPEED = { value: 0 };
-const U = { night: { value: 0 }, lit: { value: 0 }, time: { value: 0 }, sunDir: { value: LIGHTDIR }, fogGlow: { value: new THREE.Color(0, 0, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, impFar: { value: 2600 }, mirFade: { value: new THREE.Vector2(0, 0) }, shape: { value: 0 } };   // impFar: where the far-tree impostors fade out and their tiles stop drawing (src/render/post.js updateLod); mirFade: where the frame of the glass mirror fades out (src/render/mirror.js), 0 0 in every other pass; shape: 1 while the crowns of the trees leave their shape alone (src/render/order.js)
+const U = { night: { value: 0 }, lit: { value: 0 }, time: { value: 0 }, sunDir: { value: LIGHTDIR }, fogGlow: { value: new THREE.Color(0, 0, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, impFar: { value: 2600 }, mirFade: { value: new THREE.Vector2(0, 0) }, shape: { value: 0 }, smoke: { value: smokeTable() } };   // impFar: where the far-tree impostors fade out and their tiles stop drawing (src/render/post.js updateLod); mirFade: where the frame of the glass mirror fades out (src/render/mirror.js), 0 0 in every other pass; shape: 1 while the crowns of the trees leave their shape alone (src/render/order.js)
 
 /* Aerial perspective instead of the stock linear fog: haze that thins with height, takes the colour of the sky at the
    horizon and glows towards the sun; near the far plane it closes completely so the edge of the world never shows. */
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float fogDepth; varying vec3 vFogRay;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n fogDepth = -mvPosition.z; vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform vec3 uFogGlow; uniform vec3 uFogSun; uniform vec2 uMirFade; varying float fogDepth; varying vec3 vFogRay;\n' + EDGE_FOG + '\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform vec3 uFogGlow; uniform vec3 uFogSun; uniform vec2 uMirFade; varying float fogDepth; varying vec3 vFogRay;\n' + EDGE_FOG + '\n' + SMOKE_GLSL + '\n#endif';
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogD = length(vFogRay); vec3 fogR = vFogRay / max(fogD, 1e-3);
   float fogT = fogR.y * fogD / 340.0;
@@ -113,6 +114,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   // the clamp: a sample of a far edge outside its triangle, where the values of the corners run on (a kerb on the other
   // bank of the river), could shine with minus infinity; the mirror of the water and the glow made black squares of it
   gl_FragColor.rgb = clamp(mix(gl_FragColor.rgb, fogC, fogFactor), 0.0, 900.0);
+  if (uSmoke[0].w > 0.5) { float smokeQ = smokeLay(cameraPosition, fogR, fogD); if (smokeQ > 0.0) gl_FragColor.rgb = mix(smokeCol(fogR), gl_FragColor.rgb, exp(-smokeQ)); }   // a smoke screen in the way (smoke-fog.mjs)
   if (uMirFade.y > 0.0) gl_FragColor *= 1.0 - smoothstep(uMirFade.x, uMirFade.y, fogD);   // the far edge of the glass mirror: premultiplied, the city cubes show through
 #endif`;
 // every fogged material gets the extra fog uniforms; patch may edit the shader further
@@ -129,10 +131,12 @@ function hook(m, key, patch) {
 // sent to its GPU a second time. The lamp table is an unsigned-integer texture: while the city's lamps were not built
 // yet, three bound its own empty (non-integer) texture there, and every lit draw of the lobby failed (INVALID_OPERATION)
 // — the figure and the podium stayed invisible for the first half of the build, the portraits came out empty.
+const NO_SMOKE = { value: smokeTable() };   // no smoke screens: the lobby, and what a screen does not lie over (its own puffs, the gun in hand)
 const SH_NONE = { value: null }, TEX_NONE = { value: null }, OFF = { value: new THREE.Vector4(0, 0, 0, 0) };
 const LAMP_NONE = { value: new THREE.DataTexture(new Uint32Array(4), 1, 1, THREE.RGBAIntegerFormat, THREE.UnsignedIntType) };
 LAMP_NONE.value.internalFormat = 'RGBA32UI'; LAMP_NONE.value.needsUpdate = true;
 function terrUniforms(s, r) {
+  s.uniforms.uSmoke = r && r !== renderer ? NO_SMOKE : U.smoke;
   s.uniforms.tTerr = U.tTerr; s.uniforms.uTerrA = U.uTerrA; s.uniforms.uTerrB = U.uTerrB;
   for (const k in U) if (/^(tPatch|uPatch|tDet|uDet|tLamp|uLamp|tSh|uSh)/.test(k)) s.uniforms[k] = U[k];
   if (r && r !== renderer) {
@@ -152,4 +156,4 @@ function noCity(s, vert, frag) {
   s.vertexShader = def(s.vertexShader, vert); s.fragmentShader = def(s.fragmentShader, frag);
 }
 
-export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, POST, U, VIEW, WEAK_GPU, camera, canvas, hemi, hook, noCity, renderer, scene, sun, terrUniforms };
+export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, NO_SMOKE, POST, U, VIEW, WEAK_GPU, camera, canvas, hemi, hook, noCity, renderer, scene, sun, terrUniforms };

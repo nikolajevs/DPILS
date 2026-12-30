@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EDGE_FOG } from '../render/edge-fog.mjs';
+import { SMOKE_GLSL } from '../render/smoke-fog.mjs';
 import { STATE } from '../core/state.js';
 import { maker } from '../core/made.mjs';
 import { rest } from '../core/pause.js';
@@ -418,7 +419,8 @@ function subTris(flat, tris, tol) { const job = subTrisJob(flat, tris, tol); whi
 
 /* Sky: gradient with a sun glow that hugs the horizon, drifting clouds lit from the sun's side, stars at night.
    The copy used for the reflection map also has a dark skyline, so windows at eye level mirror "the other side of the street". */
-const SKY_FRAG = `uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uSkyGnd; uniform vec3 uSunDir; uniform vec3 uSunDisc; uniform vec3 uCloudLit; uniform vec3 uCloudDark;
+const SKY_FRAG = SMOKE_GLSL + `
+uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uSkyGnd; uniform vec3 uSunDir; uniform vec3 uSunDisc; uniform vec3 uCloudLit; uniform vec3 uCloudDark;
 uniform float uTime; uniform float uStars; uniform float uCover; uniform float uSkyline;
 varying vec3 vDir;
 ${EDGE_FOG}
@@ -460,6 +462,7 @@ ${BAKED_CLOUDS ? '  vec3 dns = vec3(cloud(p), cloud(p + sd), cloud(p + sd * 2.2)
   if (uSkyline > 0.5) { float sl = 0.02 + 0.07 * vnoise(vec2(atan(d.z, d.x) * 9.0, 1.7)); col = mix(col, uSkyGnd * 0.6, smoothstep(sl + 0.02, sl - 0.02, d.y)); }
   col = mix(col, uSkyGnd, smoothstep(0.0, -0.05, d.y));
   col = mix(col, uSkyHor + uSkyGlow * glow, 1.0 - exp(-edgeFog(d, 6000.0)));   // the bank of fog at the edge of the map, in the colour of the haze (fog_fragment)
+  if (uSmoke[0].w > 0.5) { float q = smokeLay(cameraPosition, d, 1e4); col = mix(smokeCol(d), col, exp(-q)); }   // a smoke screen in the way (src/render/smoke-fog.mjs)
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

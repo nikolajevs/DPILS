@@ -7,7 +7,14 @@
    as from above (scan of drones.mjs), so the depth of a room, a partition or the wall under the sill hides him. Whom a
    drone sees it hangs before for AIM_MS — the time to shoot it down through the window — and dives. A house searched to
    the last window is left alone for REST_MS (they circle over it again), then searched anew. A house without a man (he
-   left it, he fell) is given up at the next look round, every CHECK_MS. They fly outside: into a room only in the dive.
+   left it, he fell) is given up at the next look round, every CHECK_MS. They fly outside; into a room only in the dive, or
+
+   In through the broken glass. A drone before a window with its glass gone (panes.mjs) now and then (DRONES.inShare of
+   them, one in a house at a time and not oftener than every IN_REST_MS; not a heavy one, nor the quarantine's) flies in and goes round the
+   rooms of the storey as far as the doorways let it (drone-rooms.mjs), at IN_PASS m/s: from room to room to the nearest
+   place it has not been near yet, a moment's look round in each. Whom it sees it hangs before for AIM_IN_MS, then throws
+   itself at him. Seen all, or IN_MS gone, it leaves by the same window and goes on with the search. Caught in a corner it
+   goes off.
 
    The lure. The blast of a grenade (the launcher's round too), a smoke and a napalm turn every drone within DRONES.lureR
    that is not diving already (the scouts are not deceived): it leaves its formation, its circle or its house, flies there,
@@ -18,6 +25,7 @@
    The ways (route): straight if nothing stands there, else round the outline of the house HOVER metres out, else up over
    the roofs and down again. The step itself, with what it touches, is made in drones.mjs. */
 import { DRONES } from './combat.mjs';
+import { grow, roomsOf, wayTo } from './drone-rooms.mjs';
 import { offsetRing } from '../src/buildings/warehouses.mjs';
 
 const HOVER = 3.6, NEARER = [HOVER, 2.4, 1.5];   // m: how far out of a window a drone hangs; where a neighbour or a slope is in the way, nearer
@@ -25,11 +33,13 @@ const PASS = 6, HOLD_MS = 800;   // m/s along the facade, the look into one wind
 const LOOK_MS = 200, SEE_LOW = 45, AIM_MS = 1000, LOST_MS = 900;   // how often it looks, how far (there are walls all round), how long it hangs before the one it sees, how long it waits for him to show again
 const REST_MS = 15000, CHECK_MS = 5000;
 const LURE_SEE = 25, FLIT_MS = 1300;   // round a lure: how far off it a body is seen, how often a drone moves to another place there
+const IN_PASS = 3.2, AIM_IN_MS = 800, IN_MS = 25000, IN_REST_MS = 45000, NEAR_BY = 3, PEEK_MS = 450, FEW = 14;   // the rooms; NEAR_BY: metres round it a place counts as looked into; FEW: so few points of the net are a closet or a landing, nothing to fly into for
 export const BLAST_MS = 8000;
 
 /* g: the raid's side of it — world, drones (the Map), players, under(x, y, z), sky(x, z), indoor(p),
-   scan(d, t, see, by) (the nearest body it sees), dive(d, v, t), steer(d, vx, vy, vz, acc, dt), tell(p, msg) */
-export function createSweep({ world, drones, players, under, sky, indoor, scan, dive, steer, tell }) {
+   scan(d, t, see, by) (the nearest body it sees), dive(d, v, t), steer(d, vx, vy, vz, acc, dt), boom(d, at), tell(p, msg),
+   all(msg), panes (the broken windows, panes.mjs), ended() (the raid is over: they go home) */
+export function createSweep({ world, drones, players, under, sky, indoor, scan, dive, steer, boom, tell, all, panes, ended }) {
   const houses = new Map();   // the facade (world.facadeAt) → { f, seen: when each window was looked into, by: the drone at it, from: the start of this search, restAt }
 
   // ---- the ways ----
@@ -126,7 +136,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
     const R = DRONES.lureR; if (!(R > 0)) return 0;
     const inside = under(x, y + 0.3, z), f = inside && world.facadeAt ? world.facadeAt(x, z) : null, H = f && DRONES.sweepMax > 0 ? houseOf(f) : null; let n = 0, k = null;
     if (H) { let bd = 1e9; for (const w of f.wins) { const q = Math.abs(w.y - y - 1); if (q < bd) { bd = q; k = w.f; } } H.from = t; H.restAt = 0; }   // gone off on the storey k: all of its windows are to be looked into again
-    const near = []; for (const d of drones.values()) { const q = Math.hypot(d.x - x, d.y - y, d.z - z); if (q < R && d.K.k !== 'scout' && (d.mode === 'search' || d.mode === 'look' && !d.lock)) near.push([q, d]); }
+    const near = []; for (const d of drones.values()) { if (d.job?.in) continue; const q = Math.hypot(d.x - x, d.y - y, d.z - z); if (q < R && d.K.k !== 'scout' && (d.mode === 'search' || d.mode === 'look' && !d.lock)) near.push([q, d]); }
     near.sort((a, b) => a[0] - b[0]);
     for (const [q, d] of near) {
       const until = t + q / (DRONES.speed * d.K.speed) * 1000 + ms;
@@ -150,9 +160,65 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
     if (d.job?.win >= 0) d.job.H.by[d.job.win] = 0;
     d.mode = 'search'; d.job = null; d.lock = null; d.grp = null; d.seekAt = 0; d.scanAt = t + 600; d.sweepAt = t + 2000 + Math.random() * 3000; rise(d);
   }
+
+  // ---- the rooms ----
+  // before the window it has looked into: its glass is gone and the lot falls on it — it goes in. true: it does
+  function enter(d, t) {
+    const j = d.job, { H } = j, w = H.f.wins[j.win];
+    if (!w || !(DRONES.inShare > 0) || !panes?.open(H.f, j.win) || d.K.k === 'heavy' || d.duty || t < (H.inAt || 0) || crew(H).some(o => o.job.in) || Math.random() >= DRONES.inShare) return false;
+    j.in = { R: roomsOf(H.f, w), at: -1, seen: null, way: [], out: false, hold: 0, until: t + IN_MS, stuck: 0 }; return true;
+  }
+  function inside(d, t, dt) {
+    const j = d.job, { H } = j, I = j.in, { R } = I, w = R.w, A = DRONES.accel * d.K.turn * 1.4, sp = IN_PASS * Math.sqrt(d.K.speed), out = spot(w);
+    // it flies to the point q, metres; true: it is there
+    const to = (q, v = sp, near = 0.3) => {
+      const dx = q[0] - d.x, dy = q[1] - d.y, dz = q[2] - d.z, l = Math.hypot(dx, dy, dz); if (l < near) return true;
+      const s = Math.min(v, Math.sqrt(1.2 * A * l)); steer(d, dx / l * s, dy / l * s, dz / l * s, A * 1.6, dt); if (Math.hypot(dx, dz) > 0.4) j.face = Math.atan2(dx, dz); return false;
+    };
+    const P = i => [R.pts[i].x, w.y, R.pts[i].z];
+    if (I.at < 0) {   // still outside: it hangs there till the way in is known
+      if (!R.done) { grow(world, under, R, 14); steer(d, 0, 0, 0, A, dt); return; }
+      if (R.pts.length < FEW || ended()) { j.in = null; next(d, t); return; }
+      if (!to(P(0))) { if (!I.told && under(d.x, d.y, d.z)) { I.told = true; H.inAt = t + IN_REST_MS; all({ t: 'dpane', x: +w.x.toFixed(2), y: +w.y.toFixed(2), z: +w.z.toFixed(2) }); if (tell) for (const p of players.values()) if (!p.bot && p.alive && indoor(p) && world.facadeAt(p.x, p.z) === H.f) tell(p, { t: 'din' }); } return; }
+      I.at = 0; I.seen = new Uint8Array(R.pts.length); I.hold = t + PEEK_MS;
+    }
+    if (t > I.until + 25000) { boom(d, [d.x, d.y, d.z]); return; }   // it has lost its way out
+    // the eyes, as outside
+    if (t >= d.scanAt) {
+      d.scanAt = t + LOOK_MS;
+      const v = scan(d, t, SEE_LOW);
+      if (v) {
+        if (d.lock?.id !== v.p.id) d.lock = { id: v.p.id, at: t + AIM_IN_MS, seen: t };
+        d.lock.seen = t; j.face = Math.atan2(v.p.x - d.x, v.p.z - d.z);
+        if (t >= d.lock.at) { H.by[j.win] = 0; d.job = null; d.lock = null; dive(d, v, t); d.strike = 'body'; d.aim = v.pt; return; }
+      } else if (d.lock && t - d.lock.seen > LOST_MS) d.lock = null;
+    }
+    if (d.lock) { steer(d, 0, 0, 0, A * 1.5, dt); return; }
+    if (I.gone) { if (to(out, sp * 1.5, 0.6)) { j.in = null; if (ended()) home(d, t); else next(d, t); } return; }   // out through the window
+    if (I.way.length) {
+      if (!to(P(I.way[0]), sp, I.way.length > 1 ? 0.45 : 0.3)) { if (t - I.legAt > 6000) stuck(d, t); return; }
+      I.at = I.way.shift(); I.legAt = t; I.stuck = Math.max(0, I.stuck - 0.5); if (!I.way.length) I.hold = t + PEEK_MS;
+      const p = R.pts[I.at]; R.pts.forEach((q, i) => { if (!I.seen[i] && Math.hypot(q.x - p.x, q.z - p.z) < NEAR_BY && wayTo(R, I.at, k => k === i).length * 0.75 < NEAR_BY * 1.5) I.seen[i] = 1; });
+      return;
+    }
+    steer(d, 0, 0, 0, A, dt); if (t < I.hold) { j.face += dt * 2.4; return; }   // it turns on the spot, looking round
+    I.out ||= t >= I.until || ended(); I.legAt = t;
+    const way = I.out ? null : wayTo(R, I.at, i => !I.seen[i] && i !== I.at);
+    if (way) I.way = way; else if (I.at === 0) I.gone = true; else { I.out = true; I.way = wayTo(R, I.at, i => i === 0) || []; if (!I.way.length) boom(d, [d.x, d.y, d.z]); }
+  }
+  // it touched something in a room, or does not get on: from the nearest point of the net again; in the end it goes off there
+  function stuck(d, t) {
+    const I = d.job.in, { R } = I; d.vx = d.vy = d.vz = 0; I.legAt = t;
+    if (++I.stuck > 8) { boom(d, [d.x, d.y, d.z]); return; }
+    if (I.at < 0 || I.gone) return;
+    let best = I.at, bd = 1e9; R.pts.forEach((q, i) => { const l = Math.hypot(q.x - d.x, q.z - d.z); if (l < bd && (l < 0.1 || world.freePath([d.x, d.y, d.z], [(q.x - d.x) / l, (R.w.y - d.y) / l, (q.z - d.z) / l], l) >= l)) { bd = l; best = i; } });
+    I.at = best; I.way = [best];
+  }
+  function home(d, t) { if (d.job?.win >= 0) d.job.H.by[d.job.win] = 0; rise(d); d.job = d.lock = null; d.mode = 'leave'; d.leaveAt = t; }
   function rise(d) { d.low = sky(d.x, d.z) + 4; for (let k = 0; k < 8; k++) for (const r of [6, 14]) d.low = Math.max(d.low, sky(d.x + Math.cos(k * 0.785) * r, d.z + Math.sin(k * 0.785) * r) + 4); }
   function fly(d, t, dt) {
     const j = d.job, A = DRONES.accel * d.K.turn;
+    if (j.in) { inside(d, t, dt); return; }
     if (j.goAt) { if (t < j.goAt) { steer(d, 0, 0, 0, A, dt); return; } j.goAt = 0; if (j.H) next(d, t); else flit(d, t); if (d.mode !== 'look') return; }
     let gone = t >= j.until;
     if (!gone && !j.lured && t >= j.checkAt) { j.checkAt = t + CHECK_MS; const p = players.get(d.seek); gone = !p || !p.alive || d.duty && !d.duty.on(p) || !indoor(p) || world.facadeAt(p.x, p.z) !== j.H.f; }
@@ -169,7 +235,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
     }
     if (d.lock) { steer(d, 0, 0, 0, A * 1.5, dt); return; }
     const q = j.way[0];
-    if (!q) { steer(d, 0, 0, 0, A, dt); if (t >= j.hold) { if (j.H) next(d, t); else flit(d, t); } return; }
+    if (!q) { steer(d, 0, 0, 0, A, dt); if (t >= j.hold) { if (!j.H) flit(d, t); else if (!enter(d, t)) next(d, t); } return; }
     const dx = q[0] - d.x, dy = q[1] - d.y, dz = q[2] - d.z, l = Math.hypot(dx, dy, dz) || 1e-3, last = j.way.length < 2;
     if (l < (last ? 0.5 : 1.6)) { j.way.shift(); if (last) j.hold = t + (j.H ? HOLD_MS : FLIT_MS * Math.random()); return; }
     const v = Math.min(l > 14 ? DRONES.speed * d.K.speed : PASS * Math.sqrt(d.K.speed), Math.sqrt(1.1 * A * l) + (last ? 0 : 2));
@@ -179,6 +245,7 @@ export function createSweep({ world, drones, players, under, sky, indoor, scan, 
   // it met something on its way (or does not get on): over the roofs; again and again — another window, then away
   function bump(d, t) {
     const j = d.job; if (!j) return;
+    if (j.in) { stuck(d, t); return; }
     j.legAt = t;
     if (++j.bumps > 6) { leave(d, t); return; }
     const to = j.way?.[j.way.length - 1]; if (to) j.way = over([d.x, d.y, d.z], to);
