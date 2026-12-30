@@ -24,6 +24,7 @@ import { rigasArchPatch, rigasArchRoadLift } from './rigas-arch.js';
 import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { BAKED, BAKED_GLSL, NO_LIFT } from '../render/world-space.js';
 import { BAKED_CLOUDS, CLOUD_GLSL, CLOUD_U } from '../render/clouds.js';
+import { DOME, DOME_GLSL, DOME_U } from '../render/cloud-dome.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { whFloor } from '../buildings/wh-floor.js';
@@ -429,6 +430,7 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 ${BAKED_CLOUDS ? CLOUD_GLSL : `float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
 float cloudSum(vec2 p) { return fbm(p) + 0.3 * fbm(p * 0.31 + 5.3); }
 `}float cloud(vec2 p) { return smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, cloudSum(p)); }
+${DOME_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float y = max(d.y, 0.0), s = max(dot(d, uSunDir), 0.0);
@@ -448,7 +450,7 @@ void main() {
   }
   vec2 p = d.xz / (y + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015), sd = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;   // sd: towards the sun
 ${BAKED_CLOUDS ? '  vec3 dns = vec3(cloud(p), cloud(p + sd), cloud(p + sd * 2.2));   // looked up outside the branches, which have no derivatives' : ''}
-  if (d.y > 0.0) {
+  ${DOME ? 'if (uDome.y > 0.5) { if (d.y > 0.0) col = domeOver(col, d, s, uSunDisc * (halo + 0.016 * pow(s, 24.0))); } else ' : ''}if (d.y > 0.0) {
     float dn = ${BAKED_CLOUDS ? 'dns.x' : 'cloud(p)'};
     if (dn > 0.001) {
       float occ = ${BAKED_CLOUDS ? 'dns.y * 0.6 + dns.z * 0.4' : 'cloud(p + sd) * 0.6 + cloud(p + sd * 2.2) * 0.4'};
@@ -471,7 +473,7 @@ function skyMaterial() {
   const c = () => ({ value: new THREE.Color() });
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { uSkyTop: c(), uSkyHor: c(), uSkyGlow: c(), uSkyGnd: c(), uSunDir: U.sunDir, uSunDisc: c(), uCloudLit: c(), uCloudDark: c(), uTime: U.time, uStars: { value: 0 }, uCover: { value: 0.4 }, uSkyline: { value: 0 }, ...CLOUD_U },
+    uniforms: { uSkyTop: c(), uSkyHor: c(), uSkyGlow: c(), uSkyGnd: c(), uSunDir: U.sunDir, uSunDisc: c(), uCloudLit: c(), uCloudDark: c(), uTime: U.time, uStars: { value: 0 }, uCover: { value: 0.4 }, uSkyline: { value: 0 }, ...CLOUD_U, ...DOME_U },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: SKY_FRAG
   });
@@ -479,6 +481,7 @@ function skyMaterial() {
 const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial());
 sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
+if (DOME) envSky.material.uniforms.uDome = { value: new THREE.Vector2() };   // the picture of the reflections: another hour, the flat clouds
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
 export { BRIDGES, BRSEG, DUBROVIN, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, fineH, inPatch, lawnLift, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

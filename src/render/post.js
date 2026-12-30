@@ -24,7 +24,7 @@ import { worksLod } from '../landmarks/industry.js';
 import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
-import { terrainH } from '../world/terrain.js';
+import { terrainH, sky } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, terrUniforms } from './renderer.js';
 import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
@@ -37,6 +37,7 @@ import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { DOME, domeAsk, domeTick } from './cloud-dome.js';
 import { SMOKE_GLSL } from './smoke-fog.mjs';
 import { PART, part } from './parts.js';
 import { unitsFrame } from './units.js';
@@ -549,6 +550,7 @@ function renderCity() {
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
+  if (DOME) domeTick(sky.material.uniforms.uCover.value);
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   waterDepthOn(!!(GFX.ssr || GFX.ao || GFX.bloom));   // the mirror, the shade in the corners and the glare of the sun read it
@@ -648,7 +650,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
-const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
+const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {
   endEarly();
   const objs = combos(only), batch = 12, until = performance.now() + 60000;
@@ -668,7 +670,7 @@ async function warmUp(report, nextFrame, only) {
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
     for (const p of PASSES) compilePass(p);
-    airCompile(PP.air); }
+    airCompile(PP.air); domeAsk(); }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 /* The sun's shadow maps for the frame to come (src/render/sun-cascades.js). Their reach grows with the eye's height

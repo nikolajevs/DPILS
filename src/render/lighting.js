@@ -11,6 +11,7 @@ import { allMats } from './materials.js';
 import { probeQuality, probeTime } from './cityprobe.js';
 import { mixCube, pmremLike } from './cubemix.js';
 import { cloudsReady } from './clouds.js';
+import { domeLeap } from './cloud-dome.js';
 import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
 import { LIGHTDIR, MAXTEX, POST, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
@@ -146,7 +147,7 @@ function mixEnv(A, B, k) {
 let timeI = 0, fixed = 0, cyc = null;   // timeI: the nearest of the three times (the shadow key, the birds); cyc: the running day, or null — a fixed time
 function setTime(i) {
   cyc = null; fixed = timeI = i; const T = TIMES[i];
-  show(T); useEnv(envOf(T));
+  show(T); useEnv(envOf(T)); domeLeap();
   STATE.night = i === 2;
   probeTime(T.probe, false, lightForShot);   // the city cubes of this time of day, shot once the city stands (src/render/cityprobe.js)
   STATE.shadowDirty = true; STATE.mapTimer = 0;
@@ -154,6 +155,7 @@ function setTime(i) {
 /* The day from the share f of it gone (0 midnight, 0.5 noon), `len` ms long; len = Infinity stops the clock there
    (the tools: a view at a chosen hour). The environments of all the keys are filtered now, not in the middle of a fight. */
 function setCycle(f = dayPhase(Date.now()), len = DAY_MS) {
+  if (!cyc || Math.abs(((f - dayShare() + 1.5) % 1) - 0.5) > 0.01) domeLeap();   // another hour, not the clock set right by a second
   cyc = { f0: f, t0: performance.now(), len, f, e: 0 };
   for (const K of KEYS) envOf(K);
   dayTick(true);
