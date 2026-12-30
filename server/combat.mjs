@@ -463,7 +463,7 @@ export const ammoOf = k => (typeof k === 'string' && /^a\d$/.test(k) && +k.slice
    its size; fill: the chance that a slot holds a thing, gun: that the thing is a weapon; LOOT_KNIFE: that this weapon is a knife. */
 export const LOOT_KNIFE = 0.2;
 export const LOOT = {
-  house: { fill: 0.6, gun: 0.25 }, block: { fill: 0.6, gun: 0.3 }, hall: { fill: 0.75, gun: 0.4 }, shop: { fill: 0.85, gun: 0.35 }, landmark: { fill: 0.85, gun: 0.45 },
+  house: { fill: 0.6, gun: 0.31 }, block: { fill: 0.6, gun: 0.37 }, hall: { fill: 0.75, gun: 0.5 }, shop: { fill: 0.85, gun: 0.44 }, landmark: { fill: 0.85, gun: 0.56 },
 };
 export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 72, pickR: 1.7, medGapMs: 800, sightMax: 2, mroMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/mroMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
 /* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash

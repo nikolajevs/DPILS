@@ -47,7 +47,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, regenRate, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { ARMS, DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, regenRate, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, armOf, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -1330,7 +1330,7 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
   const p = A.handle.player;
   ok(p.loadout.length === 2 && p.loadout.join() === '0,3', 'the player spawns with two guns equipped (rifle + pistol)', p.loadout.join());
-  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 7 && p.pack.filter(w => w === null).length === 23, 'the backpack has 30 cells: seven guns (the RG-6 among them) and 23 free', JSON.stringify(p.pack));
+  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 11 && p.pack.filter(w => w === null).length === 19, 'the backpack has 30 cells: seven guns (the RG-6 among them), four knives and 19 free', JSON.stringify(p.pack));
   const sp = A.last('spawn');
   ok(sp && Array.isArray(sp.loadout) && Array.isArray(sp.pack), 'the spawn message carries the loadout and the pack');
   clock += 3000;
@@ -1340,7 +1340,7 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'swap', w: 1, slot: 0 });
   ok(p.loadout[0] === 1 && p.pack.includes(0) && !p.pack.includes(1), 'the swap exchanges the pack gun with the equipped slot', p.loadout.join() + ' / ' + JSON.stringify(p.pack));
   ok(A.last('inv') && A.last('inv').loadout[0] === 1, 'the swap is reported in the inv message');
-  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === 9, 'every gun lives in exactly one place after the swap');
+  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === ARMS.length, 'every weapon lives in exactly one place after the swap');
   msg(A, { t: 'swap', w: 1, slot: 1 });   // already equipped: ignored
   ok(p.loadout[1] === 3, 'swapping an already-equipped gun does nothing', p.loadout.join());
   msg(A, { t: 'swap', w: 9, slot: 0 });   // not a weapon: ignored
@@ -1350,7 +1350,7 @@ console.log('the loadout (two guns + the backpack):');
   ok(!p.alive && g.bags.size === 0, 'a death with only the lent kit drops no backpack', String(g.bags.size));
   clock += 3100;
   msg(A, { t: 'respawn' });
-  ok(p.alive && p.loadout.join() === '0,3' && p.pack.filter(w => typeof w === 'number').length === WEAPONS.length - 2, 'the respawn lends the free kit again: the rifle and the pistol, the other guns in the pack', p.loadout.join());
+  ok(p.alive && p.loadout.join() === '0,3' && p.pack.filter(w => typeof w === 'number').length === ARMS.length - 2, 'the respawn lends the free kit again: the rifle and the pistol, the other weapons in the pack', p.loadout.join());
   g.stop();
 }
 
@@ -1370,7 +1370,7 @@ console.log('map supplies and indoor loot:');
     ok(rooms.every((s, i) => rooms.slice(0, i).every(t => s.y !== t.y || Math.hypot(s.x - t.x, s.z - t.z) >= 5)), 'two things in one room do not lie together');
     const guns = city.filter(it => it.kind === 'gun'), full = list.filter(h => h.kind === 'house' && rooms.some(it => it.x === h.x)).length;
     ok(full > 25 && full < 40 && rooms.some(it => it.rise > 0) && rooms.some(it => it.rise === 0), 'most houses hold something, on both storeys, and some are empty', full);
-    ok(guns.length > rooms.length / 8 && guns.length < rooms.length / 2 && guns.every(it => WEAPONS[it.w] && it.rise != null), 'the long guns are in the buildings, a good part of what lies there', guns.length + ' of ' + rooms.length);
+    ok(guns.length > rooms.length / 8 && guns.length < rooms.length / 2 && guns.every(it => armOf(it.w) && it.rise != null), 'the weapons are in the buildings, a good part of what lies there', guns.length + ' of ' + rooms.length);
     ok(rooms.every(it => it.home === (it.x > 0 || undefined)), 'what lies in the homes is not for the bots');
     const back = unpackLoot(packLoot(city));
     ok(back.length === city.length && back.every((b, i) => { const c = city[i]; return b.id === c.id && b.kind === c.kind && b.w === c.w && Math.abs(b.x - c.x) < 0.051 && Math.abs(b.z - c.z) < 0.051 && (c.rise == null ? b.rise === undefined : Math.abs(b.rise - c.rise) < 0.006); }), 'the flat list of the loot reads back as it was sent');
