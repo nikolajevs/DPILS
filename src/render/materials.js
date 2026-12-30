@@ -542,7 +542,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
       else { ${photo} ${turf.close} }` : !hard ? '\n      ' + photo + (turf ? turf.close : '') : `
       float dt = 1.0; ${hard === 'pave' ? HARD_GLSL.pave('vLay.xy', 'floor(vLay.z + 0.5)') : HARD_GLSL[hard](k)}`);
-  // bump from the photograph: its grey is the height (RELIEF metres × colour amount). The slope comes from texture
+  // bump from the photograph, where the ground is no lawn (that has the slopes of its turf): its grey is the height (RELIEF metres × colour amount). The slope comes from texture
   // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with
   // distance, and where it is gone it is not read (from the air that is all of the ground)
   const bump = `{
@@ -585,7 +585,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${grain ? `normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});` : ''}
-      ${hard || amt <= 0 ? '' : (land ? 'if (vGrp < 3.5 || vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${lawn ? TURF_NORMAL : ''}${wet.normal}`);
+      ${hard || amt <= 0 || lawn && !land ? '' : (land ? 'if (vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${lawn ? TURF_NORMAL : ''}${wet.normal}`);
     if (lawn) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, SUN_LINE + TURF_SUN))
       .replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular * 0.3 + reflectedLight.indirectSpecular * 0.8)');   // blades have no sheen towards a low sun
   });

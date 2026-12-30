@@ -10,7 +10,8 @@ import { groundTex, macroTex } from './textures.js';
    second time turned and three times as large, for the humps. By it the ground and the blades on it (src/world/grass.js)
    take the sun: a side turned to it is lit, the one behind lies in the shade, a tuft throws its own over the hollow behind.
    And the edge of the lawn along the paving is not a line: here the grass creeps over the stones, there it is worn back
-   to the earth (turfEdge). The lawn of Dubrovin park (src/landmarks/parks.js) is the one ground that has it. */
+   to the earth (turfEdge). It began with the lawn of Dubrovin park (src/landmarks/parks.js), whose mesh knows how far its
+   paving is (PARTS); all the other lawns, yards, woods and fields of the city and the works of the fortress have it by CITY. */
 const FINE = 1 / 5.3, COARSE = 1 / 17.3, HIGH = [0.036, 0.075];   // the share of the picture a metre takes; metres from its lowest to its highest
 const TURF = { uTurf: { value: null }, uTurfSun: U.sunDir };
 const SPAN = 34;   // the steepest slope the picture holds: its whole height over 1/34 of its side
@@ -71,7 +72,9 @@ const VERGE_FAR = 30, VERGE = `
 vec2 vergeUv(vec2 w) { return 0.5 + (w - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z); }
 float vergeAt(vec2 w) {
   vec2 p = vergeUv(w), e = vec2(0.1, -0.1) * uGrassM.z;
-  return 0.25 * (min(textureLod(tGrassP, p + e.xx, 0.0).w, 1.0) + min(textureLod(tGrassP, p + e.xy, 0.0).w, 1.0) + min(textureLod(tGrassP, p + e.yx, 0.0).w, 1.0) + min(textureLod(tGrassP, p + e.yy, 0.0).w, 1.0));
+  float a = min(textureLod(tGrassP, p + e.xx, 0.0).w, 1.0), b = min(textureLod(tGrassP, p + e.yy, 0.0).w, 1.0);
+  if (a == b && a * (1.0 - a) == 0.0) return a;   // away from an edge two are enough
+  return 0.25 * (a + b + min(textureLod(tGrassP, p + e.xy, 0.0).w, 1.0) + min(textureLod(tGrassP, p + e.yx, 0.0).w, 1.0));
 }
 `;
 // what lies between the blades at the edge: the dry ones, the dirt, the two mixed
@@ -81,19 +84,22 @@ const LITTER = `vec3 dry = vec3(0.17, 0.135, 0.075) * (0.45 + 0.55 * gr.z), dirt
    light through the blades. vTurf: metres from the paving (aTurf of the mesh) */
 const TURF_PARS = `${TURF_GLSL}vec2 tfN = vec2(0.0); float tfSun = 1.0, tfTip = 0.0;
 `;
-// city: how much of the ground there is a lawn (GLSL), null for the park whose mesh knows its paving; edge: the map of the grass tells it
-const turfGround = (part, city, edge) => `
-      ${city ? `float tfK = (${city}) * (1.0 - smoothstep(0.4, 1.0, pixelOf(gdx, gdy))); if (tfK > 0.0) { vec3 plain = diffuseColor.rgb; vec2 dN0 = dN;` : '{'}
-        vec2 fx = gdx * ${f(FINE)}, fy = gdy * ${f(FINE)}, q = turfFine(vWxz); vec4 ta = textureGrad(uTurf, q, fx, fy), tb = textureGrad(uTurf, turfCoarse(vWxz), TURF_R * gdx * ${f(COARSE)}, TURF_R * gdy * ${f(COARSE)});
+// city: how much of the ground there is a lawn (GLSL), null for the park whose mesh knows its paving; edge: the map of the grass tells it, far: on how much of it blades stand
+const turfGround = (part, city, edge, far) => `
+      // where no blade stands any more the ground is lighter by what they would have added
+      diffuseColor.rgb *= 1.0 + 0.25 * (uGrassL.x > 0.0 ? smoothstep(0.3, 0.9, length(vViewPosition) / uGrassL.y) : 1.0)${far ? ` * ${far}` : ''};
+      ${city ? `float tfK = (${city}) * (1.0 - smoothstep(0.35, 0.6, pixelOf(gdx, gdy))); if (tfK > 0.0) { vec3 plain = diffuseColor.rgb; vec2 dN0 = dN;` : '{'}
+        vec2 fx = gdx * ${f(FINE)}, fy = gdy * ${f(FINE)}, q = turfFine(vWxz); vec4 ta = vec4(0.5), tb = textureGrad(uTurf, turfCoarse(vWxz), TURF_R * gdx * ${f(COARSE)}, TURF_R * gdy * ${f(COARSE)});
+        float wide = pixelOf(gdx, gdy), tuft = 1.0 - smoothstep(0.15, 0.25, wide); if (tuft > 0.0) ta = mix(ta, textureGrad(uTurf, q, fx, fy), tuft);   // from afar only the humps are left
         float low = turfLow(); tfN = turfSlope(ta, tb) * mix(0.7, 1.0, low);
         // near the eye the roots and the dead blades between the green ones: the grain of the earth, at its true size
         vec4 gr = earthGrain(vWxz, gdx, gdy); float px = max(length(gdx), length(gdy)), near = 1.0 - smoothstep(0.004, 0.025, px);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(turfTint(ta, tb)), 1.0 - 0.4 * near) * mix(1.0, gr.z, 0.7); dN += gr.xy * 0.6;
         ${LITE ? '' : `float flat0 = max(length(uTurfSun.xz), 1e-3), rise = uTurfSun.y / flat0;
-        if (rise < 0.8) {   // what stands between the sun and this point: three steps towards it
+        if (rise < 0.8 && wide < 0.15) {   // what stands between the sun and this point: three steps towards it
           vec2 s = uTurfSun.xz / flat0; float over = 0.0;
           for (int i = 0; i < 3; i++) { float t = i == 0 ? 0.07 : i == 1 ? 0.16 : 0.34; over = max(over, (textureGrad(uTurf, q + s * t * ${f(FINE)}, fx, fy).z - ta.z) * ${f(HIGH[0])} * 1.6 - t * rise); }
-          tfSun = 1.0 - 0.7 * smoothstep(0.0, 0.012, over);
+          tfSun = 1.0 - 0.7 * smoothstep(0.0, 0.012, over) * smoothstep(0.15, 0.1, wide);
         }`}
         tfTip = low * smoothstep(0.35, 0.95, ta.z) * 0.15;
 ${city && edge ? `        float eye = length(vViewPosition), s0 = eye < ${VERGE_FAR}.0 && uGrassL.x > 0.0 ? vergeAt(vWxz) : 1.0;
@@ -146,7 +152,7 @@ const TURF_SUN = `
 const PARTS = { 'dubrovin-lawn': 'turf', 'dubrovin-lawn-rim': 'rim', 'dubrovin-lawn-base': 'base' };
 /* The lawns of the city: how much of the ground is one. The land of the city brings its kind with the vertex (vGrp: grass, the
    floor of a wood, fields and yards; of the works the weeds), and what is paved in the fortress is none (pvM) */
-const CITY = { base: '1.0 - pvM', land: '(vGrp < 3.5 ? 1.0 : vGrp < 4.5 ? mGreen : 0.0) * (1.0 - pvM)', 'park-lawn': '1.0', 'fort-lawn': '1.0 - pvM', 'fort-verge': '1.0' };
+const CITY = { base: '(1.0 - pvM)', land: '(vGrp < 3.5 ? 1.0 : vGrp < 4.5 ? mGreen : 0.0) * (1.0 - pvM)', 'park-lawn': '1.0', 'fort-lawn': '(1.0 - pvM)', 'fort-verge': '1.0' };
 // their colour, before the photograph; the photograph near the eye over its own mean, as the land has another of its own, grey and wide
 const TONED = { base: 'diffuseColor.rgb = turfTone(diffuseColor.rgb, 0.0);', land: 'diffuseColor.rgb = turfTone(diffuseColor.rgb, vGrp);' };
 const CLOSE = `{ float wide = smoothstep(0.003, 0.009, max(length(gdx), length(gdy))); if (wide < 1.0) diffuseColor.rgb *= mix(textureGrad(uTurfPic, TURF_R * vWxz * 0.6, TURF_R * gdx * 0.6, TURF_R * gdy * 0.6).rgb * vec3(14.8, 13.4, 29.3), vec3(1.0), wide); }`;
@@ -156,7 +162,7 @@ function turfOf(key) {
   if (key === 'asph' || key === 'pave') return { over: true, attrs: '', vert: '', pars: VERGE + EDGE, ground: OVER, tone: '', close: '', uniforms: {} };
   const part = PARTS[key], city = CITY[key]; if (!part && !city) return null; turfTex();
   const v = !part || part === 'base' ? '' : 'varying float vTurf;\n', toned = TONED[key], edge = key !== 'fort-lawn';   // the works of the fortress end in walls, and their shader has 15 textures of the 16 it may have
-  return { attrs: v && 'attribute float aTurf; ' + v, vert: v && '\nvTurf = aTurf;', pars: v + (edge ? EDGE : '') + (city && edge ? VERGE : '') + (toned ? TONE + 'uniform sampler2D uTurfPic;\n' : '') + TURF_PARS, ground: turfGround(part || 'base', city, edge),
+  return { attrs: v && 'attribute float aTurf; ' + v, vert: v && '\nvTurf = aTurf;', pars: v + (edge ? EDGE : '') + (city && edge ? VERGE : '') + (toned ? TONE + 'uniform sampler2D uTurfPic;\n' : '') + TURF_PARS, ground: turfGround(part || 'base', city, edge, key === 'land' ? '((vGrp < 1.5 || vGrp > 2.5 && vGrp < 3.5 ? 1.0 : 0.0) * (1.0 - pvM))' : city),
     tone: toned || '', close: toned ? (key === 'land' ? 'if (vGrp < 3.5) ' : '') + CLOSE : '', uniforms: toned ? { ...TURF, uTurfPic: { value: groundTex('textures/ground_grass.webp', '#4a4d34') } } : TURF };
 }
 

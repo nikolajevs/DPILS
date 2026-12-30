@@ -19,7 +19,7 @@ function fortRuinH(H, t) {
   const v = 0.55 * n(t / 4.5, 7) + 0.3 * n(t / 1.6, 19) + 0.15 * n(t / 0.7, 31);
   return H * Math.max(0.15, 0.25 + 0.85 * v - (n(t / 9, 43) > 0.82 ? 0.45 : 0));
 }
-const RED_BRK = [222, 182, 166], RED_STONE = [212, 206, 194], RED_TURF = hb('#4e6a32'), RED_DARK = hb('#1e1d1c');
+const RED_BRK = [222, 182, 166], RED_STONE = [212, 206, 194], RED_TURF = hb('#3b5020'), RED_DARK = hb('#1e1d1c');
 
 function fortReduit(K, B) {
   const r = B.r, n = r.length >> 1, S = LMWS[3], H = B.H;
