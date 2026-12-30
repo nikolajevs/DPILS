@@ -108,7 +108,7 @@ const ringDist = (r, x, z) => { let d = 1e9; const n = r.length >> 1; for (let i
 function lmParking(K) {
   const D = window.PARKING; if (!D) return;
   STATE.GBC = null;
-  const G = K.plain, KERB = hb('#a29f99'), WHITE = hb('#dcdcd7'), GRASS = hb('#5a7a3e');
+  const G = K.plain, KERB = hb('#a29f99'), WHITE = hb('#dcdcd7'), GRASS = hb('#495e26');
   // the car parks to draw
   const LOTS = [], byData = new Map();
   D.lots.forEach((a, k) => {

@@ -11,7 +11,7 @@ import { BINS, BOX, BOXES, CABINETS, E, FLAGPOLES, ISLETS, PYLON, SIGNS, TENTS, 
    src/landmarks/kandavas-street.mjs, the railings, the wall of stone and the pickets are data (tools/school-hand.js). Here is what stands
    along it: the signs, the bins, the boxes of flowers between the carriageways, the beds and the figures on both roundabouts, the islets
    of grass between the lanes, the tents of the grill 4K, and the blue cube on the corner of the shop «Komforts» at 15. */
-const LAWN = hb('#5f7a35'), CURB = hb('#a9a69e'), ORANGE = hb('#b8702a'), AMBER = hb('#bf9331'), RUST = hb('#8e4a2c'), LEAF = hb('#4c6b2d'), GLASS = hb('#7fa3bd'), BAR = hb('#4d6577'), TENT = hb('#a5242a'), GREY = hb('#6d7072');
+const LAWN = hb('#4a5f24'), CURB = hb('#a9a69e'), ORANGE = hb('#b8702a'), AMBER = hb('#bf9331'), RUST = hb('#8e4a2c'), LEAF = hb('#4c6b2d'), GLASS = hb('#7fa3bd'), BAR = hb('#4d6577'), TENT = hb('#a5242a'), GREY = hb('#6d7072');
 // a flat shape laid h over the ground: its corners [x, z] in order, cut into triangles from the first; its edge down to the ground in rim
 function slab(G, P, h, col, rim = null) {
   for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]].map(([x, z]) => [x, h, z]), col, 0, 1, 0);

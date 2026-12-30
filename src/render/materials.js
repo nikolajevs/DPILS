@@ -14,7 +14,7 @@ import { macroTex } from './textures.js';
 import { SUN_DIR, SUN_LINE, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from './wall-grain.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
 import { plinthGLSL } from './plinth-glsl.js';
-import { TURF, TURF_NORMAL, TURF_SUN, turfOf } from './turf.js';
+import { TURF_NORMAL, TURF_SUN, turfOf } from './turf.js';
 import { MOUTH_GLSL } from '../world/vidzemes-tunnel.mjs';
 
 /* ---------- materials ---------- */
@@ -482,8 +482,8 @@ const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch
    the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
    above, near the eye, it shows between them. */
 const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
-// In the park's tended turf a dry patch still has grass. Keep its roots and ground colour in step.
-const bareScale = key => /^dubrovin/.test(key) ? 0.44 : 1;
+// In the park's tended turf a dry patch still has grass, in the lawns of the city less of it. Keep its roots and ground colour in step.
+const bareScale = key => /^dubrovin/.test(key) ? 0.44 : /^(land|base|park-lawn)$/.test(key) ? 0.7 : 1;
 const GRASS_KEYS = /^(land|base|park-lawn|dubrovin-lawn|dubrovin-lawn-base|spw-lawn|fort-lawn|fort-verge)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
@@ -517,9 +517,9 @@ const HARD_GLSL = {
    rise: how high over the ground it lies, metres (the slabs of the sidewalks; asphalt and pavers only): the grounds write no
    depth, and the shade passes ask the alpha of the frame, 1 + rise, where the surface is (HALF_FRAG, src/render/post.js) */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) {
-  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', turf = turfOf(key), grain = hard || land || turf, field = hard === 'pave' || hard === 'paint';
+  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', turf = turfOf(key), grain = hard || !!turf, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
-  const raised = hard === 'asph' || hard === 'pave';
+  const raised = hard === 'asph' || hard === 'pave', lawn = turf && !turf.over;
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5), ${bareScale(key).toFixed(2)});`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well. Its normal is that of the
@@ -536,13 +536,13 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
   // the photograph once: it was laid a second time, seven times as large, to hide its repeats. groundMacro hides them, and a
   // leaf of it a metre and a half long was a dark blot on the lawn
   const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)});`;
-  const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); diffuseColor.a = soft;` : '') + (holes ? '\n      if (inMouth(vWxz)) diffuseColor.a = 0.0;' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+  const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); diffuseColor.a = soft;` : '') + (holes ? '\n      if (inMouth(vWxz)) diffuseColor.a = 0.0;' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (turf ? '\n      ' + turf.tone : '') + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
-      else { ${photo} }` : !hard ? '\n      ' + photo : `
+      else { ${photo} ${turf.close} }` : !hard ? '\n      ' + photo + (turf ? turf.close : '') : `
       float dt = 1.0; ${hard === 'pave' ? HARD_GLSL.pave('vLay.xy', 'floor(vLay.z + 0.5)') : HARD_GLSL[hard](k)}`);
-  // bump from the photograph: its grey is the height (RELIEF metres × colour amount). The slope comes from texture
+  // bump from the photograph, where the ground is no lawn (that has the slopes of its turf): its grey is the height (RELIEF metres × colour amount). The slope comes from texture
   // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with
   // distance, and where it is gone it is not read (from the air that is all of the ground)
   const bump = `{
@@ -559,7 +559,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
   if (turf) { inn[0] += turf.attrs; inn[1] += turf.vert; }
   if (grain) loadGrain();
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
-    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); if (turf) Object.assign(s.uniforms, TURF); wetUniforms(s);
+    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass || turf) Object.assign(s.uniforms, GRASS_U); if (turf) Object.assign(s.uniforms, turf.uniforms); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
     if (raised) s.uniforms.uRise = { value: rise };
     s.vertexShader = SLOPE_ATTR + 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
@@ -579,14 +579,14 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));
 #endif
 `);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (turf ? turf.pars : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (grass || turf ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + (turf ? turf.pars : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${turf ? turf.ground : ''}${grass ? (turf ? GRASS_SHADE.replace('1.0 - 0.5 *', '1.0 - 0.28 *') : GRASS_SHADE) : ''}${wet.color}`)
       .replace('#include <opaque_fragment>', raised ? '#include <opaque_fragment>\n#ifdef USE_FOG\nif (uMirFade.y <= 0.0) gl_FragColor.a += uRise;\n#endif' : '#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${grain ? `normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});` : ''}
-      ${hard || amt <= 0 ? '' : (land ? 'if (vGrp < 3.5 || vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${turf ? TURF_NORMAL : ''}${wet.normal}`);
-    if (turf) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, SUN_LINE + TURF_SUN))
+      ${hard || amt <= 0 || lawn && !land ? '' : (land ? 'if (vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${lawn ? TURF_NORMAL : ''}${wet.normal}`);
+    if (lawn) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, SUN_LINE + TURF_SUN))
       .replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular * 0.3 + reflectedLight.indirectSpecular * 0.8)');   // blades have no sheen towards a low sun
   });
   // blended over what is drawn already, among the layers of the ground: the paint over the asphalt, a soft edge over the ground it runs out on; the alpha of the frame is not its own (post.js)

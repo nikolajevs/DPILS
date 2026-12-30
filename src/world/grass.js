@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, std } from '../render/materials.js';
-import { TURF, TURF_GLSL, turfTex } from '../render/turf.js';
+import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, bareScale, std } from '../render/materials.js';
+import { TURF, TURF_GLSL, TURF_TONE, turfTex } from '../render/turf.js';
 import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
@@ -59,11 +59,11 @@ void main() {
 }`;
 const FRAG = own => `
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP;
-varying vec3 vC; varying vec3 vP; varying float vK; varying float vE; uniform float uY0; uniform float uBare; uniform float uSoft; uniform vec4 uLook; uniform vec3 uTint;
+varying vec3 vC; varying vec3 vP; varying float vK; varying float vE; uniform float uY0; uniform float uBare; uniform float uSoft; uniform vec4 uLook; uniform vec3 uTint; uniform vec2 uTurfy;
 #include <common>
 ${MACRO_GLSL}
 #ifdef GROWS
-${own ? own.vars + own.pars : ''}${PAVED_GLSL}${own && own.late || ''}
+${TURF_TONE}${own ? own.vars + own.pars : ''}${PAVED_GLSL}${own && own.late || ''}
 // the kinds of the land: the height of its grass (m), how dense it stands, how wild it grows
 vec3 kindOf(float k) {
   if (k < 0.5) return vec3(0.13, 1.0, 0.35);    // grass
@@ -81,19 +81,21 @@ void main() {
 #ifdef MOW
   float m = ${own && own.mow || '1.0'}; oC = vec4(1.0, 1.0, 1.0, m); oP = vec4(1.0, m, 1.0, 1.0);
 #elif defined(GROWS)
-  float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uLook.w > 0.0) c = groundMacro(c, vP.xz, k, 1.0, uLook.w);
+  float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uTurfy.y > 0.5) c = turfTone(c, k); if (uLook.w > 0.0) c = groundMacro(c, vP.xz, k, 1.0, uLook.w);
   vec3 s = uLook.x < 0.0 ? kindOf(k) : uLook.xyz;
   float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path${own ? own.colour : ''}
   vec4 n = texture2D(uMacro, vP.xz * 0.021 + 0.13);
   float g = green * mGreen, h = s.x * smoothstep(0.1, 0.6, g) * mix(1.0, 0.55 + 1.1 * n.r * n.r, s.z) * (1.0 - fortPaved(vP.xz)) * (1.0 - uBare);
-  oC = vec4(sqrt(c), h / ${HMAX.toFixed(2)}); oP = vec4(vP.y - uY0, s.y * mix(0.35, 1.0, g), s.z${own && own.turf ? ' + 2.0' : ''}, 1.0);
+  if (uTurfy.y > 0.5) c *= turfBlade(k);
+  oC = vec4(sqrt(c), h / ${HMAX.toFixed(2)}); oP = vec4(vP.y - uY0, s.y * mix(0.35, 1.0, g), s.z + (k < 4.5 ? 2.0 * uTurfy.x : 0.0), k > 6.5 && k < 8.5 ? 0.0 : (1.0 - fortPaved(vP.xz)) * (1.0 - uBare));
 #else
   oC = oP = vec4(0.0);
 #endif
 }`;
-function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0) {
+// turfy: its blades stand as the turf lies (src/render/turf.js), its colour is that of a lawn (turfTone)
+function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0, turfy = [0, 0]) {
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(own), fragmentShader: FRAG(own), vertexColors: grows, defines: grows ? { GROWS: 1 } : {},
-    uniforms: { uY0, uAside, uBare, uSoft: { value: soft }, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    uniforms: { uY0, uAside, uBare, uSoft: { value: soft }, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uTurfy: { value: new THREE.Vector2(...turfy) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   terrUniforms(m);
   if (own && own.mow) { m.defines.MOW = 1; Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }); }
   else if (!grows) Object.assign(m, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
@@ -103,10 +105,10 @@ function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0) {
 let NONE = null;
 function layerMat(key, own) {
   const k = key.replace(/^ground-/, '').replace(/-hex$/, ''), soft = SOFT[k] || 0;
-  if (own) return topMat(true, own.look, 0, own.tint || [1, 1, 1], own, soft);
-  if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, soft);
-  if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
-  if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16], null, soft);
+  if (own) return topMat(true, own.look, 0, own.tint || [1, 1, 1], own, soft, [own.turf ? 1 : 0, 0]);
+  if (k === 'land') return topMat(true, [-1, 0, 0, bareScale(k)], -1, [1, 1, 1], null, soft, [1, 1]);
+  if (k === 'base') return topMat(true, [0.14, 1, 0.6, bareScale(k)], 0, [1, 1, 1], null, 0, [1, 1]);
+  if (k === 'park-lawn') return topMat(true, [0.08, 1, 0.25, bareScale(k)], 0, [0.27, 0.32, 0.16], null, soft, [1, 0]);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
   if (k === 'sch-pitch') return topMat(true, [0.04, 1, 0, 1], 6);
   return soft ? topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, soft) : NONE;
@@ -188,15 +190,16 @@ function onGround() {
   fillGeo(solid, S, new Float32Array(S.length / 3)); fillGeo(band, B, F);
 }
 /* What lies on the ground for a while: an item, a dropped pack, the scorch of a grenade. The grass is trodden down or burnt
-   r metres round it, and grows back unseen, with the next map. */
+   r metres round it, and grows back unseen, with the next map. 8 on top of how wild it grows says that it was cut, not that
+   a lawn ends there (src/render/turf.js). */
 const CUTS = new Map();   // key → [x, z, r, until]
 let cut = null, fresh = false;   // fresh: some of them are not in the map yet
 function grassCut(key, x, z, r, ttl = Infinity) { CUTS.set(key, [x, z, r, performance.now() + ttl]); fresh = true; }
 const grassBack = key => CUTS.delete(key);
 function cutMesh() {
   return (cut ||= dyn(new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'attribute vec2 aFall; varying vec2 vF; void main() { vF = aFall; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying vec2 vF; void main() { float k = smoothstep(0.6, 1.0, length(vF)); oC = oP = vec4(vec3(0.0), k); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }), 3));
+    fragmentShader: 'layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP; varying vec2 vF; void main() { float k = smoothstep(0.6, 1.0, length(vF)); oC = vec4(vec3(0.0), k); oP = vec4(0.0, 0.0, k < 0.99 ? 8.0 : 0.0, k); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }), 3));
 }
 function drawCuts() {
   fresh = false; const now = performance.now(), P = [], F = [];
@@ -329,7 +332,7 @@ if (fract(hs * 8.0) > 0.5) { q = q.yx; ln = ln.yx; }
 vec2 r = iTile.xy + q * ${TILE.toFixed(1)}, world = r + cameraPosition.xz;
 vec2 uv = 0.5 + (r + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
 vec4 gc = textureLod(tGrassC, uv, 0.0), gp = textureLod(tGrassP, uv, 0.0);
-float turf = step(1.5, gp.z); gp.z = clamp(gp.z - 2.0 * turf, 0.0, 1.0);   // the lawn of src/render/turf.js
+gp.z = mod(gp.z, 8.0); float turf = step(1.5, gp.z); gp.z = clamp(gp.z - 2.0 * turf, 0.0, 1.0);   // the lawn of src/render/turf.js
 float y = gp.x + uGrassM.w, d = length(vec3(r.x, y, r.y));
 float gust = sin(uTime * 0.9 + dot(world, vec2(0.21, 0.13)) + 2.0 * sin(uTime * 0.31 + dot(world, vec2(-0.05, 0.08))));
 float wet = 1.0 - 0.18 * uWet.w * smoothstep(uWet.z, uWet.z + 10.0, length(world - uWet.xy));   // in the rain of the storm, as the ground (src/render/wet.js)
