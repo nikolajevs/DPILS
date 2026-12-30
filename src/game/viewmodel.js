@@ -7,6 +7,7 @@ import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
 import { KP, bladePose, inFist, poseOut } from './knife-pose.js';
+import { isKnife } from '../../server/combat.mjs';
 import { joinParts, oneSkeleton } from './join-parts.js';
 
 /* ---------- the AK-47 (models/fp_ak47.glb, CC BY 4.0, see models/README.md; built by tools/fp-ak.mjs) ----------
@@ -207,7 +208,7 @@ function makeViewmodel(parent) {
     setWeapon(cur); return true;
   }
   function setWeapon(i) {
-    cur = i; for (const m of akMeshes) m.visible = !guns[i];
+    cur = i; for (const m of akMeshes) m.visible = !guns[i] && !isKnife(i);   // a knife comes with the pose of update
     guns.forEach((g, k) => { if (g) g.box.visible = k === i; });
     const mz = guns[i] ? guns[i].muzzle : muzzle, p = FL.get(mz);
     mz.add(flash.group); flash.group.position.set(0, 0, 0); flash.group.quaternion.copy(p.q); flash.group.scale.setScalar(p.s);
@@ -389,7 +390,7 @@ function makeViewmodel(parent) {
     relMatrix(ARM.R[2], new THREE.Matrix4()).invert().multiply(M).decompose(knifeBox.position, knifeBox.quaternion, knifeBox.scale);
     ARM.R[2].add(knifeBox);
   }
-  function fillKnife(k) {   // the chosen one of the four (KNIFE.kinds) in the fist, each made once
+  function fillKnife(k) {   // the one of KNIVES in the fist, each made once
     knifeK = k; if (!knives[k]) { const m = prop('knife' + k); if (m) { keep(m); knifeBox.add(knives[k] = m); } }
     knives.forEach((m, i) => { if (m) m.visible = i === k; });
   }
@@ -496,7 +497,7 @@ function makeViewmodel(parent) {
     equip() { equipT = 0; },
     muzzle(v) { return (guns[cur] ? guns[cur].muzzle : muzzle).getWorldPosition(v); },
     addWeapon, setWeapon, attach,
-    has: i => i === 0 || !!guns[i],   // the arms hold this weapon (its model has come)
+    has: i => i === 0 || !!guns[i] || (isKnife(i) && ikOk),   // the arms hold this weapon (its model has come)
     knifePoses: KP,   // as nadePoses
     canNade: ikOk,   // the arms can hold the grenade (update with s.nade)
     nadeAt(v) { return nadeBox.getWorldPosition(v); },   // where the grenade in hand is now (the arc of the aim starts there)

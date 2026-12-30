@@ -7,6 +7,7 @@ import { worldSpace } from '../render/world-space.js';
 import { prop } from './props.js';
 import { gunSource } from './avatar.js';
 import { akReady } from './viewmodel.js';
+import { W_KNIFE, isKnife } from '../../server/combat.mjs';
 
 /* ---------- the pictures of the inventory: the models themselves, shot once ----------
    A slot of the inventory (inventory.js) shows the thing as the game draws it, not a drawn sign: once the model of a
@@ -16,7 +17,7 @@ import { akReady } from './viewmodel.js';
    (makePics), or when the panel first wants what had not come by then; until a picture is ready (or if a model never comes) the SVG of the slot stands in.
    A phone takes the same pictures from files (tools/pics.mjs, made again after a change of the studio or the views here): it
    compiles its programs one after another, and seventeen of them were for these shots alone.
-   Keys: 'g0'…'g8' — the guns in the order of WEAPONS (mp.js), the item kinds ('nade', 'smoke', 'napalm', 'med',
+   Keys: 'g0'…'g8' — the guns in the order of WEAPONS (mp.js), 'g20'…'g23' — the knives, the item kinds ('nade', 'smoke', 'napalm', 'med',
    'sight', 'mro', 'optic', 'ammo' — the crate, the picture of every box of rounds 'a0'…'a8', inventory.js setPic). */
 const KEYS = Object.keys(PICS);
 const SIZE = { gun: [480, 150], item: [192, 192] };   // ≈3× the size they are shown at: sharp on a dense screen
@@ -39,7 +40,7 @@ function studio() {
 // worldSpace (the page lifts every shader by the terrain under it; the studio stands at its own origin)
 function model(key) {
   let src = null;
-  if (key[0] === 'g') { const i = +key.slice(1); src = i === 0 ? (akReady() || {}).gun : gunSource(i); }
+  if (key[0] === 'g') { const i = +key.slice(1); src = isKnife(i) ? prop('knife' + (i - W_KNIFE)) : i === 0 ? (akReady() || {}).gun : gunSource(i); }
   else src = prop(key);
   if (!src) return null;
   const m = src.clone(true);

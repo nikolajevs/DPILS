@@ -19,7 +19,7 @@ import { PING, budget, honestPing, lookBack, validPacket } from './ac-network.mj
 import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, F_KNIFE, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_KNIFE, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, handFlags, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, armOf, armOfKey, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, handFlags, isKnife, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { BACK, outside, stormBody } from './comeback.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
@@ -42,7 +42,7 @@ import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet,
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
+const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length, okArm = w => okWeapon(w) || isKnife(w);   // a gun; a gun or a knife
 // how far the bots hear (bots.mjs SEE): a gunshot, the launcher's thump, a blast
 const SEE_HEAR = { shot: 150, gl: 110, blast: 220, horn: 60 };
 const RELOAD_HEAR = 22;   // how far a magazine is heard going in (the 'rl' message)
@@ -570,11 +570,11 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, sniper: w === W_SNIPER ? 1 : undefined, knife: w === W_KNIFE ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, knife: w === W_KNIFE ? 1 : undefined, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; v.woundAt = t0; v.healAcc = 0; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, crash: w === W_CRASH ? 1 : undefined, sniper: w === W_SNIPER ? 1 : undefined, knife: isKnife(w) ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, knife: isKnife(w) ? 1 : undefined, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     if (v.dac) {
       v.dac.killer = p.id;
-      history?.capture(p, v, serverId, w === W_KNIFE ? KNIFE.name : WEAPONS[w]?.name || 'Другое');
+      history?.capture(p, v, serverId, armOf(w)?.name || 'Другое');
       if (v.dac.incident) send(v, { t: 'reportReady' });
     }
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
@@ -738,12 +738,12 @@ export function createGame(opts) {
   }
   // ---- the kit, the stash and the dropped backpack (ECON in combat.mjs, stash.mjs). What a body carries is its own
   // (won, bought, brought from the stash) or lent by the fight (p.issued: the free kit — key → count, spent first, never
-  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (STASH=off) and every bot the full kit of eight guns, as before. A death drops the own things in a
+  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (STASH=off) and every bot the full kit (PACK). A death drops the own things in a
   // backpack where the body fell; leaving the fight alive puts them back into the stash of the account.
   const stash = opts.stash || null;
   const FREE_FULL = { loadout: LOADOUT, pack: PACK }, FREE_SLIM = { loadout: LOADOUT, pack: PACK.map(() => null) };
   const freeOf = p => (stash && !p.bot ? FREE_SLIM : FREE_FULL);
-  const gk = w => 'g' + w, gunOf = k => (/^g\d$/.test(k) ? +k.slice(1) : -1);
+  const gk = w => 'g' + w, gunOf = armOfKey;
   function newKit(p) {   // the free kit, all of it lent: the guns of the slots (and the pack), the starting grenades
     const F = freeOf(p);
     p.loadout = F.loadout.slice(); p.pack = F.pack.slice(); while (p.pack.length < INV.packSlots) p.pack.push(null);
@@ -759,7 +759,7 @@ export function createGame(opts) {
     if (!kit) return;
     const lo = p.loadout.slice();
     for (let s = 0; s < 2; s++) {
-      const w = kit.guns[s]; if (!okWeapon(w)) continue;
+      const w = kit.guns[s]; if (!okArm(w)) continue;
       const at = lo.indexOf(w); if (at >= 0 && at !== s) lo[at] = lo[s];
       lo[s] = w; delete p.issued[gk(w)];
       const pi = p.pack.indexOf(w); if (pi >= 0) p.pack[pi] = null;
@@ -778,7 +778,7 @@ export function createGame(opts) {
   // the own things a body carries, { key: n }: the guns of the slots and the pack, the sights, the belt — less the lent
   function ownItems(p) {
     const out = {}, add = (k, n = 1) => { if (n > 0) out[k] = (out[k] || 0) + n; };
-    for (const w of p.loadout) if (okWeapon(w)) add(gk(w));
+    for (const w of p.loadout) if (okArm(w)) add(gk(w));
     for (const it of p.pack) if (it != null) add(typeof it === 'number' ? gk(it) : it);
     for (const k of p.attach) if (k) add(k);
     add('med', p.meds); add('nade', p.nades); add('smoke', p.smokes); add('napalm', p.napalms);
@@ -867,7 +867,7 @@ export function createGame(opts) {
   function dropGun(p, t, loot, items) {
     if (!stash || p.musket || (p.bot && !loot)) return;
     const w = p.bot ? (WEAPONS[p.wep]?.launcher ? p.bot.role : p.wep) : held(p, p.wep) ? p.wep : p.loadout[0];
-    if (!okWeapon(w)) return;
+    if (!okArm(w)) return;
     const k = gk(w), own = items[k] > 0, y = p.y - (p.eye || 1.7), floor = (x, z) => surfaceAt(x, y + 0.3, z);
     if (own && !--items[k]) delete items[k];
     const a = p.yaw + (Math.random() - 0.5) * 1.6;
@@ -926,11 +926,11 @@ export function createGame(opts) {
     }
   }
   function clearBags() { for (const b of bags.values()) all({ t: 'bagEnd', id: b.id }); bags.clear(); }
-  // ---- the loadout: two equipped guns (loadout) and a backpack of 30 cells (pack). A weapon index lives in exactly one
+  // ---- the loadout: two equipped weapons (loadout: guns or knives) and a backpack of 30 cells (pack). A weapon index lives in exactly one
   // place. A human swaps a pack cell with a loadout slot ('swap'); a bot equips a gun by pulling it into a slot (equip).
   const held = (p, w) => p.loadout.includes(w);
   function swapWeapon(p, w, slot) {
-    if (!p.alive || !okWeapon(w) || slot !== 0 && slot !== 1) return false;
+    if (!p.alive || !okArm(w) || slot !== 0 && slot !== 1) return false;
     const pi = p.pack.indexOf(w);
     if (pi < 0 || held(p, w)) return false;   // the gun must ride in the pack, not already be equipped
     const old = p.loadout[slot];
@@ -949,7 +949,7 @@ export function createGame(opts) {
   // the old mounted sight, if any, takes that cell back (a swap needs no extra room); taking off needs a free cell of
   // its own, and a full pack refuses it
   function setSight(p, wi, kind) {
-    if (!p.alive || kind === p.attach[wi]) return;
+    if (!p.alive || !okWeapon(wi) || kind === p.attach[wi]) return;
     if (p.conn && !held(p, wi)) return;   // a human mounts only on an equipped gun
     if (kind) {
       const pi = p.pack.indexOf(kind);
@@ -976,7 +976,7 @@ export function createGame(opts) {
      reloadDone: when the next rounds are in the gun (0: no reload on). */
   function beginReload(p, wi, t0) {
     dropReload(p, wi, t0);
-    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= (p.musket ? MUSKET.mag : magMost(wi, p.mag[wi]))) return false;
+    if (!p.alive || !okWeapon(wi) || p.reloadDone > t0 || p.mag[wi] >= (p.musket ? MUSKET.mag : magMost(wi, p.mag[wi]))) return false;
     if (p.conn && !held(p, wi)) return false;   // a human reloads only an equipped gun
     if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
     if (p.reserve[wi] <= 0) return false;
@@ -1167,7 +1167,7 @@ export function createGame(opts) {
   // nadeLag: the same for the grenades in the air — the page flies its copy without the delay the bodies are drawn with,
   // so it is seen a round trip in the past. drawn: lagMs is the moment his page named (lookBack)
   function shoot(p, wi, rays, lagMs, stops = null, { nadeLag = 0, drawn = false } = {}) {   // stops: per ray, a car or a trunk the shooter's page met (metres from the eye, 0 none)
-    const W = wepOf(p, wi), t0 = now(); if (!Array.isArray(rays) || !rays.length || !p.alive) return;
+    const W = wepOf(p, wi), t0 = now(); if (!W || !Array.isArray(rays) || !rays.length || !p.alive) return;
     if (MATCH && roundOver) return;   // the guns are cold after the storm, until the next match
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
@@ -1245,11 +1245,11 @@ export function createGame(opts) {
     open: (o, d, len) => Math.min(world.freePath(o, d, len), ...carsAlong(o, d, len).map(c => bodyRay(c, o, d, len))),
     sees: (q, p) => !opts.dac || q.dac.seen.has(p.id) || ally(p, q),
   });
-  function stab(p, heavy, dir, lag, drawn) {
-    const t0 = now(); if (!validRay(dir)) { p.dac?.flag('packet', t0); return; }
+  function stab(p, w, heavy, dir, lag, drawn) {
+    const t0 = now(); if (!isKnife(w) || !held(p, w)) return; if (!validRay(dir)) { p.dac?.flag('packet', t0); return; }
     if ((MATCH && roundOver) || inCar(p) || (siege && siege.phase === 'prep' && p.siege)) return;
     endQuiet(p, t0); dropReload(p, -1, t0);
-    strike(p, heavy, dir, lag, drawn);
+    strike(p, w, heavy, dir, lag, drawn);
   }
   const crewOf = p => (p.ride ? [p.ride.driver, ...p.ride.riders] : null);   // thrown out of a car, a grenade does not touch those who sit beside the thrower
   // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
@@ -1612,9 +1612,9 @@ export function createGame(opts) {
           let x = num(m.x, HX), z = num(m.z, HY), y = Math.max(-50, Math.min(400, num(m.y, 400)));
           // what the state tells besides the place: the look, the crouch, the gun in the hands
           const look = () => {
-            p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
+            p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okArm(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the weapon in hand must be one of the two equipped
             p.flags = p.drive || p.ride ? 0 : handFlags(num(m.f, 255));
-            if (p.reloadDone) dropReload(p, p.flags & F_KNIFE ? -1 : p.wep, t0);   // the knife in the hand breaks a reload off as another gun does
+            if (p.reloadDone) dropReload(p, p.wep, t0);
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
             p.path.add(t0, [p.x, p.y, p.z, p.yaw, p.pitch, p.eye], made);
@@ -1657,8 +1657,8 @@ export function createGame(opts) {
           else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carPath(car, t0, made); carryRiders(car); runOver(p, car, t0); meetCars(car, t0); crash(car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           look();
-        } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), m.stop, { nadeLag: Math.min(p.dac ? 2 * PING.rewind : 600, p.rtt), drawn: Number.isFinite(m.at) });
-        else if (m.t === 'knife' && p.alive) stab(p, m.k === 1, m.aim, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), Number.isFinite(m.at));
+        } else if (m.t === 'shoot' && p.alive) shoot(p, okArm(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), m.stop, { nadeLag: Math.min(p.dac ? 2 * PING.rewind : 600, p.rtt), drawn: Number.isFinite(m.at) });
+        else if (m.t === 'knife' && p.alive) stab(p, m.w, m.k === 1, m.aim, lookBack(m.at, t0, p.rtt, p.dac ? conn : null), Number.isFinite(m.at));
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);
         else if (m.t === 'use' && m.kind === 'med') useMed(p, t0);

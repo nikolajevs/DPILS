@@ -31,12 +31,11 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
 /* the med kit by itself (the Игра tab): spent as the health falls to the threshold, after a pause with no new damage,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
-const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, knife: 0, perfHud: 1 };
+const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: 1 };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
 const RETICLES = [['black', 'Чёрная', '#111111'], ['red', 'Красная подсветка', '#ff3b2a'], ['green', 'Зелёная подсветка', '#46f05a']];
-const KNIVES = [[0, 'АКМ'], [1, 'M9'], [2, 'НР-40'], [3, 'Керамбит']];   // KNIFE.kinds of server/combat.mjs, in short
 const HEX = /^#[0-9a-f]{6}$/i;
 /* the numbers: [min, max] — a stored value is clamped to them, the code of the crosshair too */
 const RANGE = { crossAlpha: [0.2, 1], crossLen: [0.3, 2.5], crossTh: [0.5, 3], crossGap: [0, 3], crossDotSize: [1, 8], crossOutline: [0, 1], adsSens: [0.3, 2], redSize: [3, 12], opticMag: [4, 8], autoHealAt: [10, 90], autoHealDelay: [0, 5] };
@@ -56,7 +55,6 @@ try {
   SET.crossCol = HEX.test(s.crossCol) ? s.crossCol.toLowerCase() : '#ffffff';
   SET.redCol = HEX.test(s.redCol) ? s.redCol.toLowerCase() : DEFAULTS.redCol;
   SET.scopeRet = RETICLES.some(r => r[0] === s.scopeRet) ? s.scopeRet : 'black';
-  SET.knife = [0, 1, 2, 3].includes(s.knife) ? s.knife : 0;   // which of the four knives (src/game/knife.js)
   SET.perfHud = s.perfHud === false ? 0 : [0, 1, 2].includes(s.perfHud) ? s.perfHud : 1;   // the measurements under the minimap: 0 none, 1 the performance line, 2 the panel (src/ui/debug-panel.js); F3 goes round; it used to be on or off
   if (s.keys && typeof s.keys === 'object') for (const [a, , d] of ACTIONS) if (typeof s.keys[a] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.keys[a])) SET.keys[a] = s.keys[a];
   for (const a of ['knife', 'light']) if (s.keys && !s.keys[a] && ACTIONS.some(b => b[0] !== a && SET.keys[b[0]] === SET.keys[a])) SET.keys[a] = ['KeyJ', 'KeyK', 'KeyL', 'KeyZ'].find(c => !Object.values(SET.keys).includes(c)) || SET.keys[a];   // an action newer than the player's keys whose own key he has given to another
@@ -358,10 +356,7 @@ function fillGame(p) {
     group(check('Автоаптечка', 'autoHeal'), threshold,
       slider('Пауза после урона', 'autoHealDelay', 0, 5, 0.5, v => v ? String(v).replace('.', ',') + ' с' : 'Сразу'),
       check('Беречь последнюю аптечку', 'autoHealKeep')),
-    example,
-    head('Нож', '<path d="M3 21l6-6m-1.5-1.5 3 3M9.5 13.5 19 4c1.5 3 .5 6.5-2 9l-4.5 3.5z"/>'),
-    group(choices('Модель', 'knife', KNIVES)),
-    hint('В бою: ' + keyName(SET.keys.knife) + ' — взять или убрать, ' + keyName(SET.keys.reload) + ' с ножом в руке — другой нож. Бьют все одинаково.'));
+    example);
   p.append(view, heal);
 }
 

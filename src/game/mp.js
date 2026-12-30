@@ -30,7 +30,7 @@ import { speaker, wakeSound } from './speaker.js';
 import { hideOver, showLost, showOver } from '../ui/over-panel.js';
 import { resumeGame } from './pointer-lock.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
-import { KNIFE_SVG, pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, invOpen, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
+import { pickupName, slotSvg, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, invOpen, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
@@ -61,7 +61,7 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 import { vehPast } from './veh-col.js';
 import { MEET, rideShift } from './ride-shot.mjs';
-import { dropKnife, holdBlow, knifeFlags, knifeName, knifeOn, knifeSeen, knifeTick, knifeView, letBlow, nextKnife, seenBlow, takeKnife } from './knife.js';
+import { holdBlow, knifeSeen, knifeTick, knifeView, letBlow, seenBlow, takeKnife } from './knife.js';
 import { torchBegin, torchClear, torchEnd, torchFlag, torchOf, torchOn, torchSet } from './torch.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
@@ -77,7 +77,7 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, KNIFE, MUSKET, NAPALM, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_KNIFE, W_SNIPER, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_SNIPER, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -151,7 +151,7 @@ bindInv({ useMed, switchWeapon,
     if (MP.loadout[slot] === MP.weapon) { switchWeapon(w); return; }
     const pi = MP.pack.indexOf(w); if (pi < 0 || MP.loadout.includes(w)) return;
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = w;   // predicted; the server's 'inv' confirms
-    MP.ws.send(gamePacket({ t: 'swap', w, slot })); hand('draw', 0.4, w); slotsT = performance.now() + 1600; updatePanel();
+    MP.ws.send(gamePacket({ t: 'swap', w, slot })); if (isKnife(w)) kit('knifeOut'); else hand('draw', 0.4, w); slotsT = performance.now() + 1600; updatePanel();
   },
   nade: kind => { closeInv(); nadePrep(kind); },   // a grenade clicked in the inventory: as its key, to the hand
   ready: kind => {
@@ -466,7 +466,7 @@ onProps(() => setNadeHand(NAIM.on ? NAIM.kind : 'nade'));
 let fpFlash = null;
 function ownFlash() {
   if (!fpFlash) { fpFlash = makeFlash({ size: 0.9, wrap: drawOver }); fpFlash.group.rotation.y = Math.PI; gun.add(fpFlash.group); }
-  const m = models[MP.weapon]; fpFlash.group.position.set(0, m.userData.flashY ?? 0, m.userData.flashZ ?? -0.45);
+  const m = models[MP.weapon]?.userData || {}; fpFlash.group.position.set(0, m.flashY ?? 0, m.flashZ ?? -0.45);
   return fpFlash;
 }
 // One light for the flashes: of your own gun, or of a shot of someone near you, whichever is brighter now. A single
@@ -758,7 +758,7 @@ function ownShot(m) {
     bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffe9a0, impact, walls, bounce, ride));
   });
 }
-const W = () => WEAPONS[MP.weapon];
+const W = () => WEAPONS[MP.weapon] || armOf(MP.weapon), knifeOn = () => isKnife(MP.weapon);   // the weapon in the hands: a gun of the table above, or a knife (KNIVES of combat.mjs, knife.js)
 /* ---------- the match of the server (hello.match, 'match'; server/storm.mjs) ----------
    Two hours — the day of the game; the door open for the first half hour; the «Шторм» of the last twenty minutes, then
    the victory table until the next match. The page keeps the phase and the countdowns as they came, counted on from
@@ -832,42 +832,44 @@ let slotsT = 0;   // the weapon belt stays visible until this moment: a switch (
 // active slot first (the server is told, the page predicts the swap so the gun appears without waiting for the echo)
 function switchWeapon(i) {
   nadeCancel(); NTHROW.at = 0;   // a new weapon cuts the follow-through of a throw short
-  if (MP.dead || i < 0 || i >= WEAPONS.length) return;
-  if (i === MP.weapon) { if (knifeOn()) stowKnife(); return; }
+  if (MP.dead || !armOf(i) || i === MP.weapon) return;
   if (!MP.loadout.includes(i)) {
     const pi = MP.pack.indexOf(i);
-    if (pi < 0) { feed(WEAPONS[i].name + ' — нет в рюкзаке', 'sys'); return; }
+    if (pi < 0) { feed(armOf(i).name + ' — нет в рюкзаке', 'sys'); return; }
     const slot = Math.max(0, MP.loadout.indexOf(MP.weapon));
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = i;   // the old gun takes the cell the new one left
     if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'swap', w: i, slot }));
   }
-  putKnife();
+  const now = performance.now(), kn = isKnife(i), was = knifeOn();
   MP.reloadAt = 0;   // the hands leave the magazine for the other gun: the reload is off, here and on the server (game.mjs)
-  MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.shotN = 0; MP.burst = 0; MP.drawT = performance.now() + GUN[i].raise * 1.6; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } hand('draw', 0.4); slotsT = performance.now() + 1600; updatePanel();
+  MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.shotN = 0; MP.burst = 0; MP.drawT = kn ? 0 : now + GUN[i].raise * 1.6; MP.dotBoostAt = 0; MP.dotBoost = 0; if (!kn) crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; inHand();
+  if (kn) kit('knifeOut'); else { if (was) kit('knifeIn'); hand('draw', 0.4); }
+  slotsT = now + 1600; updatePanel();
 }
-/* The knife (knife.js): in the hand instead of the gun, which stays MP.weapon and comes back with stowKnife. putKnife:
-   away without a gun coming up — for a grenade, the water, a car, death */
-const knifeHands = () => !MP.dead && !P.swim && !P.vault && !driving() && !(MP.match && MP.match.phase === 'over');
-function putKnife() { if (!knifeOn()) return; dropKnife(); document.body.classList.remove('knife'); updatePanel(); }
-function stowKnife() {
-  putKnife(); if (MP.dead) return;
-  MP.drawT = performance.now() + GUN[MP.weapon].raise * 1.6; if (vm) vm.equip(); kit('knifeIn'); hand('draw', 0.4); slotsT = performance.now() + 1600;
+// the models follow MP.weapon
+function inHand() {
+  if (knifeOn()) takeKnife(performance.now());
+  models.forEach((m, k) => { m.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); }
 }
+/* The knife (knife.js). Its key takes the one he has, out of the pack too, and goes back to the weapon it replaced */
+const knifeHands = () => !MP.dead && !NAIM.on && !NTHROW.at && !P.swim && !P.vault && !driving() && !(MP.match && MP.match.phase === 'over');
+let beforeKnife = -1;
 function knifeKey() {
-  if (knifeOn()) { stowKnife(); return; }
-  if (MP.dead || P.swim || P.vault || driving()) return;
-  nadeCancel(true); NTHROW.at = 0; MP.reloadAt = 0; localReload = null; MP.firing = false; MP.scope = false; MP.glAim = false;
-  takeKnife(performance.now()); document.body.classList.add('knife'); kit('knifeOut'); slotsT = performance.now() + 1600; updatePanel();
+  if (MP.dead) return;
+  const has = w => MP.loadout.includes(w) || MP.pack.includes(w);
+  if (knifeOn()) { switchWeapon(has(beforeKnife) ? beforeKnife : MP.loadout.find(w => w !== MP.weapon)); return; }
+  const w = [...MP.loadout, ...MP.pack].find(isKnife);
+  if (w == null) { feed('Ножа нет — купите в магазине склада или ищите в открытых домах', 'sys'); return; }
+  beforeKnife = MP.weapon; switchWeapon(w);
 }
-function knifeSwap() { nextKnife(performance.now()); kit('knifeOut'); updatePanel(); }   // the next of the four
 const blowStart = k => { MP.kick = Math.max(MP.kick, 0.25); try { swingSound(ac(), actx.master, k, 0.5); } catch (e) {} };
-const blowLand = k => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'knife', k: k === 'stab' ? 1 : 0, at: NET.drawn, aim: aim(P.yaw + punch.y, P.pitch + punch.p) })); };
-const knifeStep = now => knifeTick(now, knifeHands() && (STATE.locked || STATE.touch), blowStart, blowLand);
+const blowLand = k => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'knife', w: MP.weapon, k: k === 'stab' ? 1 : 0, at: NET.drawn, aim: aim(P.yaw + punch.y, P.pitch + punch.p) })); };
+const knifeStep = now => knifeTick(MP.weapon, now, knifeHands() && (STATE.locked || STATE.touch), blowStart, blowLand);
 // a blow of anybody ('knife'): the swing of another's arm, the blood, or the scratch on what stood in the way
 function knifeBlow(m) {
   const now = performance.now(), r = remotes.get(m.id), k = m.k ? 'stab' : 'slash';
   if (r) {
-    seenBlow(r, !!m.k, now);
+    seenBlow(r, m.w, !!m.k, now);
     const p = r.buf[r.buf.length - 1]; if (p) { const s = spot(p.x, p.y, p.z); if (s.d < 16) try { swingSound(ac(), actx.master, k, 0.5 * (1 - s.d / 16), s.d, s.pan); } catch (e) {} }
   }
   if (!m.at) return;
@@ -880,7 +882,7 @@ function knifeBlow(m) {
 /* The reload as the page shows it; the server counts its own by the same table (gunplay.mjs FEED) and its 'inv' settles
    the rounds. reloadNext: when the next rounds are in the gun — all of them, or the next one of a tube or a drum. */
 function reload(now) {
-  if (knifeOn()) return;   // the next knife instead (knifeSwap)
+  if (knifeOn()) return;
   const i = MP.weapon, mag = MP.ammo[i];
   if (MP.reloadAt || mag >= magMost(i, mag) || MP.dead) return;
   if (spare(i) <= 0) { if (now - MP.noAmmoAt > 3000) { MP.noAmmoAt = now; feed(AMMO_NAME[i] + ' кончились — ищите ящик к этому стволу на карте, в рюкзаках павших или купите в магазине склада', 'sys'); } return; }
@@ -1012,11 +1014,9 @@ function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a <
 function updatePanel() {
   el('mpHp').style.width = Math.max(0, MP.hp) + '%'; el('mpHpN').textContent = Math.max(0, Math.ceil(MP.hp)); el('mpStat').dataset.hp = MP.hp <= 25 ? 'low' : MP.hp <= 60 ? 'mid' : 'ok';
   // the rounds: the magazine large, the reserve small beside it; the word of the reload in their place while it runs
-  const am = el('mpAmmo'), mag = String(MP.ammo[MP.weapon]), res = String(spare(MP.weapon));
-  el('mpWeapon').textContent = W().name; am.title = 'в магазине / запас'; am.dataset.empty = !MP.reloadAt && MP.ammo[MP.weapon] === 0 ? 1 : 0; am.dataset.reload = MP.reloadAt ? 1 : 0;
+  const am = el('mpAmmo'), kn = knifeOn(), mag = kn ? 'нож' : String(MP.ammo[MP.weapon]), res = kn ? '' : String(spare(MP.weapon));
+  el('mpWeapon').textContent = W().name; am.title = kn ? 'левая кнопка — порез, правая — укол' : 'в магазине / запас'; am.dataset.empty = !MP.reloadAt && MP.ammo[MP.weapon] === 0 ? 1 : 0; am.dataset.reload = MP.reloadAt ? 1 : 0; am.dataset.knife = kn ? 1 : 0;
   el('mpMag').textContent = MP.reloadAt ? 'перезарядка' : mag; el('mpRes').textContent = MP.reloadAt ? '' : res;
-  const kn = knifeOn(); am.dataset.knife = kn ? 1 : 0;
-  if (kn) { el('mpWeapon').textContent = knifeName(); am.title = 'левая кнопка — порез, правая — укол'; am.dataset.empty = 0; el('mpMag').textContent = 'нож'; el('mpRes').textContent = ''; }
   // the grenades: one chip for the three kinds (G opens the menu, the wheel picks), the kind last taken lit; the med kits beside
   const nk = keyName(SET.keys.grenade), mk = keyName(SET.keys.med);
   for (const k of NADE_KINDS) { const n = Math.max(0, nadeCount(k)), b = el(NADE_BOX[k]); b.querySelector('.cnt').textContent = n; b.dataset.empty = n > 0 ? 0 : 1; }
@@ -1025,16 +1025,18 @@ function updatePanel() {
   el('mpNadeSet').dataset.empty = NADE_KINDS.some(k => nadeCount(k) > 0) ? 0 : 1;
   el('mpMeds').textContent = Math.max(0, MP.meds); el('mpMedsBox').dataset.empty = MP.meds > 0 ? 0 : 1; medsBadge(); el('mpMedKey').textContent = mk;
   if (NAIM.on) nadeMenu();
-  const sl = el('mpSlots');   // the two guns of the belt and, third, the knife
+  const sl = el('mpSlots');   // the two weapons of the belt
   if (sl.dataset.sig !== MP.loadout.join()) {
     sl.dataset.sig = MP.loadout.join(); sl.textContent = '';
-    for (const w of [...MP.loadout, -1]) { const d = document.createElement('span'); d.innerHTML = w < 0 ? KNIFE_SVG : SLOT_SVG[w]; if (w < 0) d.className = 'knife'; const b = document.createElement('b'); b.textContent = w + 1; d.append(b, document.createElement('i')); sl.append(d); }
+    for (const w of MP.loadout) { const d = document.createElement('span'); d.innerHTML = slotSvg(w); const b = document.createElement('b'); d.append(b, document.createElement('i')); sl.append(d); }
   }
   [...sl.children].forEach((d, s) => {
-    if (s >= MP.loadout.length) { d.classList.toggle('on', kn); d.querySelector('b').textContent = keyName(SET.keys.knife); d.title = knifeName() + ' · ' + keyName(SET.keys.knife) + ' — взять или убрать, ' + keyName(SET.keys.reload) + ' — другой нож'; return; }
-    const w = MP.loadout[s]; d.classList.toggle('on', !kn && w === MP.weapon); d.querySelector('i').textContent = spare(w); d.title = WEAPONS[w].name + ' · запас ' + spare(w) + (boxesOf(w) ? ' (коробок: ' + boxesOf(w) + ')' : '');
+    const w = MP.loadout[s], k = isKnife(w); d.classList.toggle('on', w === MP.weapon); d.querySelector('b').textContent = k ? keyName(SET.keys.knife) : w + 1;
+    if (k) { d.title = armOf(w).name; return; }
+    d.querySelector('i').textContent = spare(w); d.title = WEAPONS[w].name + ' · запас ' + spare(w) + (boxesOf(w) ? ' (коробок: ' + boxesOf(w) + ')' : '');
   });
-  const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon && !knifeOn(), key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: MP.reloadAt && MP.reloadW === i ? MP.reloadMs : WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
+  const knifeInfo = i => { const K = armOf(i); return { i, name: K.name, knife: K, on: i === MP.weapon, key: keyName(SET.keys.knife), dmg: K.slash.dmg, pellets: 1, gapMs: K.slash.gapMs, range: K.slash.reach }; };
+  const gunInfo = i => isKnife(i) ? knifeInfo(i) : ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: MP.reloadAt && MP.reloadW === i ? MP.reloadMs : WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
   renderInv({ issued: MP.issued, weapons: MP.loadout.map(gunInfo), pack: MP.pack.map(w => w == null ? null : typeof w === 'number' ? gunInfo(w) : { kind: w, name: itemName(w) }), nades: MP.nades, smokes: MP.smokes, napalms: MP.napalms, nadeMax: NADE_MAX, meds: MP.meds, medMax: MED_MAX, sights: MP.sights, hp: MP.hp, medKey: keyName(SET.keys.med), nadeKey: keyName(SET.keys.grenade), smokeKey: keyName(SET.keys.smoke), napalmKey: keyName(SET.keys.napalm), reloadKey: keyName(SET.keys.reload), reloadW: MP.reloadAt ? MP.loadout.indexOf(MP.reloadW) : -1, reloadAt: MP.reloadAt, name: MP.name, kills: MP.kills, deaths: MP.deaths });
   el('mpScore').textContent = MP.kills + ' · ' + MP.deaths;
   el('mpMeName').textContent = MP.name ? (MP.tag ? '[' + MP.tag + '] ' : '') + MP.name : 'Вы'; el('mpMeDot').className = 'dot tf';
@@ -1111,7 +1113,7 @@ function deadCard(kick, title, how) {
 }
 function deadHow(m) {
   if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train', [W_CRASH]: 'crash', [W_SNIPER]: 'sniper' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
-  const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === W_CRASH ? 'Таран' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : m.w === W_KNIFE ? KNIFE.name : m.mus ? MUSKET.name : (WEAPONS[m.w] || {}).name]];
+  const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === W_CRASH ? 'Таран' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : m.mus ? MUSKET.name : (armOf(m.w) || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
   deadCard('Вас убил', labelOf(m.killer, m.kn), how.filter(h => h[0]));
@@ -1136,7 +1138,7 @@ function die(byName, byId, why) {
   reportButtons();
   carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
-  MP.dead = true; MP.lost = {}; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); putKnife(); torchSet(false); punchReset();
+  MP.dead = true; MP.lost = {}; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); torchSet(false); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
   if (stormOn()) { el('mpDead').hidden = true; el('stormDead').hidden = false; }   // one life in the storm: the place comes with 'stormDead', no respawn — the dead watch the end
   else {
@@ -1171,7 +1173,7 @@ function leaveGame(again) {
   CH.send = null; statEvent('leave'); setWhere('lobby');
   if (document.pointerLockElement) document.exitPointerLock();
   if (!el('mpChatIn').hidden) el('mpChatIn').blur();   // an open chat box closes without taking the mouse back (chat.js)
-  nadeCancel(); putKnife(); torchClear(); NTHROW.at = 0; closeInv(false); punchReset(); keys.clear();
+  nadeCancel(); torchClear(); NTHROW.at = 0; closeInv(false); punchReset(); keys.clear();
   if (!big.hidden) closeMap();
   for (const id of [...remotes.keys()]) dropRemote(id);
   carClear();   // the cars of the fight (vehicles.js)
@@ -1304,7 +1306,6 @@ function nadePrep(kind = 'nade') {
   if (NAIM.on) { if (NAIM.kind === kind) stowNade(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
   if (nadeCount(kind) <= 0) { feed(kind === 'smoke' ? 'Дымовых гранат нет — ищите их на карте' : kind === 'napalm' ? 'Напалма нет — ищите его на карте' : 'Гранат нет — ищите их на карте', 'sys'); kit('empty'); return; }
   if (now - MP.lastNade < 900) return;
-  putKnife();
   NAIM.on = true; NAIM.kind = kind; NAIM.charging = false; NAIM.power = 0; NAIM.full = false; NAIM.at = now; NTHROW.at = 0;
   MP.scope = false; MP.firing = false; closeInv();
   setNadeHand(kind); nadeSel = kind; nadeSelUi();
@@ -1499,11 +1500,11 @@ function onMsg(m) {
       break;
     case 'spawn': {
       reportButtons();
-      nadeCancel(); putKnife(); punchReset();
+      nadeCancel(); punchReset();
       const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: !m.back && carOwned(), near: !!m.back, keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       lookAhead(); nextAt = null;   // he is there
       if (!MP.started) { MP.started = true; MP.again = false; enterFight(); } else coverSpawn();
-      MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
+      MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : PACK.slice(); MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; inHand(); el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(gamePacket({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       carSpawned();   // the car of the garage waits beside him (vehicles.js)
       if (!STATE.touch && canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }   // the touch fight has no pointer lock (src/game/mobile.js)
@@ -1589,7 +1590,7 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : m.w === W_CRASH && m.killer === m.victim ? labelOf(m.victim, m.vn) + '  🚗 авария' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === W_CRASH ? '  (таран)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.w === W_KNIFE ? '  (нож)' : m.mus ? (m.head ? '  (мушкет, в голову)' : '  (мушкет)') : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.reloadSound = null; rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : m.w === W_CRASH && m.killer === m.victim ? labelOf(m.victim, m.vn) + '  🚗 авария' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === W_CRASH ? '  (таран)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : isKnife(m.w) ? '  (' + armOf(m.w).name + ')' : m.mus ? (m.head ? '  (мушкет, в голову)' : '  (мушкет)') : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.reloadSound = null; rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.reloadSound = null; r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = tableAfter(MP.board, m); { const me = MP.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
       for (const e of MP.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!MP.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
@@ -1672,7 +1673,7 @@ function onMsg(m) {
     case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации', petrol: 'за бензин' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + pickupName(m) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); kit('pick'); } break;
     case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
-      MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
+      MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; inHand(); } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); kit('med'); } if (m.regen) regenMark(m.hp < 100); updatePanel(); break; }   // quiet: the health that comes back by itself, the race's regen and the prize top-up, no kit fanfare
     case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
@@ -1858,7 +1859,7 @@ function initUi() {   // the player fields: once, when the start card first need
   el('bLeave').onclick = leaveGame;   // back to the lobby without reloading
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
   // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra
-  el('mpSlots').addEventListener('click', e => { const d = e.target.closest('span'); if (!d || MP.dead) return; const s = [...el('mpSlots').children].indexOf(d); if (s >= 0 && s < MP.loadout.length) switchWeapon(MP.loadout[s]); else if (s >= 0) knifeKey(); });
+  el('mpSlots').addEventListener('click', e => { const d = e.target.closest('span'); if (!d || MP.dead) return; const s = [...el('mpSlots').children].indexOf(d); if (s >= 0 && s < MP.loadout.length) switchWeapon(MP.loadout[s]); });
   for (const k of NADE_KINDS) el(NADE_BOX[k]).addEventListener('click', () => { if (!MP.dead) nadePrep(k); });
   el('mpMedsBox').addEventListener('click', () => { if (!MP.dead) useMed(); });
   nmRows.forEach(r => r.addEventListener('click', () => { if (!MP.dead) nadePrep(r.dataset.kind); }));
@@ -1876,7 +1877,6 @@ canvas.addEventListener('wheel', e => {
     if (Math.abs(nadeWheel) >= 40 && now - nadeStepAt > 150) { nadeStepAt = now; nadeCycle(Math.sign(nadeWheel)); nadeWheel = 0; }
     return;
   }
-  if (knifeOn()) { stowKnife(); return; }   // from the knife the wheel goes back to the gun
   if (MP.scope && MP.attach[MP.weapon] === 'optic' && !MP.reloadAt) {   // scoped through the 8×: the wheel changes the magnification (4×–8×), not the weapon
     e.preventDefault();
     const mag = Math.max(OPTIC_MIN, Math.min(OPTIC_MAX, MP.opticMag + (e.deltaY < 0 ? 1 : -1)));
@@ -1933,7 +1933,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.napalm) { closeInv(); nadePrep('napalm'); }
   else if (e.code === SET.keys.knife) { closeInv(); knifeKey(); }
   else if (e.code === SET.keys.light) { if (!MP.dead && !driving()) { torchSet(!torchOn()); kit('torch'); } }
-  else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); if (knifeOn()) knifeSwap(); else reload(performance.now()); }
+  else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); reload(performance.now()); }
   else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && aimMode() === 'dot' && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; kit('shoulder'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
   else if (e.code === SET.keys.w1) switchWeapon(0); else if (e.code === SET.keys.w2) switchWeapon(1); else if (e.code === SET.keys.w3) switchWeapon(2); else if (e.code === SET.keys.w4) switchWeapon(3); else if (e.code === SET.keys.w5) switchWeapon(4); else if (e.code === SET.keys.w6) switchWeapon(5); else if (e.code === SET.keys.w7) switchWeapon(6); else if (e.code === SET.keys.w8) switchWeapon(7); else if (e.code === SET.keys.w9) switchWeapon(8);
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
@@ -2085,7 +2085,7 @@ function nadeWarnTick() {
 // extra zoom (~3×) that ends on its own, then a short cooldown before the next press — it cannot be held indefinitely.
 const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT_BOOST_FOV = 26, IRON_FOV = 54, ACOG_MAG = 3;
 // the stride broken by a hit: for a third of a second, a leg for longer and more (P.speedMul)
-const handsTold = () => (driving() ? 0 : knifeFlags() | torchFlag()) || undefined;   // f of the 'state': what is in the hands beside the gun (server/combat.mjs handFlags)
+const handsTold = () => (driving() ? 0 : torchFlag()) || undefined;   // f of the 'state': what is in the hands beside the weapon (server/combat.mjs handFlags)
 const slowed = { at: 0, leg: false };
 function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380); return !slowed.at || t >= 1 ? 1 : 1 - (slowed.leg ? 0.5 : 0.3) * (1 - t * t); }
 /* ---------- every frame ---------- */
@@ -2096,7 +2096,7 @@ function mpTick(dt) {
   reloadTick(now); recoilTick(dt, now); swayTick(dt); MP.supp = Math.max(0, MP.supp - dt / 2.4);
   P.steady = MP.scope && !MP.dead && !MP.reloadAt && !!aimMode();   // the sights are coming up or at the eye: no sprint (player.js step)
   { const dim = $('mpSupp'), k = MP.supp > 0.04 && !MP.dead ? MP.supp : 0; if (dim.hidden === k > 0) dim.hidden = !k; if (k) dim.style.opacity = (0.85 * k).toFixed(2); }
-  P.speedMul = holySpeedMul() * (1 - (1 - GUN[MP.weapon].walk) * MP.zoom) * slowedK(now);   // slower over the sights and for a moment after a hit; the Lutheran bell hastens the holding side (the server judges the same speed)
+  P.speedMul = holySpeedMul() * (knifeOn() ? 1 : 1 - (1 - GUN[MP.weapon].walk) * MP.zoom) * slowedK(now);   // slower over the sights and for a moment after a hit; the Lutheran bell hastens the holding side (the server judges the same speed)
   if (MP.arena && !MP.dead) { const A = MP.arena, dx = P.x - A.cx, dz = P.z - A.cz, d = Math.hypot(dx, dz); if (d > A.r - 1) { P.x = A.cx + dx / d * (A.r - 1); P.z = A.cz + dz / d * (A.r - 1); edgeNotice(); } }   // the edge of the arena
   if ((MP.fpsT = (MP.fpsT || 0) - dt) <= 0) { MP.fpsT = 1; updatePanel(); }
   el('mpReloadFill').style.width = (MP.reloadAt ? Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * 100 : 0).toFixed(1) + '%';   // the reload bar under the rounds, every frame (the crosshair ring keeps its own)
@@ -2110,11 +2110,12 @@ function mpTick(dt) {
   if (!el('mpBurn').hidden && now - MP.burnAt > 700) el('mpBurn').hidden = true;   // the orange edge of the burn fades once out of the fire
   el('mpSlots').classList.toggle('show', now < slotsT);   // the belt of weapons: shown by a switch or the wheel, hidden once the choice settles
   const nv = nadeView(now);   // the arms with the grenade, or null
-  if (knifeOn()) { if (P.swim || driving()) putKnife(); else { if (MP.scope || MP.glAim) MP.scope = MP.glAim = false; knifeStep(now); } }
-  const kv = nv ? null : knifeView(now);   // the arms with the knife, or null
+  const stowed = nv || P.swim || driving();
+  if (knifeOn()) { if (stowed) takeKnife(now); else knifeStep(now); }   // out of the hands it is drawn anew
+  const kv = stowed ? null : knifeView(MP.weapon, now);   // the arms with the knife, or null
   // the sights: the gun comes up to the eye (viewmodel.js) and the picture closes in. The mounted 8× optic zooms by its magnification
   // (the wheel changes it, 4×–8×); the red dot holds ~1.5× and Shift gives it a brief extra peek (~3×) that fades back.
-  { const mode = aimMode(), G = GUN[MP.weapon], red = mode === 'dot', far = !!mode && farSight(mode), long = mode === 'scope';
+  { const mode = aimMode(), G = GUN[MP.weapon] || GUN[3], red = mode === 'dot', far = !!mode && farSight(mode), long = mode === 'scope';
     const want = MP.scope && mode && !MP.dead && !MP.reloadAt && now >= MP.drawT ? 1 : 0;
     if (want && MP.zoom === 0 && dt > 0) kit('shoulder');
     if (!want && MP.zoom === 1 && dt > 0 && !MP.dead && !MP.reloadAt && !nv && !P.swim && armed() && now >= MP.drawT) kit('lower');
@@ -2186,7 +2187,7 @@ function mpTick(dt) {
     // the group into its place first, the pose after it: the bones are worked out there once, and the render takes them as they are (bones.js)
     g.visible = true; g.position.set(p.x, p.y - p.h - 0.05 * fk * (r.flinchZone === 2 ? 1 : 0.3), p.z); g.scale.y = r.av ? 1 : p.h / 1.7;   // the model crouches by its pose (avatar.js), only the simple figure is squashed
     g.rotation.y = cl ? Math.atan2(cl.nx, cl.nz) : p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
-    if (r.av) { far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { unseen: unseen(g), speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, knife: knifeSeen(r, p.f, now), shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
+    if (r.av) { far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { unseen: unseen(g), speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, knife: knifeSeen(r, p.w, now), shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
     g.userData.head.rotation.x = p.pitch; g.userData.arm.rotation.x = p.pitch * 0.6;
     if (!r.av && r.figHead) r.figHead.rotation.x = p.pitch - 0.35 * fk;   // the simple figure's head snaps back too
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye
@@ -2199,7 +2200,7 @@ function mpTick(dt) {
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
     vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
-    vm.update(dt, { show: gun.visible && (!!kv || vm.has(MP.weapon)), nade: nv, knife: kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
+    vm.update(dt, { show: gun.visible && (knifeOn() ? !!kv : vm.has(MP.weapon)), nade: nv, knife: kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
   }
   flashLit(dt);
   if (hitT && now - hitT > hitDur) { hitT = 0; el('mpHit').hidden = true; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KNIFE } from '../../server/combat.mjs';
+import { KNIVES } from '../../server/combat.mjs';
 
 /* The knife in the hand, seen from the eyes (viewmodel.js): where the middle of its grip is, where the blade points and
    where its edge looks, by the moment of the blow. Metres and ways in the frame of the arms (+x left, +y up, +z ahead)
@@ -24,10 +24,10 @@ stab: { wind: at([-0.2, -0.2, 0.22], [0.25, 0.5, 0.83], [0.1, -0.8, 0.5]), hit: 
 const cl = k => (k < 0 ? 0 : k > 1 ? 1 : k), smooth = k => k * k * (3 - 2 * k), out3 = k => 1 - (1 - k) ** 3, in2 = k => k * k;
 const mix = (o, a, b, k) => { o.p.copy(a.p).lerp(b.p, k); o.q.copy(a.q).slerp(b.q, k); return o; };
 export const poseOut = () => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), fast: false, blow: 0 });
-/* st: { t: seconds since the knife was taken, k: the blow — 'slash', 'stab' or '' —, side: which of the two slashes,
+/* st: { kind: which of KNIVES, t: seconds since the knife was taken, k: the blow — 'slash', 'stab' or '' —, side: which of the two slashes,
    ms: since the press }; o (poseOut) is filled; fast: the arm is in the blow, no smoothing over it */
 export function bladePose(st, o) {
-  const B = st.k && KNIFE[st.k];
+  const B = st.k && KNIVES[st.kind][st.k];
   o.fast = false; o.blow = 0;
   if (!B || st.ms >= B.gapMs) return mix(o, KP.down, KP.ready, out3(cl(st.t / 0.28)));
   const S = st.k === 'stab' ? KP.stab : KP.slash[st.side ? 1 : 0], H = B.hitMs, w = H * 0.5, end = H + (st.k === 'stab' ? 130 : 95);

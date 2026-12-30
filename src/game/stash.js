@@ -1,8 +1,8 @@
 import { $ } from '../core/env.js';
 import { serverHttp, serverReady } from './server.js';
 import { account, playerKey } from './identity.js';
-import { CARS, ECON, INV, LOADOUT, SIGHT_KEYS, WEAPONS as WSRV, cleanKit, isCarKey, isSightKey, kitCounts } from '../../server/combat.mjs';
-import { ABOUT, KEY_ORDER, SHORT, itemName, setPic, sightName } from './inventory.js';
+import { ARMS, CARS, ECON, INV, LOADOUT, SIGHT_KEYS, WEAPONS as WSRV, armOf, armOfKey, cleanKit, isCarKey, isSightKey, kitCounts } from '../../server/combat.mjs';
+import { ABOUT, KEY_ORDER, SHORT, itemName, knifeTag, setPic, sightName } from './inventory.js';
 import { onPic } from './inv-icons.js';
 import { hideGarage, pauseGarage, showCar, setRotation, turnGarage, zoomGarage } from './garage-view.js';
 import { CAR_SPEC } from '../../server/vehicles.mjs';
@@ -38,12 +38,12 @@ const ERR = {
   off: 'Склад на этом сервере выключен.',
 };
 const GROUPS = [
-  { id: 'guns', title: 'Оружие', keys: WSRV.map((w, i) => 'g' + i) },
+  { id: 'guns', title: 'Оружие', keys: ARMS.map(w => 'g' + w) },
   { id: 'sights', title: 'Прицелы', keys: SIGHT_KEYS },
   { id: 'supplies', title: 'Расходники', keys: ['med', 'nade', 'smoke', 'napalm'] },
   { id: 'ammo', title: 'Патроны', keys: WSRV.map((w, i) => 'a' + i) },
 ];
-const isGunK = k => /^g\d$/.test(k), isSightK = isSightKey;
+const isGunK = k => armOfKey(k) >= 0, hasSight = w => !!WSRV[w], isSightK = isSightKey;
 const price = k => ECON.price[k] || 0, sellPrice = k => Math.floor(price(k) * ECON.sell);
 const fmt = n => Math.round(n).toLocaleString('ru-RU');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -52,7 +52,7 @@ const nameOf = k => (isCarKey(k) ? carOf(k).name : itemName(k));
 const COIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 8.5v7h5M12 6.5v2M12 15.5v2"/></svg>';
 // what a gun does, from the server's table
 function gunLine(i) {
-  const w = WSRV[i];
+  const w = WSRV[i]; if (!w) return knifeTag(armOf(i));
   if (w.launcher) return 'гранатомёт · барабан ' + w.mag + ' · граната рвётся от удара';
   if (w.pellets > 1) return w.pellets + ' дробин по ' + w.dmg + ' · магазин ' + w.mag + ' · до ' + w.range + ' м';
   return w.dmg + ' урона, в голову ' + w.head + ' · магазин ' + w.mag + ' · до ' + w.range + ' м';
@@ -130,7 +130,7 @@ function addToKit(k) {
     const s = slot != null && kit.guns[slot] == null ? slot : kit.guns.indexOf(null); slot = null;
     if (s >= 0) kit.guns[s] = w; else kit.pack.push(k);
   } else if (isSightK(k)) {
-    const s = [0, 1].find(i => kit.guns[i] != null && !kit.attach[i]);
+    const s = [0, 1].find(i => hasSight(kit.guns[i]) && !kit.attach[i]);
     if (s != null) kit.attach[s] = k; else kit.pack.push(k);
   } else kit.pack.push(k);
   setKit(kit, k);
@@ -187,7 +187,7 @@ function gunSlot(s, missing) {
       ${empty ? `<b>+ Выбрать оружие</b><small>Пустой слот займёт казённый ${LOADOUT[s] === 0 ? 'автомат' : 'пистолет'}</small>`
         : `${picHtml(k, 'sk-gpic')}<b>${esc(nameOf(k))} ${missing.guns[s] ? absent : ''}</b><small>${esc(gunLine(w))}</small>`}
     </button>
-    <button type="button" class="sk-att${missing.attach[s] ? ' short' : ''}" data-act="att" data-s="${s}" ${empty ? 'disabled' : ''} aria-label="${esc(sight)}" title="${esc(sight)}">
+    <button type="button" class="sk-att${missing.attach[s] ? ' short' : ''}" data-act="att" data-s="${s}" ${empty ? 'disabled' : hasSight(w) ? '' : 'hidden'} aria-label="${esc(sight)}" title="${esc(sight)}">
       ${a ? picHtml(a) : '<span>+</span>'}<small>${a ? esc(SHORT[a]) : 'Прицел'}</small>${missing.attach[s] ? absent : ''}
     </button>
   </div>`;
@@ -427,7 +427,7 @@ function paintLobby() {
   const packN = missing.pack.filter(x => !x).length, car = kit.car && !missing.car ? carOf(kit.car) : null;
   row.querySelectorAll('.kit-gun').forEach((b, i) => {
     const x = g[i], key = 'g' + x.w;
-    const hint = x.lent ? 'Казённый' : x.a ? SHORT[x.a] : 'Без прицела';
+    const hint = x.lent ? 'Казённый' : x.a ? SHORT[x.a] : hasSight(x.w) ? 'Без прицела' : 'Нож';
     b.title = 'Открыть склад · ' + nameOf(key) + ' · ' + hint;
     b.innerHTML = picHtml(key) + '<b>' + esc(nameOf(key)) + '</b><small>' + esc(hint) + '</small>';
   });
