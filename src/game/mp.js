@@ -14,7 +14,6 @@ import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush, moverSample } from '../render/lamp-shadows.js';
 import { unseen } from '../render/out-of-view.js';
 import { REC } from '../render/parts.js';
-import { warmHud, warming } from '../ui/warm-hud.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel, farSamples } from './far-models.js';
@@ -1734,13 +1733,13 @@ function enterFight() {
   msg.textContent = 'Готовлю место появления…';
   try { loadSounds(ac()); } catch (e) {}   // start the requests while the spawn is still covered
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
-  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon'); warmHud();
+  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true); fightNews('soon');
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
     if (n === 2) { drawMini(); mapTick(100); }   // build the index and the map tiles near the spawn before the HUD appears
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
-    else calm = dt < WARM_CALM && !lazyLeft(true) && !warming() ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
+    else calm = dt < WARM_CALM && !lazyLeft(true) ? calm + 1 : 0;   // lazyLeft: what is still to be built near him
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
     if (vm) vm.setWeapon(MP.weapon);
     lampRush(false); STATE.warmView = false;

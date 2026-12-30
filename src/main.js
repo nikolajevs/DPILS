@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from './core/state.js';
 import { PHASE, loading } from './ui/loading.js';
+import { warmHud } from './ui/warm-hud.js';
 import { SB } from './landmarks/schools.js';
 import { SHV } from './landmarks/shops.js';
 // every module, latest first: a module is evaluated after the earlier ones it needs (see tools/check.js)
@@ -245,6 +246,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
     await step('lobby', 'Готовлю лобби…');
+    if (!TOOL.lean) { await warmHud(loading.frame); loading.did('панели боя'); }   // the panels of a fight painted once under this screen (src/ui/warm-hud.js)
     if (!TOOL.lean) await Promise.race([lobby(), new Promise(r => setTimeout(r, 15000))]);
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();

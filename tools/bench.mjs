@@ -6,7 +6,7 @@
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
         GFX='{"far":5000}' …                   the player's own choices in the graphics (src/render/lighting.js KNOBS)
-        HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 COLD=1 … the hour of the city (DAY=0: its clock stands; COLD=1: the driver has seen none of the programs), how many fight, the page of a weak card, 60 frames a second (for the hitches)
+        HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 COLD=1 ENTRY=1 HEADED=1 … the hour of the city (DAY=0: its clock stands; COLD=1: the driver has seen none of the programs), how many fight, the page of a weak card, 60 frames a second (for the hitches), the first way in traced, a window on the screen
 
      GET  /__bench/status             {ready, renderer, errs}
      GET  /__bench/errs               the errors and warnings of the console since the last call
@@ -136,11 +136,14 @@ const FREE = process.env.CAP ? [] : ['--disable-gpu-vsync', '--disable-frame-rat
    process of the video card for 0.5–2 s, again and again, and it looks exactly like a freeze of the game (2026-12-27). So the screen stays on
    while the bench runs; the helper goes with it, killed or not */
 if (process.platform === 'win32') spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `Add-Type -Name K -Namespace B -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void][B.K]::SetThreadExecutionState([uint32]2147483651); while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep 3 }`], { stdio: 'ignore', windowsHide: true }).unref();
+/* HEADED=1: in a window on the screen, as a player has it: the picture then goes the whole way to the screen (on a laptop from the
+   card of the game to the one the screen hangs on). It lies over whatever the owner of the machine does: tell him first */
+const HEADED = !!process.env.HEADED;
 /* Chrome of a player paints the page (the panels over the city) with Skia Graphite, over a Direct3D of its own; the Chromium of
    the tools still has the older painter unless told, and the freezes of the players could not be seen here (2026-12-30). GANESH=1: the older one */
 const GRAPHITE = process.env.GANESH ? [] : ['--enable-skia-graphite', '--enable-features=SkiaGraphite'];
-const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, ...GRAPHITE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
-const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
+const { browser, renderer: card } = await launchBrowser({ headless: !HEADED, args: ['--no-sandbox', ...(HEADED ? ['--start-maximized', '--mute-audio'] : []), ...FREE, ...GRAPHITE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
+const cx = await browser.newContext({ viewport: HEADED ? null : { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
 await page.addInitScript(([lite, gfx]) => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); if (gfx) localStorage.setItem('dpils.gfx', JSON.stringify({ level: 'auto', own: JSON.parse(gfx), fps: 0 })); } catch (e) {} }, [process.env.LITE || '', process.env.GFX || '']);
@@ -225,7 +228,8 @@ async function spikes(code, least) {
 }
 /* What a player does, step by step, and the frames that came late in each: steps ['mark', name], ['wait', ms], ['key', code],
    ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text], ['die'], ['respawn', the number of
-   a place or 'rand'] (after 3.3 s on the screen of the dead), ['fell', 1 in the head] (the nearest bot falls to the player). Of a page just loaded it tells what the game gets
+   a place or 'rand'] (after 3.3 s on the screen of the dead), ['fell', 1 in the head] (the nearest bot falls to the player),
+   ['event', 'holy', 'siege', 'drones', 'cargo' or ''] (the ones that go on are stopped, this one begins). Of a page just loaded it tells what the game gets
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
 async function play(steps, traced) {
@@ -238,6 +242,7 @@ async function play(steps, traced) {
     else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'hold') await page.keyboard.down(v); else if (what === 'release') await page.keyboard.up(v); else if (what === 'car') await car(...v);
     else if (what === 'die') { const p = me(); game.hurt(p, p, 1000, 0, 10, [p.x, p.y, p.z]); }
     else if (what === 'respawn') { await page.evaluate(v => { const e = document.getElementById('mpRespawnAt'); e.value = String(v); e.dispatchEvent(new Event('change')); }, v ?? 'rand'); await page.waitForTimeout(3300); await page.keyboard.press('Enter'); }
+    else if (what === 'event') { for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (v) console.log('event ' + v + ': ' + ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; } })[v]()); }
     else if (what === 'fell') { const p = me(), b = [...game.players.values()].filter(q => q.bot && q.alive).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]; if (b) { b.protectUntil = 0; game.hurt(p, b, 1000, v ? 1 : 0, 0, [p.x, p.y, p.z], [Math.sin(-p.yaw), 0, -Math.cos(p.yaw)], 1); } }
     else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
@@ -250,7 +255,7 @@ const lateOut = () => page.evaluate(() => { const L = window.__late; L.on = fals
 async function entry(ms, lobby, traced) {
   await load(); await page.click('#chOnline'); await page.waitForTimeout(lobby);
   if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
-  await page.evaluate(PAGE_FN.late); await page.evaluate(() => { window.__late.mark = 'in'; }); await page.click('#goPlay');
+  await page.evaluate(PAGE_FN.late); await page.evaluate(() => { window.__late.mark = 'in'; performance.mark('STEP in'); }); await page.click('#goPlay');
   await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 200 }); await page.waitForTimeout(ms);
   const out = await lateOut(); if (traced) lastTrace = await browser.stopTracing(); ready = true; return out;
 }
@@ -278,5 +283,8 @@ async function join() {
   await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 200 });
 }
 async function enter() { const ms = await load(); await join(); await page.waitForTimeout(2500); await at({ x: -1479, z: 1296, yaw: 326 }); ready = true; return { ms }; }
-const r = await enter();
-console.log(`bench: ready on http://127.0.0.1:${PORT} — ${renderer} — loaded in ${(r.ms / 1000).toFixed(1)} s`);
+/* ENTRY=1: the very first way in of this browser, traced (its rows are printed, the trace waits at /__bench/lasttrace): what the painter
+   of the page has made once it keeps, so a second one in the same browser shows nothing */
+const t0 = Date.now(), first = process.env.ENTRY ? await entry(8000, 3000, true) : await enter();
+if (process.env.ENTRY) { for (const l of first.late) console.log('late ' + JSON.stringify(l)); await at({ x: -1479, z: 1296, yaw: 326 }); }
+console.log(`bench: ready on http://127.0.0.1:${PORT} — ${renderer} — in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

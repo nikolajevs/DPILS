@@ -69,7 +69,7 @@ export function late() {
   const C = window.__city, S = C.STATE, L = window.__late = { mark: '', list: [], on: true, seen: {}, t0: performance.now() }, cover = document.getElementById('mpCover'); let last = 0, was = '';
   const over = () => (!S.started ? S.warmView ? ' (card)' : ' (lobby)' : cover && !cover.hidden && !cover.classList.contains('out') ? ' (dark)' : S.mpDead ? ' (dead)' : '');
   const step = now => {
-    const d = now - last, k = L.mark + was; was = over();
+    const d = now - last, k = L.mark + was, o = over(); if (o !== was) { was = o; performance.mark('STEP ' + L.mark + o); }
     if (last) { const s = L.seen[k] ||= { frames: 0, longest: 0, ms: 0 }; s.frames++; s.ms = Math.round(s.ms + d); s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([k, Math.round(d), Math.round(C.PERF.last), C.renderer.info.programs.length, +((now - L.t0) / 1000).toFixed(2)]); performance.mark('LATE ' + k + ' ' + Math.round(d)); } }
     last = now; if (L.on) requestAnimationFrame(step);
   }; requestAnimationFrame(step);
