@@ -6,7 +6,7 @@ import { scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { rest } from '../core/pause.js';
 import { KIND, PATCH, SHUT, VARIANT, townGlass, townWall } from './town-material.js';
-import { TOWN_DEEP, barsOf, panesOf, townPass, townSides } from './town-houses.mjs';
+import { TOWN_DEEP, barsOf, panesOf, shopLit, townPass, townSides } from './town-houses.mjs';
 import { cotDormer, cotRoof, cotTrim } from './town-cottage.js';
 import { rowEnds, rowRoof, shopFrame, signMesh, streetExtra, streetTrim, zigzag } from './town-street.js';
 
@@ -151,7 +151,7 @@ class Wall {
   // what closes an opening, on the plane d
   shut(h, d, what, c, o = {}) {
     const { e, G } = this, hh = (h.y1 - h.y0) / 2, m = (h.y0 + h.y1) / 2, arch = h.sh === 'rect' ? 0 : 1 + Math.round(30 * Math.max(0, Math.min(1, (h.ys - h.y0) / (h.y1 - h.y0))));
-    const z = Math.floor(rnd(o.id | 0, Math.round(h.s * 7 + h.y0 * 31) & 1023) * 31.99) + 32 * Math.round(7 * (o.lit || 0)), v = [];
+    const r = rnd(o.id | 0, Math.round(h.s * 7 + h.y0 * 31) & 1023), z = Math.floor(what < SHUT.shop ? r * 31.99 : shopLit(o.id | 0) ? 12 + r * 19.99 : r * 11.99) + 32 * Math.round(7 * (o.lit || 0)), v = [];   // the front of a shop: lit from 12 on (townGlass)
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(G.vert(e.x1 + e.tx * (h.s + i * h.hw) + e.nx * d, m + j * hh, e.z1 + e.tz * (h.s + i * h.hw) + e.nz * d, e.nx, 0, e.nz, c, -i * h.hw, j * hh, (o.n || 1) + (o.open ? 8 : 0) + 16 * what + (o.bar ? 128 : 0), arch, z));
     G.tri(v[0], v[2], v[1]); G.tri(v[0], v[3], v[2]);
   }

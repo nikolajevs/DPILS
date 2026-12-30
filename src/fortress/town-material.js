@@ -92,11 +92,44 @@ function townWall() {
    (house-windows.js draws its sashes there) + 16 × what it is + 128 with a bar across the lower sashes, y the arch of its top (0 none, else 1 + 30 × the height of
    the springing), z a seed 0–31 + 32 × the share of lit rooms 0–7. The rails are those of sash() there. */
 const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4, mesh: 5, shop: 6, glassDoor: 7 };   // bars with 5 panes: the railing of a balcony (town-street.js)
+/* The hall behind the front of a shop that has no room there, found by the ray through the glass: a box a little wider than the
+   window, goods on show behind the glass, a low stand in the middle, shelves along the back, tubes of light under the ceiling.
+   p, y: the point of the glass, metres from its middle and over the sill; way: from the eye to it; n: out of the wall.
+   → how light each thing is under the lamps, and the lamps themselves */
+const HALL_GLSL = `
+// the colours of packages: most of them white, cream, brown or grey, some red, blue, green
+vec3 shopHue(vec2 c) { float k = h12(c), g = h12(c + 41.0); vec3 hue = 0.36 + 0.2 * cos(6.2832 * (g + vec3(0.0, 0.33, 0.67))); return mix(mix(vec3(0.74, 0.71, 0.65), vec3(0.42, 0.33, 0.25), smoothstep(0.35, 0.65, g)), hue, smoothstep(0.42, 0.62, k)); }
+vec3 shopGoods(vec2 q, float s, vec2 size, float fw) {
+  float row = floor(q.y / size.y), w = size.x * (0.8 + 0.7 * h12(vec2(row, s * 53.0))), c = floor(q.x / w), k = h12(vec2(c, row) + s * 31.0), up = fract(q.y / size.y);
+  vec3 hue = shopHue(vec2(floor(c / 3.0), row) + s * 17.0);
+  float item = step(up, 0.5 + 0.38 * k) * step(0.07, fract(q.x / w)); vec3 one = mix(vec3(0.10, 0.095, 0.09), hue * (0.55 + 0.6 * k), item);
+  one = mix(one, vec3(0.7), step(0.94, up));
+  return mix(one, mix(vec3(0.34), hue, 0.3) * 0.9, smoothstep(0.25, 0.9, fw / size.x));
+}
+vec4 shopHall(vec2 p, float y, vec2 hs, float s, float door, float fw, vec3 way, vec3 n) {
+  vec3 N = normalize(vec3(n.x, 0.0, n.z) + 1e-5), d = normalize(way); vec2 T = vec2(-N.z, N.x);
+  if (dot(vec2(dFdx(p.x), dFdy(p.x)), vec2(dot(dFdx(vBrkP.xz), T), dot(dFdy(vBrkP.xz), T))) < 0.0) T = -T;
+  vec3 v = vec3(dot(d.xz, T), d.y, max(-dot(d, N), 0.03)); float low = mix(-0.45, 0.0, door), H = max(2.0 * hs.y + 0.3, 2.5), far = 3.6 + 1.6 * h12(vec2(s, 3.0)), W = hs.x + 0.7;
+  float tz = far / v.z, tx = (v.x > 0.0 ? W - p.x : W + p.x) / max(abs(v.x), 1e-4), ty = (v.y > 0.0 ? H - y : y - low) / max(abs(v.y), 1e-4);
+  vec3 paint = mix(vec3(0.72, 0.70, 0.64), 0.55 + 0.3 * cos(6.2832 * (s * 5.3 + vec3(0.0, 0.33, 0.67))), 0.35), c; float t = min(tz, min(tx, ty)), lamp = 0.0; vec3 h = vec3(p.x, y, 0.0) + v * t;
+  if (t == ty) {
+    if (v.y > 0.0) { c = vec3(0.74); vec2 g = vec2(abs(fract(h.x / 1.4 + 0.5) - 0.5) * 1.4, abs(fract(h.z / 1.7) - 0.5) * 1.7); lamp = 2.6 * (1.0 - smoothstep(0.52, 0.55 + fw, g.x)) * (1.0 - smoothstep(0.07, 0.09 + fw, g.y)); }
+    else { vec2 g = fract(h.xz / 0.45); c = vec3(0.36, 0.34, 0.31) * (0.9 + 0.2 * h12(floor(h.xz / 0.45))) * (1.0 - 0.3 * step(0.95, max(g.x, g.y)) * (1.0 - smoothstep(0.01, 0.04, fw))); }
+  } else if (t == tx) c = paint * 0.92;
+  else c = h.y - low < 1.95 ? shopGoods(vec2(h.x, h.y - low), s, vec2(0.13, 0.38), fw) : paint;
+  c *= 0.62 + 0.38 * smoothstep(low, H, h.y) + 0.12 * lamp;
+  // the stand in the middle, then what is on show behind the glass
+  vec3 m = vec3(p.x, y, 0.0) + v * (far * 0.5 / v.z); if (far * 0.5 / v.z < t && m.y - low < 1.25 && abs(m.x - W * (0.6 * h12(vec2(s, 9.0)) - 0.3)) < W * 0.5) { c = shopGoods(vec2(m.x, m.y - low), s + 0.37, vec2(0.17, 0.31), fw) * 0.8; lamp = 0.0; }
+  m = vec3(p.x, y, 0.0) + v * (0.4 / v.z); float place = floor(m.x / 0.46 + s * 7.0), tall = h12(vec2(place, s * 91.0));
+  if (door < 0.5 && abs(m.x) < hs.x && tall > 0.3 && m.y < 0.75 * tall && fract(m.x / 0.46 + s * 7.0) < 0.72) { c = mix(shopHue(vec2(place, 5.0)), vec3(0.72), 0.6 * step(abs(m.y - 0.45 * tall), 0.09 * tall)) * (0.55 + 0.45 * smoothstep(-0.1, 0.6, m.y)); lamp = 0.0; }
+  return vec4(c, lamp);
+}
+`;
 function townGlass() {
   return std({ roughness: 0.8, metalness: 0 }, 'town-glass', s => {
     Object.assign(s.uniforms, PU, MU, { uNight: U.night, uLit: U.lit });
     VERT(s);
-    s.fragmentShader = 'uniform float uNight; uniform float uLit;\n' + VARY + SAMPLE_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = 'uniform float uNight; uniform float uLit;\n' + VARY + SAMPLE_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + HALL_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
       float code = floor(vTi.x + 0.5), n = max(1.0, mod(code, 8.0)), what = floor(mod(code, 128.0) / 16.0), arch = floor(vTi.y + 0.5), sz = floor(vTi.z + 0.5), seed = (mod(sz, 32.0) + 0.5) / 32.0;
       if (mod(floor(code / 8.0), 2.0) > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
       vec2 p = vPane.xy, hs = vPane.zw; float fw = max(0.0008, max(length(dFdx(p)), length(dFdy(p))));
@@ -105,15 +138,13 @@ function townGlass() {
         float ys = hs.y * (2.0 * (arch - 1.0) / 30.0 - 1.0), H = max(0.05, hs.y - ys);
         if (p.y > ys) edge = min(edge, (1.0 - length(vec2(p.x / hs.x, (p.y - ys) / H))) * min(hs.x, H));
       } else edge = min(edge, hs.y - p.y);
-      vec3 col = vTc;
+      vec3 col = vTc; vec4 hall = vec4(0.0);
       if (what > 5.5) {   // the glass of a shop front, of a glazed door: a frame, posts, over a door a rail and its transom
         float w = 2.0 * hs.x / n, x = mod(p.x + hs.x, w), leaf = step(6.5, what), e = min(edge, min(x, w - x)) - mix(0.055, 0.1, leaf), y = p.y + hs.y;
         if (leaf > 0.5) { if (hs.y > 1.22) e = min(e, abs(y - 2.2) - 0.06); e = min(e, y - 0.28); }
         rail = 1.0 - smoothstep(-fw, fw, e); gl = 1.0 - rail;
-        // a lit hall behind: goods on low shelves by the glass, darker to the back
-        vec2 g = vec2(p.x / 0.62 + seed * 9.0, y / 0.55); float goods = step(y, 1.15 + 0.35 * h12(vec2(floor(g.x), seed * 7.0))) * step(leaf, 0.5);
-        vec3 room = mix(vec3(0.030, 0.031, 0.032), vec3(0.075, 0.066, 0.055) * (0.35 + 1.3 * h12(floor(g) + seed * 31.0)), goods * 0.8);
-        col = mix(col * (0.75 + 0.25 * smoothstep(0.0, 0.02, abs(e + 0.03))), room, gl);
+        hall = shopHall(p, y, hs, seed, leaf, fw, vBrkP - cameraPosition, inverseTransformDirection(normalize(vNormal), viewMatrix));
+        col = mix(col * (0.75 + 0.25 * smoothstep(0.0, 0.02, abs(e + 0.03))), hall.rgb * 0.11, gl);
       } else if (what < 0.5 || (what > 2.5 && what < 3.5)) {
         float e = edge - 0.095, pitch = (2.0 * hs.x - 0.095) / n;
         if (n > 1.5) { e = min(e, abs(mod(hs.x - abs(p.x) - 0.0475 + pitch * 0.5, pitch) - pitch * 0.5) - 0.0475); }
@@ -149,22 +180,28 @@ function townGlass() {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.72, 0.07, gl);')
       .replace('#include <lights_fragment_maps>', glassLights('gl', 'paneTilt(vec2(sz, floor((p.x + hs.x) / (2.0 * hs.x) * n)), 1.0)'))
       .replace('#include <emissivemap_fragment>', `
-      { float share = floor(sz / 32.0) / 7.0, pl = uLit * share;
-        totalEmissiveRadiance += gl * uNight * smoothstep(1.0 - pl, 1.025 - pl, seed) * (step(what, 0.5) + step(5.5, what)) * roomLight(fract(seed * 7.3), fract(seed * 3.7)) * roomShade(p.x, 0.5 + 0.5 * p.y / hs.y, fw, seed); }`);
+      { float share = floor(sz / 32.0) / 7.0, shop = step(5.5, what), pl = mix(uLit * share, 0.62, shop), up = 0.5 + 0.5 * p.y / hs.y;   // in a shop the lamps over the goods burn all night (shopLit, town-houses.mjs)
+        vec3 room = shop < 0.5 ? roomLight(fract(seed * 7.3), fract(seed * 3.7)) * roomShade(p.x, up, fw, seed)
+          : mix(vec3(1.0, 0.79, 0.54), vec3(0.92, 0.97, 1.0), step(0.62, fract(seed * 3.7))) * (hall.rgb * 1.15 + hall.a);
+        totalEmissiveRadiance += gl * uNight * smoothstep(1.0 - pl, 1.025 - pl, seed) * max(step(what, 0.5), shop) * room; }`);
   });
 }
 
 /* The name boards (town-street.js): aTint the board, aInfo the letters, aUv in the picture of coverage tText; + 2 along: letters
-   alone, without a board. They shine a little at night. */
+   alone, without a board; + 4 along: lit at night. A lit board is a box of coloured film with lamps in it: where the board is
+   lighter than its letters it shines white with dark letters, else the letters shine and the film round them glows in its own
+   colour; letters alone are tubes, the brightest. They shine over the threshold of the glow (post.js), so each has its halo. */
 function townSign(text) {
   return std({ roughness: 0.6, metalness: 0 }, 'town-sign', s => {
     Object.assign(s.uniforms, { tText: { value: text }, uNight: U.night });
     VERT(s);
     s.fragmentShader = 'uniform sampler2D tText; uniform float uNight;\n' + VARY + s.fragmentShader.replace('#include <map_fragment>', `
-      float lone = step(1.5, vTu.x), ink = texture2D(tText, vec2(vTu.x - 2.0 * lone, vTu.y)).r;
+      float on = step(3.5, vTu.x), lone = step(1.5, vTu.x - 4.0 * on), ink = texture2D(tText, vec2(vTu.x - 4.0 * on - 2.0 * lone, vTu.y)).r;
       if (lone > 0.5 && ink < 0.4) discard;
-      diffuseColor.rgb = mix(vTc, pow(vTi / 255.0, vec3(2.2)), max(lone, smoothstep(0.2, 0.8, ink)));`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.45;');
+      vec3 letters = pow(vTi / 255.0, vec3(2.2)); ink = max(lone, smoothstep(0.2, 0.8, ink)); diffuseColor.rgb = mix(vTc, letters, ink);`)
+      .replace('#include <emissivemap_fragment>', `
+      { const vec3 Y = vec3(0.2126, 0.7152, 0.0722); float white = step(dot(letters, Y), dot(vTc, Y)) * (1.0 - lone);
+        totalEmissiveRadiance += diffuseColor.rgb * uNight * mix(0.12, mix(mix(0.6, 1.1, white), mix(mix(2.2, 3.2, lone), 0.0, white), ink), on); }`);
   });
 }
 

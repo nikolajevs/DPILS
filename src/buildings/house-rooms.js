@@ -3,6 +3,7 @@ import { hb, rnd } from '../core/util.js';
 import { flatPlain } from './walls.js';
 import { WALL_T, pip } from './warehouses.mjs';
 import { CAGE_W, LANDING, h12 } from './houses.mjs';
+import { shopLit } from '../fortress/town-houses.mjs';
 
 /* ---------- the rooms of a hollow house as the inside is drawn (src/buildings/house-draw.js) ----------
    The plan (src/buildings/houses.mjs) gives the rooms of each storey ({q: a rect of its frame o, f0, use, kd: what it is
@@ -103,6 +104,7 @@ function roomsOf(plan, fy, fa, seed) {
   // how a window of the facade is lit: the hash of its cell as the shader of the facade (series.js; materials.js houses)
   const sd5 = seed % 32, sdS = sd5 / 31, sdH = seed / 255;
   const lightOf = w => {
+    if (w.bar === 2) return [shopLit(id) ? 0.99 : 0, 0.3 + 0.5 * rnd(id, 742)];   // the front of a shop
     if (w.ck == null) return [rnd(id, 700 + w.s0 * 3.1 + w.y0 * 7.3), rnd(id, 720 + w.s0)];
     if (plan.ser) {
       if (w.cw === 15) return [1, 0.5];

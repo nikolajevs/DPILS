@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GB } from '../core/geometry.js';
+import { hash } from '../core/hash.mjs';
 import { area2, edgeN, hb, obb } from '../core/util.js';
 import { flatRoof, roofFace } from '../buildings/walls.js';
 import { shutters } from './town-cottage.js';
@@ -134,9 +135,16 @@ function cell(text, w, h, v) {
   if (!row) { console.warn('no room for the sign ' + text); return null; }
   c = { x: row[2], y: row[0], pw, ph, text, v, m: pw / w }; row[2] += pw + 4; CELLS.set(key, c); return c;
 }
+// seven in ten of the boards of shops shine at night; the numbers of the houses, small plates and dark letters on a wall do not
+const lum = c => 0.2126 * (c[0] / 255) ** 2.2 + 0.7152 * (c[1] / 255) ** 2.2 + 0.0722 * (c[2] / 255) ** 2.2;
+function shines(W, s, w, h, text, bg, fg) {
+  if (w < 1 || h < 0.32 || /^\d+\s?[A-Za-z]?$/.test(text)) return false;
+  if (Math.max(lum(hb(fg)), bg ? lum(hb(bg)) : 0) < 0.06 || (!bg && Math.max(...hb(fg)) < 110)) return false;
+  const [x, z] = at(W, s, 0); return hash(Math.round(x * 2) * 7919 + Math.round(z * 2) * 104729) < 0.7;
+}
 function board(W, s, w, y0, y1, d, text, bg, fg, v) {
   const c = cell(text, w, y1 - y0, v); if (!c) return; signs ||= new GB(true);
-  const { e } = W, tint = hb(bg || fg), ink = hb(fg), lone = bg ? 0 : 2, U = q => lone + (c.x + q * c.pw) / AW, V = q => (c.y + q * c.ph) / AH;   // s grows to the left as seen from the street
+  const { e } = W, tint = hb(bg || fg), ink = hb(fg), lone = (bg ? 0 : 2) + (shines(W, s, w, y1 - y0, text, bg, fg) ? 4 : 0), U = q => lone + (c.x + q * c.pw) / AW, V = q => (c.y + q * c.ph) / AH;   // s grows to the left as seen from the street
   const p = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([i, j]) => { const [x, z] = at(W, s + i * w / 2, d); return signs.vert(x, j ? y1 : y0, z, e.nx, 0, e.nz, tint, U((1 - i) / 2), V(1 - j), ...ink); });
   signs.tri(p[0], p[2], p[1]); signs.tri(p[0], p[3], p[2]);
 }
