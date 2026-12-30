@@ -22,8 +22,8 @@ import { hb } from '../core/util.js';
    left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
 function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks) {
   // the junctions: signal nodes chained within 35 m
-  const KAN = NAMES.indexOf('Kandavas iela'), VIE = NAMES.indexOf('Viestura iela'); let main = false;   // the streets that go first in the cycle: 18. novembra iela (main), away from it Kandavas and Viestura iela
-  const lead = name => main ? name === N18 : name === KAN || name === VIE;
+  const KAN = NAMES.indexOf('Kandavas iela'), VIE = NAMES.indexOf('Viestura iela'), VNB = NAMES.indexOf('Vienības iela'); let main = false;   // the streets that go first in the cycle: 18. novembra iela (main), away from it Kandavas, Viestura and Vienības iela
+  const lead = name => main ? name === N18 : name === KAN || name === VIE || name === VNB;
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
   const groups = new Map(); SIGNALS.forEach((s, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });

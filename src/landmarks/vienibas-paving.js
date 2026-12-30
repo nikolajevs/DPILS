@@ -1,4 +1,5 @@
 import { pip } from '../core/util.js';
+import { A as VN } from './vienibas-street.mjs';
 
 /* ---- the paved floor round the Vienības iela × Rīgas iela node, the geometry ----
    Mapillary panoramas of July 2021 (the newest of the place) show the tram running in paving all the way from the north
@@ -10,16 +11,17 @@ import { pip } from '../core/util.js';
    This module holds the shapes only (no drawing, no imports from the city), so that the street layer
    (src/world/streets.js), the trees (src/world/trees.js) and the landmark that draws it all
    (src/landmarks/vienibas-rigas.js) read the same numbers. Frame: metres, x east, z south; the lines are OSM's,
-   as citydata.js keeps them. */
+   as citydata.js keeps them; VN.at(s, d) is a place in the plan of Vienības iela (src/landmarks/vienibas-street.mjs), whose carriageway
+   ends here, 10 m wide. */
 const NODE = [-1539.7, 1330.4];
 const VN_N = [[-1599.0, 1238.6], [-1579.1, 1269.7], [-1564.7, 1288.6], [-1539.7, 1330.4]];   // Vienības iela north of the node
-const VN_E = [[-1564.7, 1288.6], [-1575.1, 1258.6]];          // its northbound carriageway, split off at VN_N[2]
 const VN_S = [[-1528.0, 1333.1], [-1491.5, 1394.3]];          // and south of it (its slight bend straightened)
 const RG_W = [[-1539.7, 1330.4], [-1546.9, 1335.2], [-1634.0, 1386.8]];   // Rīgas iela west of the node
 const FOOT = [[-1525.2, 1319.8], [-1481.2, 1391.0]];          // the footway along the garden of the Unity House
 const TRK_B = [[-1565.6, 1266.0], [-1526.2, 1331.9]];         // the western track along the square (citydata.js)
 const TRK_A = [[-1552.8, 1281.8], [-1480.1, 1402.3]];         // the eastern track
-const HW = 3, KERB = HW + 0.08;                               // half width of the asphalt, the kerb line
+const HW = 3, KERB = HW + 0.08;                               // half width of the asphalt of Rīgas iela, its kerb line
+const HN = 5, KN = HN + 0.08;                                 // and of Vienības iela north of the node
 
 const unit = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 const at = (o, d, s, n, t) => [o[0] + d[0] * s + n[0] * t, o[1] + d[1] * s + n[1] * t];
@@ -47,12 +49,11 @@ const sW = side(dW, [0.6, 1]);     // south of the western leg
 const nW = [-sW[0], -sW[1]];       // north of it, towards the corner
 const dS = unit(VN_S[0], VN_S[1]), eS = side(dS, [1, -0.6]);
 const dF = unit(FOOT[0], FOOT[1]), eF = side(dF, [1, -0.6]);
-const dE2 = unit(VN_E[0], VN_E[1]), eE2 = side(dE2, [1, -0.6]);   // up the northbound carriageway, and east of it
 
-/* The west corner: kerb lines KERB off both asphalt legs, rounded with radius CR. K is where the two kerb lines meet,
+/* The west corner: the kerb lines off both asphalt legs, rounded with radius CR. K is where the two kerb lines meet,
    T1 / T2 where the arc leaves them, CC the arc's centre. */
 const CR = 3.0;
-const K = meet(at(NODE, dN, 0, wN, KERB), dN, at(NODE, dW, 0, nW, KERB), dW);
+const K = meet(at(NODE, dN, 0, wN, KN), dN, at(NODE, dW, 0, nW, KERB), dW);
 const halfA = Math.acos(Math.max(-1, Math.min(1, dN[0] * dW[0] + dN[1] * dW[1]))) / 2;
 const T1 = at(K, dN, CR / Math.tan(halfA), [0, 0], 0), T2 = at(K, dW, CR / Math.tan(halfA), [0, 0], 0);
 const bis = unit([0, 0], [dN[0] + dW[0], dN[1] + dW[1]]), CC = at(K, bis, CR / Math.sin(halfA), [0, 0], 0);
@@ -69,18 +70,18 @@ function cornerArc(r, n = 12) {
    corner house (Rīgas iela 22), along that house and the fronts on Vienības iela to Saules iela, back north along the
    footway by the garden, and up the edge of the square (OSM's pedestrian area and park) to the start. */
 const SPLAT = 10.5;   // station on the northern leg where the platform ends (the crossing lies 6–10 m out)
-const ARC_E = (() => {   // the asphalt's outer corner east of the node: a quarter round of radius KERB about the node
+const ARC_E = (() => {   // the asphalt's outer corner east of the node: a quarter round about the node, from the one kerb line to the other
   const a0 = Math.atan2(eN[1], eN[0]), a1 = Math.atan2(sW[1], sW[0]); let da = a1 - a0; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
-  const o = []; for (let k = 0; k <= 8; k++) { const a = a0 + da * k / 8; o.push([NODE[0] + Math.cos(a) * KERB, NODE[1] + Math.sin(a) * KERB]); } return o; })();
+  const o = []; for (let k = 0; k <= 8; k++) { const a = a0 + da * k / 8, r = KN + (KERB - KN) * k / 8; o.push([NODE[0] + Math.cos(a) * r, NODE[1] + Math.sin(a) * r]); } return o; })();
 const SAULES = [[-1486.4, 1394.6], [-1469.1, 1382.9]], dSa = unit(SAULES[0], SAULES[1]), nSa = side(dSa, [-0.5, -1]);   // the floor stops 3.2 m short of Saules iela
 const cutS = at(SAULES[0], dSa, 0, nSa, HW + 0.2);
-/* north of VN_N[2] the street is a pair of carriageways; the floor runs up the outer edge of the east sidewalk of the
-   eastern (northbound) one: the point at offset t east of both carriageways where they meet, and on the eastern one */
-const eastEdge = t => meet(at(VN_N[2], dN, 0, eN, t), dN, at(VN_E[0], dE2, 0, eE2, t), dE2);
+/* north of the crossing the floor lies under the platform of the tram, which reaches from the kerb to the western track (PLAT_K along the
+   kerb), and past it out to the walk of the northbound carriageway */
+const PLAT_K = [[539.1 + SPLAT, 5.1], [588, 5.1], [599.6, 5]].map(p => VN.at(...p));
 const P_N0 = [-1558.7, 1263.8], P_N1 = [-1574.6, 1266.3];   // the north end of the floor, across both tracks
 const P_RING = [
-  P_N0, meet(P_N0, unit(P_N0, P_N1), at(VN_E[0], dE2, 0, eE2, 5.6), dE2),
-  eastEdge(5.6), at(NODE, dN, SPLAT, eN, 5.6), at(NODE, dN, SPLAT, eN, KERB), at(NODE, dN, 0, eN, KERB),
+  P_N0, meet(P_N0, unit(P_N0, P_N1), VN.at(605, 7.8), dN), VN.at(599.6, 7.6),
+  VN.at(588, 6), at(NODE, dN, SPLAT, eN, 6), at(NODE, dN, SPLAT, eN, KN), at(NODE, dN, 0, eN, KN),
   ...ARC_E.slice(1, -1),
   at(NODE, dW, 0, sW, KERB), at(NODE, dW, 13.8, sW, KERB), [-1545.9, 1346.5], [-1531.4, 1338.1],   // Rīgas iela 22, its north front
   meet(at(VN_S[0], dS, 0, eS, -4.6), dS, cutS, dSa), meet(at(FOOT[0], dF, 0, eF, 1.05), dF, cutS, dSa),
@@ -122,8 +123,8 @@ const dE = unit(NODE, [-1531.1, 1323.4]);
 const VR_CAPS = [
   [...at(NODE, dE, 3.2, [0, 0], 0), -1524.0, 1319.1, 6.0],
   along(dW, sW, 4.4, -1, 13.0, 1.55),
-  along(dN, eN, 4.4, -2, SPLAT - 0.75, 1.5),
-  along(dN, wN, 4.4, -2, sT1 - 0.75, 1.5),
+  along(dN, eN, 5.9, -2, SPLAT - 1.5, 1.5),
+  along(dN, wN, 5.9, -2, sT1 - 1.5, 1.5),
   along(dW, nW, 4.4, -2, sT2 - 0.75, 1.5)
 ];
 
@@ -134,4 +135,4 @@ const VR_CAPS = [
 const VR_TREES = [[-1516.4, 1322.0, 1, 5.2, 13.6], [-1500.2, 1311.6, 1, 5.6, 15.8]];
 for (let k = 0; k < 7; k++) { const p = at(FOOT[0], dF, 22 + k * 5.5, eF, 3.5); VR_TREES.push([p[0], p[1], 1, 1.1, 10.5 + (k % 3) * 0.6]); }
 
-export { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, RG_W, SPLAT, T1, T2, TRK_A, TRK_B, VN_E, VN_N, VN_S, VR_CAPS, VR_TREES, VR_TRIM, along, at, cornerArc, dE2, dF, dN, dS, dW, eE2, eF, eN, eS, eastEdge, meet, nW, offLine, sT1, sT2, sW, side, unit, vrTramPaved, vrTrim, wN };
+export { ARC_E, CC, CR, FOOT, HN, HW, K, KERB, KN, NODE, PLAT_K, P_RING, RG_W, SPLAT, T1, T2, TRK_A, TRK_B, VN_N, VN_S, VR_CAPS, VR_TREES, VR_TRIM, along, at, cornerArc, dF, dN, dS, dW, eF, eN, eS, meet, nW, offLine, sT1, sT2, sW, side, unit, vrTramPaved, vrTrim, wN };

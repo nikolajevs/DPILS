@@ -2,6 +2,7 @@ import { IMANTAS_PLAN } from '../landmarks/imantas-street.mjs';
 import { CT_A, CT_B } from '../landmarks/cietoksna-street.mjs';
 import { KA_EAST, KA_POND, KA_RAIL, KA_WEST } from '../landmarks/kandavas-street.mjs';
 import { VI_NORTH, VI_SOUTH } from '../landmarks/viestura-street.mjs';
+import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vienibas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
@@ -280,6 +281,23 @@ const TAGS = [
   [22753691, -928.3, 1336.7, -872.7, 1429.8, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [115889891, -814.4, 1524.7, -716.5, 1689.1, { hw: 3, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [693197802, -814.4, 1524.7, -916.4, 1585.4, { hw: 3.75 }],   // Raiņa iela behind the crossing, as wide as before it
+  /* Vienības iela (Mapillary 2020–2021, the orthophoto of LGIA; OSM API, December 2026): from Raiņa iela to Saules iela and from Rīgas
+     iela on single carriageways (road) whose either kerb goes its own way, past Parādes iela a boulevard whose two carriageways each go
+     one way (way), past the roundabout of Kandavas iela a road over the low ground, all after a plan (src/landmarks/vienibas-street.mjs).
+     half: one of a pair of ways in the data, so it takes no turn when the streets draw the side of their lamps by lot, and the lamps
+     of the streets after it keep theirs */
+  [704153548, -1316.5, 1699.6, -1261.2, 1791.9, { hw: 5.6, noWalk: true, noCentre: true, road: VN_A }],
+  [519060581, -1371.4, 1605.1, -1316.5, 1699.6, { hw: 5.6, noWalk: true, noCentre: true, road: VN_A }],
+  [519060583, -1428.8, 1512.9, -1371.4, 1605.1, { hw: 5.6, noWalk: true, noCentre: true, road: VN_A }],
+  [693240123, -1482.5, 1422.6, -1428.8, 1512.9, { hw: 4.6, noWalk: true, noCentre: true, road: VN_A }],
+  [962062122, -1564.7, 1288.6, -1539.7, 1330.4, { hw: 5, noWalk: true, noCentre: true, road: VN_R }],
+  [233104964, -1705.4, 1056.9, -1564.7, 1288.6, { hw: 3.6, half: true, noWalk: true, noCentre: true, way: true, road: VN_S }],
+  [233104959, -1564.7, 1288.6, -1587.5, 1231, { hw: 3.2, half: true, noWalk: true, noCentre: true, way: true, road: VN_N }],
+  [23747721, -1587.5, 1231, -1689.7, 1052.4, { hw: 3.3, half: true, noWalk: true, noCentre: true, way: true, road: VN_N }],
+  [233104960, -1645.6, 1161.1, -1633.9, 1154.9, { hw: 3.4, noWalk: true, kerb: true, noCentre: true }],
+  [23747954, -1752, 1053.7, -1837.6, 558.5, { hw: 4.2, noWalk: true, noCentre: true, road: VN_P }],
+  [1009348672, -1837.6, 558.5, -1818.5, 537, { hw: 2.7, noWalk: true, noCentre: true, way: true, road: VN_UP }],
+  [1009348678, -1829.5, 530.4, -1837.6, 558.5, { hw: 2.3, half: true, noWalk: true, noCentre: true, way: true, road: VN_DOWN }],
   /* Sporta iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from Cietokšņa iela to the fork before the
      roundabout of Kandavas iela a single carriageway of 11–12 m after a plan of its own (src/landmarks/sporta-street.mjs), the walk
      apart from it behind grass; past the fork two one-way lanes with a kerb and no walk */
@@ -323,6 +341,7 @@ const TAGS = [
 const SIGNALS = [
   [-1480.4, 903.1, 'j'],   // Kandavas iela and Cietokšņa iela, with the zebras over all four arms
   [-805.6, 1518.6, 'j'], [-814.4, 1524.7, 'j'], [-913.7, 1338.7, 'j'], [-918.6, 1330.4, 'j'], [-928.3, 1336.7, 'j'], [-1027.7, 1146.4, 'j'], [-1038.8, 1153.2, 'j'],   // Viestura iela at Raiņa, Imantas and Saules iela
+  [-1366.9, 1612.6, 'j'], [-1371.4, 1605.1, 'j'],   // Vienības iela at Imantas iela, whose two carriageways cross it
   [-730.5, 1667.8, 'j'], [-705.4, 1684.3, 'j'], [-704.8, 1709.6, 'j'], [-694.5, 1705.3, 'j'], [-20.9, 1323.7, 'j'], [210.2, 1074.7, 'j'],
   [336.8, 938.7, 'j'], [583.3, 675.2, 'j'], [707.5, 542.8, 'j'], [841.4, 398.9, 'j'], [974.3, 255.4, 'j'], [1135.3, 139.3, 'j'],
   [2504.1, -646.9, 'j'], [3160.4, -955.8, 'j'],
