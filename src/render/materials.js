@@ -517,7 +517,7 @@ const HARD_GLSL = {
    rise: how high over the ground it lies, metres (the slabs of the sidewalks; asphalt and pavers only): the grounds write no
    depth, and the shade passes ask the alpha of the frame, 1 + rise, where the surface is (HALF_FRAG, src/render/post.js) */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) {
-  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land, field = hard === 'pave' || hard === 'paint';
+  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', turf = turfOf(key), grain = hard || land || turf, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
   const raised = hard === 'asph' || hard === 'pave';
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5), ${bareScale(key).toFixed(2)});`;
@@ -556,7 +556,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
           normal = normalize(normal + slope);
         }
       }`;
-  const turf = turfOf(key); if (turf) { inn[0] += turf.attrs; inn[1] += turf.vert; }
+  if (turf) { inn[0] += turf.attrs; inn[1] += turf.vert; }
   if (grain) loadGrain();
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
     if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); if (turf) Object.assign(s.uniforms, TURF); wetUniforms(s);
@@ -579,8 +579,8 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));
 #endif
 `);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (turf ? turf.pars : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
-      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${turf ? turf.ground : ''}${grass ? GRASS_SHADE : ''}${wet.color}`)
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (turf ? turf.pars : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${turf ? turf.ground : ''}${grass ? (turf ? GRASS_SHADE.replace('1.0 - 0.5 *', '1.0 - 0.28 *') : GRASS_SHADE) : ''}${wet.color}`)
       .replace('#include <opaque_fragment>', raised ? '#include <opaque_fragment>\n#ifdef USE_FOG\nif (uMirFade.y <= 0.0) gl_FragColor.a += uRise;\n#endif' : '#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

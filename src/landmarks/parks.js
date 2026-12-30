@@ -9,7 +9,7 @@ import { bandAlong, fillPoly, groundMesh, groundsOf } from './school-grounds.js'
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { bareScale, groundMaterial } from '../render/materials.js';
-import { RIM, TURF_EDGE } from '../render/turf.js';
+import { RIM, TURF_EDGE, TURF_PHOTO } from '../render/turf.js';
 import { loadInto } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
@@ -100,7 +100,7 @@ function groundTex(url, mean) {
 
 // The turf has its own normals and depth, including where the eye looks across a path at grazing
 // incidence. Its lie and its edge finer than the mesh: src/render/turf.js. The usual lawn remains underneath, running out at the park boundary and the water.
-function raisedLawn(under, tex, colour, photo) {
+function raisedLawn(under, tex, colour) {
   const turf = new GB(false), rim = new GB(false), ground = (x, z) => terrainH(x, z) + lawnLift(x, z), T = [], R = [];
   turfMesh(DUBROVIN, (x, y, z, d, e) => {
     const h = d < 0.5 ? 0.1 : 0.4;
@@ -113,7 +113,7 @@ function raisedLawn(under, tex, colour, photo) {
   // paving, the turf under it: what is higher hides it there by its depth
   const own = { attrs: '', vars: '', pars: '', vert: '' };
   for (const [b, D, key, order, o] of [[under, null, 'dubrovin-lawn-base', -39.45, null], [turf, T, 'dubrovin-lawn', -39.4, own], [rim, R, 'dubrovin-lawn-rim', -36.4, { ...own, sheet: true, over: true }]]) {
-    const m = groundMaterial(tex, 1 / 6, 0, key, photo, o), mesh = b.mesh(m); if (!mesh) continue;
+    const m = groundMaterial(tex, 1 / 6, 0, key, TURF_PHOTO, o), mesh = b.mesh(m); if (!mesh) continue;
     // the grass grows as far as the edge says (src/world/grass.js)
     m.userData.grows = { attrs: '', vars: '', vert: '', uniforms: {}, pars: '', inOrder: true, turf: true, look: [0.08, 1, 0.25, bareScale(key)], tint: [0.27, 0.32, 0.16], colour: '' };
     if (D) {
@@ -300,7 +300,7 @@ function lmParks(K) {
   const under = new GB(false), dub = DUBROVIN ? PD.parks.findIndex(p => p[1] === 'w27078691') : -1;   // Dubrovin park has a turf of its own over it
   for (const r of PARK_RINGS) fillPoly(r === PARK_RINGS[dub] ? under : lawn, [r], colour, AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
   groundMesh(lawn, groundMaterial(tex, 1 / 6, 0, 'park-lawn', photo), -39.5);
-  if (DUBROVIN) raisedLawn(under, tex, colour, photo);
+  if (DUBROVIN) raisedLawn(under, tex, colour);
   // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
   lowWalls(G);
