@@ -14,12 +14,14 @@
    Copies, for the code looks at the real ones; they stand at the end of the page, so whoever asks for an id gets the real one.
    A new part of the interface that comes up in the middle of a fight belongs in LOOKS. What was missed is found by
    ENTRY=1 TRACE=gpu.dawn node tools/bench.mjs (docs/tools-and-sources.md). */
-const FRAMES = 4, VEIL = 0.996;
+const FRAMES = 3, VEIL = 0.996;
 
+let given = {};   // what another module makes its copy of itself: { id: () => the copy }
 const made = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
 function copyOf(id) {
   const real = document.getElementById(id); if (!real) return null;
-  const c = real.cloneNode(true); for (const e of [c, ...c.querySelectorAll('[hidden]')]) e.hidden = false;
+  const c = given[id]?.() || real.cloneNode(true); if (given[id]) { c.hidden = false; return c; }   // its hidden parts stay hidden
+  for (const e of [c, ...c.querySelectorAll('[hidden]')]) e.hidden = false;
   for (const e of c.querySelectorAll('input, button, textarea, select')) e.tabIndex = -1;
   return c;
 }
@@ -52,16 +54,6 @@ const plain = cls => () => { const e = document.querySelector('.' + cls); if (!e
 /* The glow and the shadow of a shape (filter: drop-shadow) are blurred by a program for each width of the blur, and a mark that jumps in
    grows: every width up to the widest */
 const glows = () => { const box = made('', [0.4, 0.7, 1, 1.5, 2, 2.6, 3.3, 4, 5, 6, 7, 8, 10, 12].map((r, i) => `<i style="position:fixed;left:${60 + 50 * i}px;top:90px;width:${i % 2 ? 9 : 26}px;height:26px;background:#fff;border-radius:3px;filter:drop-shadow(0 0 ${r}px #e22);will-change:transform"></i>`).join('')); return box; };
-// the inventory with a thing in every kind of slot (src/game/inventory.js build)
-let picture = '';   // a small picture of its own, unpacked before it is asked for
-async function drawPicture() { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#9ab'; x.arc(48, 48, 40, 0, 7); x.fill(); picture = c.toDataURL(); const i = new Image(); i.src = picture; await i.decode(); }
-const things = c => all(c, '#mpInvBody', e => {
-  all(c, '#mpInvMe', m => { m.innerHTML = '<b>Игрок</b><span class="inv-hp" data-hp="mid"><small>HP</small><b>60</b><span class="inv-hpbar"><i style="width:41.3%"></i></span></span>'; });
-  const pic = `<span class="inv-pic"><img src="${picture}" alt=""></span>`, slot = (cls, kind, more = '') => `<div class="inv-slot ${cls}" data-kind="${kind}"><kbd class="inv-key">1</kbd>${pic}${more}</div>`;
-  const gun = on => slot('inv-w filled ' + on, 'gun', '<b class="inv-hand">в руках</b><span class="inv-w-line"><b class="inv-w-name">АК</b><span class="inv-w-ammo">30</span></span><button class="inv-slot inv-att filled" type="button" tabindex="-1">' + pic + '</button><span class="inv-w-mag"><i style="width:41.3%"></i><i class="rl" style="width:23.7%"></i></span>');
-  e.innerHTML = `<div class="inv-col inv-eq"><section class="inv-sec"><div class="inv-head"><h3>Оружие</h3><small>на игроке</small></div><div class="inv-ws">${gun('on')}${gun('lent')}</div></section><section class="inv-sec"><div class="inv-belt">${slot('inv-b filled', 'nade', '<b class="inv-cnt">2</b>')}${slot('inv-b empty', 'smoke', '<b class="inv-cnt">0</b>')}</div></section></div>` +
-    `<div class="inv-col inv-bag"><section class="inv-sec"><div class="inv-pack" style="--cols:5">${slot('inv-c filled', 'gun', '<small class="inv-lbl">АК</small>')}${slot('inv-c filled', 'med')}${slot('inv-c', 'x')}<div class="inv-slot inv-c"><span class="inv-pic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/></svg></span></div></div><div class="inv-card">${pic}</div></section></div>`;
-});
 const chat = c => all(c, '#mpChatLog', e => e.append(made('line', '<b class="tf">Игрок</b> привет'), made('line team', '<b>Игрок</b> привет')));
 
 /* What is on the screen at once, a set after a set. Half seen through (opacity) whatever flares up and fades: seen through it is
@@ -81,22 +73,27 @@ const LOOKS = [
   [look('mpScope'), look('mpHud', '', {}, feedRows)],
   [look('mpScope', '', { 'data-ret': 'red' }), look('mpHurt', 'opacity:.6')],
   [look('mpDead', '', {}, c => all(c, '#mpDeadHow', e => { e.innerHTML = '<span>АК</span><span class="hd">в голову</span>'; })), look('mpHud', '', {}, feedRows)],
-  [look('mpInv', 'z-index:8', {}, things), look('mpHurt', 'opacity:.5'), look('hud', '', {}, c => all(c, '.bar', e => { e.style.cssText += ';opacity:.5;background:var(--hud-glass);backdrop-filter:var(--hud-blur)'; }))],   // the bar of buttons fades in with the mouse let go
+  [look('mpInv', 'z-index:8'), look('mpHurt', 'opacity:.5'), look('hud', '', {}, c => all(c, '.bar', e => { e.style.cssText += ';opacity:.5;background:var(--hud-glass);backdrop-filter:var(--hud-blur)'; }))],   // the bar of buttons fades in with the mouse let go
   [look('mpBoard', '', {}, c => all(c, '#mpBoardList', e => { e.innerHTML = '<div>Игрок 1</div>'; })), look('mpFlash', 'opacity:.2')],
   [look('mpDead', '', {}, c => all(c, '#mpRespawn', e => { e.disabled = false; })), look('mpCover', 'opacity:.7')],
 ];
 
 let done = false;
-// nextFrame(): after the next frame of the page is drawn (src/ui/loading.js)
-async function warmHud(nextFrame) {
-  if (done) return; done = true;
+const painted = box => Promise.race([Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 400))]);   // its pictures are unpacked
+// nextFrame(): after the next frame of the page is drawn (src/ui/loading.js); own: the copies made by their modules
+async function warmHud(nextFrame, own = {}) {
+  if (done) return; done = true; given = own;
   const tops = ['start', 'auth'].map(id => document.getElementById(id)).filter(e => e && !e.hidden), view = document.getElementById('view'); if (!tops.length || !view) return;
   const box = made('mp ffa'); box.setAttribute('aria-hidden', 'true'); box.inert = true; box.style.display = 'contents'; document.body.append(box);   // no box of its own: its children lie among the real ones
   const shown = view.classList.contains('shown'); for (const e of tops) e.style.opacity = VEIL; view.classList.add('shown');
   try {
-    await drawPicture();
     for (const set of LOOKS) {
-      box.replaceChildren(...set.map(f => f()).filter(Boolean));
+      box.replaceChildren(...set.map(f => f()).filter(Boolean)); if (box.querySelector('img')) await painted(box);
+      for (let i = 0; i < FRAMES; i++) await nextFrame();
+      /* What comes in with a movement is a layer of its own while it moves, and is painted once more, into the page and by other
+         programs, when it stands: that was the longer half of the first opening of the inventory */
+      const moves = box.getAnimations({ subtree: true }).filter(a => a.effect?.getComputedTiming().endTime !== Infinity); if (!moves.length) continue;
+      for (const a of moves) a.finish();
       for (let i = 0; i < FRAMES; i++) await nextFrame();
     }
   } catch (e) { console.error(e); } finally {
