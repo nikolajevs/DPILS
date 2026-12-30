@@ -35,6 +35,7 @@ import { PETROL, pumpAt } from './petrol.mjs';
 import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
 import { blastWear, crashWear, fireWear, kept, packWear, readWear, shotWear, worsen, WEAR } from './breakdown.mjs';
 import { brokenFences } from './fences.mjs';
+import { CITY, createCityCars } from './city-cars.mjs';
 import { CRASH, FIRE_IN, blastThrough, crashHurt, crashLaw, forgetMotion, jolt, platesOn, rammer, throughMetal } from './crew.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet, carVel, flatSag, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelShot, wheelSpots, wheelStroke } from './vehicles.mjs';
 
@@ -168,8 +169,8 @@ export function createGame(opts) {
   // a bullet of p from o along d, stopped by the city at len: the car whose metal or wheel it strikes first
   function woundCar(p, o, d, len, W) {
     let best = null;
-    for (const c of cars.values()) {
-      if (c === inCar(p) || Math.hypot(c.x - o[0], c.z - o[2]) > len + 4) continue;
+    for (const c of carsAlong(o, d, len)) {
+      if (c === inCar(p)) continue;
       const q = players.get(c.driver); if (q && (spares(p, q) || now() <= q.protectUntil)) continue;   // the own side's car, a car just come up
       const ray = carRay(c, o, d), t = bodyRay(c, o, d, len), wheel = wheelShot(c, ray, Math.min(len, t + 0.35)), at = Math.min(t, wheel.at);
       if (at < len && (!best || at < best.at)) best = { c, ray, t, wheel, at };
@@ -218,6 +219,19 @@ export function createGame(opts) {
     say({ done: 1, whole: c.wear || c.dmg ? undefined : 1, cost: stash && p?.acct ? -add : cost }); c.fix = null; c.fixedAt = t;
     if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'repair' });
   }
+  /* of the hundreds of cars that stand about the city (city-cars.mjs) only a few matter to one bot or one bullet: those within
+     BY metres of the bot, looked for anew every BY_MS, and those whose middle lies within 4 m of the bullet's way */
+  const BY = 70, BY_MS = 300;
+  function carsBy(p) {
+    const t = now(), b = p.carsBy; if (b && t >= b.t && t - b.t < BY_MS && b.n === cars.size) return b.l;
+    const l = []; for (const c of cars.values()) if (Math.abs(c.x - p.x) < BY && Math.abs(c.z - p.z) < BY) l.push(c);
+    p.carsBy = { t, n: cars.size, l }; return l;
+  }
+  function carsAlong(o, d, len) {
+    const l = [], q = Math.hypot(d[0], d[2]) || 1e-9, ux = d[0] / q, uz = d[2] / q, end = len * q + 4;
+    for (const c of cars.values()) { const x = c.x - o[0], z = c.z - o[2], s = x * ux + z * uz; if (s > -4 && s < end && Math.abs(x * uz - z * ux) < 4) l.push(c); }
+    return l;
+  }
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
@@ -263,6 +277,9 @@ export function createGame(opts) {
   // a car lost to the water: its middle where the bed lies deeper than most of its height (src/world/water-depth.mjs,
   // the page's own judge in src/game/vehicles.js) — its owner may call a new one from the garage beside him
   const drowned = c => !!world.waterDepth && isCarKind(c.kind) && carDrowned(c, world.water?.(c.x, c.z), world.waterDepth(c.x, c.z));
+  // the plain cars that stand about the open city, nobody's (city-cars.mjs); opts.city: their places
+  const city = opts.city && !arena ? createCityCars({ cars, players, now, say: carMsg, drowned, places: opts.city }) : null;
+  if (city) timers.push(setInterval(city.step, CITY.stepMs));
   function dropCar(p) {
     leaveCar(p); const c = cars.get(p.id); if (!c) return;
     if (occupied(c)) { c.orphan = true; return; }   // others sit in it: they are not put out on the road
@@ -1188,7 +1205,7 @@ export function createGame(opts) {
       const stop = Array.isArray(stops) ? stops[ri] : 0; if (typeof stop === 'number' && stop > 0 && stop < wallEye) wallEye = stop;   // a parked car or a tree trunk the shooter's page met first (src/game/mp.js fire): the server knows neither; a page can only shorten its own shot
       woundCar(p, eye, d, wallEye, W);   // what it breaks in the car it meets (server/breakdown.mjs)
       // the metal of the cars below the beltline: a door slows the bullet as a thin wall does, the engine stops it (the glass lets it through)
-      const plates = []; for (const c of cars.values()) if (c !== inCar(p)) plates.push(...platesOn(c, eye, d, wallEye) || []);
+      const plates = []; for (const c of carsAlong(eye, d, wallEye)) if (c !== inCar(p)) plates.push(...platesOn(c, eye, d, wallEye) || []);
       const met = plates.length ? throughMetal(sp.walls, plates, W.pen || 0, wallEye) : { end: wallEye, walls: sp.walls, k: 1 }; wallEye = met.end;
       const mz = Math.min(MUZZLE, wallEye);
       const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], wall = wallEye - mz, bid = nextBid++;
@@ -1196,7 +1213,7 @@ export function createGame(opts) {
       let bounce = null;
       if (sp.bounce && wallEye >= sp.dist - 0.05 && sp.bounce.at > mz) {
         const bnc = sp.bounce; let len2 = bnc.dist;
-        for (const c of cars.values()) if (c !== inCar(p)) { const t = bodyRay(c, bnc.o, bnc.d, len2); if (t < len2) len2 = t; }
+        for (const c of carsAlong(bnc.o, bnc.d, len2)) if (c !== inCar(p)) { const t = bodyRay(c, bnc.o, bnc.d, len2); if (t < len2) len2 = t; }
         bounce = { o: bnc.o, d: bnc.d, speed: bnc.speed * met.k, walls: bnc.walls || [], dist: len2, keep: bnc.speed * met.k / Math.max(1, vel) };
       }
       bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: vel, vMuzzle: vel, k: drag, walls, last: t0, dist: 0, max: wall, base: 0, bounce, shot, nadeLag, lag: lagMs });
@@ -1312,6 +1329,7 @@ export function createGame(opts) {
     if (siege) endSiege(now(), null, 'match'); nextSiegeAt = now() + SIEGE.firstMs; siegeWarned = false;
     raid.reset();   // the raid of the last match is over with it
     clearBags();   // the backpacks of the last match are gone with it
+    city?.reset();
     for (const p of players.values()) {
       p.kills = p.deaths = 0; p.streak = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 };
       if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); }
@@ -1404,8 +1422,12 @@ export function createGame(opts) {
   }
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
   // a players' car at (x, z) for a bot's step (radius 0.45 m, its feet below the roof): it walks round, as a player is pushed out (src/game/veh-col.js vehPush)
-  const carAt = (x, z, p) => { for (const c of cars.values()) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && pushOut(c, x, z, 0.45, p ? p.y - (p.eye || 1.7) : null)) return true; return false; };
-  const brain = createBrain({ get slice() { return opts.sliceMs ?? (stormFight() ? 10 : 4); }, wepOf, players, now, world, carAt, cars, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const carAt = (x, z, p) => {
+    for (const c of carsBy(p)) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && pushOut(c, x, z, 0.45, p.y - (p.eye || 1.7))
+      && !(Math.hypot(x - c.x, z - c.z) > Math.hypot(p.x - c.x, p.z - c.z) && pushOut(c, p.x, p.z, 0.45))) return true;   // who came up in one walks out of it
+    return false;
+  };
+  const brain = createBrain({ get slice() { return opts.sliceMs ?? (stormFight() ? 10 : 4); }, wepOf, players, now, world, carAt, carsBy, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0, botTarget = 0;   // population to fill with bots when there are fewer humans
   function addBot(level) {
     if (players.size >= BOT_MAX) return null;

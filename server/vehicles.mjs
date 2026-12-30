@@ -90,6 +90,7 @@ export const CAR_SPEC = {
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
+export const CITY_ID = 1e6;   // the ids of the cars of the city start here (server/city-cars.mjs); the others have their owners'
 export const ENTER_R = 4.5;   // how near the driver's door a player must stand to get in (m, from the middle of the car)
 // At a stacked crossing the door, the player and other vehicles may share x,z on different floors.
 export function nearDoor(c, x, feet, z, margin = 0) {

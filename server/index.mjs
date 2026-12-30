@@ -23,6 +23,7 @@
        the storm live, events.mjs; default server/data/events.json; off = no file, the changes stay in memory),
      MODERATION (file of the bans and the chat mutes of the accounts set from the admin panel — moderation.mjs; default
        server/data/moderation.json; off = no file, they stay in memory until a restart),
+     CITY_CARS (off = no cars standing about the city, only those of the players' garages; city-cars.mjs),
      STASH (file of the stashes of the accounts — the coins, the things won and bought, the kit put together in the lobby,
        stash.mjs; default server/data/stash.json; off = no stash: everybody fights with the full free kit as before; needs the accounts),
      ADMIN_PASS (the password of the admin panel /admin — admin.mjs, admin.html; without it the panel is off: players, accounts,
@@ -35,6 +36,7 @@ import { ARENAS } from './arenas.mjs';
 import { addressOf, budget } from './ac-network.mjs';
 import { createGame } from './game.mjs';
 import { BOT_HUBS } from './combat.mjs';
+import { cityPlaces } from './city-cars.mjs';
 import { createBoard } from './leaderboard.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createTeams } from './teams.mjs';
@@ -86,7 +88,7 @@ const history = ACC && process.env.DAC !== 'off'
   ? createHistory(process.env.DAC_HISTORY === 'off' ? null : process.env.DAC_HISTORY || path.join(path.dirname(ACC_FILE), 'dac-history.json')) : null;
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
-  const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
+  const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, city: process.env.CITY_CARS === 'off' ? null : cityPlaces(), level: process.env.BOT_LEVEL || 'normal',
     day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
   g.setBotTarget(BOTS_N);
   return g;
