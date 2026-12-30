@@ -257,6 +257,13 @@ function placeFlash(gun, flash, mount) {
 }
 // a new shot (its time changed): the flash of the weapon in hand; true on the frame of a new shot
 function shotFlash(flash, s, st) { let fired = false; if (s.shotAt && s.shotAt !== st.at) { st.at = s.shotAt; if (!s.dead) { flash.fire(1, FLASH_SIZE[st.w] || 1); fired = true; } } flash.tick(st.dt); return fired; }
+// a gun lying on the ground (inventory.js): the middle of its box at the origin, the muzzle along +z, half its thickness in userData.half; null before the files have come
+function looseGun(i) {
+  const h = heldGun(i, true); if (!h) return null;
+  const box = new THREE.Box3().setFromObject(h), g = new THREE.Group(); box.getCenter(h.position).negate(); g.add(h);
+  g.userData = { half: (box.max.x - box.min.x) / 2, far: h.userData.far };
+  return g;
+}
 const makeGun = (i, fight) => { const a = ready(); return heldGun(i, fight) || (a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : boxRifle()); };
 // the picked-up sights on a player seen from the side: one node per gun, on the receiver where heldGun puts scopeAt(kind)
 // (the red dots and the optic have their spots, viewmodel.js), the gun's own sight taken off where it is in the way.
@@ -524,7 +531,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     else { if (seat) settle(); else if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
     shot.dt = dt; const fired = shotFlash(flash, s, shot);
     st.kick = fired ? RECOIL[shot.w] || 1 : st.kick * (1 - ease(11, dt));
-    gun.visible = !(seat && seat.wheel);   // both hands on the wheel
+    gun.visible = !(seat && seat.wheel) && !(s.dead && s.bare);   // both hands on the wheel; bare: the gun has fallen out of the dead hands and lies by itself (inventory.js)
     if (s.dead) { if (H && gun.userData.both && tied) carry(H, inner, gun, tied); return; }
     armBones.forEach((o, i) => o.quaternion.copy(armQ[i]));
     if (head) head.scale.setScalar(MODEL.headScale);
@@ -581,4 +588,4 @@ const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) ||
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
 function gunModel(i, fight) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
 
-export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, loadFarChar, makeAvatar, parseChar, randomChar, ready };
+export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, loadFarChar, looseGun, makeAvatar, parseChar, randomChar, ready };

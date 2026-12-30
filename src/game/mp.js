@@ -139,8 +139,8 @@ const nadeNext = () => (nadeCount(nadeSel) > 0 ? nadeSel : NADE_KINDS.find(k => 
 // flight over the city; F cycles the three, the choice is remembered (the old two-view choice dpils.specfp migrates)
 try { const s = localStorage.getItem('dpils.specmode'); MP.specMode = s === '1' ? 1 : s === '2' ? 2 : localStorage.getItem('dpils.specfp') === '0' ? 1 : 0; } catch (e) {}
 bindInv({ useMed, switchWeapon,
-  gunBlocked: w => {
-    if (MP.loadout.includes(w) || MP.pack.includes(w)) return MP.issued['g' + w] ? '' : 'уже есть';
+  gunBlocked: (w, lent) => {   // lent: the gun on the ground was lent to the fallen, it cannot make the own lent one his
+    if (MP.loadout.includes(w) || MP.pack.includes(w)) return MP.issued['g' + w] && !lent ? '' : 'уже есть';
     return MP.pack.includes(null) ? '' : 'рюкзак полон';
   },
   // a gun from the backpack into a chosen equipped slot (the inventory's drag): the slot in hand is the same as taking it in hand
@@ -161,6 +161,7 @@ bindInv({ useMed, switchWeapon,
     MP.ws.send(gamePacket({ t: 'attach', w, kind })); kit(kind ? 'attach' : 'detach');
   },
   beep: kind => { if (kind !== 'med') kit(kind === 'pick' ? 'pick' : 'empty'); },   // a kit sounds once, on 'heal'
+  clank: (x, y, z) => { const s = spot(x, y, z); if (s.d < 35) try { nadeBounce(ac(), actx.master, 'ground', 0.55 * (1 - s.d / 35), s.d, s.pan); } catch (e) {} },   // the gun of a fallen meets the ground
 });
 // the mounted sights of every weapon onto the arms in hand (and back, when a weapon is swapped or a sight taken off)
 function syncVm() { if (vm) MP.attach.forEach((k, w) => vm.attach(w, k)); }
@@ -1089,7 +1090,7 @@ function die(byName, byId, why) {
   reportButtons();
   carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
-  MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); punchReset();
+  MP.dead = true; MP.lost = {}; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
   if (stormOn()) { el('mpDead').hidden = true; el('stormDead').hidden = false; }   // one life in the storm: the place comes with 'stormDead', no respawn — the dead watch the end
   else {
@@ -1608,9 +1609,18 @@ function onMsg(m) {
     case 'dspot': feed('Дрон-разведчик заметил вас: сюда летят дроны', 'dead'); tone(1500, 1500, 0.07, 0.2, 'square'); tone(1500, 1500, 0.07, 0.2, 'square', 0.14); break;
     case 'dboom': { droneGone(m.id); const K = DRONE_KINDS[m.k] || DRONE_KINDS[0]; blastFx({ ...m, id: 0, size: K.radius }, 1.15 * K.radius); if (m.by) feed((m.by === MP.id ? 'Вы сбили ' : (m.bn || 'Игрок') + ' сбил ') + K.name, m.by === MP.id ? 'mine' : 'sys'); break; }   // a drone went off: the warhead's blast by its kind, the plain one's a little bigger than a grenade's; id 0: the grenades have numbers of their own
     case 'item': itemBack(m); break;
-    case 'bag': addBag(m); if (m.own === MP.id && MP.dead) { const d = el('mpDeadBag'); d.textContent = 'Ваш рюкзак остался на месте гибели: ' + itemsLine(m.items, 5) + '. Его может забрать любой — успейте первым (' + span(m.left || 300000) + ')'; d.hidden = false; } break;   // the backpack of a fallen (server/game.mjs dropBag)
+    case 'bag': {   // the backpack of a fallen, or the gun out of his hands (server/game.mjs dropBag, dropGun)
+      const r = m.gun != null && remotes.get(m.own), c = r && r.fallT ? r.corpse : null;
+      if (c) c.bare = true;
+      addBag(m, c ? { x: c.x, y: c.y - 0.4, z: c.z, yaw: c.yaw } : m.gun != null && m.own === MP.id && MP.dead ? { x: P.x, y: P.y - 0.4, z: P.z, yaw: P.yaw } : null);
+      if (m.own === MP.id && MP.dead && !m.lent) {
+        for (const k in m.items) MP.lost[k] = (MP.lost[k] || 0) + m.items[k];
+        const d = el('mpDeadBag'); d.textContent = 'На месте гибели осталось: ' + itemsLine(MP.lost, 5) + '. Забрать может любой — успейте первым (' + span(m.left || 300000) + ')'; d.hidden = false;
+      }
+      break; }
     case 'bagEnd': bagEnd(m.id); break;
-    case 'bagTook': feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); kit('bag'); break;
+    case 'bagTook': if (m.gun != null) { feed(m.had ? itemName('g' + m.gun) + ' теперь ваш: вынесете живым — останется на складе' : '+ ' + itemName('g' + m.gun) + (m.own ? ' — ваше оружие' : ' — трофей (' + m.name + ')') + ' · в рюкзак' + (m.lent ? ' до конца боя' : ''), 'sys'); kit('pick'); break; }
+      feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); kit('bag'); break;
     case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации', petrol: 'за бензин' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + pickupName(m) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); kit('pick'); } break;
     case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
@@ -2093,7 +2103,7 @@ function mpTick(dt) {
     g.userData.round = r.fallT ? 30 : 2;   // how far the figure reaches (src/render/out-of-view.js); a body may fall from a roof
     if (r.fallT) {   // the killed fall by physics (ragdoll.js) and lie for three seconds
       const age = now - r.fallT; if (age > 3000) { r.fallT = 0; g.visible = false; g.rotation.order = 'XYZ'; g.rotation.set(0, 0, 0); r.buf.length = 0; continue; }
-      if (r.av) { const c = r.corpse; g.visible = true; g.scale.y = 1; g.rotation.set(0, c.yaw, 0); g.position.set(c.x, c.y - (c.h || 1.7), c.z); far(r, g.position); r.av.update(dt, { speed: 0, air: false, dead: true, fall: c.fall, vel: c.vel }); continue; }
+      if (r.av) { const c = r.corpse; g.visible = true; g.scale.y = 1; g.rotation.set(0, c.yaw, 0); g.position.set(c.x, c.y - (c.h || 1.7), c.z); far(r, g.position); r.av.update(dt, { speed: 0, air: false, dead: true, bare: c.bare, fall: c.fall, vel: c.vel }); continue; }
       const c = r.corpse, k = Math.min(1, age / 350); g.visible = true; g.scale.y = 1;   // the simple figure topples towards the blow, not always backwards
       g.position.set(c.x, c.y - (c.h || 1.7) + 0.18 * k, c.z);
       g.rotation.order = 'YXZ'; g.rotation.y = c.fall ? Math.atan2(c.fall.x, c.fall.z) : c.yaw + Math.PI; g.rotation.x = 1.5 * k * (2 - k); g.rotation.z = (c.fall ? c.fall.roll : 0) * k; continue;

@@ -91,7 +91,7 @@ try {
   a.h.close(); stash.setKit('na', { guns: [null, null], attach: [null, null], pack: ['med'] }); a = seat('a', -500);   // another kit put together
   assert.equal(a.p.meds, 1); assert.equal(a.p.x, 100);
 
-  a.p.hurtAt = t; a.h.close(); assert.equal(g.bags.size, 1, 'in the middle of a fight the things lie on the ground'); a = seat('a', -500);
+  a.p.hurtAt = t; a.h.close(); assert.equal([...g.bags.values()].filter(b => b.gun == null).length, 1, 'in the middle of a fight the things lie on the ground'); a = seat('a', -500);
   assert.deepEqual([a.p.kills, a.p.hp, a.p.x], [7, 30, 100]);
 
   a.h.close(); wait(BACK.bodyMs + 1); a = seat('a', -500);   // too long away: a new body, the old score

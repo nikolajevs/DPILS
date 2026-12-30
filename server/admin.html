@@ -1066,7 +1066,7 @@ async function loadOverview() {
     ['Аккаунты', c.accounts == null ? 'выкл' : c.accounts, ''], ['Профили лидеров', c.board == null ? 'выкл' : c.board, 'blue'],
     ['Команды', c.teams == null ? 'выкл' : c.teams, ''], ['Онлайн (соц.)', c.online == null ? '—' : c.online, 'blue'],
     ['Блокировки', c.bans == null ? 'выкл' : c.bans, 'red'], ['Закрытый чат', c.mutes == null ? 'выкл' : c.mutes, 'red'],
-    ['Склады', c.stash == null ? 'выкл' : c.stash, ''], ['Рюкзаки на поле', j.bags, 'blue'],
+    ['Склады', c.stash == null ? 'выкл' : c.stash, ''], ['Рюкзаки и стволы на поле', j.bags, 'blue'],
     ['Память', j.mem + ' МБ', ''], ['Соединений WS', j.clients, 'blue'],
   ];
   $('#stats').innerHTML = stats.map(([k, v, cl]) => '<div class="stat ' + cl + '"><div class="v num">' + esc(v) + '</div><div class="k">' + esc(k) + '</div></div>').join('');
@@ -1611,7 +1611,7 @@ async function loadDebug() {
     ['Предметы', w.items.active + ' активных / ' + w.items.total], ['Зоны', w.zones.length],
     ['Мишени груза', w.marks.length ? w.marks.map(m => m.name + ' (' + fmtLeft(m.left) + ')').join(', ') : 'нет'],
     ['Груз', w.cargo ? '#' + w.cargo.id + ' ' + w.cargo.state + ' · ' + w.cargo.x + ', ' + w.cargo.z + ' · ' + fmtLeft(w.cargo.left) : 'нет'],
-    ['Рюкзаки на поле', w.bags.length ? w.bags.length + ' · вещей ' + w.bags.reduce((a, x) => a + x.n, 0) : 'нет'],
+    ['Рюкзаки и стволы на поле', w.bags.length ? w.bags.length + ' · вещей ' + w.bags.reduce((a, x) => a + x.n, 0) : 'нет'],
     ['Боты по районам', w.hubs.length ? w.hubs.map(h => h.name + ' ' + h.n).join(' · ') : '—'],
   ]);
   $('#dbgBagsWrap').hidden = !w.bags.length;
