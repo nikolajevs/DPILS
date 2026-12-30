@@ -134,8 +134,8 @@ import { glassState } from './game/glass.js';
    shaders and lobby are given more than a second visit takes, when the browser has them compiled already (updated
    for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). 2026-12-22: with the
    ground, the routes and most of the shaders worked out beside the build the steps that grew shorter were scaled by what
-   they took before and after on one cloud machine (no video card there). Re-measure when a step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300, landmarks: 4500, fortress: 1700, trees: 3500, flora: 500, transit: 1500, split: 1200, probes: 2500, models: 1500, shaders: 4000, frame: 5000, lobby: 2000, ...(TOUCH && { pack: 2500 }) };
+   they took before and after on one cloud machine (no video card there); 2026-12-30: the panels of a fight went into the lobby's (1.6 s). Re-measure when a step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
+const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300, landmarks: 4500, fortress: 1700, trees: 3500, flora: 500, transit: 1500, split: 1200, probes: 2500, models: 1500, shaders: 4000, frame: 5000, lobby: 3600, ...(TOUCH && { pack: 2500 }) };
 /* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
    houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
