@@ -14,6 +14,7 @@
       new one beside its owner, a dry one may not. */
 import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carsMeet, carVel, driveStep, hitBody, hitBodyOnce, ladenMass, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
+import { placeWheels } from '../src/game/car-wheels.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -637,6 +638,42 @@ console.log('the suspension:');
   for (let i = 0; i < hz * 5 && !asleep; i++) asleep = settleParkedCar(parked, 1 / hz);
   ok(asleep && Math.abs(parked.y) < 0.005 && Math.abs(parked.roll) < 0.003 && parked.loads.every(f => f > 0),
     'an unoccupied car released above the road lands and settles at its ride height');
+}
+
+// The wheel hubs in the chassis frame, also for a spectator who gets no tumble flag.
+{
+  const c = car('car_uaz469'), S = CAR_SPEC[c.kind], r = S.wheelR, dt = 1 / 60;
+  const wheels = [0, 1, 2, 3].map(i => ({ position: { x: (i < 2 ? 1 : -1) * S.wb / 2, y: r, z: (i % 2 ? 1 : -1) * S.track / 2 }, rotation: {} }));
+  Object.assign(c, { parts: { wheels }, steer: 0.3, wheelSpin: [1, 2, 3, 4], wy: [0.1, 0, 0, -1] });
+  const draw = roll => { c.roll = roll; placeWheels(c, dt, 0, Math.cos(roll), Math.sin(roll)); };
+  const fixed = () => wheels.every(w => w.position.y === r);
+  draw(0);
+  ok(wheels[0].position.y === r + 0.1 && wheels[3].position.y === r - S.droop, 'a kerb lifts one hub, a wheel over a drop hangs at full travel');
+  draw(0.89);
+  ok(wheels.every(w => Math.abs(w.position.y - r) < 0.002), 'as a side drops over a ledge the wheels ease into the arches before the roll');
+  c.tumble = true; c.y = 1;
+  draw(0.1);
+  ok(fixed() && wheels[0].rotation.y === c.steer && wheels[3].rotation.z === -4, 'a tripped car keeps the rims turning at their hubs even near upright');
+  c.tumble = false; c.buf = [{}];
+  for (const roll of [Math.PI / 2 - 0.01, Math.PI / 2, Math.PI / 2 + 0.01, Math.PI]) {
+    draw(roll);
+    ok(fixed(), 'the ground cannot move the hubs of a remote car at ' + roll + ' radians');
+  }
+  c.viewRollSpeed = 5;
+  for (const sign of [-1, 1]) {
+    let steady = true;
+    for (let deg = 60; deg <= 540; deg += 5) {
+      draw(sign * deg * Math.PI / 180);
+      steady &&= fixed();
+    }
+    ok(steady, 'a remote car keeps all four hubs through consecutive rolls, direction ' + sign);
+  }
+  c.viewRollSpeed = 0.9; draw(0.1);
+  ok(fixed(), 'a car being put upright still holds the hubs clear of the road');
+  c.y = 0; c.viewRollSpeed = 0; draw(0);
+  ok(wheels[0].position.y > r && wheels[0].position.y < r + 0.1, 'wheel travel returns gradually on landing');
+  for (let i = 0; i < 12; i++) draw(0);
+  ok(wheels[0].position.y === r + 0.1 && wheels[3].position.y === r - S.droop, 'each wheel follows its own ground again');
 }
 
 /* ---------- the engine, the jumps, the kerbs and the rollover ---------- */
