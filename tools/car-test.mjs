@@ -640,6 +640,65 @@ console.log('the suspension:');
     'an unoccupied car released above the road lands and settles at its ride height');
 }
 
+// Slide along a pavement with DSC off. Compare speeds in street axes even as the car starts to turn.
+{
+  const s = CAR_SPEC.car_e60;
+  const drift = (vl, yaw, fps, height = 0.13, frontOnly = false) => {
+    const c = Object.assign(car('car_e60'), { v: 17, vl, yaw, gear: 2 });
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), side = (x, z) => Math.sign(vl) * (fz * x - fx * z);
+    const edge = s.track / 2 + 0.012;
+    const ground = (x, z) => side(x, z) > edge && (!frontOnly || fx * x + fz * z > 0) ? height : 0;
+    driveStep(c, { dsc: false, thr: 0.25 }, 1 / fps, { ground });
+    const [vx, vz] = carVel(c);
+    return { along: vx * fx + vz * fz, across: side(vx, vz), roll: Math.sign(vl) * c.rollRate, thud: c.kerb, turn: Math.abs(c.r), over: !!c.tumble };
+  };
+  for (const fps of [30, 60, 120, 144]) {
+    const pair = drift(8, 0.53, fps), mirror = drift(-8, -0.53, fps), shallow = drift(4, 0.53, fps);
+    ok(pair.across > 2.5 && pair.across < 5 && pair.along > 16.4 && pair.roll > 0.2 && !pair.over && pair.thud > 0.5,
+      `two sidewalls catch the kerb, roll the body and leave speed along the street at ${fps} Hz`, JSON.stringify(pair));
+    ok(Math.abs(pair.across - mirror.across) < 0.1 && Math.abs(pair.roll - mirror.roll) < 0.1 && Math.abs(pair.turn - mirror.turn) < 0.1,
+      `either side gives the same knock at ${fps} Hz`, JSON.stringify(mirror));
+    ok(shallow.across > 1 && shallow.across < 3 && shallow.along > 16.4 && shallow.thud > 0.25 && shallow.thud < pair.thud,
+      `the edge is still felt 13 degrees off parallel at ${fps} Hz`, JSON.stringify(shallow));
+  }
+  const one = drift(8, 0, 120, 0.13, true), both = drift(8, 0, 120), low = drift(8, 0, 120, 0.025);
+  ok(one.across > both.across + 1 && one.roll < both.roll, 'one tyre catches less of a slide than both on that side');
+  ok(!low.thud && low.across > 7.5, 'a lowered kerb leaves the slide alone');
+  ok(drift(21, 0.53, 30).over, 'a fast broadside slide still trips over a kerb crossed in one long substep');
+
+  const skim = Object.assign(car('car_e60'), { v: 18, yaw: 1.4, gear: 2 });
+  const edgeZ = Math.min(...wheelSpots(skim).map(p => p[1])) - 0.01;
+  const [vx, vz] = carVel(skim);
+  driveStep(skim, {}, 1 / 120, { ground: (x, z) => z < edgeZ ? 0.13 : 0 });
+  const [afterX, afterZ] = carVel(skim);
+  ok(skim.kerb > 0.3 && afterZ - vz > 0.5 && Math.abs(afterX - vx) < 0.2,
+    'with DSC on a tyre grazing the edge at ten degrees feels the kerb across the street');
+
+  // Saules iela: a narrow strip at ground level between the raised asphalt and the pavement.
+  const gutter = Object.assign(car('car_e60'), { v: 13, vl: 11, y: 0.021, gear: 2 });
+  const road = { ground: x => -x > s.track / 2 + 0.12 ? 0.13 : -x > s.track / 2 + 0.01 ? 0 : 0.021 };
+  driveStep(gutter, { dsc: false }, 1 / 120, road);
+  const light = gutter.loads[0] + gutter.loads[2] === 0;
+  driveStep(gutter, { dsc: false }, 1 / 120, road);
+  ok(light && gutter.kerb > 0.5 && gutter.vl < 7, 'a gutter briefly unloads both tyres without hiding the kerb');
+
+  // The wheel leaves the top first. Sound and camera follow the tyre taking load on the lower surface.
+  const fall = Object.assign(car('car_e60'), { v: 12, gear: 2 }), thuds = [];
+  for (let i = 0; i < 36; i++) {
+    driveStep(fall, {}, 1 / 60, { ground: (x, z) => z < -1.5 ? -0.13 : 0 });
+    if (fall.kerb) thuds.push([i, fall.loads[0], fall.loads[2]]);
+  }
+  ok(thuds.length === 2 && thuds[0][0] > 1 && thuds[0][1] > 0 && thuds[1][0] > thuds[0][0] + 8 && thuds[1][2] > 0 && !fall.strike,
+    'dropping off a kerb gives one thud per axle on contact, without a tyre strike', JSON.stringify(thuds));
+  const ramp = Object.assign(car('car_e60'), { v: 26, gear: 3 });
+  let thud = 0;
+  for (let i = 0; i < 30; i++) {
+    driveStep(ramp, {}, 1 / 60, { ground: (x, z) => Math.max(0, 0.13 - Math.abs(z + 4) * 0.35), bumps: true });
+    thud = Math.max(thud, ramp.kerb);
+  }
+  ok(!thud && !ramp.strike, 'a smooth ramp up and down and the road texture give no kerb thud');
+}
+
 // The wheel hubs in the chassis frame, also for a spectator who gets no tumble flag.
 {
   const c = car('car_uaz469'), S = CAR_SPEC[c.kind], r = S.wheelR, dt = 1 / 60;

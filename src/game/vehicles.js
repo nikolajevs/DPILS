@@ -238,6 +238,7 @@ function removeCar(id) {
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
+  c.kerbDrop = null;
   c.gas = c.rev = c.held = c.shaft = c.shaftV = c.boost = 0; c.stood = undefined; c.load = undefined; c.slam = c.strike = null; c.scrape = 0;   // the engine and its shafts at rest, nothing left of a knock
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
@@ -937,8 +938,8 @@ function carDrive(dt) {
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
-  if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
-  if (c.strike) wheelThud(1 + c.strike[1], now);
+  if (c.kerb) wheelThud(c.kerb, now, true);
+  else if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
   tellFuel(c, H.send, now); tellWear(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
@@ -950,7 +951,7 @@ function carDrive(dt) {
   CAR.jolt = [c.vy, c.pitchRate, c.rollRate];
   // and the surface: the setts' joints and the bumps off the road, as the speed grows
   const sp = Math.hypot(c.v, c.vl || 0), paved = pavedShare(c), rough = c.tumble ? 0 : (0.07 * (c.setts || 0) + 0.08 * (1 - paved)) * Math.min(1, sp / 14);
-  CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), rough);
+  CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), c.kerb * 0.38, rough);
   lookBack(c, yaw0, dt, now);
   if (knock > 3) crash(knock);
   seat(c);
@@ -1405,12 +1406,15 @@ poleFx.land = (p, blow) => {   // it struck the ground at `blow` m/s: the dust a
 // another driver struck a pole ('knock' of the server)
 function carKnock(m) { const p = knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0, m.e); if (p) poleClang(p.x, p.z, Math.min(25, 3 + Math.sqrt((m.e || 50) * 1.4)), false, m.v >= 0); }
 
-// a wheel over a patch or a sunken lid of the street (SURF.hole; k: how fast it throws the wheel, m/s): the dull thud of the tyre and the spring
-let thudAt = 0;
-function wheelThud(k, now) {
-  if (k < 0.35 || now - thudAt < 110) return;
+// Patches (k in m/s) must not mask a kerb (k in 0…1). Group tyres hitting together, keep the two axles distinct.
+let thudAt = 0, kerbAt = 0;
+function wheelThud(k, now, kerb = false) {
+  if (kerb ? k < 0.08 || now - kerbAt < 60 : k < 0.35 || now - thudAt < 110) return;
   const A = H.audio(); if (!A) return;
-  thudAt = now; playSound(A.ctx, A.out, 'car-thud', { vol: Math.min(0.16, 0.03 + k * 0.06) * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp: 320 + Math.min(500, k * 200) });
+  thudAt = now; if (kerb) kerbAt = now;
+  const vol = kerb ? 0.08 + 0.28 * k : Math.min(0.16, 0.03 + k * 0.06);
+  const lp = kerb ? 550 + k * 1000 : 320 + Math.min(500, k * 200);
+  playSound(A.ctx, A.out, 'car-thud', { vol: vol * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp });
 }
 // a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
