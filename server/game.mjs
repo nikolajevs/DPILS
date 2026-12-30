@@ -1320,7 +1320,8 @@ export function createGame(opts) {
   // the storm and the race are fought by units: a team of the players is one, everybody else is his own
   const unitOf = p => (p.clan ? 'c' + p.clan.id : 'p' + p.id);
   const units = list => new Set(list.map(unitOf)).size;
-  const joinUntil = () => Math.max(match.joinUntil, bootAt + MATCH.grace);   // a restart opens the door for a few minutes: the players it dropped come back
+  let access = opts.access || 'auto';
+  const joinUntil = () => access === 'closed' ? 0 : access === 'open' ? match.stormAt : Math.max(match.joinUntil, bootAt + MATCH.grace);   // a restart opens the door for a few minutes: the players it dropped come back
   function matchPublic() {
     if (!match) return null;
     const t = now(), ju = joinUntil();
@@ -1419,7 +1420,10 @@ export function createGame(opts) {
   }
   function tickMatch() {
     const t = now(), s = matchAt(t, MATCH.len, MATCH.off);
-    if (!match || s.n !== match.n) startMatch(s);
+    if (!match || s.n !== match.n) {
+      if (opts.match.joinShare != null) s.joinUntil = Math.min(s.stormAt, s.start + Math.round(s.len * opts.match.joinShare));
+      startMatch(s);
+    }
     if (!storm) {
       for (const w of MATCHC.warnMs) if (!match.warned.has(w) && t < match.stormAt && t >= match.stormAt - w && match.stormAt - w > match.start) {
         match.warned.add(w); all({ t: 'chat', text: '⚡ Шторм через ' + fmtMin(w) + ': последние ' + fmtMin(match.stormMs) + ' раунда — одна жизнь, зона сужается' }); broadcastMatch();
@@ -1449,10 +1453,10 @@ export function createGame(opts) {
     return false;
   };
   const brain = createBrain({ get slice() { return opts.sliceMs ?? (stormFight() ? 10 : 4); }, wepOf, players, now, world, carAt, carsBy, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
-  let botN = 0, botTarget = 0;   // population to fill with bots when there are fewer humans
+  let botN = 0, botTarget = 0, botLevel = opts.level;   // population to fill with bots when there are fewer humans
   function addBot(level) {
     if (players.size >= BOT_MAX) return null;
-    const p = newPlayer(); let nm = botName(botN++); while ([...players.values()].some(q => q.name === nm)) nm = botName(botN++); p.name = nm; p.char = botChar(); p.joined = true; p.joinedAt = now(); brain.make(level || opts.level, p); players.set(p.id, p);
+    const p = newPlayer(); let nm = botName(botN++); while ([...players.values()].some(q => q.name === nm)) nm = botName(botN++); p.name = nm; p.char = botChar(); p.joined = true; p.joinedAt = now(); brain.make(level || botLevel, p); players.set(p.id, p);
     botTarget = Math.max(botTarget, players.size);
     spawn(p);
     if (siegeFight()) { const c = siegeCounts(); p.siege = c.a <= c.d ? 'a' : 'd'; siegeTeleport(p); }   // a bot added mid-siege joins the smaller side at once
@@ -1580,6 +1584,7 @@ export function createGame(opts) {
           if (old && p.sid && old.sid === p.sid) old.leave();
           if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }
           const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
+          if (access === 'closed' && !match?.roster.has(mkey)) { send(p, { t: 'maintenance' }); conn.close(); return; }
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took
           const was = mkey && match.back.get(mkey), body = bodyBack(was, t0);   // he has played in this match: the score, and the body if it still stands (comeback.mjs)
           if (body === undefined) { match.out.add(mkey); send(p, { t: 'closed', out: 1, ...matchPublic() }); conn.close(); return; }
@@ -1599,7 +1604,7 @@ export function createGame(opts) {
           if (body) { p.streak = body.streak; if (body.siege) { p.siege = body.siege.side; p.siegeBack = body.siege.back; } if (holy && body.holy === holy.id) p.holyIn = holy.id; }
           if (!body || !wearBack(p, body.carry)) { newKit(p); if (stash && p.acct) wearKit(p, stash.take(p.acct)); if (body) body.carry = null; }
           if (stash && p.acct) p.car = stash.car(p.acct); else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, back: was ? (body ? 2 : 1) : undefined, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), loot: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, back: was ? (body ? 2 : 1) : undefined, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, tuning: opts.settings?.rules, day: dayNow() || undefined, board: board(), loot: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           p.table = p.wire;   // he has the table now: what changed since the last one the others got is laid over it (sendBoard below)
           const mate = body ? null : besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (body) spawn(p, body.x, body.z, body.yaw, true, body);
@@ -1824,7 +1829,7 @@ export function createGame(opts) {
       }
     }
     for (const p of players.values()) {
-      if (p.bot && p.alive && p.hp < 45 && p.meds > 0) useMed(p, t);   // a bot heals itself when hurt and having a kit
+      if (p.bot && p.alive && p.hp < 0.45 * R.hp && p.meds > 0) useMed(p, t);   // a bot heals itself when hurt and having a kit
       settleReload(p, t);
     }
   }
@@ -2396,6 +2401,17 @@ export function createGame(opts) {
       return { enabled: !!opts.dac, storage: history?.status() || 'memory', rows };
     },
     get botTarget() { return botTarget; },
+    configureBots(c) {
+      botLevel = c.level; brain.tune(c);
+      for (const p of players.values()) if (p.bot) p.bot.level = botLevel;
+      return setBotTarget(c.target);
+    },
+    configureAccess(value) {
+      if (access === value) return;
+      access = value;
+      if (match) { match.closedSaid = now() >= joinUntil(); broadcastMatch(); }
+    },
+    sendRules() { all({ t: 'tuning', tuning: opts.settings.rules }); },
     attach, addBot, removeBot, setBotTarget, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get bags() { return bags; },   // the dropped backpacks: the tests walk over them
@@ -2449,7 +2465,7 @@ export function createGame(opts) {
     get match() { return match; },   // the schedule of the match, its roster and the fallen of its storm
     get storm() { return storm; },   // the storm's state: the tests read the circle and the phase
     stop() { for (const t of timers) { clearInterval(t); clearTimeout(t); } timers.length = 0; },
-    health() { return { ok: true, mode: MODE, id: opts.id || 1, name: NAME, players: humans().length, bots: players.size - humans().length, max: MAX, win: WIN === Infinity ? null : WIN, round: roundOver ? 'end' : 'play', arena: fieldArena() ? fieldArena().name : null, holy: holy ? { left: Math.max(0, holy.until - now()), held: holy.points.filter(pt => pt.owner).length, hold: holy.holdSide ? Math.max(0, holy.holdStart + HOLY.holdMs - now()) : 0 } : undefined, siege: siege ? { phase: siege.phase, left: Math.max(0, siege.until - now()), counts: siegeCounts(), prog: +siege.prog.toFixed(3) } : undefined, drones: raid.raid ? { phase: raid.raid.phase, air: raid.drones.size } : undefined, leaderboard: !!lb, day: dayNow(), match: matchPublic() || undefined, storm: storm ? { phase: storm.phase, pi: storm.pi, stages: storm.plan.length, kind: storm.kind, left: Math.max(0, storm.t1 - now()), alive: stormAlive().length, total: players.size } : undefined }; },
+    health() { return { ok: true, mode: MODE, id: opts.id || 1, name: NAME, closed: access === 'closed', players: humans().length, bots: players.size - humans().length, max: MAX, win: WIN === Infinity ? null : WIN, round: roundOver ? 'end' : 'play', arena: fieldArena() ? fieldArena().name : null, holy: holy ? { left: Math.max(0, holy.until - now()), held: holy.points.filter(pt => pt.owner).length, hold: holy.holdSide ? Math.max(0, holy.holdStart + HOLY.holdMs - now()) : 0 } : undefined, siege: siege ? { phase: siege.phase, left: Math.max(0, siege.until - now()), counts: siegeCounts(), prog: +siege.prog.toFixed(3) } : undefined, drones: raid.raid ? { phase: raid.raid.phase, air: raid.drones.size } : undefined, leaderboard: !!lb, day: dayNow(), match: matchPublic() || undefined, storm: storm ? { phase: storm.phase, pi: storm.pi, stages: storm.plan.length, kind: storm.kind, left: Math.max(0, storm.t1 - now()), alive: stormAlive().length, total: players.size } : undefined }; },
   };
 }
 export { LEVELS };

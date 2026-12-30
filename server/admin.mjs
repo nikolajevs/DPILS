@@ -46,7 +46,8 @@ import util from 'node:util';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
-import { AMMO_NAME, CARGO, CARS, DRONES, ECON, HOLY, SIEGE, STASH_KEYS, ammoOf, armOf, armOfKey, isCarKey, isSightKey } from './combat.mjs';
+import { CARGO, CARS, DRONES, ECON, HOLY, SIEGE } from './combat.mjs';
+import { catalog } from './settings.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
 import { addressOf } from './ac-network.mjs';
 
@@ -54,13 +55,8 @@ const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
 const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOTS_MIN', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STASH', 'STATIC', 'NODE_ENV'];
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
-// the catalog of the stash for the «Склад» window: every key the stash holds, by group, with its name, price and cap
-const KIND_NAME = { sight: 'Коллиматор 510C', mro: 'Коллиматор MRO', optic: 'Оптика 8×', med: 'Аптечка', nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм' };
-const GROUP_OF = k => (isCarKey(k) ? 'cars' : armOfKey(k) >= 0 ? 'guns' : ammoOf(k) >= 0 ? 'ammo' : isSightKey(k) ? 'sights' : 'supplies');
-const nameOfKey = k => (isCarKey(k) ? CARS.find(c => c.key === k).name : armOfKey(k) >= 0 ? armOf(armOfKey(k)).name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KIND_NAME[k] || k);
-const CATALOG = STASH_KEYS.map(k => ({ key: k, group: GROUP_OF(k), name: nameOfKey(k), price: ECON.price[k] || 0, max: isCarKey(k) ? 1 : ECON.itemMax }));
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, settings = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
@@ -170,7 +166,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   // the doors: 'METHOD /name' → handler(body, query); a plain object is a 200, { code, error } is the refusal
   const api = {
     'GET /overview': () => {
-      const mem = process.memoryUsage();
+      const mem = process.memoryUsage(), active = settings?.get('server', srvNo(game)), bots = settings?.get('bots', srvNo(game));
       return {
         server: game.health(), botTarget: game.botTarget, bags: game.bags.size, servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
         mem: Math.round(mem.rss / 1048576), heap: Math.round(mem.heapUsed / 1048576), clients: clients(),
@@ -178,7 +174,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
         counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null, stash: stash ? stash.count() : null },
         files: files.map(f => { try { const st = fs.statSync(f.path); return { name: f.name, size: st.size, mtime: st.mtimeMs }; } catch (e) { return { name: f.name, size: 0, mtime: 0 }; } }),
-        env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: process.env.ARENA || '', bots: String(botsN), level: process.env.BOT_LEVEL || 'normal', match: process.env.MATCH === 'off' ? 'off' : 'on', day: process.env.DAY_MIN || '120', servers: games.length, step: String(stepMin) },
+        env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: game.arena?.name || '', bots: String(bots?.target ?? botsN), level: bots?.level || 'normal', match: active?.mode === 'score' ? 'off' : 'on', day: String(active?.minutes ?? 120), servers: games.length, step: String(stepMin), offset: active?.offset, win: active?.win },
       };
     },
     // the fight of the chosen server, or (?all=1) the people of every server at once — the bots stay on their own servers
@@ -243,9 +239,14 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       for (const g of games) g.tell(e.name, '🔈 Администратор снова открыл вам чат');
       mod.save(); return { ok: true };
     },
+    'GET /settings': (m, q) => settings ? settings.view(q.get('kind'), srvNo(game)) : { code: 501, error: 'off' },
+    'POST /settings': m => {
+      if (!Number.isInteger(m.revision)) return { code: 400, error: 'bad-cfg' };
+      return changeSettings(m.kind, m);
+    },
     'POST /bots': m => {
-      const n = Math.max(0, Math.min(64, Math.round(+m.n || 0)));
-      return { bots: game.setBotTarget(n) };
+      const r = changeSettings('bots', { patch: { target: m.n } });
+      return r.code ? r : { bots: game.health().bots };
     },
     'POST /cargo': () => game.cargo ? { code: 409, error: 'active' } : (game.cargoDrop(), { ok: true }),
     // the restart: the books are saved, the fight hears the warning, the process goes — pm2/systemd raises it again
@@ -254,7 +255,10 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       restarting = true;
       saveAll();
       for (const g of games) g.say('🛡 Админ: сервер перезагружается — зайдите снова через несколько секунд');
-      setTimeout(() => process.exit(0), 1500);   // the answer and the chat line reach the clients first
+      setTimeout(() => {
+        for (const g of games) g.bankAll();
+        stash?.save(); saveAll(); process.exit(0);
+      }, 1500);   // the answer and the chat line reach the clients first
       return { ok: true, inMs: 1500 };
     },
     // the events: the settings and the auto-run flag (events.mjs), the live state from the game
@@ -318,7 +322,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       if (!accounts || !stash) return { code: 501, error: 'off' };
       const name = accounts.find(q.get('name') || ''); if (!name) return { code: 404, error: 'no-user' };
       const fight = humans().filter(p => p.acct && p.acct.toLowerCase() === name.toLowerCase()).map(p => ({ id: p.id, srv: srvNo(games.find(g => g.players.get(p.id) === p)), alive: p.alive }));
-      return { ...stash.view(name), fight, where: social ? social.whereOf(name) : null, catalog: CATALOG, sell: ECON.sell };
+      return { ...stash.view(name), fight, where: social ? social.whereOf(name) : null, catalog: catalog(), sell: ECON.sell };
     },
     // a thing of the stash: {name, key, add} gives (or takes, below zero), {name, key, set} sets the count (0…999, a car 0…1)
     'POST /accounts/items': m => {
@@ -431,6 +435,15 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     },
   };
 
+  function changeSettings(kind, m) {
+    if (!settings) return { code: 501, error: 'off' };
+    const r = settings.update(kind, srvNo(game), m);
+    if (r.code) return r;
+    if (kind === 'bots') game.configureBots(r.active);
+    if (kind === 'server') game.configureAccess(r.active.access);
+    if (kind === 'balance') for (const g of games) g.sendRules();
+    return r;
+  }
   // the events: a patch of settings and/or the auto-run flag; the store clamps the values and keeps them between restarts
   function evSet(kind, m) {
     if (!events) return { code: 501, error: 'off' };
@@ -480,6 +493,9 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     if (!p.startsWith('/admin/api/')) { reply(res, 404, { ok: false, error: 'bad-request' }); return true; }
     if (!sessionOf(req)) { reply(res, 401, { ok: false, error: 'no-session' }); return true; }
     const name = p.slice('/admin/api/'.length), h0 = api[req.method + ' /' + name];
+    if ((name === 'settings' || name === 'bots') && url.searchParams.has('srv') && !games[Number(url.searchParams.get('srv')) - 1]) {
+      reply(res, 400, { ok: false, error: 'bad-cfg' }); return true;
+    }
     const srv = pick(url.searchParams), h = h0 && ((m, q) => { game = srv; return h0(m, q); });   // the handlers read the chosen server as `game`
     if (!h0) { reply(res, 404, { ok: false, error: 'bad-request' }); return true; }
     const ip = addressOf(req);

@@ -35,13 +35,14 @@ import { loadWorld } from './world.mjs';
 import { ARENAS } from './arenas.mjs';
 import { addressOf, budget } from './ac-network.mjs';
 import { createGame } from './game.mjs';
-import { BOT_HUBS } from './combat.mjs';
+import { BOT_HUBS, ECON } from './combat.mjs';
 import { cityPlaces } from './city-cars.mjs';
 import { createBoard } from './leaderboard.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createTeams } from './teams.mjs';
 import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
+import { createSettings } from './settings.mjs';
 import { createEvents } from './events.mjs';
 import { createModeration } from './moderation.mjs';
 import { createHistory } from './ac-history.mjs';
@@ -83,29 +84,38 @@ const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slic
 // environment, and the floor brings it up without touching it), up to 64, including humans. BOTS=0 — none. A VPS too weak for 4 × 64: BOTS_MIN=32 and a restart
 const BOTS_MIN = Math.max(0, Math.min(64, Math.round(+(process.env.BOTS_MIN ?? 64)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
 const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(64, Math.round(+BOTS_ENV) || 0));
+const SETTINGS_FILE = process.env.SETTINGS || path.join(ACC ? path.dirname(ACC_FILE) : DATA, 'settings.json');
+const settings = createSettings({ file: SETTINGS_FILE, servers: Array.from({ length: N_SERVERS }, (_, i) => ({
+  target: BOTS_N, level: process.env.BOT_LEVEL, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME,
+  arena: process.env.ARENA, cars: process.env.CITY_CARS !== 'off', day: process.env.DAY_MIN !== '0', match: process.env.MATCH !== 'off',
+  minutes: DAY_LEN / 60000, offset: ((i * STEP_MS) % DAY_LEN) / 60000, win: +process.env.WIN_SCORE || 20,
+})) });
 const sessions = new Map();
 const history = ACC && process.env.DAC !== 'off'
   ? createHistory(process.env.DAC_HISTORY === 'off' ? null : process.env.DAC_HISTORY || path.join(path.dirname(ACC_FILE), 'dac-history.json')) : null;
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
-  const off = (i * STEP_MS) % DAY_LEN;
-  const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, city: process.env.CITY_CARS === 'off' ? null : cityPlaces(), level: process.env.BOT_LEVEL || 'normal',
-    day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
-  g.setBotTarget(BOTS_N);
+  const id = i + 1, s = settings.get('server', id), bots = settings.get('bots', id);
+  const clock = { len: s.minutes * 60000, offset: s.offset * 60000 };
+  const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD,
+    settings, win: s.win, name: s.name, access: s.access, maxPlayers: s.maxPlayers, arena: ARENAS[s.arena] || null, hubs: BOT_HUBS, city: s.cars === 'on' ? cityPlaces() : null, level: bots.level,
+    day: s.day === 'on' ? clock : null, match: s.mode === 'storm' ? { ...clock, graceMs: s.grace * 60000, joinShare: s.join / 100 } : null,
+    events: EVENTS, mod: MOD, stash: STASH, onChat });
+  g.configureBots(bots);
   return g;
 });
 const game = games[0];
 for (const g of games) g.siegeReady();   // the ways to the altar of the siege are found now (~0.4 s), not when the first siege starts among the players
 // the door of a server: / and /play/1 — the first, /play/<n> — the n-th; anything else is no game
 const gameAt = where => { if (where === '/') return game; const m = /^\/play\/(\d)$/.exec(where); return m ? games[+m[1] - 1] || null : null; };
-const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, max: h.max, day: h.day, match: h.match, storm: h.storm && { phase: h.storm.phase, alive: h.storm.alive } }; }) });
+const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, max: h.max, closed: h.closed, win: h.win, day: h.day, match: h.match, storm: h.storm && { phase: h.storm.phase, alive: h.storm.alive } }; }) });
 
 // the live side of the teams (social.mjs): a team changed — the fight takes the new tags and allies at once
 const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: onChat, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
-const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
+const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, settings, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
   sockets: () => [...wss.clients].map(c => ({ ip: c.ip || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
-  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }] });
+  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }, { name: 'settings.json', path: SETTINGS_FILE }] });
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
 
 /* the page itself (STATIC=dist): files of the folder, / is index.html; the bundle in assets/ has hashes in its names
@@ -213,9 +223,10 @@ function stashRoute(req, res) {
     let m; try { m = JSON.parse(body || '{}'); } catch (e) { authReply(res, 400, { ok: false, error: 'bad-request' }); return; }
     const who = ACC.byKey(m && m.key);
     if (!who) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
-    const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : (op === 'buy' || op === 'sell') ? STASH.trade(who.name, op, m.item, m.n, m.order) : op === 'get' ? { ok: true } : { error: 'bad-request' };
-    if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...STASH.view(who.name) }); return; }
-    authReply(res, 200, { ok: true, ...STASH.view(who.name), cost: r.cost, gain: r.gain, repeated: r.repeated });
+    const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : (op === 'buy' || op === 'sell') ? STASH.trade(who.name, op, m.item, m.n, m.order, m.unitPrice) : op === 'get' ? { ok: true } : { error: 'bad-request' };
+    const view = { ...STASH.view(who.name), price: ECON.price, sell: ECON.sell, tuning: settings.rules };
+    if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...view }); return; }
+    authReply(res, 200, { ok: true, ...view, cost: r.cost, gain: r.gain, repeated: r.repeated });
   });
 }
 
@@ -271,7 +282,7 @@ wss.on('connection', (ws, req) => {
 setInterval(() => { for (const c of wss.clients) { if (!c.h.joined && Date.now() - c.since > 15000) { c.terminate(); continue; } if (!c.live) { c.terminate(); continue; } c.live = false; c.ping(); } }, 15000);
 let probes = 0;
 setInterval(() => { for (const c of wss.clients) if (c.h?.joined && c.where !== '/social' && !c.probe && c.readyState === 1) { c.probe = { id: String(++probes), at: performance.now() }; c.ping(c.probe.id); } }, 2000);
-server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (BOTS_N ? ', bots ' + BOTS_N + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
+server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + games.map(g => g.health().name + ' (' + g.botTarget + ')').join(', ')));
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
 {   // the table, the accounts, the teams and the moderation are saved every 20 s and when the server is stopped
