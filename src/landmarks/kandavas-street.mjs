@@ -1,29 +1,18 @@
+import { axis, cutAt, pieces } from './street-plan.mjs';
+
 /* ---- Kandavas iela, the street itself: the plan ----
    Where everything of the street lies between its houses (src/landmarks/kandavas-data.mjs): the two carriageways of the boulevard with
    the grass and the paved strip between them, the parking by the furniture shops, the single carriageways past both roundabouts,
    the walks, the trees, the lamps, the markings. Read off the orthophoto of LGIA (0.25 m a pixel) and Mapillary pictures of
    2019–2025; the tools are described in docs/city-places.md, "Kandavas iela". Numbers only: no drawing and no imports from the
-   city, so that the streets (src/world/streets.js), the trees (src/world/trees.js), the server and the tests read the same.
+   city but its helpers (street-plan.mjs), so that the streets (src/world/streets.js), the trees (src/world/trees.js), the server and
+   the tests read the same.
 
    A place on the street is (s, d) on one of four axes: s metres along it, d metres off it, + to the right.
    - W: the boulevard from the roundabout of Vienības iela to Cietokšņa iela, eastwards;
    - E: the boulevard from Cietokšņa iela to the roundabout of Viestura iela, eastwards;
    - R: from that roundabout to Stacijas iela, eastwards;
    - V: from the roundabout of Vienības iela to Muzeja iela, westwards. */
-function axis(P) {
-  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  const mid = s => { let k = 0; while (k < P.length - 2 && s > S[k + 1]) k++; const a = P[k], b = P[k + 1], L = S[k + 1] - S[k], ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, t = s - S[k]; return [a[0] + ux * t, a[1] + uz * t, ux, uz]; };
-  const at = (s, d) => { const m = mid(s); return [m[0] - m[3] * d, m[1] + m[2] * d]; };
-  const along = (x, z) => {   // (x, z) → [s, d]
-    let best = null;
-    for (let k = 0; k + 1 < P.length; k++) {
-      const a = P[k], b = P[k + 1], L = S[k + 1] - S[k], ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, t = (x - a[0]) * ux + (z - a[1]) * uz, d = (z - a[1]) * ux - (x - a[0]) * uz, e = Math.abs(d) + Math.max(0, k ? -t : 0, k + 2 < P.length ? t - L : 0);
-      if (!best || e < best[0]) best = [e, S[k] + t, d];
-    }
-    return [best[1], best[2]];
-  };
-  return { mid, at, along, length: S[S.length - 1] };
-}
 const W = axis([[-1700, 1035], [-1480, 908]]), E = axis([[-1490, 912], [-1260, 780]]), R = axis([[-1262, 790], [-1116.56, 702.93], [-975, 592.8]]), V = axis([[-1735, 1043.8], [-1925, 1156.5]]);
 
 /* What a street with a plan asks for (src/world/streets.js, src/world/street-tags.js: plan for a carriageway of a pair, road for a
@@ -31,17 +20,6 @@ const W = axis([[-1700, 1035], [-1480, 908]]), E = axis([[-1490, 912], [-1260, 7
    other end]; the look: ASPH asphalt, else the pattern of its pavers (LAY of src/core/paving.js) */
 const ASPH = -1, BRICK = 1, SLAB = 3, SETT = 6, FLAT = 8, FIELD = 9;
 const HALF = 3.6, CORNER = 1.2;   // half a carriageway of the boulevard; the grass between has square ends, their corners rounded
-const pieces = (p, along) => { const Q = []; for (let i = 0; i < p.length; i += 2) Q.push([p[i], p[i + 1], ...along(p[i], p[i + 1])]); return Q; };
-// the points of a line p (flat x, z pairs) with more of them at the places s of want, none nearer than gap to one that is there: a piece of a few millimetres has no direction
-function cutAt(p, along, want, gap) {
-  const out = [p[0], p[1]];
-  for (let i = 2; i < p.length; i += 2) {
-    const a = along(p[i - 2], p[i - 1])[0], b = along(p[i], p[i + 1])[0], g = gap / (Math.abs(b - a) || 1), T = want.map(s => (s - a) / (b - a)).filter(t => t > g && t < 1 - g).sort((u, v) => u - v).filter((t, k, all) => !k || t - all[k - 1] > g);
-    for (const t of T) out.push(p[i - 2] + (p[i] - p[i - 2]) * t, p[i - 1] + (p[i + 1] - p[i - 1]) * t);
-    out.push(p[i], p[i + 1]);
-  }
-  return out;
-}
 /* the slabs of the walks on the sides given along a line p: [{ p, A, B, look }], a piece of the line and how far off it, to its own
    right, the slab begins and ends; kerb(side, s, d) how far the kerb is from the line, which lies d off the axis */
 function slabsOf(X, walks, sides, p, kerb) {
