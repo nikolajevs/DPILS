@@ -161,7 +161,7 @@ function airMaterials(depth, proj, pass) {
     uniforms: { tDepth: { value: null }, uProj: { value: proj }, uPx: { value: new THREE.Vector2() }, uAir: { value: AIR }, tLamp: U.tLamp, uLampSec: U.uLampSec, uLampOn: U.uLampOn, uLampGrid: U.uLampGrid, tShAtlas: U.tShAtlas, uShFade: U.uShFade, uShCam: U.uShCam }
   });
   mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; airScene.add(mesh);
-  beams = pass(beamFrag(depth), { tDepth: { value: null }, uProj: { value: proj }, uAir: mat.uniforms.uAir, uEyeWay: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() },
+  beams = pass(beamFrag(depth), { tDepth: { value: null }, uProj: { value: proj }, uAir: { value: 0 }, uEyeWay: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() },
     uLampCars: U.uLampCars, uLampCarCount: U.uLampCarCount, uLampCarWalls: U.uLampCarWalls, uLampTorch: U.uLampTorch, uLampTorchCount: U.uLampTorchCount, uLampTorchWalls: U.uLampTorchWalls });
   blur = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
   return [beams, blur];
@@ -181,12 +181,14 @@ function choose() {
   for (const [d, j] of near) { const k = Math.min(1, (end - d) / (0.3 * end)); if (count >= MOST || k <= 0) break; a.setXY(count++, j, k * k * (3 - 2 * k)); }
   if (count) { a.clearUpdateRanges(); a.addUpdateRange(0, 2 * count); a.needsUpdate = true; }
 }
+const airOff = () => { U.air.value = 0; return false; };   // no light in the air; the glow is turned off in the settings
 /* depth: of the picture; to, spare: two targets of a quarter; draw(mat, target): a full-screen pass. → whether there is any light */
 function airPass(depth, to, spare, draw, density) {
   if (!ON) return false;
-  choose(); U.air.value = count ? 1 : 0; if (!count && !(U.uLampCarCount.value + U.uLampTorchCount.value)) return false;
-  mat.uniforms.uAir.value = AIR * density;
-  const b = beams.uniforms; b.tDepth.value = depth; b.uEyeWay.value.setFromMatrix4(camera.matrixWorld); b.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+  const dark = THREE.MathUtils.smoothstep(U.night.value, 0.25, 0.6);   // by day a beam is not seen in the air
+  choose(); if (!count && !(dark > 0 && U.uLampCarCount.value + U.uLampTorchCount.value)) return airOff();
+  U.air.value = 1; mat.uniforms.uAir.value = AIR * density;
+  const b = beams.uniforms; b.uAir.value = AIR * density * dark; b.tDepth.value = depth; b.uEyeWay.value.setFromMatrix4(camera.matrixWorld); b.uEye.value.setFromMatrixPosition(camera.matrixWorld);
   draw(beams, to);
   if (count) {
     const auto = renderer.autoClear; geo.instanceCount = count; mat.uniforms.tDepth.value = depth; mat.uniforms.uPx.value.set(1 / to.width, 1 / to.height);
@@ -198,7 +200,6 @@ function airPass(depth, to, spare, draw, density) {
   u.tSrc.value = spare.texture; u.uDir.value.set(0, 1 / to.height); draw(blur, to);
   return true;
 }
-const airOff = () => { U.air.value = 0; return false; };   // the glow is turned off in the settings
 const airCompile = target => { if (!ON) return; renderer.setRenderTarget(target); renderer.compile(airScene, eye); renderer.setRenderTarget(null); };
 
 export { AIR_GLSL, ON as AIR_ON, airCompile, airMaterials, airOff, airPass };
