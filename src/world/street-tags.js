@@ -1,4 +1,5 @@
 import { IMANTAS_PLAN } from '../landmarks/imantas-street.mjs';
+import { CT_A, CT_B } from '../landmarks/cietoksna-street.mjs';
 import { KA_EAST, KA_POND, KA_RAIL, KA_WEST } from '../landmarks/kandavas-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
@@ -238,6 +239,28 @@ const TAGS = [
   [970688000, -1849.3, 1111.7, -1912.2, 1149.3, { hw: 3.2, noWalk: true, noCentre: true, road: KA_POND }],
   [233109383, -1912.2, 1149.3, -1937.2, 1372, { hw: 3, walkSide: 1, kerb: true, walk: { verge: 0, hw: 1.1 }, lamps: 1 }],
   [970688006, -1937.2, 1372, -1906.4, 1423.4, { hw: 3, noWalk: true, kerb: true, lamps: -1 }],
+  /* Cietokšņa iela (Mapillary 2020–2025, the orthophoto of LGIA; OSM API, December 2026): from 18. novembra iela to Sporta iela and from
+     there to the bridge and on to the roundabout of Daugavas iela single carriageways (road) whose either kerb goes its own way, after a
+     plan (src/landmarks/cietoksna-street.mjs); where the two directions part round an island they are laid as any pair. On the bridge
+     and on the slip lanes of Kraujas iela a kerb and no walk */
+  [370856603, -1142.9, 1459.8, -960.6, 1763.6, { hw: 4.4, noWalk: true, noCentre: true, road: CT_A }],
+  [1101316765, -1144, 1457.9, -1142.9, 1459.8, { hw: 3.6, noWalk: true, noCentre: true, road: CT_A }],
+  [1101316769, -1192.2, 1377, -1144, 1457.9, { hw: 3.6, noWalk: true, noCentre: true, road: CT_A }],
+  [1452735342, -1195.4, 1371.5, -1192.2, 1377, { hw: 3.9, noWalk: true, noCentre: true, road: CT_A }],
+  [974761919, -1304.4, 1190, -1195.4, 1371.5, { hw: 4, noWalk: true, noCentre: true, road: CT_A }],
+  [1101316768, -1309.3, 1183.6, -1304.4, 1190, { hw: 4.2, noWalk: true, noCentre: true, road: CT_A }],
+  [974761918, -1320, 1168, -1309.3, 1183.6, { hw: 5, noWalk: true, noCentre: true, road: CT_A }],
+  [704149464, -1480.4, 903.1, -1320, 1168, { hw: 4.2, noWalk: true, noCentre: true, road: CT_A }],
+  [704149463, -1636.7, 604.7, -1480.4, 903.1, { hw: 3.6, noWalk: true, noCentre: true, road: CT_A }],
+  [370852163, -1749.9, 555.3, -1671.5, 589.1, { hw: 5.5, noWalk: true, noCentre: true, road: CT_B }],
+  [1456515906, -1770.3, 545.9, -1749.9, 555.3, { hw: 5.5, noWalk: true, noCentre: true, road: CT_B }],
+  [1009348670, -1953.3, 471.6, -1884.4, 493.8, { hw: 5.5, noWalk: true, noCentre: true, road: CT_B }],
+  [370852161, -1966.6, 470.3, -1953.3, 471.6, { hw: 3.9, noWalk: true, kerb: true }],
+  [370852185, -2197.7, 453.8, -1966.6, 470.3, { hw: 4.6, noWalk: true, noCentre: true, road: CT_B }],
+  [625713765, -2209.2, 453.1, -2197.7, 453.8, { hw: 3.5, noWalk: true, noCentre: true, road: CT_B }],
+  [625713766, -2256.5, 441.5, -2209.2, 453.1, { hw: 5.5, noWalk: true, noCentre: true, road: CT_B }],
+  [370852174, -2098.1, 437.2, -2151.5, 455.3, { hw: 2.8, noWalk: true, kerb: true, noCentre: true }],
+  [370852177, -2055.1, 461.2, -2087.8, 437.3, { hw: 2.8, noWalk: true, kerb: true, noCentre: true }],
   /* Lāčplēša iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Teātra iela to Mihoelsa iela the old
      setts (sett) lie between strips of round cobbles at the kerbs (strip), before and behind it is asphalt. The walks go from the kerb
      to the walls (walls: src/landmarks/lacplesa-street.mjs), of pavers in courses (lay) but for a side of asphalt (asph: 1 the

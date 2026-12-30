@@ -12,6 +12,7 @@ import { GB, box, lathe } from '../core/geometry.js';
 import { hb } from '../core/util.js';
 import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
+import { STOPS as STOPS_CIE } from '../landmarks/cietoksna-street.mjs';
 import { SHELTERS } from '../petera/square-plan.mjs';
 
 /* ---------- the stops of the city's public transport ----------
@@ -150,7 +151,7 @@ function buildStops(ctx) {
     const rx = -tz, rz = tx, tram = pat.kind === 0, sign = tram ? SIGNT : SIGNB, name = st[0];
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
     // which shelter: every tram stop and two bus stops in five the new one
-    const own = Math.hypot(sx - SHELTERS.stop[0], sz - SHELTERS.stop[1]) < 5 ? SHELTERS.at : null, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
+    const own = [SHELTERS, ...STOPS_CIE].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5)?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
     // off a house or another carriageway: along the kerb (its ends and its back clear of the houses)
     const free = (x, z) => !inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !inBuilding(x + tx * (half + 0.2) + rx * 0.7, z + tz * (half + 0.2) + rz * 0.7) && !inBuilding(x - tx * (half + 0.2) + rx * 0.7, z - tz * (half + 0.2) + rz * 0.7) && !onCarriage(x, z);
     let ok = !!own; if (own) [cx, cz] = own[0]; else for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
@@ -173,7 +174,7 @@ function buildStops(ctx) {
     const B = (u, v, ux, uz, ha, hb2, y0, y1, col, top) => { const [x, z] = at(u, v); box(b, x, z, ux, uz, ha, hb2, y0, y1, col, top); };
     const G = (u, v, ux, uz, ha, hb2, y0, y1, col) => { const [x, z] = at(u, v); box(gl, x, z, ux, uz, ha, hb2, y0, y1, col); };
     const nc = AT.cell.get(name);
-    for (const p of own || [[cx, cz]]) { [cx, cz] = p; lift = walkH(cx, cz);   // at the square by the church of St Peter two of them
+    for (const p of own || [[cx, cz]]) { [cx, cz] = p; lift = walkH(cx, cz);   // at the squares by the church of St Peter and on Cietokšņa iela two and three of them
       if (kind === 0) {
         // the frame: four posts along the back, two at the front ends; the roof a thin slab with a deep fascia
         for (const u of [-2.05, -0.7, 0.7, 2.05]) B(u, 0.7, tx, tz, 0.04, 0.04, 0, 2.34, ANTH);

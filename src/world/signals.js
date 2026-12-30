@@ -73,7 +73,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   // the lines of the streets near (cx, cz): each with its point nearest the junction
   function approaches(cx, cz, nodes) {
     const lines = new Map();
-    ZR.near(cx, cz, 30, (id, d, px, pz) => { const k = id * 6, li = s[k + 4], o = sorted[li]; if (o.cls > 3 || s[k + 5] !== o.zone) return; const e = lines.get(li); if (!e || d < e.d) lines.set(li, { li, d, px, pz, hw: o.zone }); });
+    ZR.near(cx, cz, 30, (id, d, px, pz) => { const k = id * 6, li = s[k + 4], o = sorted[li]; if (o.cls > 3 || (s[k + 5] !== o.zone && !o.varied)) return; const e = lines.get(li); if (!e || d < e.d) lines.set(li, { li, d, px, pz, hw: s[k + 5] }); });
     const arms = [];
     for (const L of lines.values()) {
       // Only a way reaching a signal node is an approach. OSM often splits it at the
@@ -97,7 +97,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
     let best = null;
     ZR.near(x, z, 7, (id, d, px, pz) => {
       const k = id * 6, li = s[k + 4], l = sorted[li];
-      if (s[k + 5] !== l.zone || (li !== A.li && (l.name < 0 || l.name !== sorted[A.li].name))) return;
+      if ((s[k + 5] !== l.zone && !l.varied) || (li !== A.li && (l.name < 0 || l.name !== sorted[A.li].name))) return;
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], len = Math.hypot(dx, dz);
       const dot = dx * A.ux + dz * A.uz;
       if (len < 0.1 || Math.abs(dot) < 0.75 * len || (best && best.d <= d)) return;

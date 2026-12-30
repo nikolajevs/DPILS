@@ -10,6 +10,7 @@ import { SA_TREES, inPit } from '../landmarks/saules-street.mjs';
 import { IM_TREES } from '../landmarks/imantas-street.mjs';
 import { KV_TREES } from '../landmarks/valdemara-street.mjs';
 import { LC_TREES } from '../landmarks/lacplesa-street.mjs';
+import { CT_TREES, ctPit } from '../landmarks/cietoksna-street.mjs';
 import { KA_TREES } from '../landmarks/kandavas-street.mjs';
 import { RG_TREES, rgNoTree } from '../landmarks/rigas-street.mjs';
 import { upNoTree } from './underpass.js';
@@ -133,7 +134,7 @@ async function buildTrees() {
   }
   banks.forEach(([x, z, sc], i) => { if (sc > 0.45) add(x, z, 2, sc, rnd(i, 22), sc); else add(x, z, SHRUB, sc * 2.7, rnd(i, 22), sc * 1.75); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
-  [...RG_TREES, ...PR_TREES, ...SA_TREES, ...IM_TREES, ...KV_TREES, ...LC_TREES, ...KA_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas, Parādes, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša and Kandavas iela
+  [...RG_TREES, ...PR_TREES, ...SA_TREES, ...IM_TREES, ...KV_TREES, ...LC_TREES, ...KA_TREES, ...CT_TREES].forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 31), h / g.H); HAND.push(x, z); });   // along Rīgas, Parādes, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša and Kandavas iela
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
   if (LT) {
@@ -186,7 +187,7 @@ async function buildTrees() {
      around its trees instead: crowns, heights, the rampart offset and the terrain lift the shaders add. */
   /* How high a tree stands over the ground of the city. In a square of earth in a walk (Saules iela) its foot is on the pavers, ROOT of
      what the models carry under the ground out of them: they are painted without depth, and it showed through below the square */
-  const ROOT = 0.14, foot = (x, z, sy) => fortLift(x, z) + (inPit(x, z) ? walkH(x, z) + ROOT * sy : 0);
+  const ROOT = 0.14, foot = (x, z, sy) => fortLift(x, z) + (inPit(x, z) || ctPit(x, z) ? walkH(x, z) + ROOT * sy : 0);
   const tileSphere = new THREE.Sphere(new THREE.Vector3(0, 6, 0), TTILE * 0.75 + 20);
   const box = new THREE.Box3(), bp = new THREE.Vector3();
   const sphereOf = (l, n, cx, cz) => {
