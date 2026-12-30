@@ -1,6 +1,7 @@
 import { bboxOf, edgeDist, pip } from '../buildings/warehouses.mjs';
 import { noise2 } from '../core/hash.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
+import { clear, dpWalk, floor, lawnAt } from '../landmarks/dubrovin-plan.mjs';
 import { prWalk } from '../landmarks/parades-street.mjs';
 import { roundRoads } from './road-curves.mjs';
 
@@ -16,14 +17,13 @@ function rise(x, z, d) {
   return Math.max(0, lip * roll * (2 - roll) + swell * t * t * (3 - 2 * t));
 }
 
-function dubrovinLawns(C, parks, dec) {
+// ground(x, z): the height of the terrain, for what is built there at a height of its own
+function dubrovinLawns(C, parks, dec, ground) {
   const id = parks?.parks.findIndex(p => p[1] === 'w27078691') ?? -1;
   if (id < 0) return null;
   const ring = parks.parks[id][2], [x0, z0, x1, z1] = bboxOf(ring);
-  const points = parks.points.filter(p => p[0] === id), fountain = points.find(p => p[1] === 'fountain');
-  const pond = fountain && C.a.filter(a => a[0] === 0).map(a => dec(a[1])).find(r => pip(fountain[2], fountain[3], r));
-  if (!pond) return null;   // a tool loading only another part of the city
-  const monuments = points.filter(p => p[1] === 'memorial').map(p => [p[2], p[3], p[5] === 'war_memorial' ? 9.5 : 1.65]);
+  const fountain = parks.points.find(p => p[0] === id && p[1] === 'fountain');
+  if (!fountain || !C.a.some(a => a[0] === 0 && pip(fountain[2], fountain[3], dec(a[1])))) return null;   // a tool loading only another part of the city
 
   // parks.js has the original OSM lines for placing furniture. The rendered paving follows the
   // simplified, rounded lines of citydata.js, including the wider walk along Parādes iela.
@@ -32,25 +32,21 @@ function dubrovinLawns(C, parks, dec) {
     if (cls !== 6 && cls !== 15) continue;
     const x = a[0] / 10, z = a[1] / 10;
     if (x < x0 - 25 || x > x1 + 25 || z < z0 - 25 || z > z1 + 25) continue;
-    const line = { cls, name, pts: dec(a) }; prWalk(line); paths.push(line);
+    const line = { cls, name, pts: dec(a) }; prWalk(line); if (dpWalk(line)) paths.push(line);
   }
   for (const _ of roundRoads(paths, {}));
   for (const { pts: p, hw = 1 } of paths) {
     for (let k = 2; k < p.length; k += 2) grid.add(p[k - 2], p[k - 1], p[k], p[k + 1], hw, 0);
   }
   const X = Math.floor(x0), Z = Math.floor(z0), nx = Math.ceil(x1) - X + 1, nz = Math.ceil(z1) - Z + 1;
-  const D = new Float32Array(nx * nz).fill(-1), lake = bboxOf(pond);
+  const D = new Float32Array(nx * nz).fill(-1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = X + i, z = Z + j;
     if (!pip(x, z, ring)) continue;
-    // Run out much more gradually at the park boundary and the water.
+    // Run out much more gradually at the park boundary.
     let d = Math.min(4, (edgeDist(ring, x, z) - 1) * 0.22);
-    if (x > lake[0] - 12 && x < lake[2] + 12 && z > lake[1] - 12 && z < lake[3] + 12) {
-      if (pip(x, z, pond)) continue;
-      d = Math.min(d, (edgeDist(pond, x, z) - 0.7) * 0.35);
-    }
     grid.near(x, z, 6, (k, dist) => { d = Math.min(d, dist - grid.s[6 * k + 4] - 0.02); });
-    D[j * nx + i] = d;
+    D[j * nx + i] = Math.min(d, clear(x, z));   // the fountain, the squares, the beds
   }
   // Linear interpolation on the two triangles of each square, diagonal from (1, 0) to (0, 1).
   function distance(x, z) {
@@ -60,30 +56,28 @@ function dubrovinLawns(C, parks, dec) {
     return u + v <= 1 ? D[k] * (1 - u - v) + D[k + 1] * u + D[k + nx] * v
       : D[k + nx + 1] * (u + v - 1) + D[k + 1] * (1 - v) + D[k + nx] * (1 - u);
   }
-  function height(x, z, d = distance(x, z)) {
-    if (d <= 0) return 0;
-    // Flatten the same turf under the steps without cutting a rim around each monument.
-    for (const [mx, mz, r] of monuments) {
-      if (Math.abs(x - mx) >= r + 2.5 || Math.abs(z - mz) >= r + 2.5) continue;
-      const t = (Math.hypot(x - mx, z - mz) - r) / 2.5;
-      if (t <= 0) return 0;
-      if (t < 1) return rise(x, z, d) * t * t * (3 - 2 * t);
-    }
-    return rise(x, z, d);
+  // The turf d metres from the paving. By the fountain it lies over the ground dug away beside the walls.
+  function turf(x, z, d) {
+    const y = lawnAt(x, z), up = y === y ? Math.max(0, y - ground(x, z)) : 0;
+    return up + (d > 0 ? rise(x, z, d) : 0);
+  }
+  // what one stands on over the terrain: the walk, the steps and the terraces, or the turf
+  function height(x, z) {
+    const y = floor(x, z); return y === y ? y - ground(x, z) : turf(x, z, distance(x, z));
   }
   function path({ cls, pts, bb }) {
     if (cls !== 6 && cls !== 15 || bb[2] < x0 || bb[0] > x1 || bb[3] < z0 || bb[1] > z1) return false;
     for (let k = 0; k < pts.length; k += 2) if (pip(pts[k], pts[k + 1], ring)) return true;
     return false;
   }
-  return { X, Z, nx, nz, D, path, height };
+  return { X, Z, nx, nz, D, path, height, turf };
 }
 
 /* Slice the triangles at the foot of the turf and twice up its rounded shoulder. One vertex per
    crossing, shared across both bands and both triangles. Away from the paths keep the metre mesh. */
-function turfMesh({ X, Z, nx, nz, D, height }, put, tri) {
+function turfMesh({ X, Z, nx, nz, D, turf }, put, tri) {
   const ids = new Int32Array(D.length).fill(-1), cuts = [0, 0.11, LIP, Infinity], split = new Map(), face = [];
-  const vertex = (x, z, d) => put(x, height(x, z, d), z, d);
+  const vertex = (x, z, d) => put(x, turf(x, z, d), z, d);
   const x = k => X + k % nx, z = k => Z + Math.floor(k / nx);
   const node = k => ids[k] >= 0 ? ids[k] : (ids[k] = vertex(x(k), z(k), D[k]));
   function cross(a, b, i) {

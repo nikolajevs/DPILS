@@ -13,6 +13,7 @@ import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { prPaths, prWalk } from '../landmarks/parades-street.mjs';
+import { PAVER, dpWalk } from '../landmarks/dubrovin-plan.mjs';
 import { saSplit, saWalk } from '../landmarks/saules-street.mjs';
 import { CROSSINGS as CROSSINGS_LAC, lcLine, lcSplit, lcWalk } from '../landmarks/lacplesa-street.mjs';
 import { vkPaths, vkWalk } from '../landmarks/valkas-street.mjs';
@@ -316,7 +317,7 @@ async function buildLines() {
   for (const l of sorted) {
     if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
     if (l.cls === 8) { karkluTrack(l); northTrack(l); }
-    prWalk(l); vkWalk(l); imWalk(l); lcLine(l); kaWalk(l); l.gone = !viWalk(l) || !kvWalk(l);   // the sidewalks of Parādes, Valkas, Imantas, Krišjāņa Valdemāra, Kandavas and Viestura iela
+    prWalk(l); vkWalk(l); imWalk(l); lcLine(l); kaWalk(l); l.gone = !viWalk(l) || !kvWalk(l) || !dpWalk(l);   // the sidewalks of Parādes, Valkas, Imantas, Krišjāņa Valdemāra, Kandavas and Viestura iela
   }
   for (const p of [...prPaths(), ...vkPaths(), ...imPaths(), ...kvPaths(), ...kaPaths(), ...viPaths()]) sorted.push({ id: sorted.length, name: -1, bridge: false, ...p });
   for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].gone) sorted.splice(i, 1);
@@ -1080,7 +1081,7 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? Math.max(...[tag0.walk, tag0.walk.left, tag0.walk.right].map(w => w ? w.verge + 2 * w.hw : 0)) : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    const parkPath = DUBROVIN?.path(l);
+    const parkPath = DUBROVIN?.path(l); if (parkPath && l.lay === undefined) { l.lay = PAVER.lay; l.col = PAVER.col; }   // one paving in all of the park
     let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, parkPath ? 0.015 : 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
     if (decks.has(li) && cls !== 8 && dp.length >= 4) dp = lapEnds(dp, 0.06);   // over the street at its ends: the ground showed through the hair of a gap between the two
     const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
