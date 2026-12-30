@@ -103,6 +103,13 @@ export function createStash({ file, now = Date.now } = {}) {
     u.seen = now(); dirty = true;
     return out;
   }
+  // back in the same match (game.mjs wearBack): the very things he left it with, all of them or none
+  function takeBack(name, items) {
+    const u = rec(name), list = Object.entries(items || {}); if (!u || list.some(([k, n]) => count(u, k) < n)) return false;
+    for (const [k, n] of list) takeItem(u, k, n);
+    u.seen = now(); dirty = true;
+    return true;
+  }
   // the car of the kit, if the garage has it: the join reads it into the player (it stays in the garage)
   function car(name) { const u = rec(name); return u && u.kit.car && count(u, u.kit.car) ? u.kit.car : null; }
   // the fight gives things back (leaving alive): { key: n }; returns what was stored
@@ -146,5 +153,5 @@ export function createStash({ file, now = Date.now } = {}) {
     if (!file || !dirty) return; dirty = false;
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { dirty = true; console.error('stash not saved:', e.message); }
   }
-  return { view, setKit, trade, buy, sell, take, car, put, earn, coinsOf, setCoins, setItem, remove, save, count: () => Object.keys(data.users).length };
+  return { view, setKit, trade, buy, sell, take, takeBack, car, put, earn, coinsOf, setCoins, setItem, remove, save, count: () => Object.keys(data.users).length };
 }
