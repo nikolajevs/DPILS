@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/clear-road-trees-c7ba` | Отодвинуть семь деревьев от проездов и проверить стволы по асфальту | `src/landmarks/{varpa,hospital,parking}.js`, `src/landmarks/cietoksna-street.mjs`, `src/world/tree-room.js`, `trunks.js`, `tools/road-trees.mjs`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 
