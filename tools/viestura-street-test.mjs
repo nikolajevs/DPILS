@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { streetTags } from '../src/world/street-tags.js';
 import { FIELD } from '../src/landmarks/street-plan.mjs';
+import { SA_TREES } from '../src/landmarks/saules-street.mjs';
 import { BINS, BOXES, CABINETS, CROSSINGS, FRAMES, MIDDLE, ROADS, SIGNS, STALLS, TREES, VI, VI_NORTH, VI_SOUTH, WALKS_N, WALKS_S, viSolids, viStrokes, viWalk } from '../src/landmarks/viestura-street.mjs';
 
 const { C } = loadBuildingPlans(), world = loadWorld(), STEP = 0.25;
@@ -25,13 +26,13 @@ for (const { pts: p, T } of lines) {
 }
 for (const [x0, z0, x1, z1] of ROADS) assert.ok(lines.some(({ pts: p }) => { const n = p.length, e = (i, x, z) => Math.hypot(p[i] - x, p[i + 1] - z) < 0.3; return e(0, x0, z0) && e(n - 2, x1, z1) || e(0, x1, z1) && e(n - 2, x0, z0); }), `no line from ${x0}, ${z0} to ${x1}, ${z1}`);
 
-// the carriageways, a line on either side, narrow behind the turning place (65–74); the one to the south: from 18. novembra to Raiņa iela, from Krišjāņa Valdemāra to Saules iela
+// the carriageways, down the middle and on either side, narrow behind the turning place (65–74); the one to the south: from 18. novembra to Raiņa iela, from Krišjāņa Valdemāra to Saules iela
 const PARTS = [[VI_NORTH, 45, 1046], [VI_SOUTH, 47, 214], [VI_SOUTH, 330, 648]], south = s => PARTS.some(([T, a, b]) => T === VI_SOUTH && s >= a && s <= b);
 let n = 0;
 for (const [T, a, b] of PARTS) for (let s = a; s <= b; s += 1) {
   const l = T.kerbAt(-1, s), r = T.kerbAt(1, s); assert.ok(r - l > (T === VI_SOUTH && s > 65 && s < 74 ? 3.4 : 5) && r - l < 12, `a carriageway ${(r - l).toFixed(1)} m wide at ${say(s, l)}`);
   if (T === VI_SOUTH) assert.ok(VI_NORTH.kerbAt(-1, s) - r > 2.5, `the carriageways meet at ${say(s, r)}`);
-  for (const d of [l + 1.3, r - 1.3]) { n++; assert.ok(free(s, d), `the carriageway is shut at ${say(s, d)}`); }
+  for (const d of [l + 1.3, (l + r) / 2, r - 1.3]) { n++; assert.ok(free(s, d), `the carriageway is shut at ${say(s, d)}`); }
 }
 // a walk is passed from its one end to the other in steps of a quarter of a metre, never leaving it
 for (const [T, walks] of [[VI_NORTH, WALKS_N], [VI_SOUTH, WALKS_S]]) for (const [side, s0, s1, a0, b0, look, a1 = a0, b1 = b0] of walks) {
@@ -54,6 +55,10 @@ for (const { p } of viStrokes()) for (let i = 0; i < p.length; i += 2) { const [
 assert.ok(STALLS.length > 15, 'the places for cars before the clinic');
 
 // what stands along the street
+for (const [x, z] of SA_TREES) {
+  const [s, d] = VI.along(x, z);
+  assert.ok(!asphalt(s, d, -0.05), `a tree from Saules iela stands on the carriageway at ${say(s, d)}`);
+}
 const things = [...TREES.map(([s, d]) => ['a tree', s, d, 0.3]), ...[VI_NORTH, VI_SOUTH].flatMap(T => T.lamps().map(([x, z]) => ['a lamp', ...VI.along(x, z), 0.1])), ...SIGNS.map(([s, d]) => ['a sign', s, d, 0.06]),
   ...BINS.map(([s, d]) => ['a bin', s, d, 0.26]), ...CABINETS.map(([s, d, w]) => ['a cabinet', s, d, w]), ...BOXES.map(([s, d]) => ['a box of flowers', s, d, 0.25])];
 const off = (x, z, p, i) => { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - p[i] - dx * t, z - p[i + 1] - dz * t); };
