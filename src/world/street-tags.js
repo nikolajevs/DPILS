@@ -255,6 +255,7 @@ const TAGS = [
   [551382822, -984.4, 1243, -928.3, 1336.7, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [22753691, -928.3, 1336.7, -872.7, 1429.8, { hw: 3.4, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
   [115889891, -814.4, 1524.7, -716.5, 1689.1, { hw: 3, noWalk: true, noCentre: true, way: true, road: VI_SOUTH }],
+  [693197802, -814.4, 1524.7, -916.4, 1585.4, { hw: 3.75 }],   // Raiņa iela behind the crossing, as wide as before it
   /* Lāčplēša iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Teātra iela to Mihoelsa iela the old
      setts (sett) lie between strips of round cobbles at the kerbs (strip), before and behind it is asphalt. The walks go from the kerb
      to the walls (walls: src/landmarks/lacplesa-street.mjs), of pavers in courses (lay) but for a side of asphalt (asph: 1 the

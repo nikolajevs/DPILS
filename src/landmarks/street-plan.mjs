@@ -21,7 +21,7 @@ function axis(P) {
    single one). walks: [side, from s, to s, where it begins off the axis (0: at the kerb), where it ends, the look, the same two at its
    other end]; the look: ASPH asphalt, else the pattern of its pavers (LAY of src/core/paving.js) */
 const ASPH = -1, BRICK = 1, SLAB = 3, SETT = 6, FLAT = 8, FIELD = 9;
-const HALF = 3.6, CORNER = 1.2;   // half a carriageway of the boulevard; the grass between has square ends, their corners rounded
+const LAP = 0.12, HALF = 3.6, CORNER = 1.2;   // half a carriageway of the boulevard; the grass between has square ends, their corners rounded
 const pieces = (p, along) => { const Q = []; for (let i = 0; i < p.length; i += 2) Q.push([p[i], p[i + 1], ...along(p[i], p[i + 1])]); return Q; };
 // the points of a line p (flat x, z pairs) with more of them at the places s of want, none nearer than gap to one that is there: a piece of a few millimetres has no direction
 function cutAt(p, along, want, gap) {
@@ -40,7 +40,10 @@ function slabsOf(X, walks, sides, p, kerb) {
   for (const [side, s0, s1, a0, b0, look, a1 = a0, b1 = b0] of walks) {
     if (!sides.includes(side)) continue; const lo = Math.max(s0, Q[0][2]), hi = Math.min(s1, Q[Q.length - 1][2]); if (hi - lo < 0.5) continue;
     const pick = s => { let k = 0; while (k < Q.length - 2 && Q[k + 1][2] < s) k++; const a = Q[k], b = Q[k + 1], t = (s - a[2]) / (b[2] - a[2] || 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, s, a[3] + (b[3] - a[3]) * t]; };
-    const P = [pick(lo), ...Q.filter(q => q[2] > lo + 0.05 && q[2] < hi - 0.05), pick(hi)]; if (g < 0) P.reverse();   // the way the line itself runs
+    const P = [pick(lo), ...Q.filter(q => q[2] > lo + 0.05 && q[2] < hi - 0.05), pick(hi)];
+    const on = (i, k) => { const a = P[i], b = P[k], L = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; P[i] = [a[0] + (a[0] - b[0]) / L * LAP, a[1] + (a[1] - b[1]) / L * LAP, a[2], a[3]]; };   // over the end of a slab that goes on along the next line
+    if (s0 < lo - 0.5) on(0, 1); if (s1 > hi + 0.5) on(P.length - 1, P.length - 2);
+    if (g < 0) P.reverse();   // the way the line itself runs
     const A = [], B = [];
     for (const [, , s, d] of P) { const t = (s - s0) / (s1 - s0), a = a0 + (a1 - a0) * t, b = b0 + (b1 - b0) * t, u = g * (a0 ? side * a - d : side * (kerb(side, s, d) + 0.1)), v = g * (side * b - d); A.push(Math.min(u, v)); B.push(Math.max(u, v)); }
     out.push({ p: P.flatMap(q => [q[0], q[1]]), A, B, look });
