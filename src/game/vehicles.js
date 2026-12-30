@@ -11,7 +11,7 @@ import { normalFormat, packing } from '../render/pack.js';
 import { sendAhead } from '../render/send-ahead.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, flatSag, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, CITY_ID, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, flatSag, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
@@ -36,6 +36,7 @@ import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
+import { packWear } from '../../server/breakdown.mjs';
 import { breakdownInit, engineDead, flats, repairing, tellWear, tornTyres, wearFx, wearMsg, wearSync, wearTick } from './breakdown.js';
 import { beamOff, carLights, disposeCarLights, lensSample } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
@@ -272,13 +273,14 @@ function setRiders(c, r) {
 }
 // 'riders' of the server: a passenger got in, out or over to another seat
 function carRiders(m) {
-  const c = cars.get(m.id); if (!c) return;
+  const c = carNamed(m.id); if (!c) return;
   const was = c.riders.filter(Boolean).length, mine = CAR.ride === c; setRiders(c, m.r);
   if (mine === (CAR.ride === c) && was !== c.riders.filter(Boolean).length && c.g.visible) doors(c, false);
 }
 // a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders, v, vl, r, by, petrol, wear]
-function carMsg(a) {
+function carMsg(a, up = false) {   // up: one of the city's that wakes (wakeCar)
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
+  if (!up && sleeps(a)) { asleep.set(a[0], a); return; } asleep.delete(a[0]);
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
   syncDamage(c, a[9], a[10]);
   const localPark = !c.driver && c.wy && d === me && CAR.wantIn && Math.hypot(c.x - x, c.z - z) < 0.03 && Math.abs(c.yaw - yaw) < 0.002;
@@ -301,15 +303,36 @@ function carMsg(a) {
   resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
-function carGone(id) { removeCar(id); }
+function carGone(id) { asleep.delete(id); removeCar(id); }
+/* ---------- the cars of the city (server/city-cars.mjs) ----------
+   Some hundreds of them stand about the city, each a model of 20 draws and up to 270 thousand vertices. So a standing one
+   with nobody in it is a car of the page only near the player: from WAKE metres on it is asleep, nothing but the message of
+   the server that told where it stands. It wakes when he comes near or when something happens to it (somebody gets in,
+   it is hit), and falls asleep again past DOZE. */
+const asleep = new Map(), WAKE = LITE ? 220 : 350, DOZE = WAKE * 1.12; let dozeAt = 0;   // the id → the message (carMsg)
+const farOff = (x, z, r) => Math.hypot(x - P.x, z - P.z) > r && Math.hypot(x - camera.position.x, z - camera.position.z) > r;   // the free camera of the dead too
+const sleeps = a => a[0] >= CITY_ID && !cars.has(a[0]) && !a[8] && !a[15] && !a[11]?.some(Boolean) && farOff(a[2], a[4], WAKE);
+function wakeCar(id) { const a = asleep.get(id); if (a) { asleep.delete(id); carMsg(a, true); } return cars.get(id); }
+const carNamed = id => cars.get(id) || wakeCar(id);
+function dozeCars(now, all = false) {   // all: at once, whatever is near (a place is looked for)
+  if (!all && now < dozeAt) return; dozeAt = now + 400;
+  for (const c of [...cars.values()]) {
+    if (c.id < CITY_ID || occupied(c) || c.shove || c.coast || c.glide || c.horn || c === CAR.me || c === CAR.ride || !farOff(c.x, c.z, DOZE)) continue;
+    asleep.set(c.id, [c.id, c.kind, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, 0, c.dmg || 0, c.dents || [], c.riders, 0, 0, 0, 0, c.fuel, packWear(c)]);
+    removeCar(c.id);
+  }
+  let next = 0, nd = Infinity;
+  for (const [id, a] of asleep) if (!farOff(a[2], a[4], WAKE)) { if (all) { wakeCar(id); continue; } const d = Math.hypot(a[2] - P.x, a[4] - P.z); if (d < nd) { nd = d; next = id; } }
+  if (next) { wakeCar(next); dozeAt = now + 80; }   // one at a time, the nearest first: each is a model to copy
+}
 // another's page dented a car (its own, or one its car met)
-function carDent(m) { const c = cars.get(m.id); if (!c || !Array.isArray(m.d) || m.d.length < 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); if (m.w !== undefined) wearMsg(c, { w: m.w }, c === CAR.me, performance.now()); }
+function carDent(m) { const c = carNamed(m.id); if (!c || !Array.isArray(m.d) || m.d.length < 5) return; c.dmg = Math.max(c.dmg || 0, +m.dmg || 0); dentCar(c, m.d); if (m.w !== undefined) wearMsg(c, { w: m.w }, c === CAR.me, performance.now()); }
 // Moving cars optionally carry four brake slip ratios in one integer, from the front left to the rear right, and the
 // slip of the two driven rear tyres in another (the left one in the low four bits). The yaw rate between two snapshots
 // turns the inner wheels slower than the outer ones.
 function carSnap(list, t) {   // t: the moment of the snapshot by the server's clock
   for (const a of list || []) {
-    const c = cars.get(a[0]); if (!c || c === CAR.me || c.shove) continue;
+    const c = carNamed(a[0]); if (!c || c === CAR.me || c.shove) continue;
     if (!c.driver) { c.coast = 1; c.glide = null; }   // let go on the move or shoved, held by another's page
     const brakeSlip = a[10] == null ? null : Array.from({ length: 4 }, (_, i) => ((a[10] >>> (4 * i)) & 15) / 15);
     const rearSlip = a[11] == null ? null : [(a[11] & 15) / 15, ((a[11] >>> 4) & 15) / 15];
@@ -349,7 +372,7 @@ function carBump(m) {
 }
 function carDied() { if (CAR.me) leaveSeat(true); if (CAR.ride) leaveRide(); }
 function carClear() {
-  for (const id of [...cars.keys()]) removeCar(id);
+  asleep.clear(); for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
   raisePoles(); mendFences(); raiseHedges();   // the poles, the fences and the hedges broken in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
@@ -363,6 +386,7 @@ function carSpawned() {
   if (!CAR.kind) return;
   const own = cars.get(H.me());
   if (own && (occupied(own) || (Math.hypot(own.x - P.x, own.z - P.z) < 120 && !drowned(own)))) return;   // a drowned one is not waited for
+  dozeCars(performance.now(), true);   // the cars that stand by this spawn are in the way of his own
   const s = parkSpot(CAR.kind);
   if (s) H.send({ t: 'park', x: r2(s.x), y: r2(s.y), z: r2(s.z), yaw: r3(s.yaw), pitch: r3(s.pitch), roll: r3(s.roll) });
 }
@@ -1447,6 +1471,7 @@ function carTick(dt) {
   VEH.length = 0;
   const eye = camera.position, sharp = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));   // the pixels a metre takes a metre away (mp.js)
   if (CAR.horn && CAR.horn !== CAR.me) carHorn(false);   // he has left the wheel
+  dozeCars(now);
   for (const c of cars.values()) {
     if (c.horn) hornStep(c, dt);
     const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
@@ -1557,6 +1582,6 @@ const overPole = (x, z, y) => carGround(x, z, y) + poleBump(x, z, y, 0.32);   //
 const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
-function carWear(m) { const c = cars.get(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)
-function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
+function carWear(m) { const c = carNamed(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)
+function carGas(m) { const c = carNamed(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
 export { carEnv, carGas, carWear, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside, carSeal };

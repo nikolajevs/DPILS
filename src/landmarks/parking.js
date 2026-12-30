@@ -241,7 +241,8 @@ function lmParking(K) {
   LOTS.forEach((L, li) => { ST.prof[li] = L.prof; ST.f[li] = 0.85 + 0.3 * L.seed; L.li = li; });
   const tiles = new Map();
   for (let s = 0; s < n; s++) { if (!keep[s]) continue; const [R, L, face, par] = S[s], k = ST.n++, h1 = hash(s * 2654435761 + 11), h2 = hash(s * 40503 + 7);
-    const dx = R[2] * face, dz = R[3] * face; ST.x[k] = R[0]; ST.z[k] = R[1]; ST.y[k] = 0;   // the vertex shader lifts the car by the terrain under it; baking terrainH here would double it and leave the car floating ST.a[k] = Math.atan2(-dz, dx); ST.kind[k] = par ? (h1 < 0.7 ? 1 : 0) : h1 < 0.5 ? 0 : h1 < 0.82 ? 1 : 2; ST.col[k] = Math.floor(h2 * COLS.length); ST.u[k] = hash(s * 7919 + 3); ST.lot[k] = L.li;
+    const dx = R[2] * face, dz = R[3] * face; ST.x[k] = R[0]; ST.z[k] = R[1]; ST.y[k] = 0;   // the vertex shader lifts the car by the terrain under it; baking terrainH here would double it and leave the car floating
+    ST.a[k] = Math.atan2(-dz, dx); ST.kind[k] = par ? (h1 < 0.7 ? 1 : 0) : h1 < 0.5 ? 0 : h1 < 0.82 ? 1 : 2; ST.col[k] = Math.floor(h2 * COLS.length); ST.u[k] = hash(s * 7919 + 3); ST.lot[k] = L.li;
     const hl = ST.kind[k] === 2 ? 1.55 : ST.kind[k] === 1 ? 1.15 : 1.4; PCOL.add(R[0] - R[2] * hl, R[1] - R[3] * hl, R[0] + R[2] * hl, R[1] + R[3] * hl, k, 0);
     const key = Math.floor(R[0] / 1000) * 100 + Math.floor(R[1] / 1000); let t = tiles.get(key); if (!t) tiles.set(key, t = { cx: (Math.floor(R[0] / 1000) + 0.5) * 1000, cz: (Math.floor(R[1] / 1000) + 0.5) * 1000, s: [[], [], []] }); t.s[ST.kind[k]].push(k); }
   for (const t of tiles.values()) { t.m = null; TILES.push(t); }   // the cars are removed (src/world/cars.js); the tiles stay for the day a light car returns
@@ -282,4 +283,7 @@ function parkingPaved(x, z) {
   return true;
 }
 
-export { PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, parkingPaved, placeParkingCars };
+// every stall: [x, z, the way the car's front looks (dx, dz), whose car park: 0 a yard, 1 a shop, 2 a work place, 3 other] (tools/city-cars-page.mjs)
+const stallList = () => Array.from({ length: ST ? ST.n : 0 }, (_, k) => [ST.x[k], ST.z[k], Math.cos(ST.a[k]), -Math.sin(ST.a[k]), ST.prof[ST.lot[k]]]);
+
+export { PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, parkingPaved, placeParkingCars, stallList };
