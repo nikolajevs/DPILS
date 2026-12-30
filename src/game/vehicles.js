@@ -1557,11 +1557,11 @@ function carTick(dt) {
     if (now > CAR.sayT) {
       const show = held || word || now - CAR.tipT < 6000;
       if (show) {
-        const txt = !held && word ? word : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+        const txt = !held && !word && TOUCH ? '' : !held && word ? word : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.grenade) + ' — сигнал · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
-      hide(tip, !show);
+      hide(tip, !show || !tip.textContent);   // a touch screen has the buttons, no keys to tell
     }
     return;
   }
@@ -1570,13 +1570,14 @@ function carTick(dt) {
     if (show && tip.textContent !== txt) tip.textContent = txt;
     hide(tip, !show);
   };
-  if (CAR.ride) { hint((TOUCH ? '' : 'ЛКМ — огонь · ') + keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + (TOUCH ? '' : ' · ' + keyName(SET.keys.carSeat) + ' — пересесть'), now - CAR.tipT < 6000); return; }
+  if (CAR.ride) { hint('ЛКМ — огонь · ' + keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.carSeat) + ' — пересесть', !TOUCH && now - CAR.tipT < 6000); return; }
   // on foot: the hint by a car
   const at = H.alive() ? carAtDoor() : null, i = at && Math.abs(at.v) <= SLOW ? seatFor(at) : -1;
   document.body.classList.toggle('carnear', i >= 0);
-  hint(keyName(SET.keys.use) + (i > 0 ? ' — сесть пассажиром · свободно мест: ' + freeSeats(at).length : ' — сесть за руль'), i >= 0);
+  const what = i > 0 ? 'сесть пассажиром · свободно мест: ' + freeSeats(at).length : 'сесть за руль';
+  hint(TOUCH ? what[0].toUpperCase() + what.slice(1) : keyName(SET.keys.use) + ' — ' + what, i >= 0);   // a touch screen: the button with the steering wheel stands by it
 }
-const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys['w' + (CAR_SPEC[CAR.me.kind].pass.length + 1)]) + ' — пересесть';   // as many as the car has seats
+const SEAT_KEYS = () => ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys['w' + (CAR_SPEC[CAR.me.kind].pass.length + 1)]) + ' — пересесть';   // as many as the car has seats
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics

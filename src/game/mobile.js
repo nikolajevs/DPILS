@@ -3,7 +3,8 @@ import { SET } from './settings.js';
 import { canvas } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
 import { onAway } from '../core/away.js';
-import { stopTouchMove, touchLook } from './input.js';
+import { stopTouch, touchLook } from './input.js';
+import { MP } from './mp.js';
 
 /* ---------- the fight buttons of a touch screen ----------
    A phone or a tablet (the primary pointer is coarse) fights without a mouse and a keyboard, laid out the way the
@@ -11,9 +12,14 @@ import { stopTouchMove, touchLook } from './input.js';
    - the left thumb: the walking joystick, floating in the left half of the view, resting bottom-left; pushed on
      forward past its ring it sprints, slid up to the lock over it and let go it keeps sprinting (src/game/input.js);
      a second, smaller fire button over it shoots while the right thumb aims;
-   - the right thumb: the big fire button low in the corner, round it in an arc the sight, the jump, the reload and
-     the crouch, a little farther out the grenade and the med kit with their counts. Fire and the sight held and
-     dragged turn the view, as the free right half does — the gun keeps firing while it turns;
+   - the right thumb: the look joystick low in the corner (src/game/input.js): pushed and held it keeps turning the
+     view; round it in an arc the crouch, the sight, the big fire and the jump, the reload farther out. Any of these
+     held and dragged turns the view too, as a swipe of the free right half does — so no touch there is lost and the
+     gun keeps firing while it turns. A tap of the sight leaves it up until the next tap (the thumb goes back to the
+     joystick), held it goes down with the release; «Переключать» of the settings works as on a computer;
+   - the steering wheel over the arc only within reach of a car, and in it as the way out;
+   - beside the belt, bottom middle: the med kit and the grenade with their counts; by the minimap: the torch, once
+     the game has a key for it (SET.keys.light), lit while the body has the class lit;
    - the top left: a row of small buttons — the menu (the column the Esc menu is on a computer: the map, the stats,
      the leaders, the team, the settings, «Выйти из игры»), the held scoreboard, the chat, the inventory and, online,
      the held radio;
@@ -42,9 +48,12 @@ if (COARSE) {
     chat: svg('<path d="M4.5 5.5h15v10h-9l-6 4.5z"/>'),
     inv: svg('<path d="M8.5 7.5V6a3.5 3.5 0 0 1 7 0v1.5"/><rect x="5" y="7.5" width="14" height="13" rx="3"/><path d="M9 13.5h6"/>'),
     mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+    light: svg('<path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7z"/><path d="M8 7h8M12 13v2"/>'),
     use: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M3.8 10.5h6M14.2 10.5h6M12 14.2v6.2"/>'),   // the steering wheel: in and out of the car
   };
   ICON.seat = svg('<path d="M7 4.5v8h7l2.5 7M7 12.5v7"/><path d="M13 5.5h7M17.5 3l2.5 2.5L17.5 8"/>');   // a seat and the way to the next one
+  ICON.brake = '<svg class="brake" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M10.4 15V9h2.1a1.8 1.8 0 0 1 0 3.6h-2.1M4.2 6a10 10 0 0 0 0 12M19.8 6a10 10 0 0 1 0 12"/></svg>';   // the handbrake: the jump button at the wheel
+  ICON.jump += ICON.brake;
   ICON.dsc = '<span class="t-word">DSC</span>';
   ICON.horn = svg('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10"/>');
   const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
@@ -59,11 +68,12 @@ if (COARSE) {
   const util = document.createElement('div'); util.className = 't-util';
   util.append(mk('menu', 'Меню', 't-menu'), mk('board', 'Таблица очков (удерживать)', 't-board'), mk('chat', 'Чат', 't-chat'), mk('inv', 'Инвентарь', 't-inv'), mk('mic', 'Рация (удерживать)', 't-mic'));
   layer.append(util);
-  // the left thumb: the fire over the joystick; the right thumb: fire and its arc, the grenade and the med kit farther out
+  // the left thumb: the fire over the joystick; the right thumb: the arc round the look joystick; the med kit and the grenade by the belt
   layer.append(mk('lfire', 'Огонь (левая рука)', 't-lfire'),
     mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('aim', 'Прицел', 't-aim'), mk('jump', 'Прыжок', 't-jump'),
     mk('med', 'Аптечка', 't-med'), mk('nade', 'Граната', 't-nade'), mk('fire', 'Огонь', 't-fire'),
     mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'), mk('seat', 'Пересесть на свободное место', 't-seat'), mk('horn', 'Сигнал (удерживать)', 't-horn'));   // shown by a car and in it (body.carnear, body.driving, a passenger body.riding: src/game/vehicles.js)
+  if (SET.keys.light) layer.append(mk('light', 'Фонарик', 't-light'));
   // the counts on the grenade and the med kit (the chips of the HUD stay hidden on a touch screen)
   const cnt = b => { const c = document.createElement('b'); c.className = 't-cnt'; b.append(c); return c; };
   const nadeBtn = layer.querySelector('.t-nade'), medBtn = layer.querySelector('.t-med'), nadeCnt = cnt(nadeBtn), medCnt = cnt(medBtn);
@@ -75,9 +85,10 @@ if (COARSE) {
   const tapKey = code => { key(code, true); key(code, false); };
   let fireN = 0;   // the two fire buttons: the gun fires while either is held
   const fireDown = () => { if (fireN++ === 0) mouse(0, true); }, fireUp = () => { if (fireN > 0 && --fireN === 0) mouse(0, false); };
+  const aimed = () => MP.scope || MP.glAim; let aimT = 0, aimWas = false;
   const HOLD = {   // pressed — down, released — up
     fire: [fireDown, fireUp], lfire: [fireDown, fireUp],
-    aim: [() => mouse(2, true), () => mouse(2, false)],
+    aim: [() => { aimT = performance.now(); aimWas = aimed(); mouse(2, true); }, () => { if (SET.aimToggle || aimWas || !aimed() || performance.now() - aimT > 280) mouse(2, false); }],   // a tap leaves the sight up
     jump: [() => key(SET.keys.jump, true), () => key(SET.keys.jump, false)],
     board: [() => key(SET.keys.board, true), () => key(SET.keys.board, false)],
     horn: [() => key(SET.keys.grenade, true), () => key(SET.keys.grenade, false)],
@@ -94,8 +105,9 @@ if (COARSE) {
     use: () => tapKey(SET.keys.use),
     dsc: () => tapKey(SET.keys.dsc),
     seat: () => tapKey(SET.keys.carSeat),
+    light: () => tapKey(SET.keys.light),
   };
-  const DRAG = new Set(['fire', 'aim']);   // held and dragged, they turn the view (the right thumb never leaves the gun)
+  const DRAG = new Set(['fire', 'aim', 'jump', 'crouch', 'reload']);   // held and dragged, they turn the view (the right thumb never leaves the gun)
   const held = new Set(), on = new Set();
   // a window of the HUD (inventory, settings, map, chat, the death card, the menu) takes the fight away, as the
   // released pointer lock does for the mouse: nothing pressed behind it, and a held fire lets go when it opens
@@ -115,10 +127,11 @@ if (COARSE) {
   const release = act => { if (HOLD[act] && held.has(act)) { held.delete(act); HOLD[act][1](); } };
   const reset = () => {   // the window lost focus, a window of the HUD opened, the fighter died or left: nothing stays pressed (the chat clears the keys anyway — a toggle left lit would lie)
     for (const act of [...held]) release(act);
+    if (!SET.aimToggle && aimed()) mouse(2, false);   // the sight a tap left up
     fireN = 0;
     for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
     layer.querySelectorAll('.t-btn.held').forEach(b => b.classList.remove('held'));
-    stopTouchMove();   // the joystick home, its sprint lock let go
+    stopTouch();   // the joysticks home, the sprint lock let go
   };
   for (const b of layer.querySelectorAll('.t-btn')) {
     const act = b.dataset.act; let px = 0, py = 0;
@@ -165,6 +178,9 @@ if (COARSE) {
   const stat = document.getElementById('mpStat');
   if (stat) new MutationObserver(counts).observe(stat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-empty'] });
   counts();
+  // the med kit and the grenade stand by the belt (style.css): how many cells it has
+  const belt = document.getElementById('mpSlots'), cells = () => layer.style.setProperty('--belt', Math.max(1, belt.childElementCount));
+  if (belt) { new MutationObserver(cells).observe(belt, { childList: true }); cells(); }
 }
 
 /* ---------- the whole screen, held sideways ----------
