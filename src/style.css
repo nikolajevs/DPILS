@@ -2259,7 +2259,7 @@ body.lit #touch .t-light { background: rgba(255, 226, 140, .9); border-color: #f
   body.mp .mp-stat .mp-gun #mpWeapon { display: none; }
   body.mp .mp-ammo b { font-size: 18px; }
   body.mp .mp-stat .mp-ammo small { font-size: 11px; }
-  body.mp .mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 10px/18px var(--f-body); }
+  body.mp .mp-stat .mp-gun #mpAmmo:is([data-reload="1"], [data-knife="1"]) b { font: 600 10px/18px var(--f-body); }
   body.mp .mp-slots { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--hud-b) + 42px); width: auto; max-width: none; overflow: visible; opacity: 1; translate: 0 0; pointer-events: auto; gap: 6px; }
   body.driving:not(.riding) .mp-slots { display: none; }   /* the driver takes no gun: the speed stands there */
   body.mp .mp-slots span { width: calc(62px * var(--tk)); height: calc(34px * var(--tk)); cursor: pointer; }
