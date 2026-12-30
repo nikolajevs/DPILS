@@ -241,9 +241,9 @@ function lamp(K, x, z, a, two) {
   });
   addPole(x, z, 0.08);
 }
-/* near(x, z, r): the nearest footway of the park { px, pz } or null (parks.js); benchFacing: a bench turned to it. The points
-   of the map in this park that are drawn here: skips(kind, detail) */
-const skips = (kind, detail) => kind === 'fountain' || kind === 'memorial' && detail !== 'plaque' || kind === 'lamp' || kind === 'waste_basket' || kind === 'drinking_water';
+/* near(x, z, r): the nearest footway of the park { px, pz } or null (parks.js); The points of the map in
+   this park that are drawn here: skips(kind, detail, x, z), the benches of the fountain among them */
+const skips = (kind, detail, x, z) => kind === 'fountain' || kind === 'memorial' && detail !== 'plaque' || kind === 'lamp' || kind === 'waste_basket' || kind === 'drinking_water' || kind === 'bench' && round(x, z)[0] < 3;
 function lmDubrovin(K, near) {
   const G = K.plain, b = new GB(false), was = STATE.GBC, flowers = []; STATE.GBC = ABS;
   fountain(G, b); terrace(G, b); beds(G, flowers); memorial(G, b, flowers);
@@ -264,7 +264,7 @@ function lmDubrovin(K, near) {
 /* what grows there, for the trees of the city (src/world/trees.js), 4 a bush: the clipped arc behind Dubrovins, the dogwood along
    the square, the shrubs in the box behind the steles */
 LM_TREES.push(...TREES); for (const [x, z] of HEDGE) LM_TREES.push([x, z, 4, 1.15, 0.62]);
-for (const [u0, u1, v0, v1] of SHRUBS) for (let u = u0 + 0.6; u < u1 - 0.3; u += 1.15) LM_TREES.push([...M.at(u, (v0 + v1) / 2 + (hash(u * 17 + v0) - 0.5) * 0.4), 4, 0.95 + 0.4 * hash(u * 5 + v1), 0.55]);
+for (const [u0, u1, v0, v1] of SHRUBS) for (let u = u0 + 0.6; u < u1 - 0.3; u += 1.15) if (v0 < 0 || Math.abs(u - 43.7) > 0.8) LM_TREES.push([...M.at(u, (v0 + v1) / 2 + (hash(u * 17 + v0) - 0.5) * 0.4), 4, 0.95 + 0.4 * hash(u * 5 + v1), 0.55]);
 for (let v = -6.7; v < 7; v += 1.2) LM_TREES.push([...M.at(65.2, v), 4, 1.9, 0.75]);
 
 export { dubrovinJets, lmDubrovin, skips };

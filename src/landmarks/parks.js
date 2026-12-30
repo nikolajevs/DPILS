@@ -22,8 +22,8 @@ import { wallSegment } from '../buildings/roofs.js';
 
 /* ---------- the parks and squares ----------
    From parks.js (OpenStreetMap, built by tools/parks.js): 21 parks and squares of the city with what is mapped in them.
-   Their look follows photographs on Wikimedia Commons (Dubrovin park 2013, its fountain at night, the memorial, the
-   busts of Pumpurs and Rainis 2008, the Central park 2010, the fountains of Esplanāde 2023 and of the fortress 2009):
+   Their look follows photographs on Wikimedia Commons (the busts of Pumpurs and Rainis 2008, the Central park 2010, the
+   fountains of Esplanāde 2023 and of the fortress 2009):
    - footways keep the paving the city draws; along the paved ones stand black park lamps with lantern heads every
      24 m on alternating sides (light falls round them at night), and the mapped lamps;
    - benches face the nearest footway, waste baskets, bicycle stands, picnic tables, barbecues, toilet cabins and
@@ -33,13 +33,12 @@ import { wallSegment } from '../buildings/roofs.js';
      with those of the rest of the city);
    - rows of trees planted along the mapped tree rows; the trees the city scatters over the parks are denser now and
      keep off the beds, the playgrounds, the fountains and the monuments (parkNoTree);
-   - fountains: the tall jet with a ring of small ones in the pond of Dubrovin park (lit at night), the nozzles of the
-     square by the university, round basins of granite elsewhere: the girl with the lily in Pumpurs square, the bowl of
-     Esplanāde, the stepped base with two cast-iron barrels in the fortress;
-   - monuments: the busts of Andrejs Pumpurs and of Rainis on granite pedestals, the statue of Pāvels Dubrovin, the
-     memorial of dark granite steles in Dubrovin park, the stele to those fallen in Afghanistan, memorial stones and
-     plaques; sculptures (metal discs, rings, abstract bronzes), the Tree of Love in the Central park, the sundial of
-     black marble of 1910. */
+   - fountains: the nozzles of the square by the university, round basins of granite elsewhere: the girl with the lily in
+     Pumpurs square, the bowl of Esplanāde, the stepped base with two cast-iron barrels in the fortress;
+   - monuments: the busts of Andrejs Pumpurs and of Rainis on granite pedestals, the stele to those fallen in Afghanistan,
+     memorial stones and plaques; sculptures (metal discs, rings, abstract bronzes), the Tree of Love in the Central park, the sundial of
+     black marble of 1910.
+   The fountain, the memorials, the lamps and the furniture of Dubrovin park: dubrovin.js. */
 const PD = window.PARKS || null;
 const PARK_TREES = [];   // [x, z, type, scale] for buildTrees
 const NOTREE = [], NOTREE_POLY = [];
@@ -148,10 +147,8 @@ function basin(G, x, z, R, h = 0.5) {   // a round rim of granite with water in 
 }
 function fountain(K, J, x, z, name, detail, park) {
   const G = K.plain; STATE.GBC = levelAt(x, z);
-  if (inWater(x, z)) {   // in a pond: the jets only (the pond of Dubrovin park: a tall one with a ring of small ones)
-    if (detail === 'nozzle') jet(J, x, z, 0, 2.2, 0.08);
-    else { jet(J, x, z, 0, 7.5, 0.38); jet(J, x, z, 0, 5.2, 0.6); for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2; jet(J, x + Math.cos(t) * 2.4, z + Math.sin(t) * 2.4, 0, 1.6, 0.06); } NOTREE.push([x, z, 6]); }
-  } else if (/lilij/i.test(name)) {   // the girl with the lily: a shallow round plate of a basin, a slender bronze girl on a pedestal
+  if (inWater(x, z)) jet(J, x, z, 0, 2.2, 0.08);   // nozzles in a pond
+  else if (/lilij/i.test(name)) {   // the girl with the lily: a shallow round plate of a basin, a slender bronze girl on a pedestal
     basin(G, x, z, 5.2, 0.45); lmLathe(G, x, z, 0, [[0.9, 0], [0.8, 0.9], [0.55, 1.0]], 16, GRANITE);
     lmLathe(G, x, z, 1.0, [[0.16, 0], [0.22, 0.5], [0.2, 0.9], [0.27, 1.25], [0.18, 1.45], [0.07, 1.55], [0.1, 1.62], [0.11, 1.75], [0.08, 1.86], [0.01, 1.88]], 12, BRONZE);
     lmBar(G, [x + 0.15, 2.3, z], [x + 0.32, 3.05, z + 0.05], 0.05, BRONZE); lmLathe(G, x + 0.33, z + 0.05, 3.0, [[0.02, 0], [0.13, 0.12], [0.02, 0.18]], 6, hb('#e8e2d4'));
@@ -182,26 +179,12 @@ function bust(G, x, z, a, name) {   // a bronze bust (chest, shoulders and a lar
   if (beard) lmLathe(G, ...at(f, 0.1, 0, 0).filter((_, k) => k !== 1), y - 0.02, [[0.04, 0], [0.16, 0.08], [0.18, 0.2], [0.12, 0.3]], 10, BRONZE);
   else lmBar(G, at(f, 0.22, -0.09, y + 0.17), at(f, 0.22, 0.09, y + 0.17), 0.05, BRONZE);   // the moustache
 }
-function statue(G, x, z, a) {   // a standing man in a frock coat on a pedestal
-  const f = fr(x, z, a); pedestal(G, x, z, a, 1.2, 1.9); const y = 1.9;
-  for (const s of [-0.13, 0.13]) { const [px, , pz] = at(f, 0, s, 0); lmLathe(G, px, pz, y, [[0.09, 0], [0.08, 0.6], [0.1, 0.8]], 8, BRONZE); }
-  lmLathe(G, x, z, y + 0.75, [[0.3, 0], [0.26, 0.3], [0.24, 0.75], [0.27, 1.05], [0.22, 1.15], [0.08, 1.2]], 12, BRONZE);
-  for (const s of [-0.3, 0.3]) lmBar(G, at(f, 0.02, s, y + 1.8), at(f, s > 0 ? 0.18 : 0, s * 1.1, y + 1.15), 0.12, BRONZE);
-  lmLathe(G, x, z, y + 1.95, [[0.07, 0], [0.12, 0.06], [0.13, 0.2], [0.1, 0.3], [0.02, 0.33]], 10, BRONZE);
-}
 function stele(G, f, u, v, w, d, h1, h2, col) {   // a block of w × d with its top sloping from h1 (at -w/2) to h2 (at +w/2)
   const A = [at(f, u - d / 2, v - w / 2, 0), at(f, u + d / 2, v - w / 2, 0), at(f, u + d / 2, v + w / 2, 0), at(f, u - d / 2, v + w / 2, 0)], T = [h1, h1, h2, h2];
   for (let k = 0; k < 4; k++) { const j = (k + 1) % 4, nx = (A[j][2] - A[k][2]), nz = -(A[j][0] - A[k][0]); polyA(G, [A[k], A[j], [A[j][0], T[j], A[j][2]], [A[k][0], T[k], A[k][2]]], col, nx, 0, nz); }
   polyA(G, A.map((p, k) => [p[0], T[k], p[2]]), sh(col, 1.1), 0, 1, 0);
 }
-function warMemorial(G, x, z, a, big) {
-  const f = fr(x, z, a);
-  if (big) {   // Dubrovin park: a platform with steps, dark granite steles in two groups round a gap, the tallest at the ends
-    box(G, x, z, f[2], f[3], 7, 5, 0, 0.35, GRANITE); box(G, x, z, f[2], f[3], 7.6, 5.6, 0, 0.17, sh(GRANITE, 0.95));
-    for (const [v, w, h1, h2] of [[-3.9, 1.3, 6.4, 5.4], [-2.6, 1.0, 5.2, 4.6], [-1.2, 0.8, 4.4, 4.9], [1.2, 0.8, 4.9, 4.4], [2.6, 1.0, 4.6, 5.2], [3.9, 1.3, 5.4, 6.4]]) stele(G, f, -2.5 + Math.abs(v) * 0.35, v, w, 0.55, h1, h2, GRANITE_D);
-    NOTREE.push([x, z, 9]);
-  } else { box(G, x, z, f[2], f[3], 1.0, 1.4, 0, 0.3, GRANITE); stele(G, f, 0, 0, 1.6, 0.4, 2.3, 2.7, GRANITE_D); NOTREE.push([x, z, 4]); }
-}
+function warMemorial(G, x, z, a) { const f = fr(x, z, a); box(G, x, z, f[2], f[3], 1.0, 1.4, 0, 0.3, GRANITE); stele(G, f, 0, 0, 1.6, 0.4, 2.3, 2.7, GRANITE_D); NOTREE.push([x, z, 4]); }
 function stone(G, x, z, plaque) {
   if (plaque) { box(G, x, z, 1, 0, 0.5, 0.25, 0, 0.9, GRANITE); }
   else lmLathe(G, x, z, 0, [[0.7, 0], [0.85, 0.3], [0.75, 0.75], [0.45, 1.05], [0.05, 1.15]], 7, hb('#8e8a84'));
@@ -291,7 +274,7 @@ function lmParks(K) {
   // the hedges by src/landmarks/hedges.js, the low walls below
   const dogs = PD.areas.filter(a => a[1] === 'dog_park'), bmx = PD.tracks.filter(t => /bmx/.test(t[4]));
   groundsOf(G, { pitches: PD.pitches, tracks: PD.tracks.filter(t => !/bmx/.test(t[4])), areas: PD.areas.filter(a => a[1] !== 'dog_park'),
-    points: PD.points.filter(p => (!DUBROVIN || PD.parks[p[0]]?.[1] !== 'w27078691' || p[1] !== 'waste_basket') && /^(waste_basket|bicycle_parking|playground|fitness_station)$/.test(p[1])) });
+    points: PD.points.filter(p => (PD.parks[p[0]]?.[1] !== 'w27078691' || p[1] !== 'waste_basket') && /^(waste_basket|bicycle_parking|playground|fitness_station)$/.test(p[1])) });
   for (const [, , , , , pts] of PD.pitches) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb }); }
   for (const [, , pts] of PD.areas) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb: [bb[0] - 1.5, bb[1] - 1.5, bb[2] + 1.5, bb[3] + 1.5] }); }
   for (const d of dogs) fillPoly(surf, [ring(d[2])], hb('#bfae86'));
@@ -313,14 +296,14 @@ function lmParks(K) {
       for (; acc < L; acc += 7) { const x = ax + (bx - ax) * acc / L, z = az + (bz - az) * acc / L; if (!inBuilding(x, z) && !inWater(x, z)) PARK_TREES.push([x, z, needle ? 3 : 1, 0.95 + hash(x * 3.1 + z) * 0.35]); }
       acc -= L; } }
   // fountains, monuments, sculptures and the rest of the points
-  const own = DUBROVIN ? PD.parks.findIndex(p => p[1] === 'w27078691') : -1;   // Dubrovin park is built after a plan of its own (dubrovin.js)
-  if (own >= 0) { lmDubrovin(K, nearestPath); dubrovinJets(PARK_JETS); for (const r of [...FLOORS.map(o => o.r), rectM([-7, PLAZA[1], PLAZA[2], PLAZA[3]])]) { const f = Float32Array.from(r.flat()); NOTREE_POLY.push({ r: f, bb: bbox(f) }); } }
+  const own = PD.parks.findIndex(p => p[1] === 'w27078691');   // Dubrovin park is built after a plan of its own (dubrovin.js)
+  if (DUBROVIN) { lmDubrovin(K, nearestPath); dubrovinJets(PARK_JETS); for (const r of [...FLOORS.map(o => o.r), rectM([-7, PLAZA[1], PLAZA[2], PLAZA[3]])]) { const f = Float32Array.from(r.flat()); NOTREE_POLY.push({ r: f, bb: bbox(f) }); } }
   PD.points.forEach(([park, kind, x, z, name, detail], i) => {
-    if (park === own && skips(kind, detail)) return;
+    if (park === own && skips(kind, detail, x, z)) return;
     STATE.GBC = levelAt(x, z);
     const pth = nearestPath(x, z, 30), a = pth ? Math.atan2(pth.pz - z, pth.px - x) : 0;   // facing the nearest footway
     if (kind === 'fountain') fountain(K, PARK_JETS, x, z, name, detail, park);
-    else if (kind === 'memorial') { if (detail === 'bust') { bust(G, x, z, a, name); NOTREE.push([x, z, 3]); } else if (detail === 'statue') { statue(G, x, z, a); NOTREE.push([x, z, 3.5]); } else if (detail === 'war_memorial') warMemorial(G, x, z, a, park === 13); else stone(G, x, z, detail === 'plaque'); }
+    else if (kind === 'memorial') { if (detail === 'bust') { bust(G, x, z, a, name); NOTREE.push([x, z, 3]); } else if (detail === 'war_memorial') warMemorial(G, x, z, a); else stone(G, x, z, detail === 'plaque'); }
     else if (kind === 'artwork') artwork(K, x, z, name, i);
     else if (kind === 'sundial') sundial(G, x, z);
     else if (kind === 'bench') benchFacing(x, z);

@@ -83,7 +83,7 @@ const SLABS = [
   [49.1, 63.5, 4.4, 11, TOP], [49.1, 63.5, -11, -4.4, TOP], [50.65, 63.5, -4.4, 4.4, TOP]];
 const FAN = { u: 48, r0: 1.7, r1: 4.45, half: 0.3, front: 4.1, back: 5.9, foot: UP + 0.3, turns: [-75, -45, -15, 15, 45, 75] };   // six steles like the rays of a crown
 const FLAME = [43.3, 46.7, -1.6, 1.6, UP + 0.8], NAMES_BED = [17.4, 23.4, -4.2, 4.2], PLANTER = [63.9, 66.6, -7.4, 7.4, UP + 0.75], BACK = [63.5, 63.9, -7.5, 7.5, TOP + 0.55];
-const SHRUBS = both([[29.3, 40.4, -13.25, -11.35], [42, 47.6, -13.25, -11.35]]);   // beds of dogwood along the square
+const SHRUBS = both([[29.3, 40.4, -12.8, -11.35], [42, 47.6, -12.8, -11.35]]);   // beds of dogwood along the square
 const ISLES = [[-1774.2, 1400.1, -1775.7, 1397.7, -1778.4, 1399.2, -1776.9, 1401.7], [-1776.1, 1403, -1774.8, 1405.3, -1772.1, 1403.7, -1773.4, 1401.5], [-1774, 1406.6, -1772.5, 1409.3, -1769.8, 1407.7, -1771.3, 1405.1], [-1771.7, 1410.5, -1770.3, 1413.1, -1767.6, 1411.5, -1769.1, 1409]]
   .map(r => [0, 2, 4, 6].map(i => [r[i], r[i + 1]]));   // four squares of grass in the paving
 const nearM = (u, v) => u > -16 && u < 71 && Math.abs(v) < 17;
@@ -109,13 +109,14 @@ const LEVEL = 5.2, RUN = 4;   // the lawn is level this far from the parapet, an
 const lawnZone = (x, z, e) => { const [u, v] = WAYS[3].F.to(x, z); return Math.min(e - LEVEL, inRect(u, v, [0, WAYS[3].end + 1.6, -4.4, 4.4])); };
 function lay(x, z, y) {
   if (x > -1762 && x < -1678 && z > 1336 && z < 1410) {
-    const [e] = round(x, z); if (e > 14) return y;
+    const [e] = round(x, z); if (e > 17) return y;
     if (e < -0.9) return Y.bed; if (e < BASIN.wall + 0.75) return Y.walk - 0.3;
-    const w = WAYS[3], [u, v] = w.F.to(x, z); if (Math.abs(v) < w.hw + CHEEK + 0.75 && u < w.run) return Y.walk + (Y.lawn - Y.walk) * clamp(u / w.run, 0, 1) - 0.3 * (1 - smooth((u - w.run + 1.5) / 1.5));
+    const w = WAYS[3], [u, v] = w.F.to(x, z); if (Math.abs(v) < w.hw + CHEEK + 0.75 && u > -2 && u < w.run) return Y.walk + (Y.lawn - Y.walk) * clamp(u / w.run, 0, 1) - 0.3 * (1 - smooth((u - w.run + 1.5) / 1.5));
     const d = lawnZone(x, z, e); return d <= 0 ? Y.lawn : Y.lawn + (y - Y.lawn) * smooth(d / RUN);
   }
   const [u, v] = M.to(x, z); if (!nearM(u, v) || u < 4) return y;
-  const d = inRect(u, v, [10, 67.5, -12, 12]); return d >= 4 ? y : (u < 21.6 ? LOW : UP) + (d <= 0 ? 0 : (y - (u < 21.6 ? LOW : UP)) * smooth(d / 4));
+  const d = inRect(u, v, [10, 67.5, -12, 12]), base = Math.abs(v) > 11.25 ? LOW + (UP - LOW) * smooth((u - 15) / 12) : u < 21.6 ? LOW : UP;   // a step under the two long ones of the square, a slope on the lawns beside it
+  return d >= 4 ? y : base + (d <= 0 ? 0 : (y - base) * smooth(d / 4));
 }
 const LAID = [[-1762, 1336, -1678, 1410], [-1862, 1396, -1772, 1466]];   // the boxes lay() changes anything in
 // the lawn over the ground dug away beside the walls: its own level there, NaN elsewhere
@@ -124,7 +125,7 @@ const lawnAt = (x, z) => { if (x < -1756 || x > -1684 || z < 1342 || z > 1404) r
 /* ---- the beds ----
    Between the wall of the fountain and the walk round it: f0…f1 degrees of the ellipse, out to e metres */
 const along = (f0, f1, e0, e1) => { const n = Math.max(2, Math.ceil(Math.abs(f1 - f0) / 2)), at = (i, e) => oval((f0 + (f1 - f0) * i / n) * DEG, typeof e === 'number' ? e : e[0] + (e[1] - e[0]) * i / n).slice(0, 2); return [...Array.from({ length: n + 1 }, (_, i) => at(i, e0)), ...Array.from({ length: n + 1 }, (_, i) => at(n - i, e1))]; };
-const BEDS = [along(281.5, 309, 2.03, [4.2, 4.1]), along(238.5, 264, 2.03, [4.8, 3.9]), along(50, 84, 2.03, 4), along(99, 122, 2.03, 3.6), along(12, 34, 2.03, 3.8)];
+const BEDS = [along(281.5, 309, 2.03, [4.2, 4.1]), along(238.5, 264, 2.03, [4.8, 3.9]), along(50, 84, 2.03, 4), along(99, 122, 2.03, 3.6), along(14.4, 33.4, 2.03, 3.8)];
 // everything the turf keeps off, as outlines of [x, z]
 const rectM = ([a, b, c, d]) => [M.at(a, c), M.at(b, c), M.at(b, d), M.at(a, d)], rectW = (w, u0, u1, v0, v1) => [w.F.at(u0, v0), w.F.at(u1, v0), w.F.at(u1, v1), w.F.at(u0, v1)];
 const FLOORS = [FORECOURT, TERRACE, ...BEDS, rectM([58, 65.2, -12.7, 12.7]), rectM([47.5, 63.7, -11.1, 11.1]), rectM([63, 66.7, -7.5, 7.5]), ...SHRUBS.map(rectM), rectM([40.3, 42.1, -14, -11]), rectM([40.3, 42.1, 11, 14]), ...WAYS.map(w => rectW(w, -0.3, w.end, -w.hw - (w.n ? 0 : CHEEK) - 0.02, w.hw + (w.n ? 0 : CHEEK) + 0.02))]
@@ -192,17 +193,18 @@ const steles = () => FAN.turns.map(t => { const [x, z] = M.at(FAN.u, 0), c = Mat
 
 /* ---- the furniture ---- [x, z], from the pictures of Mapillary */
 const LAMPS = [[-1999.3, 1490.9], [-1983.4, 1481.5], [-1973.3, 1491.9], [-1966.5, 1471.4], [-1951.8, 1511.4], [-1935.8, 1512.8], [-1932.5, 1501.3], [-1925.2, 1484.2], [-1919.7, 1471.5], [-1913.1, 1512.1], [-1906.1, 1435.7], [-1905.2, 1446.8], [-1895, 1514.4], [-1888.5, 1484.7], [-1881.4, 1442.7], [-1870.7, 1513.7], [-1869.8, 1413.9], [-1869.6, 1438.3], [-1856.6, 1405.6], [-1855.6, 1500.3], [-1850.8, 1487.6], [-1850.5, 1434.3], [-1847.3, 1450.1], [-1845.5, 1468.5], [-1838.9, 1421.4], [-1833.1, 1460.1], [-1822.8, 1416.6], [-1819.9, 1460.2], [-1819.3, 1482.4], [-1805.3, 1443.3], [-1803.7, 1379.5], [-1797.5, 1469], [-1793.9, 1375.1], [-1785.7, 1364.1], [-1776.6, 1424.5], [-1773.4, 1356.7], [-1766, 1442.1], [-1755.3, 1345.8], [-1753.9, 1396.2], [-1754.1, 1375.1], [-1748, 1365.9], [-1738.1, 1433.5], [-1733.9, 1401.3], [-1731.2, 1331.2], [-1721.9, 1347.1], [-1722.1, 1420.5], [-1718.8, 1400.1], [-1712.3, 1320.1], [-1707.9, 1347.8], [-1700.1, 1410.9], [-1698.8, 1387], [-1692.4, 1372.9], [-1689.5, 1358.2]];
-const BINS = [[-1850.7, 1401.8], [-1843.6, 1472.8], [-1840.1, 1494.5], [-1816.2, 1440.6], [-1792.8, 1397.6], [-1782.4, 1361.7], [-1782.4, 1393.8], [-1781.9, 1412.3], [-1761.4, 1395], [-1757.3, 1441.1], [-1754, 1344.9], [-1748.9, 1361.2], [-1717.9, 1396.1], [-1706.2, 1414.6], [-1690.9, 1364.5]];
-const BENCHES = [[-1844.5, 1398.3], [-1845.9, 1498.2], [-1826.1, 1450.7], [-1811.8, 1478.1], [-1785.3, 1461.9], [-1749.7, 1402.7], [-1734.7, 1331.4], [-1731.8, 1430], [-1721.3, 1397.8], [-1691, 1368.9]];
-const RINGSIDE = [-1748.4, 1382.9, -1748.2, 1379.6, -1747.5, 1376.6, -1748, 1386.1, -1743.7, 1393.7, -1741, 1395.2, -1737.9, 1396.4, -1734.7, 1397, -1711.4, 1354.4, -1700.1, 1363.7, -1699.5, 1372.6, -1705.9, 1354.8, -1700.4, 1378];   // benches on the wall round the walk, their faces to the water
+const BINS = [[-1850.7, 1401.8], [-1843.6, 1472.8], [-1840.1, 1494.5], [-1816.2, 1440.6], [-1792.8, 1397.6], [-1782.4, 1361.7], [-1782.4, 1393.8], [-1761.4, 1395], [-1757.3, 1441.1], [-1754, 1344.9], [-1748.9, 1361.2], [-1717.9, 1396.1], [-1706.2, 1414.6], [-1690.9, 1364.5]];
+const BENCHES = [[-1844.5, 1398.3], [-1845.9, 1498.2], [-1826.1, 1450.7], [-1811.8, 1478.1], [-1785.3, 1461.9], [-1734.7, 1331.4], [-1731.8, 1430], [-1721.3, 1397.8], [-1691, 1368.9]];
+const RINGSIDE = [[-155, 2.5], [-146, 2.5], [-138, 2.5], [-165, 2.5], [169, 2.5], [160, 2.5], [151, 2.5], [142, 2.5], [-32, 2.5], [11.2, 2.5], [36.6, 2.6], [-18, 3.5], [46.4, 3.4]].flatMap(([f, e]) => oval(f * DEG, e).slice(0, 2));   // benches behind the wall round the walk, their faces to the water: degrees of the ellipse, metres out of it
 
 // trees the lidar put on the paving, on a bed and on the wall, where they stand: the kind, how high, how wide
-const TREES = [[-1771.9, 1407.2, 1, 25.6, 7.2], [-1722.2, 1398.1, 1, 18.8, 7.2], [-1750.9, 1384.9, 3, 14.8, 2.4]];
+const TREES = [[-1771.9, 1407.2, 1, 25.6, 7.2], [...M.at(43.7, 12.15), 1, 27.2, 8], [-1722.2, 1398.1, 1, 18.8, 7.2], [-1750.9, 1384.9, 3, 14.8, 2.4]];
 const TAPS = [[-1755.7, 1358.4]];   // drinking water
 // the clipped shrubs in an arc behind Dubrovins, past the edge of the paving there
 const HEDGE = (() => { const L = FORECOURT.slice(1, 6), O = L.map((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - (b[1] - a[1]) / l * 1.15, p[1] + (b[0] - a[0]) / l * 1.15]; }), out = []; let left = 0;
   for (let i = 0; i + 1 < O.length; i++) { const [a, b] = [O[i], O[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; left < l; left += 0.95) out.push([a[0] + (b[0] - a[0]) * left / l, a[1] + (b[1] - a[1]) * left / l]); left -= l; } return out; })();
 
+const DP_LOW = [[-1690, 1400], [-1724, 1376], [-1724, 1310], [-1790, 1400], [-1850, 1460], [-1930, 1480], [-1990, 1495]];   // the park lies under the level that tells water elsewhere: the server looks at the map of the water round these points
 const DP_WALLS = walls(), DP_BLOCKS = blocks();
 
-export { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_WALLS, FAN, FLAME, FLOORS, FORECOURT, HEDGE, ISLES, JETS, LAID, LAMPS, LOW, M, NAMES_BED, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, TAPS, T_OPEN, T_STEP, T_Y, TERRACE, TOP, TREAD, TREES, UP, WAYS, Y, clear, dpWalk, floor, frame, lawnAt, lay, oval, ovalRing, pip, poolAt, poolBed, rectM, rim, round, steles, wayAt };
+export { BACK, BASIN, BEDS, BENCHES, BINS, CHEEK, DISCS, DP_BLOCKS, DP_LOW, DP_WALLS, FAN, FLAME, FLOORS, FORECOURT, HEDGE, ISLES, JETS, LAID, LAMPS, LOW, M, NAMES_BED, PAVER, PLANTER, PLAZA, RINGSIDE, SHRUBS, SLABS, SLOPE, STATUE, TAPS, T_OPEN, T_STEP, T_Y, TERRACE, TOP, TREAD, TREES, UP, WAYS, Y, clear, dpWalk, floor, frame, lawnAt, lay, oval, ovalRing, pip, poolAt, poolBed, rectM, rim, round, steles, wayAt };
