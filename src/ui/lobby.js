@@ -6,6 +6,7 @@ import { prop } from '../game/props.js';
 import { compileShadows, whenReady } from '../render/programs.js';
 import { worldSpace } from '../render/world-space.js';
 import { onBack } from '../core/away.js';
+import { BACK } from '../../server/comeback.mjs';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
@@ -375,9 +376,14 @@ async function matchStatus() {
   if (matchLast && !STATE.mp && (!userPick || !matchLast.some(v => v.id === serverPick()))) autoPick();   // never under a running fight: the social side tells the teammates its server
   paintMatch();
 }
+/* His own match, still running: he played in it, and the server lets him in to the end of it, with the score and, soon
+   enough, into the same body (server/comeback.mjs). 'out': the storm took him there, the door is shut for him. */
+function ownMatch(v, out = false) {
+  const last = lastServer(); return last && last.id === v.id && last.n === v.match.n && v.match.phase !== 'over' && !!last.out === out ? last : null;
+}
+const sameBody = (v, last) => !!last.body && (last.storm ? v.match.phase === 'storm' : Date.now() - last.at < BACK.bodyMs);
 function autoPick() {
-  const list = matchLast, last = lastServer();
-  const back = last && list.find(v => v.id === last.id && v.match.n === last.n && v.match.phase !== 'over');
+  const list = matchLast, back = list.find(v => ownMatch(v));
   setServerPick((back || openFirst(list) || nextFirst(list)).id);
 }
 function pickServer(id) { userPick = true; setServerPick(id); $('mpMsg').textContent = ''; if (matchLast) paintMatch(); }
@@ -446,7 +452,7 @@ function paintMatch() {
   if (picker.open) paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
   const m = j.match, next = clock(left(m.left)), open = isOpen(j);
-  const over = m.phase === 'over', inStorm = m.phase === 'storm';
+  const over = m.phase === 'over', inStorm = m.phase === 'storm', own = ownMatch(j), taken = ownMatch(j, true);
   box.dataset.phase = open ? 'open' : m.phase;
   txt.textContent = open ? 'Вход открыт ещё ' + clock(left(m.joinLeft))
     : over ? 'Раунд завершён' : inStorm ? 'Шторм · вход закрыт' : 'Вход закрыт';
@@ -460,17 +466,19 @@ function paintMatch() {
   $('roundTime').textContent = next;
   const best = openFirst(list), storm = list.find(v => v.match.phase === 'storm'), soon = nextFirst(list);
   alt.hidden = open || !best;
-  $('matchNote').hidden = open || (over && !best);
-  $('matchRule').textContent = over ? 'Можно войти в другой раунд' : 'Вернуться могут только участники раунда';
+  $('matchNote').hidden = !own && (open || (over && !best));
+  $('matchRule').textContent = own ? sameBody(j, own) ? 'Ваш раунд: вернётесь на то же место с тем же счётом' : 'Ваш раунд ещё идёт, счёт сохранён'
+    : taken ? 'Шторм уже забрал вас в этом раунде' : over ? 'Можно войти в другой раунд' : 'Вернуться могут только участники раунда';
   if (!alt.hidden) {
     alt.textContent = 'Выбрать «' + best.name + '»';
     alt.onclick = () => { pickServer(best.id); change.focus({ preventScroll: true }); };
   }
   badge.hidden = false;
-  badge.textContent = best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'раунд через ' + clock(left(soon.match.left));
-  badge.dataset.phase = best ? 'open' : storm ? 'play' : 'wait';
-  $('goLabel').textContent = open ? 'В бой' : 'Вернуться в раунд';
-  $('goServer').textContent = open ? (j.name || 'Даугавпилс') : '';
+  const mine = list.find(v => ownMatch(v));
+  badge.textContent = mine ? 'ваш раунд ещё ' + clock(left(mine.match.left)) : best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'раунд через ' + clock(left(soon.match.left));
+  badge.dataset.phase = mine || best ? 'open' : storm ? 'play' : 'wait';
+  $('goLabel').textContent = open && !own ? 'В бой' : 'Вернуться в раунд';
+  $('goServer').textContent = open && !own ? (j.name || 'Даугавпилс') : '';
   if (over) $('roundWait').textContent = 'Новый раунд через ' + next;
 }
 window.addEventListener('dpils-ready', () => { if (matchLast) paintMatch(); });

@@ -18,6 +18,8 @@ export const gameUrl = () => url + (pick > 1 ? '/play/' + pick : '');
 // the server and the match the player last joined: a reload comes back to it while that match runs (lobby.js)
 export function lastServer() { try { const v = JSON.parse(localStorage.getItem('dpils.srv') || 'null'); return v && v.id ? v : null; } catch (e) { return null; } }
 export function noteServer(id, n) { try { localStorage.setItem('dpils.srv', JSON.stringify({ id, n })); } catch (e) {} }
+// how he left it, for the lobby's words of the way back: out — the storm took him; body — he left alive (storm: in it), at — when
+export function noteLeft(how) { const v = lastServer(); if (v) try { localStorage.setItem('dpils.srv', JSON.stringify({ id: v.id, n: v.n, out: v.out, at: Date.now(), ...how })); } catch (e) {} }
 /* The page itself, not its player: the same words after a reload of the tab. A page whose connection has died without the
    server hearing of it comes back past its own body still standing in the fight (sid, the join in server/game.mjs);
    another tab of the account is told that the account is already in the game. */

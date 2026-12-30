@@ -21,6 +21,7 @@ import { evenPath, sentClock } from './even.mjs';
 import { snapFlow, tableChanges } from './wire.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_SNIPER, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
+import { BACK, outside, stormBody } from './comeback.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { GUARD, dutiesOf } from './garrison.mjs';
@@ -528,15 +529,16 @@ export function createGame(opts) {
     for (const p of players.values()) if (p.quiet && (!p.alive || inCar(p) || t > p.protectUntil || Math.hypot(p.x - p.quiet.x, p.z - p.quiet.z) > QUIET.step)) endQuiet(p, t);
   }
   timers.push(setInterval(() => stepQuiet(now()), 200));
-  function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
+  function spawn(p, x, z, yaw, exact, body) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick; body: he comes back into it (comeback.mjs), its health and rounds
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) { p.bot.guard = dutyFor(p); p.bot.hub = p.bot.guard ? FORT : hubFor(p); } [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = body ? body.hp : R.hp; p.woundAt = 0; p.healAcc = 0; p.alive = true; p.burnUntil = 0; p.quiet = null; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = p.shown.length = 0; p.path.clear(); if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
+    if (body?.carry) { p.mag = body.carry.mag.slice(); p.reserve = body.carry.reserve.slice(); }
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
-    send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
+    send(p, { t: 'spawn', back: body ? 1 : undefined, x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
     if (p.bot && HUBS) armGuard(p);
     if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
@@ -777,6 +779,40 @@ export function createGame(opts) {
     const got = stash.put(p.acct, ownItems(p));
     newKit(p); p.kitted = false;
     return got;
+  }
+  /* ---- away and back in the same match (comeback.mjs) ----
+     keepBack, before his things go to the stash or to the ground: the score, and of the living the body with what it
+     carries (carry: only when nothing is dropped). wearBack: the same things again, taken out of the stash — not when it
+     has them no more, nor when he has put another kit together in the lobby meanwhile: then the kit goes on, as for anyone */
+  const kitOf = p => (stash && p.acct ? JSON.stringify(stash.view(p.acct).kit) : '');
+  const CARRY = ['loadout', 'pack', 'attach', 'nades', 'smokes', 'napalms', 'meds', 'issued', 'mag', 'reserve'];
+  function keepBack(p, t, dropped) {
+    if (!match || !p.mkey) return;
+    const b = { at: t, kills: p.kills, deaths: p.deaths, st: p.st, body: null };
+    if (p.alive && !roundOver) b.body = {
+      x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, streak: p.streak || 0, storm: stormFight(), burning: stormFight() && outside(p.x, p.z, storm.cur) > 0,
+      siege: siege && p.siege ? { id: siege.id, side: p.siege, back: p.siegeBack } : null, holy: p.holyIn || 0,
+      carry: dropped ? null : { ...structuredClone(Object.fromEntries(CARRY.map(k => [k, p[k]]))), own: ownItems(p), kit: kitOf(p) },
+    };
+    match.back.set(p.mkey, b);
+  }
+  // the body he comes back into, where it stands now; null: a new life, as for anyone; undefined: the storm has burnt it
+  function bodyBack(b, t) {
+    const o = b && b.body; if (!o) return null;
+    if (stormFight()) {
+      if (!o.storm && t - b.at > BACK.bodyMs) return null;
+      const s = stormBody(o, storm.cur, storm.dps, R.runSpeed); if (!s) return undefined;
+      const [x, z] = walkSpot(s.x, s.z); return { ...o, x, z, hp: s.hp };
+    }
+    if (o.storm || t - b.at > BACK.bodyMs) return null;
+    const S = o.siege, there = S && siege && siege.id === S.id, at = S && !there && S.back;   // the siege is over without him: back in the city, where it took him from
+    const [x, z] = at ? walkSpot(at[0], at[1]) : walkSpot(o.x, o.z), A = there ? null : fieldArena();
+    return A && Math.hypot(x - A.cx, z - A.cz) > A.r - 8 ? null : { ...o, x, z, siege: there ? S : null };
+  }
+  function wearBack(p, c) {
+    if (!c || c.kit !== kitOf(p) || (stash && p.acct && !stash.takeBack(p.acct, c.own))) return false;
+    for (const k of CARRY) p[k] = structuredClone(c[k]);
+    return p.kitted = true;
   }
   // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns, 'ammo' a box for the gun it held
   function botLoot(p) {
@@ -1243,7 +1279,7 @@ export function createGame(opts) {
   }
   function startMatch(s) {
     const first = !match;
-    match = { ...s, roster: new Set(), out: new Set(), warned: new Set(), lastBeat: now(), closedSaid: false };   // roster: the keys that play this match; out: the keys the storm took
+    match = { ...s, roster: new Set(), out: new Set(), back: new Map(), warned: new Set(), lastBeat: now(), closedSaid: false };   // roster: the keys that play this match; out: the keys the storm took; back: what those who left will find (comeback.mjs)
     storm = null; roundOver = false;
     if (first) return;   // the server's first match: nobody to bring back yet
     nades.clear(); bullets.clear();
@@ -1438,7 +1474,8 @@ export function createGame(opts) {
         }
         dropCar(p);   // his car leaves the field with him
         // leaving alive puts the own things back into the stash; leaving in the middle of a fight (hurt within ECON.logoutMs) drops them as a death would
-        if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
+        const hot = now() - p.hurtAt < ECON.logoutMs; keepBack(p, now(), hot);
+        if (p.alive) { if (hot) dropBag(p, now(), false); else bank(p); }
         all({ t: 'left', id: p.id }); if (!storm) fillBots(); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
       },
       // a frame of the radio (voice.mjs): to the own team at any distance, to everybody else within HEAR metres, quieter
@@ -1478,6 +1515,8 @@ export function createGame(opts) {
           if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }
           const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took
+          const was = mkey && match.back.get(mkey), body = bodyBack(was, t0);   // he has played in this match: the score, and the body if it still stands (comeback.mjs)
+          if (body === undefined) { match.out.add(mkey); send(p, { t: 'closed', out: 1, ...matchPublic() }); conn.close(); return; }
           if (p.dac) {
             if (m.dac !== 1) { send(p, { t: 'update' }); conn.close(); return; }
             if (who && sessions.has(who.name)) { send(p, { t: 'duplicate' }); conn.close(); return; }
@@ -1490,13 +1529,17 @@ export function createGame(opts) {
           if (p.dac && who) history?.connect(p, m.key, serverId);
           if (players.size >= botTarget) detachBot(spareBot() || null);
           p.wire = m.net === 1; p.flow = snapFlow(p.wire); p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
-          newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          if (was) { match.back.delete(mkey); p.kills = was.kills; p.deaths = was.deaths; p.st = was.st; }
+          if (body) { p.streak = body.streak; if (body.siege) { p.siege = body.siege.side; p.siegeBack = body.siege.back; } if (holy && body.holy === holy.id) p.holyIn = holy.id; }
+          if (!body || !wearBack(p, body.carry)) { newKit(p); if (stash && p.acct) wearKit(p, stash.take(p.acct)); if (body) body.carry = null; }
+          if (stash && p.acct) p.car = stash.car(p.acct); else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, back: was ? (body ? 2 : 1) : undefined, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           p.table = p.wire;   // he has the table now: what changed since the last one the others got is laid over it (sendBoard below)
-          const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
-          if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
+          const mate = body ? null : besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
+          if (body) spawn(p, body.x, body.z, body.yaw, true, body);
+          else if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
-          sendBoard(); all({ t: 'chat', text: (p.clan ? '[' + p.clan.tag + '] ' : '') + p.name + (stormFight() ? ' в шторме' : ' в игре') });
+          sendBoard(); all({ t: 'chat', text: (p.clan ? '[' + p.clan.tag + '] ' : '') + p.name + (was ? ' снова' : '') + (stormFight() ? ' в шторме' : ' в игре') });
           return;
         }
         if (!p.joined) return;

@@ -18,7 +18,7 @@ export function comeback(h, { srv, n, out }, late = 0) {
   }
   if (m.phase === 'storm') {
     return out ? { can: false, text: `Шторм уже забрал вас в этом раунде. Новый через ${next}.` }
-      : { can: true, text: `Раунд продолжается, идёт шторм${s.storm ? `: в живых ${s.storm.alive}` : ''}. Жизнь одна.` };
+      : { can: true, text: `Раунд продолжается, идёт шторм${s.storm ? `: в живых ${s.storm.alive}` : ''}. Жизнь одна, счёт сохранён.` };
   }
-  return { can: true, text: `Раунд продолжается, шторм через ${left('stormIn')}.` };
+  return { can: true, text: `Раунд продолжается, шторм через ${left('stormIn')}. Счёт сохранён.` };
 }

@@ -24,10 +24,11 @@ import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
-import { comeBack, gameUrl, noteServer, pageId, serverPick, serverUrl } from './server.js';
+import { comeBack, gameUrl, lastServer, noteLeft, noteServer, pageId, serverPick, serverUrl } from './server.js';
 import { onAway, onBack } from '../core/away.js';
 import { speaker, wakeSound } from './speaker.js';
 import { hideOver, showLost, showOver } from '../ui/over-panel.js';
+import { resumeGame } from './pointer-lock.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
 import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, invOpen, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
@@ -775,6 +776,7 @@ function setMatch(m) {
   const prev = MP.match && MP.match.phase;
   MP.match = { ...m, at: performance.now() };
   document.body.classList.toggle('match-soon', m.phase === 'fight' && m.stormIn < 300000);
+  if (prev && lastServer()?.n !== m.n) noteServer(serverPick(), m.n);   // the next match began with him in it: that is the one to come back to
   if (prev && prev !== m.phase && m.phase === 'fight') { banner('НОВЫЙ РАУНД', 'storm'); feed('Новый раунд: счёт обнулён, вход открыт ' + span(m.joinMs), 'sys'); }
   if (MP.started) updatePanel();
 }
@@ -1111,7 +1113,11 @@ function stopStormAuto() {}
    time of day — and the start card opens in the online lobby (src/ui/start.js, 'dpils-lobby') with the
    lobby's figure, its settings and the list of servers as they were. The next fight starts on the same built city as
    the first one did. The materials of the others' figures are not disposed: their programs stay compiled for it. */
+// left the match, or lost it: the lobby knows what the way back brings (src/ui/lobby.js)
+const leftNow = () => { if (MP.on && MP.match) noteLeft({ body: !MP.dead, storm: stormOn() }); }, linked = () => MP.ws?.readyState === 1;
+window.addEventListener('pagehide', () => { if (linked()) leftNow(); });
 function leaveGame(again) {
+  if (linked()) leftNow();   // a lost connection has said it already (linkLost)
   const ws = MP.ws, note = MP.note || ''; MP.ws = null; MP.note = ''; comeBack('');
   if (ws) { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
   if (voice) { voice.close(); voice = null; }
@@ -1183,7 +1189,13 @@ function spawnPoint(choice = MP.spawn) {
 }
 // ---------- the end of a round: the table of the round and the time to the next one ----------
 let endTimer = 0;
+/* The results took the whole screen and gave no way out: the mouse stayed in the fight, the Esc menu does not open over
+   the table, and «В лобби» of the storm's dead lay under it. The mouse is free now, and the table has its own buttons:
+   the lobby, or to stay — the table goes, the match waits for the next one. Esc only takes the table off: Chrome lets the
+   mouse go on that key, so the menu of the fight opens instead. */
+function endStay(mouse) { el('mpEnd').hidden = true; clearInterval(endTimer); if (mouse && !MP.dead && !STATE.touch) resumeGame(); }
 function showSummary(m) {
+  if (document.pointerLockElement) document.exitPointerLock();
   el('mpEnd').classList.toggle('storm-end', m.mode === 'storm');
   if (m.mode === 'storm') { showStormSummary(m); return; }
   const mine = m.mvp === MP.id, title = el('mpEndTitle'); title.className = 'tf';
@@ -1424,7 +1436,7 @@ function respawn() {
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; setWhere(stormOn() ? 'storm' : 'game'); radio(); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; mateChoice(); if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; setWhere(stormOn() ? 'storm' : 'game'); radio(); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; mateChoice(); if (m.match) noteServer(m.srv || serverPick(), m.match.n); if (m.back) feed(m.back === 2 ? 'Вы снова в своём раунде: счёт, здоровье и место прежние' : 'Вы снова в своём раунде: счёт сохранён', 'sys'); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
@@ -1440,7 +1452,7 @@ function onMsg(m) {
     case 'spawn': {
       reportButtons();
       nadeCancel(); punchReset();
-      const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
+      const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: !m.back && carOwned(), near: !!m.back, keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       lookAhead(); nextAt = null;   // he is there
       if (!MP.started) { MP.started = true; MP.again = false; enterFight(); } else coverSpawn();
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
@@ -1622,6 +1634,7 @@ function onMsg(m) {
       break;
     }
     case 'stormDead': {
+      noteLeft({ out: true });
       el('stormPlaceN').textContent = m.place; el('stormPlaceT').textContent = 'из ' + m.total;
       el('stormDeadBy').textContent = m.by === 'storm' ? 'Вас поглотил шторм за пределами круга' : m.by ? 'Вас убил ' + m.by : 'Вы погибли';
       break;
@@ -1722,7 +1735,7 @@ function dayOf(m) {
 const QUIET = 8, QUIET_BACK = 5, JOIN_WAIT = 20000;
 function closeLink() { const ws = MP.ws; if (!ws) return; ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
 function linkLost() {
-  closeLink(); setWhere('lobby');
+  leftNow(); closeLink(); setWhere('lobby');
   if (!MP.started) {
     const msg = el('mpMsg'); el('goPlay').disabled = false;
     if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.';
@@ -1782,6 +1795,8 @@ function initUi() {   // the player fields: once, when the start card first need
     MP.ws.send(gamePacket({ t: 'report' }));
   };
   el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame;
+  el('mpEndLobby').onclick = leaveGame; el('mpEndStay').onclick = () => endStay(true);
+  window.addEventListener('keydown', e => { if (e.code === 'Escape' && !el('mpEnd').hidden) endStay(false); });
   el('bLeave').onclick = leaveGame;   // back to the lobby without reloading
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
   // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra

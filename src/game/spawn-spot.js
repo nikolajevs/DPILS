@@ -5,7 +5,8 @@
    the yards (PEN_OPEN metres of the way), the carriageway is the last resort (PEN_ROAD). With a car of the garage the spot
    is asphalt — a paved parking lot or the carriageway by its kerb — so the car parks right beside him (vehicles.js
    parkSpot); with no asphalt within reach he comes up on foot as anyone. reach: how far the spot may move (the server
-   takes the first step after a spawn up to 80 m); keep(x, z): an extra test (the arena's edge). */
+   takes the first step after a spawn up to 80 m); keep(x, z): an extra test (the arena's edge); near: the closest spot of any kind — a player back in the same match
+   stands where he left (server/comeback.mjs). */
 import { SegGrid } from '../core/seg-grid.mjs';
 import { pip } from '../core/util.js';
 import { AREAS, CARROAD, COL, LINES, POLE_DOWN, inBuilding, inWater, onRoad } from '../world/data.js';
@@ -54,7 +55,7 @@ function penalty(x, z) {
   if (car) return parkingPaved(x, z) === true ? PEN_OPEN : PEN_ROAD;
   return walkH(x, z) > 0 || onRoad(x, z, 0) || onSquare(x, z) ? 0 : PEN_OPEN;
 }
-function search(x0, z0, reach, keep, car) {
+function search(x0, z0, reach, keep, car, near) {
   let best = null, bs = Infinity;
   for (let r = 0; r <= reach && r < bs; r += STEP) {
     const n = r ? Math.ceil(6.283 * r / STEP) : 1, a0 = Math.random() * 6.283;
@@ -62,15 +63,15 @@ function search(x0, z0, reach, keep, car) {
       const a = a0 + k / n * 6.283, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
       if (keep && !keep(x, z)) continue;
       if (car && !asphalt(x, z)) continue;
-      const s = r + (car ? 0 : penalty(x, z)); if (s >= bs) continue;
+      const s = r + (car || near ? 0 : penalty(x, z)); if (s >= bs) continue;
       const g = standAt(x, z); if (g === null) continue;
       best = [x, z, g]; bs = s;
     }
   }
   return best;
 }
-export function spawnSpot(x, z, { car = false, reach = 70, keep = null } = {}) {
-  const s = (car && search(x, z, reach, keep, true)) || search(x, z, reach, keep, false);
+export function spawnSpot(x, z, { car = false, reach = 70, keep = null, near = false } = {}) {
+  const s = (car && search(x, z, reach, keep, true)) || search(x, z, reach, keep, false, near);
   if (s) return s;
   const [fx, fz] = freeSpot(x, z); return [fx, fz, walkLift(fx, fz)];
 }
