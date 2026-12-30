@@ -1,4 +1,5 @@
 import { $ } from '../core/env.js';
+import { TOUCH } from '../render/device.js';
 
 /* ---------- player settings ----------
    Mouse and touch look sensitivity, field of view, the volume of the sounds and of the voices, inverted look, the med kit used by
@@ -30,7 +31,7 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
 /* the med kit by itself (the Игра tab): spent as the health falls to the threshold, after a pause with no new damage,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
-const DEFAULTS = { sens: 1, touchSens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, knife: 0, perfHud: 1 };
+const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, knife: 0, perfHud: 1 };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
@@ -46,7 +47,7 @@ const onReset = f => { resetHooks.push(f); };
 const clamp = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 try {
   const s = JSON.parse(localStorage.getItem('dpils.settings') || '{}'), num = clamp;
-  SET.sens = num(s.sens, 0.2, 3, 1); SET.touchSens = num(s.touchSens, 0.4, 2.5, 1); SET.fov = num(s.fov, 60, 100, 66); SET.vol = num(s.vol, 0, 1, 0.8); SET.voiceVol = num(s.voiceVol, 0, 1, 1); SET.ambVol = num(s.ambVol, 0, 1, 0.6); SET.invertY = s.invertY === true;
+  SET.sens = num(s.sens, 0.2, 3, 1); SET.touchSens = num(s.touchSens, 0.4, 2.5, 1); SET.touchStick = num(s.touchStick, 0.4, 2.5, 1); SET.fov = num(s.fov, 60, 100, 66); SET.vol = num(s.vol, 0, 1, 0.8); SET.voiceVol = num(s.voiceVol, 0, 1, 1); SET.ambVol = num(s.ambVol, 0, 1, 0.6); SET.invertY = s.invertY === true;
   for (const [k, [lo, hi]] of Object.entries(RANGE)) SET[k] = num(s[k], lo, hi, DEFAULTS[k]);
   SET.opticMag = Math.round(SET.opticMag);
   for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc']) SET[k] = s[k] !== false;   // on unless turned off
@@ -58,6 +59,7 @@ try {
   SET.knife = [0, 1, 2, 3].includes(s.knife) ? s.knife : 0;   // which of the four knives (src/game/knife.js)
   SET.perfHud = s.perfHud === false ? 0 : [0, 1, 2].includes(s.perfHud) ? s.perfHud : 1;   // the measurements under the minimap: 0 none, 1 the performance line, 2 the panel (src/ui/debug-panel.js); F3 goes round; it used to be on or off
   if (s.keys && typeof s.keys === 'object') for (const [a, , d] of ACTIONS) if (typeof s.keys[a] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.keys[a])) SET.keys[a] = s.keys[a];
+  for (const a of ['knife', 'light']) if (s.keys && !s.keys[a] && ACTIONS.some(b => b[0] !== a && SET.keys[b[0]] === SET.keys[a])) SET.keys[a] = ['KeyJ', 'KeyK', 'KeyL', 'KeyZ'].find(c => !Object.values(SET.keys).includes(c)) || SET.keys[a];   // an action newer than the player's keys whose own key he has given to another
   if ((s.v || 1) < 3 && /^Control/.test(SET.keys.crouch)) { SET.keys.crouch = 'KeyC'; save(); }   // v3: crouch returns from Ctrl to C — Ctrl combos belong to the browser; a saved Ctrl default follows once
 } catch (e) {}
 function save() { try { localStorage.setItem('dpils.settings', JSON.stringify(SET)); } catch (e) {} for (const f of listeners) f(); }
@@ -333,10 +335,11 @@ function fillGame(p) {
   const view = column(
     head('Камера', '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
     group(slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, mult),
+      ...(TOUCH ? [slider('Джойстик обзора: скорость', 'touchStick', 0.4, 2.5, 0.05, mult)] : []),
       slider('Чувствительность касания', 'touchSens', 0.4, 2.5, 0.05, mult),
       slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),
       check('Инвертировать ось Y', 'invertY')),
-    tip, hint('Для обзора ведите пальцем по экрану справа.'));
+    tip, hint(TOUCH ? 'Обзор — правым джойстиком: держите его отклонённым, и вид поворачивается сам. Можно и вести пальцем по свободному месту справа.' : 'Для обзора ведите пальцем по экрану справа.'));
 
   const threshold = slider('Порог здоровья', 'autoHealAt', 10, 90, 5, v => Math.round(v) + ' HP');
   const example = document.createElement('div');

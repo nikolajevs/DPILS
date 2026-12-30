@@ -19,7 +19,7 @@ let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0, t
    ring (R px), the walk follows its share. Pushed on forward past the ring (within ~40° of straight up) it sprints —
    the run key held, as Shift; slid further up to the lock over it (LOCK × R above the centre) and let go there, the
    sprint stays without the thumb (the mobile shooters' auto-run): the next touch of the left half, a window, a death
-   or the end of the fight lets it go (stopTouchMove, called by src/game/mobile.js). */
+   or the end of the fight lets it go (stopTouch, called by src/game/mobile.js). */
 const R = 50, LOCK = 2;
 const joyEl = $('joy'), knob = $('joyKnob'), JOY = { run: false, arm: false, lock: false };
 function setRun(v) { if (v === JOY.run) return; JOY.run = v; if (v) keys.add(SET.keys.run); else keys.delete(SET.keys.run); joyEl.classList.toggle('run', v); }
@@ -29,17 +29,55 @@ function joyRest() {
   else { touch.mx = touch.mz = 0; knob.style.transform = ''; setRun(false); }
   joyEl.classList.toggle('lock', JOY.lock);
 }
-function stopTouchMove() { joyId = null; JOY.lock = JOY.arm = false; joyRest(); }
-// the view turned by a finger: the free right half, and the fire and sight buttons held and dragged (src/game/mobile.js)
+/* ---------- the look joystick of a touch screen ----------
+   The right thumb's: it rests bottom-right during a fight (style.css draws it only for a living fighter). Pushed and
+   held it keeps turning the view, the farther the faster, so the thumb needs no room to swipe. A touch round its place
+   (LZONE from its centre, or anywhere between it and the corner) takes it, and the ring comes under the finger; a finger
+   that goes far past the ring pulls it along, so the way back is always short. The rest of the right half still turns
+   the view by a swipe. The speed: gentle by the centre, for the aim, TURN rad/s at the ring, half as much again once it
+   has been held at the ring for a third of a second (to turn round); slower in the sight as the mouse is, by its zoom.
+   The turning goes by its own requestAnimationFrame while the stick is held: the frame loop knows nothing of it. */
+const LZONE = 78, TURN = 3.3, LSOFT = 0.06;
+const lookEl = $('joyLook'), lookKnob = $('joyLookKnob'), LOOK = { id: null, cx: 0, cy: 0, x: 0, y: 0, edge: 0, t: 0 };
+function lookAt(e) {   // is the touch the look joystick's?
+  if (LOOK.id !== null) return false;
+  const r = lookEl.getBoundingClientRect(); if (!r.width) return false;   // not drawn: the dead man's camera, the menu
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - cx, dy = e.clientY - cy;
+  if (Math.hypot(Math.min(0, dx), Math.min(0, dy)) > LZONE) return false;
+  const k = Math.min(1, 36 / Math.max(1, Math.hypot(dx, dy)));   // under the finger, but not into the edge of the screen
+  LOOK.id = e.pointerId; LOOK.cx = cx + dx * k; LOOK.cy = cy + dy * k; LOOK.edge = 0; LOOK.t = performance.now();
+  lookEl.classList.add('on'); lookPush(e); requestAnimationFrame(lookTurn);
+  return true;
+}
+function lookPush(e) {
+  let dx = e.clientX - LOOK.cx, dy = e.clientY - LOOK.cy; const l = Math.hypot(dx, dy), far = R * 1.35;
+  if (l > far) { LOOK.cx += dx * (1 - far / l); LOOK.cy += dy * (1 - far / l); }
+  const k = l > R ? R / l : 1; dx *= k; dy *= k; LOOK.x = dx / R; LOOK.y = dy / R;
+  lookEl.style.left = LOOK.cx + 'px'; lookEl.style.top = LOOK.cy + 'px'; lookKnob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+function lookTurn(now) {
+  if (LOOK.id === null) return;
+  requestAnimationFrame(lookTurn);
+  const dt = Math.min(0.1, Math.max(0, (now - LOOK.t) / 1000)), l = Math.hypot(LOOK.x, LOOK.y), zoom = Math.min(1, camera.fov / SET.fov); LOOK.t = now;
+  LOOK.edge = l > 0.97 && zoom > 0.9 ? LOOK.edge + dt : 0;
+  if (l <= LSOFT) return;
+  const s = (l - LSOFT) / (1 - LSOFT), v = TURN * (0.25 * s + 0.75 * s ** 2.4) * (1 + 0.5 * Math.max(0, Math.min(1, (LOOK.edge - 0.33) / 0.3)));
+  const k = v * SET.touchStick * zoom * (STATE.aimK || 1) * dt / l;
+  look(LOOK.x * k, LOOK.y * k * 0.6, 1);
+}
+function lookRest() { LOOK.id = null; LOOK.x = LOOK.y = 0; lookEl.classList.remove('on'); lookEl.style.left = lookEl.style.top = lookKnob.style.transform = ''; }
+function stopTouch() { joyId = null; JOY.lock = JOY.arm = false; joyRest(); lookRest(); }   // both joysticks home
+// the view turned by a swipe: the free right half, and the right thumb's buttons held and dragged (src/game/mobile.js)
 const touchLook = (dx, dy) => look(dx, dy, 0.005 * SET.touchSens * (STATE.aimK || 1));   // touch has its own sensitivity; aimK still slows the sight's turn (mp.js)
 canvas.addEventListener('pointerdown', e => {
   if (!STATE.started) return; canvas.focus();
   if (e.pointerType === 'touch') {
     e.preventDefault();   // no compatibility mouse events: a tap on the view must not fire the gun (the buttons of src/game/mobile.js dispatch their own)
-    if (e.clientX < window.innerWidth / 2 && joyId === null) {
+    if (e.clientX < window.innerWidth / 2 && joyId === null && !document.body.classList.contains('riding')) {   // a passenger has nowhere to walk: both halves turn his view
       joyId = e.pointerId; jx = e.clientX; jy = e.clientY; JOY.lock = false; touch.mx = touch.mz = 0; setRun(false);
       joyEl.style.left = jx + 'px'; joyEl.style.top = jy + 'px'; joyEl.classList.remove('lock'); joyEl.classList.add('on'); knob.style.transform = '';
     }
+    else if (lookAt(e)) {}
     else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; }
   } else { drag = true; if (!STATE.locked && !STATE.mpDead) tryLock(); }   // the dead man's free camera locks by its own click (mp.js)
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -53,11 +91,13 @@ canvas.addEventListener('pointermove', e => {
       setRun(fwd && l > R * 1.1);
       JOY.arm = fwd && -ry > R * LOCK; joyEl.classList.toggle('arm', JOY.arm);
     }
+    else if (e.pointerId === LOOK.id) lookPush(e);
     else if (e.pointerId === lookId) { touchLook(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
   } else if (STATE.locked || drag) look(e.movementX || 0, e.movementY || 0, 0.0023 * SET.sens * camera.fov / SET.fov * (STATE.aimK || 1));   // zoomed in (the scope) the mouse turns slower; aimK: the sensitivity in the sight (Настройки → Оптика, set by mp.js)
 });
 const up = e => {
   if (e.pointerId === joyId) { joyId = null; JOY.lock = JOY.arm; JOY.arm = false; joyRest(); }   // let go over the lock: the sprint stays
+  if (e.pointerId === LOOK.id) lookRest();
   if (e.pointerId === lookId) {
     // a short still tap of the dead man's view: the next player to watch (the compatibility click was prevented above)
     if (STATE.mpDead && performance.now() - tapT < 300 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 12) canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
@@ -82,7 +122,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 // the window lost the focus or the page is put aside: the fingers and the buttons that were down may never tell that they went up
-const letGo = () => { keys.clear(); JOY.run = false; stopTouchMove(); lookId = null; drag = false; };
+const letGo = () => { keys.clear(); JOY.run = false; stopTouch(); lookId = null; drag = false; };
 window.addEventListener('blur', letGo); onAway(letGo);
 $('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
@@ -99,4 +139,4 @@ $('go').onclick = () => {
   canvas.focus(); if (matchMedia('(pointer: fine)').matches) tryLock();
 };
 
-export { stopTouchMove, touchLook };
+export { stopTouch, touchLook };
