@@ -34,6 +34,7 @@ import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
+import { placeWheels } from './car-wheels.mjs';
 import { STATE } from '../core/state.js';
 import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
@@ -237,6 +238,7 @@ function removeCar(id) {
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
+  c.kerbDrop = null;
   c.gas = c.rev = c.held = c.shaft = c.shaftV = c.boost = 0; c.stood = undefined; c.load = undefined; c.slam = c.strike = null; c.scrape = 0;   // the engine and its shafts at rest, nothing left of a knock
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
@@ -244,23 +246,14 @@ function resetBrakes(c) {
 
 // The same sprung chassis frame used for the driver's seat and transmitted to observers.
 const MB = new THREE.Matrix4(), VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3();
-function place(c) {
+function place(c, dt) {
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
   VX.set(fx * cp, sp, fz * cp);
   VZ.set(-fz * cr - fx * sp * sr, cp * sr, fx * cr - fz * sp * sr);
   VY.crossVectors(VZ, VX);
   c.g.quaternion.setFromRotationMatrix(MB.makeBasis(VX, VY, VZ)); c.g.position.set(c.x, c.y, c.z); c.g.visible = true;
   const p = c.parts; if (!p) return;
-  const spec = CAR_SPEC[c.kind], radius = p.wheelR ?? spec.wheelR;
-  for (let i = 0; i < 4; i++) {
-    const w = p.wheels[i]; if (!w) continue;
-    const baseY = c.y + w.position.x * VX.y + w.position.z * VZ.y;
-    const axleY = i < 2 ? VX.y * Math.sin(c.steer) + VZ.y * Math.cos(c.steer) : VZ.y;
-    const radiusY = radius * Math.sqrt(Math.max(0, 1 - axleY * axleY));
-    const stroke = c.wy ? (roadUnder(c, i) - baseY + radiusY) / VY.y - radius : 0;
-    w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
-    w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -c.wheelSpin[i];
-  }
+  placeWheels(c, dt, VX.y, VY.y, VZ.y);
   if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * steerTurn(c.kind));
 }
 
@@ -945,8 +938,8 @@ function carDrive(dt) {
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
-  if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
-  if (c.strike) wheelThud(1 + c.strike[1], now);
+  if (c.kerb) wheelThud(c.kerb, now, true);
+  else if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
   tellFuel(c, H.send, now); tellWear(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
@@ -958,7 +951,7 @@ function carDrive(dt) {
   CAR.jolt = [c.vy, c.pitchRate, c.rollRate];
   // and the surface: the setts' joints and the bumps off the road, as the speed grows
   const sp = Math.hypot(c.v, c.vl || 0), paved = pavedShare(c), rough = c.tumble ? 0 : (0.07 * (c.setts || 0) + 0.08 * (1 - paved)) * Math.min(1, sp / 14);
-  CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), rough);
+  CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), c.kerb * 0.38, rough);
   lookBack(c, yaw0, dt, now);
   if (knock > 3) crash(knock);
   seat(c);
@@ -1413,12 +1406,15 @@ poleFx.land = (p, blow) => {   // it struck the ground at `blow` m/s: the dust a
 // another driver struck a pole ('knock' of the server)
 function carKnock(m) { const p = knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0, m.e); if (p) poleClang(p.x, p.z, Math.min(25, 3 + Math.sqrt((m.e || 50) * 1.4)), false, m.v >= 0); }
 
-// a wheel over a patch or a sunken lid of the street (SURF.hole; k: how fast it throws the wheel, m/s): the dull thud of the tyre and the spring
-let thudAt = 0;
-function wheelThud(k, now) {
-  if (k < 0.35 || now - thudAt < 110) return;
+// Patches (k in m/s) must not mask a kerb (k in 0…1). Group tyres hitting together, keep the two axles distinct.
+let thudAt = 0, kerbAt = 0;
+function wheelThud(k, now, kerb = false) {
+  if (kerb ? k < 0.08 || now - kerbAt < 60 : k < 0.35 || now - thudAt < 110) return;
   const A = H.audio(); if (!A) return;
-  thudAt = now; playSound(A.ctx, A.out, 'car-thud', { vol: Math.min(0.16, 0.03 + k * 0.06) * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp: 320 + Math.min(500, k * 200) });
+  thudAt = now; if (kerb) kerbAt = now;
+  const vol = kerb ? 0.08 + 0.28 * k : Math.min(0.16, 0.03 + k * 0.06);
+  const lp = kerb ? 550 + k * 1000 : 320 + Math.min(500, k * 200);
+  playSound(A.ctx, A.out, 'car-thud', { vol: vol * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp });
 }
 // a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
@@ -1457,9 +1453,11 @@ const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), dsc
 // a car driven on another's page: where its snapshots had it at the time t
 function follow(c, t, dt) {
   const b = c.buf; let p = b[b.length - 1];
+  c.viewRollSpeed = 0;
   for (let i = b.length - 2; i >= 0; i--) if (b[i].t <= t) {
-    const a = b[i], n = b[i + 1], k = Math.min(1, (t - a.t) / Math.max(1, n.t - a.t)), wy = Math.atan2(Math.sin(n.yaw - a.yaw), Math.cos(n.yaw - a.yaw));
-    p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + Math.atan2(Math.sin(n.roll - a.roll), Math.cos(n.roll - a.roll)) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
+    const a = b[i], n = b[i + 1], span = Math.max(1, n.t - a.t), k = Math.min(1, (t - a.t) / span), roll = angleDelta(n.roll - a.roll);
+    c.viewRollSpeed = Math.abs(roll) * 1000 / span;
+    p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + angleDelta(n.yaw - a.yaw) * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + roll * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
       r: a.r + (n.r - a.r) * k, vl: (a.vl || 0) + ((n.vl || 0) - (a.vl || 0)) * k, brakeSlip: k < 0.5 ? a.brakeSlip : n.brakeSlip, rearSlip: k < 0.5 ? a.rearSlip : n.rearSlip };
     break;
   }
@@ -1530,9 +1528,10 @@ function carTick(dt) {
     }
     wheelFx(c, dt);
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
-    place(c);
-    placeCarContact(c.contact, c, near);
-    if (near && c.parts) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
+    place(c, dt);
+    const contact = near && c.parts?.travelScale > 0;
+    placeCarContact(c.contact, c, contact);
+    if (contact) bellyFx(c, c.contact.userData.grid, tyrePaved); else endBelly(c);
     farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);

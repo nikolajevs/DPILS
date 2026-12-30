@@ -404,9 +404,9 @@ const DRIFT_GAS = { open: 12, clutch: 0.17, flare: 0.48 };
 // A firm press on asphalt: faster throttle and clutch take-up, more torque through the low gears
 // and more longitudinal grip under drive. The normal pedal map stays available for parking.
 const ASPHALT = { open: 6, clutchCut: 0.38, windup: 0.25, torque: 0.14, grip: 0.135 };
-/* a kerb taken at speed (kerbStrike): the tyre swallows a step of `soft` of its radius, the rest pushes the wheel back by `hit`
-   of its speed into the kerb; `wear` — how that strikes the wheel against a hard landing (landWear) */
-export const KERB = { min: 0.05, soft: 0.25, hit: 0.45, wear: 0.52 };
+/* The tread rolls up the edge (hit), the outer sidewall catches it in a slide (side). Soft is the part of the
+   radius the tyre can absorb before a strike can hurt the wheel. Wear compares the strike with a hard landing. */
+export const KERB = { min: 0.05, soft: 0.25, hit: 0.54, side: 0.58, wear: 0.52 };
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -415,6 +415,7 @@ export const gearRpm = (S, v, g) => Math.abs(v) / S.wheelR * S.gears[g] * S.fin 
 for (const S of Object.values(CAR_SPEC)) { const g = S.gears.length - 1; S.cd = Math.max(3e-4, (S.accel * torque(S, gearRpm(S, S.maxV, g)) * S.gears[g] / S.gears[0] - S.roll) / (S.maxV * S.maxV)); }
 
 function startTumble(c, S, w) {
+  c.kerbDrop = null;
   c.tumble = true; c.rollW = w; c.rest = 0; c.gap = 0; c.up = null;
   if ((c.calm ?? 9) > 2) c.over = 0;   // over again at once (a car hung on a ledge): the time runs on, and it is put on level ground
   c.slip = 0; c.rearSlip = null; c.brakeSlip = null; c.ws = 0; c.wd = 0; c.shaft = c.shaftV = c.rev = 0; c.loads = [0, 0, 0, 0]; c.air = false;
@@ -617,6 +618,11 @@ function suspensionStep(c, s, heights, h, roadSpeed = null) {
     const bumpStop = 5 * Math.max(0, stroke - 0.75 * s.bump);
     const force = GT + spring * (stroke + twist + bumpStop) + damping * (rate < 0 ? 1.4 : 1.05) * clamp(rate, -4, 4);
     const load = stroke <= -s.droop ? 0 : share * Math.max(0, force);
+    // A wheel that left a kerb gives its thud when the spring takes weight again.
+    if (load && c.kerbDrop?.[i]) {
+      c.kerb = Math.max(c.kerb, c.kerbDrop[i]);
+      c.kerbDrop[i] = 0;
+    }
     c.loads[i] = load;
     total += load; pitchMoment += arm * load; rollMoment += side * load;
     bottom = Math.max(bottom, stroke - s.bump);
@@ -777,37 +783,82 @@ function noseStrike(c, s, env, h) {
   return knock;
 }
 
-/* A wheel driven at a step at speed. A tyre rolls up a low kerb; a higher one stops its lower part: it pushes the wheel back and
-   up along the line from the edge to the hub. The push is taken from the speed into the kerb only — taken along its edge, a
-   kerb costs nothing — and turns the car towards the wheel that met it. was, at: the contacts before and after the move, hs: the heights
-   now. Leaves the hardest strike of the frame in c.strike [the wheel, how hard], returns the knock */
-function kerbStrike(c, s, env, was, at, hs) {
-  let knock = 0;
+// Locate the discontinuity under the tyre. Probe across its dominant map axis on both sides of the contact.
+// A probe parallel to the wheel's path can miss the edge entirely when the car grazes it.
+function kerbNormal(env, [ax, az], [bx, bz], y, h) {
+  const across = (x, z) => (env.ground(x, z, y) - y) / h > 0.5;
+  for (let i = 0; i < 7; i++) {
+    const x = (ax + bx) / 2, z = (az + bz) / 2;
+    if (across(x, z)) { bx = x; bz = z; } else { ax = x; az = z; }
+  }
+  if ((env.ground(bx, bz, y) - env.ground(ax, az, y)) / h < 0.6) return null;   // a continuous slope
+  const x = (ax + bx) / 2, z = (az + bz) / 2, r = 0.1;
+  const positive = across(x + r, z + r), alongX = across(x + r, z - r) === positive;
+  const cut = offset => {
+    let lo = -r, hi = r;
+    for (let i = 0; i < 7; i++) {
+      const m = (lo + hi) / 2;
+      if (across(x + (alongX ? m : offset), z + (alongX ? offset : m)) === positive) hi = m; else lo = m;
+    }
+    return (lo + hi) / 2;
+  };
+  const slope = (cut(-r) - cut(r)) / (2 * r), n = (positive ? -1 : 1) / Math.hypot(1, slope);
+  return alongX ? [n, slope * n] : [slope * n, n];
+}
+
+// Take the speed into the edge at each hub, including the swing of the tail. Resolve simultaneous contacts
+// together so two tyres on one side arrest the slide without the first wheel spinning the other into the kerb.
+function kerbStrike(c, s, env, was, at, hs, sag) {
+  if (c.air) return 0;
+  let knock = 0, du = 0, dl = 0, turn = 0;
   for (let k = 0; k < 4; k++) {
-    const y0 = c.wy[k] - (c.wy.off ? c.wy.off[k] : 0), h = hs[k] - (hs.off ? hs.off[k] : 0) - y0;
-    if (h < KERB.min || c.air || !c.loads[k]) continue;
-    const dx = at[k][0] - was[k][0], dz = at[k][1] - was[k][1], d = Math.hypot(dx, dz); if (d < 1e-3) continue;
-    const tx = dx / d, tz = dz / d, high = (along, across) => env.ground(was[k][0] + tx * along - tz * across, was[k][1] + tz * along + tx * across, y0) - y0 > h / 2;
-    // where the edge crosses a line along the way, `across` metres beside it; null: none there
-    const edge = (across, from, to, n) => { if (high(from, across) || !high(to, across)) return null; for (let i = 0; i < n; i++) { const m = (from + to) / 2; if (high(m, across)) to = m; else from = m; } return (from + to) / 2; };
-    const e = edge(0, 0, d, 3); if (e == null) continue;
-    const foot = env.ground(was[k][0] + tx * (e - 0.05), was[k][1] + tz * (e - 0.05), y0), top = env.ground(was[k][0] + tx * (e + 0.05), was[k][1] + tz * (e + 0.05), y0);
-    if (top - foot < 0.6 * h) continue;   // a ramp, not a step
-    const side = edge(0.2, e - 0.6, e + 0.6, 5); if (side == null) continue;   // along the kerb
-    const slant = (side - e) / 0.2, n = 1 / Math.hypot(1, slant), nx = (-tx - tz * slant) * n, nz = (-tz + tx * slant) * n;   // the way out of the kerb
-    const [vx, vz] = carVel(c), vn = -(vx * nx + vz * nz); if (vn < 2) continue;
-    const q = 1 - (1 - clamp(h / s.wheelR - KERB.soft, 0, 1)) ** 2, j = q * KERB.hit * vn * clamp((vn - 2) / 3, 0, 1) / 4;
-    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), ju = j * (nx * fx + nz * fz), jl = j * (nx * fz - nz * fx);
+    const y0 = roadUnder(c, k), h = hs[k] - (hs.off ? hs.off[k] : 0) - y0;
+    if (Math.abs(h) < KERB.min || h < -s.step) continue;
+    // The shallow gutter between asphalt and slab can unload the tyre for a substep. It can still hit
+    // the face while the suspension reaches the ground, unlike a wheel hanging over a gap.
+    if (!c.loads[k] && (h < 0 || wheelStroke(c, s, k, c.wy[k]) <= -s.droop)) continue;
+    const normal = kerbNormal(env, was[k], at[k], y0 + (sag ? sag[k] : 0), h);
+    if (!normal) continue;
+    const [nx, nz] = normal, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const nu = nx * fx + nz * fz, nl = nx * fz - nz * fx;
     const arm = s.wb * (k < 2 ? s.cg : s.cg - 1), left = (k % 2 ? -0.5 : 0.5) * s.track;
-    c.v += ju; c.vl += jl; c.r += clamp((arm * jl - left * ju) / (s.wb * s.wb * s.cg * (1 - s.cg)), -0.6, 0.6);
+    const lever = arm * nl - left * nu, vn = -(c.v * nu + c.vl * nl + c.r * lever);
+    if (vn <= 0) continue;
+    // A fast slide can trip over the leading side. Use the actual edge even when a long substep
+    // makes the average slope along the wheel's path as shallow as a ramp.
+    if (h > TUMBLE.kerb && c.vl * left > 0 && Math.min(-c.vl * nl, vn) > tripV(s)) {
+      const speed = Math.abs(c.vl);
+      trip(c, s, Math.sign(c.vl), speed);
+      return speed * 0.4;
+    }
+    const lip = clamp((Math.abs(h) - 0.04) / (0.32 * s.wheelR), 0, 1);
+    const feel = lip * Math.sqrt(clamp(vn / 11, 0, 1));
+    if (h < 0) {
+      c.kerbDrop ??= [0, 0, 0, 0];
+      c.kerbDrop[k] = 0.7 * feel;
+      continue;
+    }
+    const side = nl * left < 0 ? nl * nl : 0;   // only the leading sidewall catches
+    const q = 1 - (1 - clamp(h / s.wheelR - KERB.soft, 0, 1)) ** 2;
+    const share = k < 2 ? 1 - s.cg : s.cg;
+    const j = share * vn * Math.min(1, vn / 3) * ((1 - side) * q * KERB.hit / 2 + side * lip * KERB.side);
+    du += j * nu; dl += j * nl; turn += j * lever;
+    c.kerb = Math.max(c.kerb, feel);
     const hard = vn * q * KERB.wear; if (hard > (c.strike?.[1] || 0)) c.strike = [k, hard];
     knock = Math.max(knock, 0.35 * vn * q);
   }
+  if (!du && !dl && !turn) return knock;
+  c.v += du; c.vl += dl;
+  c.r += clamp(turn / (s.wb * s.wb * s.cg * (1 - s.cg)), -0.6, 0.6);
+  // The side impulse acts below the centre of mass. The suspension absorbs part of the roll.
+  c.rollRate -= clamp(0.5 * dl * s.hcg / (s.track / 2) ** 2, -1.6, 1.6);
   return knock;
 }
 
 export function driveStep(c, inp, dt, env) {
+  c.kerb = 0;   // strongest tyre thud this frame, separate from damage and crash sounds
   const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
+  if (!c.wy || !c.loads) c.kerbDrop = null;
   let knock = 0;
   for (const k of ['v', 'vl', 'r', 'ws', 'wd', 'steer', 'key', 'pitch', 'roll', 'vy', 'pitchRate', 'rollRate', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT', 'esc', 'bc', 'gas', 'rev', 'held', 'shaft', 'shaftV', 'boost']) c[k] = c[k] || 0;
   if (c.gear == null) c.gear = 0;
@@ -1286,13 +1337,8 @@ export function driveStep(c, inp, dt, env) {
       if (knock > (c.hit?.[4] || 0)) c.hit = [c.v >= 0 ? S.x1 : S.x0, 0, c.v >= 0 ? -1 : 1, 0, knock];   // a bumper into the house
       c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
-    // tripped: sliding sideways onto a kerb that rises under the leading wheels, the car goes over them
-    const lead = c.vl > 0 ? [0, 2] : [1, 3], side = Math.abs(c.vl);
-    if (!c.air && side > tripV(S) && lead.some(k => { const r = hs[k] - c.wy[k]; return r > TUMBLE.kerb && r > RAMP_MAX * Math.hypot(at[k][0] - was[k][0], at[k][1] - was[k][1]); })) {
-      trip(c, S, Math.sign(c.vl), side);
-      knock = Math.max(knock, side * 0.4); return knock;
-    }
-    if (rise) knock = Math.max(knock, kerbStrike(c, S, env, was, at, hs));
+    if (rise) knock = Math.max(knock, kerbStrike(c, S, env, was, at, hs, sag));
+    if (c.tumble) return knock;
     const land = suspensionStep(c, S, hs, h, rise);
     /* the climb: what the road lifted and threw up the car takes from its way (and gives back on the way down), so a rampart
        taken at a run slows it by as much as it flies; its wheels and its belly plough the ground where the springs bottom */
