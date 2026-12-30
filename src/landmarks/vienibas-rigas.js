@@ -150,8 +150,10 @@ function lmVienibasRigas(K0) {
     addLight(h[0], y + 9.35, h[1], 0, Math.atan2(arm[1], arm[0]));
   }
 
-  const add = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
-  add(floor, M_PAVE, -33.95); add(band, M_PAVE, -33.9); add(asph, M_ASPH, -34.3); add(slab, M_PAVE, -33.8); add(mark, M_MARK, -32.9);
+  const add = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } return m; };
+  add(floor, M_PAVE, -33.95); add(band, M_PAVE, -33.9); add(asph, M_ASPH, -34.3); add(mark, M_MARK, -32.9);
+  // the slabs, then their copy in the depth buffer: the sides of the walks that join them are drawn later and stay hidden behind them
+  { const m = add(slab, M_PAVE, -33.8), d = m && new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ colorWrite: false })); if (d) { d.renderOrder = -30; d.frustumCulled = false; scene.add(d); } }
   const tm = new THREE.Mesh(tg, std({ map: toTex(cv, true, true), roughness: 0.9, metalness: 0 }, 'lm-vr-tact'));
   tm.renderOrder = -32.8; tm.frustumCulled = false; tm.receiveShadow = true; scene.add(tm);
 }

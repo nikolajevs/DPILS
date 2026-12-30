@@ -94,9 +94,9 @@ const PATHS = [[A, [[-44, 16.1], [-6, 16.1]], 2.35, BRICK, BEIGE], [A, [[26.5, 5
   [A, [[333.6, 6.8], [333.6, 17]], 1.6, BRICK, BEIGE], [A, [[422.4, 6.4], [422.4, 17]], 1.7, BRICK, BEIGE], [A, [[43.5, -10.2], [43.5, -13.8]], 3.6, FLAT, ASPHALT], [A, [[75.5, -10.2], [75.5, -17]], 1.9, FLAT, ASPHALT],
   [A, [[161, -11.4], [161, -14.4]], 3.2, BRICK, GREY], [A, [[377, -10.8], [377, -19]], 2.4, BRICK, GREY], [A, [[594.5, -10.4], [594.5, -17]], 4.7, BRICK, GREY],
   [A, [[816, -3.8], [816, 2.7]], 1.35, BRICK, GREY], [A, [[658.4, -2.6], [658.4, 3.5]], 1.4, BRICK, GREY], [N, [[131, 3.9], [131, 6.6]], 1.4, BRICK, GREY]];
-// and the strips inside the kerbs, each as wide as the asphalt leaves it and a little longer: the lane for parked cars, the lay-by
-const inside = (X, T, E, [g, a, b, w], lay, col) => { const S = [a, ...E.map(e => e[0]).filter(s => s > a + 0.5 && s < b - 0.5), b]; return [X, S.map(s => [s, T.kerbAt(g, s) - g * w / 2]), w / 2 + 0.12, lay, col]; };
-const vnPaths = () => [...PATHS, inside(A, VN_R, EDGES_R, [WEST, 549, 588.2, 2.7], BRICK, RED), inside(A, VN_S, EDGES_S, [WEST, 588, 634.2, 2.7], BRICK, RED), inside(N, VN_P, EDGES_P, [WEST, 135.5, 159.5, 2.8], BRICK, LIGHT)].map(([X, pts, hw, lay, col]) => ({ cls: 6, pts: X.way(pts).flatMap(([s, d]) => X.at(s, d)), hw, lay, col }));
+// and the strips inside the kerbs, each as wide as the asphalt leaves it and a little longer (past s lo and hi, where the kerb turns back, straight on), under the asphalt at its edge: the lane for parked cars, the lay-by
+const inside = (X, T, E, [g, a, b, w, lo, hi], lay, col) => { const S = [a, ...E.map(e => e[0]).filter(s => s > a + 0.5 && s < b - 0.5), b]; return [X, S.map(s => [s, T.kerbAt(g, Math.max(lo, Math.min(hi, s))) - g * (w / 2 + 0.7)]), w / 2 + 0.8, lay, col]; };
+const vnPaths = () => [...PATHS, inside(A, VN_R, EDGES_R, [WEST, 549, 588.2, 2.7, 552.5, 632], BRICK, RED), inside(A, VN_S, EDGES_S, [WEST, 588, 634.2, 2.7, 552.5, 632], BRICK, RED), inside(N, VN_P, EDGES_P, [WEST, 135.5, 159.5, 2.8, 138.5, 154], BRICK, LIGHT)].map(([X, pts, hw, lay, col]) => ({ cls: 6, pts: X.way(pts).flatMap(([s, d]) => X.at(s, d)), hw, lay, col }));
 
 // the crossings as OSM maps them: painted, and three without paint at Krišjāņa Valdemāra iela
 const CROSSINGS = [[A, 201.1, -0.7], [A, 222.1, -1.1], [A, 319.6, 0.3], [A, 332.2, -0.3], [A, 645, -12.6], [A, 648.7, 14.2], [A, 658.4, -6.4], [A, 658.4, 6.9], [A, 816, -7.4], [A, 816, 6.1], [N, 9, 0], [N, 131, 0], [N, 544.5, 6.2], [N, 544.5, -0.9]].map(([X, s, d]) => [...X.at(s, d), true])
