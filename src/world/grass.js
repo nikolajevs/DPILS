@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, bareScale, std } from '../render/materials.js';
+import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, std } from '../render/materials.js';
+import { TURF, TURF_GLSL, turfTex } from '../render/turf.js';
 import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
@@ -85,7 +86,7 @@ void main() {
   float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path${own ? own.colour : ''}
   vec4 n = texture2D(uMacro, vP.xz * 0.021 + 0.13);
   float g = green * mGreen, h = s.x * smoothstep(0.1, 0.6, g) * mix(1.0, 0.55 + 1.1 * n.r * n.r, s.z) * (1.0 - fortPaved(vP.xz)) * (1.0 - uBare);
-  oC = vec4(sqrt(c), h / ${HMAX.toFixed(2)}); oP = vec4(vP.y - uY0, s.y * mix(0.35, 1.0, g), s.z, 1.0);
+  oC = vec4(sqrt(c), h / ${HMAX.toFixed(2)}); oP = vec4(vP.y - uY0, s.y * mix(0.35, 1.0, g), s.z${own && own.turf ? ' + 2.0' : ''}, 1.0);
 #else
   oC = oP = vec4(0.0);
 #endif
@@ -102,11 +103,10 @@ function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0) {
 let NONE = null;
 function layerMat(key, own) {
   const k = key.replace(/^ground-/, '').replace(/-hex$/, ''), soft = SOFT[k] || 0;
-  if (own) return topMat(true, own.look, 0, [1, 1, 1], own, soft);
+  if (own) return topMat(true, own.look, 0, own.tint || [1, 1, 1], own, soft);
   if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, soft);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
   if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16], null, soft);
-  if (k === 'dubrovin-lawn') return topMat(true, [0.08, 1, 0.25, bareScale(k)], 0, [0.27, 0.32, 0.16], null, soft);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
   if (k === 'sch-pitch') return topMat(true, [0.04, 1, 0, 1], 6);
   return soft ? topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, soft) : NONE;
@@ -314,13 +314,13 @@ function bladeGeo(list, s) {
 const VPARS = `
 attribute vec4 aA; attribute vec4 iTile;
 uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform sampler2D uMacro; uniform vec4 uGrassM; uniform vec4 uGrassL; uniform float uTime; uniform vec4 uWet;
-varying vec3 vGr; varying float vSun;
-`;
+varying vec3 vGr; varying float vSun; varying vec2 vTurfSun;
+${TURF_GLSL}`;
 /* Where a blade or a flower of a tile stands: ln — its lean, r — from the eye (x, z), gc and gp — the map there, y — the
    ground from the eye, d — how far it is. A tile is turned and mirrored by its own number (iTile.z), so that no pattern
    repeats. Everything is reckoned from the eye (gRel): in metres of the city a blade would tremble. */
 const PLACE = `
-vec3 gRel = vec3(0.0, -50.0, 0.0), objectNormal = vec3(0.0, 1.0, 0.0); vGr = vec3(0.0); vSun = 1.0;
+vec3 gRel = vec3(0.0, -50.0, 0.0), objectNormal = vec3(0.0, 1.0, 0.0); vGr = vec3(0.0); vSun = 1.0; vTurfSun = vec2(1.0, 0.0);
 {
 vec2 q = aA.xy, ln = normal.xy; float hs = iTile.z;
 if (fract(hs * 2.0) > 0.5) { q.x = 1.0 - q.x; ln.x = -ln.x; }
@@ -329,29 +329,46 @@ if (fract(hs * 8.0) > 0.5) { q = q.yx; ln = ln.yx; }
 vec2 r = iTile.xy + q * ${TILE.toFixed(1)}, world = r + cameraPosition.xz;
 vec2 uv = 0.5 + (r + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
 vec4 gc = textureLod(tGrassC, uv, 0.0), gp = textureLod(tGrassP, uv, 0.0);
+float turf = step(1.5, gp.z); gp.z = clamp(gp.z - 2.0 * turf, 0.0, 1.0);   // the lawn of src/render/turf.js
 float y = gp.x + uGrassM.w, d = length(vec3(r.x, y, r.y));
 float gust = sin(uTime * 0.9 + dot(world, vec2(0.21, 0.13)) + 2.0 * sin(uTime * 0.31 + dot(world, vec2(-0.05, 0.08))));
 float wet = 1.0 - 0.18 * uWet.w * smoothstep(uWet.z, uWet.z + 10.0, length(world - uWet.xy));   // in the rain of the storm, as the ground (src/render/wet.js)
 `;
-const BLADE = `${PLACE}  float D = min(1.0, uGrassL.x * uGrassL.x / (d * d)) * gp.y * uGrassL.w;   // the share of the blades that stands here: those of the lowest ranks
+/* On the turf of a park (src/render/turf.js) a blade stands as the ground under it lies: tall and light on a tuft, short and dark in a
+   hollow, its foot in the shade of the others under a low sun. By the paving, where the mower does not come, it is taller and
+   leans over the stones: the way out is where the map holds less grass. */
+const BLADE = `${PLACE}  vec2 slope = vec2(0.0), out0 = vec2(0.0); float tall = 1.0, tint = 1.0, edge = 0.0;
+  if (turf > 0.5) {
+    float lod = clamp(log2(d * 0.16), 0.0, 5.0); vec4 ta = textureLod(uTurf, turfFine(world), lod), tb = textureLod(uTurf, turfCoarse(world), max(lod - 1.7, 0.0));
+    slope = turfSlope(ta, tb); tall = mix(0.5, 1.5, ta.z) * mix(0.8, 1.25, tb.z); tint = turfTint(ta, tb);
+    if (d < 16.0) {
+      const float e = ${(1 / RES).toFixed(7)}; vec2 g = vec2(textureLod(tGrassC, uv + vec2(e, 0.0), 0.0).a - textureLod(tGrassC, uv - vec2(e, 0.0), 0.0).a, textureLod(tGrassC, uv - vec2(0.0, e), 0.0).a - textureLod(tGrassC, uv + vec2(0.0, e), 0.0).a);
+      float l = length(g); g /= max(l, 1e-4); edge = smoothstep(0.03, 0.09, l) * smoothstep(16.0, 10.0, d);
+      float full = max(gc.a, textureLod(tGrassC, uv + vec2(g.x, -g.y) * 1.6 * e, 0.0).a);   // as high as a little farther in
+      gc.a = mix(gc.a, full * smoothstep(0.25, 0.6, gc.a / max(full, 1e-3)), edge); out0 = -g;
+      tall *= 1.0 + edge * (0.15 + 1.0 * tb.z * normal.z);
+    }
+  }
+  float D = min(1.0, uGrassL.x * uGrassL.x / (d * d)) * gp.y * uGrassL.w;   // the share of the blades that stands here: those of the lowest ranks
   float keep = clamp((D - aA.z) / (0.35 * D), 0.0, 1.0) * (1.0 - smoothstep(0.72, 1.0, d / uGrassL.y));   // the last of them are still growing
-  float h = gc.a * ${HMAX.toFixed(2)} * (0.6 + 0.55 * position.z) * (0.75 + 0.5 * normal.z) * keep;
+  float h = gc.a * ${HMAX.toFixed(2)} * (0.6 + 0.55 * position.z) * (0.75 + 0.5 * normal.z) * tall * keep;
   if (h > 0.004) {
     float t = position.y, w = max((0.0032 + 0.012 * h) * (0.8 + 0.5 * aA.w), d * uGrassL.z);
     vec2 V = normalize(-r), sd = vec2(-V.y, V.x); float a = aA.w * 6.2832; vec2 sr = vec2(cos(a), sin(a)); sr *= dot(sr, sd) < 0.0 ? -1.0 : 1.0;
     vec2 S = normalize(sr + sd * 0.6);   // a blade turned any way, but never quite edge on
     vec2 wind = vec2(0.8, 0.45) * (0.06 + 0.1 * gust + 0.05 * sin(uTime * 2.7 + position.z * 40.0));
-    vec2 bend = ln * (0.5 + 0.4 * gp.z) + wind;
+    vec2 bend = ln * (0.5 + 0.4 * gp.z) + wind + out0 * edge * (0.25 + 0.6 * aA.w);
     float b2 = min(dot(bend, bend), 0.9);
     vec3 c = gc.rgb * gc.rgb;
     float L = dot(c, vec3(0.2126, 0.7152, 0.0722)), far = smoothstep(1.2, 4.5, d / uGrassL.x);   // there the ground shows between the blades: they are nearly of its colour
     vec3 own = mix(vec3(0.86, 0.95, 0.8), vec3(1.16, 1.07, 0.95), position.z) * (0.85 + 0.3 * normal.z);
     own = mix(own, L * vec3(1.5, 1.3, 0.74) / max(c, 1e-4), step(0.94 - 0.06 * gp.z, fract(aA.w * 7.31)) * 0.7);   // a dry one here and there
-    own *= vec3(0.94, 1.03, 0.88) * mix(0.6, 1.32, t * t * 0.35 + t * 0.65);   // dark at the root
+    own *= tint * vec3(0.94, 1.03, 0.88) * mix(0.6, 1.32, t * t * 0.35 + t * 0.65);   // dark at the root
     vGr = c * mix(own, vec3(0.97, 1.0, 0.94), max(0.6 * far, 0.8 - 0.8 * smoothstep(0.03, 0.08, h))) * wet; vSun = 1.0 - 0.7 * far;   // so is a pitch, cut short
     gRel = vec3(r.x + bend.x * h * t * t + S.x * position.x * w * (1.0 - t * 0.55), y - 0.01 + h * (t - 0.38 * b2 * t * t), r.y + bend.y * h * t * t + S.y * position.x * w * (1.0 - t * 0.55));
     vec3 fn = vec3(-S.y, 0.0, S.x); fn *= dot(fn.xz, V) < 0.0 ? -1.0 : 1.0;
-    objectNormal = normalize(vec3(0.0, 1.0, 0.0) + (fn * 0.28 + vec3(S.x, 0.0, S.y) * position.x * 0.25 + vec3(bend.x, 0.0, bend.y) * 0.3 * t) * smoothstep(0.02, 0.12, h) * (1.0 - 0.5 * far));   // lit almost as the ground is, a pitch and what is far away wholly so
+    objectNormal = normalize(vec3(0.0, 1.0, 0.0) + (fn * 0.28 + vec3(S.x, 0.0, S.y) * position.x * 0.25 + vec3(bend.x, 0.0, bend.y) * 0.3 * t) * smoothstep(0.02, 0.12, h) * (1.0 - 0.5 * far) - vec3(slope.x, 0.0, slope.y));   // lit almost as the ground is, a pitch and what is far away wholly so
+    if (turf > 0.5) { float low = turfLow(); vTurfSun = vec2(mix(1.0, mix(0.25, 1.25, t), low * (1.0 - 0.6 * far)), low * t * mix(0.06, 0.18, aA.w)); }
   }
 }`;
 /* ---------- the flowers ----------
@@ -393,15 +410,16 @@ let LV = null, FL = null;
 const LVN = 7;   // levels of detail: each has half the blades of the one before
 function material(key, main) {
   const mat = std({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide }, key, s => {
-    Object.assign(s.uniforms, GRASS_U); s.uniforms.uTime = U.time; s.uniforms.uWet = U.uWet; s.uniforms.uMacro = { value: macroTex() };
+    Object.assign(s.uniforms, GRASS_U); s.uniforms.uTime = U.time; s.uniforms.uWet = U.uWet; s.uniforms.uMacro = { value: macroTex() }; turfTex(); Object.assign(s.uniforms, TURF);
     s.vertexShader = VPARS + s.vertexShader.replace('#include <beginnormal_vertex>', main).replace('#include <begin_vertex>', 'vec3 transformed = gRel;')
       .replace('#include <project_vertex>', `vec4 terrWorld = vec4(cameraPosition + gRel, 1.0);
 #define TERR_WORLD
 vec4 mvPosition = vec4(mat3(viewMatrix) * gRel, 1.0); gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = 'varying vec3 vGr; varying float vSun;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGr;')
+    s.fragmentShader = 'varying vec3 vGr; varying float vSun; varying vec2 vTurfSun;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGr;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUN_LINE, SUN_LINE + `
-        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 1.15, 0.45) * (0.08 * vSun * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0));   // the sun through the blades`))
+        directLight.color *= vTurfSun.x;
+        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 1.15, 0.45) * (vTurfSun.y + 0.08 * vSun * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0));   // the sun through the blades`))
       .replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.25')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = -1.0;');   // the sign for the shade passes (src/render/post.js)
   });

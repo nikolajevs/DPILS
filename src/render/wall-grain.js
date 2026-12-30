@@ -165,4 +165,4 @@ const SUN_DIR = '\n#if NUM_DIR_LIGHTS > 0\nvec3 sunV = directionalLights[ 0 ].di
 const WALL_X = '\nvWx = dot((modelMatrix * vec4(transformed, 1.0)).xz, normalize(vec2(-normal.z, normal.x) + vec2(1e-6, 0.0)));';
 const linGrey = hex => Math.pow(parseInt(hex.slice(1, 3), 16) / 255, 2.2).toFixed(4);   // a grey of the atlas as the shader reads it
 
-export { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, bricked, linGrey, skinned, wallSun };
+export { SUN_DIR, SUN_LINE, WALL_GLSL, WALL_NORMAL, WALL_X, bricked, linGrey, skinned, wallSun };
