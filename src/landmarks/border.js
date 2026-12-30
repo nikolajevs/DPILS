@@ -22,6 +22,7 @@ import { FENCE_H, PATHS, POSTS, borderWorld, fencePieces, floats, forest, outwar
 import { borderSigns } from './border-signs.js';
 import { PIECE, SPECK, lazyLod, speck } from './lazy-tiles.js';
 import { SG } from './fuel-signs.js';
+import { ADD } from '../render/add-blend.js';
 
 /* ---------- the quarantine round the city: the posts, the fence, the floats on the water ----------
    What stands where, the line and the wood: border-plan.mjs. Here it is made solid for the page at the load, all of it, and
@@ -148,7 +149,7 @@ function moving(W) {
     LIVE.posts.push(L);
   }
   // light added to what is behind it: soft where the cone turns its side to the eye. Two of them serve the nearest towers
-  const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, ...ADD, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; varying float vN; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = dot(normalize(normalMatrix * normal), normalize(p.xyz)); gl_Position = projectionMatrix * p; }',
     fragmentShader: `uniform float k; varying vec2 vUv; varying float vN; void main() { ${frag} gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a * k, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   const cone = new THREE.CylinderGeometry(1, 0.03, 1, 32, 1, true); cone.translate(0, 0.5, 0); cone.rotateZ(-Math.PI / 2);   // from the lamp along +x
@@ -160,7 +161,7 @@ const watch = p => { LIVE.at = p; };
 const turn = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 const ease = o => o * o * (3 - 2 * o);
 function borderTick(dt, eye) {
-  if (!LIVE.posts.length) return; const k = 1 - Math.exp(-dt * 3), night = U.night.value, t = U.time.value; let near = []; for (const L of LIVE.posts) {
+  if (!LIVE.posts.length) return; const k = 1 - Math.exp(-dt * 3), dark = THREE.MathUtils.smoothstep(U.night.value, 0.88, 1), t = U.time.value; let near = []; for (const L of LIVE.posts) {
     const d = Math.hypot(eye.x - L.x, eye.z - L.z), on = d < SHOWN; if (on !== L.on) { L.on = on; for (const m of L.all) m.visible = on; } if (on) { L.d = d; near.push(L); }
   }
   near.sort((a, b) => a.d - b.d); let n = 0;
@@ -178,8 +179,8 @@ function borderTick(dt, eye) {
     if (!L.man) continue; const T = L.w.tower, at = L === near[0] ? LIVE.at : null, rest = p.at(-34 + 22 * Math.sin(t * 0.21 + p.no), 16 * Math.sin(t * 0.34 + p.no)), q = at || [rest[0], terrainH(...rest), rest[1]], dx = q[0] - T.x, dz = q[2] - T.z, yaw = Math.atan2(-dz, dx);
     L.man.rotation.y = turn(L.man.rotation.y, at ? yaw : Math.atan2(p.U[1], -p.U[0]) + 0.5 * Math.sin(t * 0.17 + p.no), k);
     const D = Math.hypot(dx, dz), pitch = Math.atan2(q[1] - L.y, D), far = Math.hypot(D, q[1] - L.y); L.head.rotation.y = turn(L.head.rotation.y, yaw, k); L.head.rotation.z += (pitch - L.head.rotation.z) * k;
-    if (night <= 0.35 || n >= LIVE.beams.length) continue;
-    const { beam, spot } = LIVE.beams[n++], r = 0.05 * far + 0.6, a = L.head.rotation.y, sx = T.x + Math.cos(a) * D, sz = T.z - Math.sin(a) * D; beam.visible = spot.visible = true; beam.position.set(T.x, L.y, T.z); beam.rotation.y = a; beam.rotation.z = L.head.rotation.z; beam.scale.set(far, r, r); beam.material.uniforms.k.value = spot.material.uniforms.k.value = night;
+    if (dark < 0.01 || n >= LIVE.beams.length) continue;   // U.night is 0.8 with the sun still up (the evening gold): no beam till it has set
+    const { beam, spot } = LIVE.beams[n++], r = 0.05 * far + 0.6, a = L.head.rotation.y, sx = T.x + Math.cos(a) * D, sz = T.z - Math.sin(a) * D; beam.visible = spot.visible = true; beam.position.set(T.x, L.y, T.z); beam.rotation.y = a; beam.rotation.z = L.head.rotation.z; beam.scale.set(far, r, r); beam.material.uniforms.k.value = spot.material.uniforms.k.value = dark;
     spot.position.set(sx, terrainH(sx, sz) + 0.12, sz); spot.rotation.y = a; spot.scale.set(2 * r * far / Math.max(4, L.y - q[1]) * 0.8, 1, 2 * r);
   }
   for (; n < LIVE.beams.length; n++) LIVE.beams[n].beam.visible = LIVE.beams[n].spot.visible = false;

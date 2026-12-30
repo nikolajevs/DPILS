@@ -12,6 +12,7 @@ import { camera, scene } from '../render/renderer.js';
 import { $, hide, reduceMotion, write } from '../core/env.js';
 import { SIEGE } from '../../server/combat.mjs';
 import { domeClear, domeFall, domeFallAge, domeShow, domeTick, domeUp } from './siege-dome.js';
+import { ADD } from '../render/add-blend.js';
 export { siegeAudio, domeHit, domeCross } from './siege-dome.js';
 
 const S = { on: false, id: 0, phase: 'reg', left: 0, recvAt: 0, counts: { a: 0, d: 0 }, prog: 0, contest: null, holdMs: SIEGE.holdMs, capR: SIEGE.capR, altar: { ...SIEGE.altar, gy: 0 }, area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: null, lastDome: null, names: { ...SIEGE.names }, mySide: null };
@@ -46,7 +47,7 @@ function buildAltar() {
   const a = S.altar, g = new THREE.Group(); g.position.set(a.x, a.gy, a.z); g.userData.noProbe = true;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.2, 90, 16, 1, true), new THREE.ShaderMaterial({
     uniforms: { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 } },
-    vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...ADD,
   }));
   beam.position.y = 45; beam.renderOrder = 20; beam.frustumCulled = false; beam.userData.noProbe = true; g.add(beam);
   const ring = new THREE.Mesh(new THREE.PlaneGeometry((S.capR + 1) * 2, (S.capR + 1) * 2), new THREE.ShaderMaterial({
