@@ -37,3 +37,10 @@ export function bladePose(st, o) {
   if (st.ms < end) return mix(o, S.hit, S.past, out3(cl((st.ms - H) / (end - H))));
   return mix(o, S.past, KP.ready, smooth(cl((st.ms - end) / (B.gapMs - end))));
 }
+/* How the knife lies in the right fist: its frame (x, the back of it, the blade) in the frame of the hands of viewmodel.js
+   at rest. h: the wrist w and the knuckles m, i, k (middle, index, little); the blade comes out over the index finger,
+   its edge to the knuckles, the grip where a pistol grip would be */
+export function inFist(h, palm) {
+  const up = h.i.clone().sub(h.k).normalize(), fw = h.m.clone().sub(h.w).normalize(), y = fw.addScaledVector(up, -fw.dot(up)).normalize().negate(), x = new THREE.Vector3().crossVectors(y, up);
+  return new THREE.Matrix4().makeBasis(x, y, up).setPosition(palm.clone().addScaledVector(x, -0.03).addScaledVector(y, -0.012));
+}

@@ -14,6 +14,7 @@ import { clipBank, clipPlayer, clipPose } from './clips.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
 import { makeSeated } from './seated.js';
+import { bladePose, inFist, poseOut } from './knife-pose.js';
 
 /* ---------- the ready models of the players ----------
    Nine characters (CC BY 4.0, see models/README.md), each a rigged body with the same Mixamo clips — standing, the
@@ -229,6 +230,23 @@ function hold(H, inner, holder, pitch, kick = 0, { yaw, rise, side, fore } = STA
   if (hs.R) reach(H.R, VT.copy(hs.R.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.R).applyAxisAngle(AY, yaw) : POLE.R);
   if (hs.L) reach(H.L, VT.copy(hs.L.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.L).applyAxisAngle(AY, yaw) : POLE.L);
   if (H.fingers) { if (hs.R) turnHand(H.R[2], H.fingers.R, hs.R, holder); if (hs.L) turnHand(H.L[2], H.fingers.L, hs.L, holder); }
+  H.R.tip(); H.L.tip();
+}
+/* The knife (knife-pose.js): the same fist and the same blows as seen from the eyes, about a point before the face;
+   the left hand a guard before the chest. EYES: from the right shoulder to that point */
+const EYES = V3([0.11, 0.05, 0.08]), GUARD = V3([-0.05, -0.3, 0.2]), KO = poseOut(), KQ = new THREE.Quaternion(), FISTS = [];
+function heldKnife(kind, fight) {
+  const k = akReady(), src = k && k.hands.R && prop('knife' + kind); if (!src) return null;
+  src.traverse(o => { if (o.isMesh) o.castShadow = true; dress(o, fight); });
+  if (!FISTS.length) { const M = inFist(k.hands.R, k.palm.R).invert(); FISTS.push(Object.fromEntries(Object.entries(k.hands.R).map(([n, v]) => [n, v.clone().applyMatrix4(M)]))); }
+  const holder = new THREE.Group(); holder.add(src); holder.userData = { both: true, hands: { R: FISTS[0] } }; return holder;
+}
+function holdKnife(H, inner, holder, st, pitch) {
+  H.bones.pose(); frameAt(inner); bladePose(st, KO); KQ.setFromAxisAngle(AX, -pitch);
+  at(H.R[0], holder.position).add(VT.copy(KO.p).add(EYES).applyQuaternion(KQ)); holder.quaternion.copy(KQ).multiply(KO.q); holder.scale.setScalar(1); holder.updateMatrix();
+  const h = holder.userData.hands.R; reach(H.R, VT.copy(h.w).applyMatrix4(holder.matrix), POLE.R); if (H.fingers) turnHand(H.R[2], H.fingers.R, h, holder);
+  holder.position.add(at(H.R[2], VP).sub(VT)); holder.updateMatrix();   // the arm is shorter than the blow: the knife stays in the fist
+  reach(H.L, at(H.L[0], VT).add(VP.copy(GUARD).applyQuaternion(KQ)), POLE.L);
   H.R.tip(); H.L.tip();
 }
 // the overhand throw of a grenade, from the moment the server got it (mp.js throwAt): the right hand leaves the grip,
@@ -521,7 +539,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     dt = late; late = 0; if (thin) thin.pause(false);
     bones.touch();
     if (s.dead && deadT < 0) {
-      deadT = 0; tied = H && gun.userData.both ? tieToHand(H, inner, gun) : null;
+      deadT = 0; tied = H && (blade || gun).userData.both ? tieToHand(H, inner, blade || gun) : null;
       ragdoll = makeRagdoll(inner, n => root.getObjectByName(n), { fall: s.fall, vel: s.vel });   // the body falls from the pose it had, thrown by the blow
       if (!ragdoll && act[C.death]) { for (const n in act) act[n].weight = 0; for (const e of steps) e.a.weight = 0; act[C.death].weight = 1; act[C.death].time = 0; }
     } else if (!s.dead && deadT >= 0) {   // back alive: the clips wait in the idle pose and the rise blends out of it
@@ -531,8 +549,10 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     else { if (seat) settle(); else if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
     shot.dt = dt; const fired = shotFlash(flash, s, shot);
     st.kick = fired ? RECOIL[shot.w] || 1 : st.kick * (1 - ease(11, dt));
-    gun.visible = !(seat && seat.wheel) && !(s.dead && s.bare);   // both hands on the wheel; bare: the gun has fallen out of the dead hands and lies by itself (inventory.js)
-    if (s.dead) { if (H && gun.userData.both && tied) carry(H, inner, gun, tied); return; }
+    if (!s.dead) takeKnife(H && !seat && s.knife ? s.knife.kind : -1);
+    if (blade) blade.visible = far < 2;
+    gun.visible = !blade && !(seat && seat.wheel) && !(s.dead && s.bare);   // both hands on the wheel; bare: the gun has fallen out of the dead hands and lies by itself (inventory.js)
+    if (s.dead) { if (tied) carry(H, inner, blade || gun, tied); return; }
     armBones.forEach((o, i) => o.quaternion.copy(armQ[i]));
     if (head) head.scale.setScalar(MODEL.headScale);
     if (seat) {
@@ -552,7 +572,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     // offset is fresh every frame
     flinch(s);
     bones.touch();
-    if (H && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
+    if (blade) holdKnife(H, inner, blade, s.knife, st.pitch); else if (H && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
@@ -570,6 +590,13 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
     guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
+  const knives = []; let blade = null;   // the knives it has held (KNIFE.kinds); the one in the hand now, in place of the gun
+  function takeKnife(k) {
+    if (k >= 0 && !knives[k]) { knives[k] = heldKnife(k, fight); if (knives[k]) inner.add(whenSeen(knives[k])); }
+    const b = k >= 0 ? knives[k] || null : null; if (b === blade) return;
+    if (blade) blade.visible = false; blade = b;
+  }
+  if (every && fight) for (let k = 0; k < 4; k++) { takeKnife(k); takeKnife(-1); }
   // k: the far model of the body, the gun in hand and its sight (farLevel, far-models.js), 0 the whole ones
   function show(k) { shown = k; if (thin) thin.far(k); farGun(); kit.refresh(); }
   function setFar(k) { if (k !== far) show(far = k); }

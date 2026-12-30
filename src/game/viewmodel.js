@@ -6,7 +6,7 @@ import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
-import { KP, bladePose, poseOut } from './knife-pose.js';
+import { KP, bladePose, inFist, poseOut } from './knife-pose.js';
 import { joinParts, oneSkeleton } from './join-parts.js';
 
 /* ---------- the AK-47 (models/fp_ak47.glb, CC BY 4.0, see models/README.md; built by tools/fp-ak.mjs) ----------
@@ -384,8 +384,7 @@ function makeViewmodel(parent) {
   let knifeOn = false, knifeK = -1; const knives = []; knifeBox.visible = false;
   if (ikOk) {
     setFrame(rig);
-    const h = ak.hands.R, up = h.i.clone().sub(h.k).normalize(), fw = h.m.clone().sub(h.w).normalize(), y = fw.clone().addScaledVector(up, -fw.dot(up)).normalize().negate(), x = new THREE.Vector3().crossVectors(y, up);
-    const c = ak.palm.R.clone().addScaledVector(x, -0.03).addScaledVector(y, -0.012), M = new THREE.Matrix4().makeBasis(x, y, up).setPosition(c);
+    const M = inFist(ak.hands.R, ak.palm.R), c = new THREE.Vector3().setFromMatrixPosition(M);
     turnOf(ARM.R[2], Qt).invert(); kOff.copy(at(ARM.R[2], T)).sub(c); kIn.setFromRotationMatrix(M).invert(); kOff.applyQuaternion(kIn); kIn.copy(Qt.multiply(kIn.invert())).invert();   // the wrist from the middle of the grip, in the turn of the knife; from that turn to the hand's
     relMatrix(ARM.R[2], new THREE.Matrix4()).invert().multiply(M).decompose(knifeBox.position, knifeBox.quaternion, knifeBox.scale);
     ARM.R[2].add(knifeBox);
