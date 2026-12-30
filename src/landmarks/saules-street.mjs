@@ -77,7 +77,7 @@ const PITS = [
 // other trees, with no pit: the row behind the walk along the university, cut round, and those in the grass
 const ROW = [
   ...[352, 358.5, 371.5, 378, 384.5, 391].map((s, i) => [WEST, s, 9.6, 1, 2.9 + 0.2 * (i % 2), 6.6]),
-  [WEST, 144, -8.6, 1, 3.8, 14], [WEST, 157, -8.6, 1, 4, 15], [WEST, 193, -8.4, 1, 3.4, 13], [WEST, 203, -8.8, 1, 3.6, 14], [WEST, 226, -8.4, 1, 3.6, 14], [EAST, 385, -9, 1, 3.4, 13], [EAST, 390.5, -9.6, 1, 3.6, 14],
+  [WEST, 144, -8.6, 1, 3.8, 14], [WEST, 157, -8.6, 1, 4, 15], [WEST, 193, -8.4, 1, 3.4, 13], [WEST, 203, -8.8, 1, 3.6, 14], [WEST, 226, -8.4, 1, 3.6, 14], [EAST, 385, -9, 1, 3.4, 13],
   [EAST, 609, 8.6, 1, 3.6, 14], [EAST, 657, 8.2, 1, 3.8, 15], [EAST, 687, 8, 1, 3.2, 13],
 ];
 const SA_TREES = [...PITS, ...ROW].map(([p, s, d, kind, r, h]) => [...at(p, s, d), kind, r, h]);
