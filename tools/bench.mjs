@@ -26,9 +26,11 @@
      GET  /__bench/firsts               with FIRSTS=1: what the card drew for the first time after the load
      POST /__bench/play[?trace]       body: the steps of a player (see play below; a car too): the frames that came late in each; the trace
                                       of it at /__bench/lasttrace
+     GET  /__bench/entry?ms=10000&lobby=4000[&trace]   the page loaded anew, the lobby, «Играть» and so long in the fight: the same rows
      POST /__bench/trace?ms=3000      a trace of Chromium with the process of the video card (chrome://tracing, Perfetto), body: JS run
                                       meanwhile; &reload: from the moment a page loaded anew joins the fight; &hops=x,z,yaw;x,z,yaw: the player put
                                       there one after another, as by respawns
+     GET  /__bench/gpu                  what chrome://gpu says of the painter of the page
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
 
    One page at a time: two of them share the card, and both numbers are wrong. */
@@ -96,6 +98,8 @@ const srv = http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(text);
       }
       if (what === '/__bench/play') { const steps = JSON.parse(await body(req)); return json(res, await serial(() => play(steps, u.searchParams.has('trace')))); }
+      if (what === '/__bench/entry') return json(res, await serial(() => entry(+u.searchParams.get('ms') || 10000, +u.searchParams.get('lobby') || 4000, u.searchParams.has('trace'))));
+      if (what === '/__bench/gpu') return json(res, await serial(async () => { const p = await cx.newPage(); try { await p.goto('chrome://gpu'); await p.waitForTimeout(3000); return await p.evaluate(() => { const all = r => [...r.querySelectorAll('*')].map(e => e.shadowRoot ? all(e.shadowRoot) : '').join('\n') + (r.textContent || ''); return all(document).split('\n').map(l => l.trim()).filter(l => /graphite|skia|raster|overlay|compositing/i.test(l) && l.length < 200).slice(0, 40); }); } finally { await p.close(); } }));
       if (what === '/__bench/draws') return json(res, await serial(() => page.evaluate(PAGE_FN.draws, 30)));
       if (what === '/__bench/same') return json(res, await serial(() => page.evaluate(PAGE_FN.same)));
       if (what === '/__bench/walk') return json(res, await serial(async () => { const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])); await at(q); await page.waitForTimeout(1500); return page.evaluate(PAGE_FN.walk, q); }));
@@ -132,7 +136,10 @@ const FREE = process.env.CAP ? [] : ['--disable-gpu-vsync', '--disable-frame-rat
    process of the video card for 0.5–2 s, again and again, and it looks exactly like a freeze of the game (2026-12-27). So the screen stays on
    while the bench runs; the helper goes with it, killed or not */
 if (process.platform === 'win32') spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `Add-Type -Name K -Namespace B -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void][B.K]::SetThreadExecutionState([uint32]2147483651); while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep 3 }`], { stdio: 'ignore', windowsHide: true }).unref();
-const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
+/* Chrome of a player paints the page (the panels over the city) with Skia Graphite, over a Direct3D of its own; the Chromium of
+   the tools still has the older painter unless told, and the freezes of the players could not be seen here (2026-12-30). GANESH=1: the older one */
+const GRAPHITE = process.env.GANESH ? [] : ['--enable-skia-graphite', '--enable-features=SkiaGraphite'];
+const { browser, renderer: card } = await launchBrowser({ args: ['--no-sandbox', ...FREE, ...GRAPHITE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
 const cx = await browser.newContext({ viewport: { width: VW, height: VH } }); page = await cx.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
@@ -217,21 +224,35 @@ async function spikes(code, least) {
   return { result, spikes: out, frames: fr.length, mid: mid.length && +mid[mid.length >> 1].ms.toFixed(1), top: top.length && +top[0].ms.toFixed(1), more };
 }
 /* What a player does, step by step, and the frames that came late in each: steps ['mark', name], ['wait', ms], ['key', code],
-   ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text]. Of a page just loaded it tells what the game gets
+   ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text], ['die'], ['respawn', the number of
+   a place or 'rand'] (after 3.3 s on the screen of the dead), ['fell', 1 in the head] (the nearest bot falls to the player). Of a page just loaded it tells what the game gets
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
 async function play(steps, traced) {
   if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
-  await page.evaluate(() => { const L = window.__late = { mark: '', list: [], on: true, seen: {} }; let last = 0; const step = now => { const d = now - last; if (last) { const s = L.seen[L.mark] ||= { frames: 0, longest: 0 }; s.frames++; s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([L.mark, Math.round(d), Math.round(window.__city.PERF.last), window.__city.renderer.info.programs.length]); performance.mark('LATE ' + L.mark + ' ' + Math.round(d)); } } last = now; if (L.on) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  await page.evaluate(PAGE_FN.late);
   for (const [what, v] of steps) {
     if (what === 'mark') await page.evaluate(m => { window.__late.mark = m; performance.mark('STEP ' + m); }, v);
     else if (what === 'wait') await page.waitForTimeout(v); else if (what === 'key') await page.keyboard.press(v);
     else if (what === 'down') await page.mouse.down(); else if (what === 'up') await page.mouse.up(); else if (what === 'wheel') await page.mouse.wheel(0, v);
     else if (what === 'safe') safe = !!v; else if (what === 'near') near = v; else if (what === 'hold') await page.keyboard.down(v); else if (what === 'release') await page.keyboard.up(v); else if (what === 'car') await car(...v);
+    else if (what === 'die') { const p = me(); game.hurt(p, p, 1000, 0, 10, [p.x, p.y, p.z]); }
+    else if (what === 'respawn') { await page.evaluate(v => { const e = document.getElementById('mpRespawnAt'); e.value = String(v); e.dispatchEvent(new Event('change')); }, v ?? 'rand'); await page.waitForTimeout(3300); await page.keyboard.press('Enter'); }
+    else if (what === 'fell') { const p = me(), b = [...game.players.values()].filter(q => q.bot && q.alive).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]; if (b) { b.protectUntil = 0; game.hurt(p, b, 1000, v ? 1 : 0, 0, [p.x, p.y, p.z], [Math.sin(-p.yaw), 0, -Math.cos(p.yaw)], 1); } }
     else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
-  const out = await page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; }); safe = true; near = 0;
+  const out = await lateOut(); safe = true; near = 0;
   if (traced) lastTrace = await browser.stopTracing(); return out;
+}
+const lateOut = () => page.evaluate(() => { const L = window.__late; L.on = false; return { late: L.list, seen: L.seen }; });
+/* The way in, as a player has it: the page loaded anew, some time in the lobby, «Играть», and ms of the fight without
+   touching anything. The frames that came late, by what was on the screen (PAGE_FN.late). traced: from the click on */
+async function entry(ms, lobby, traced) {
+  await load(); await page.click('#chOnline'); await page.waitForTimeout(lobby);
+  if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
+  await page.evaluate(PAGE_FN.late); await page.evaluate(() => { window.__late.mark = 'in'; }); await page.click('#goPlay');
+  await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 200 }); await page.waitForTimeout(ms);
+  const out = await lateOut(); if (traced) lastTrace = await browser.stopTracing(); ready = true; return out;
 }
 // a car of this kind brought to (x, z) with its nose on the course yaw (degrees), the player at the driver's door: KeyE is the next step
 async function car(kind, x, z, yaw) {

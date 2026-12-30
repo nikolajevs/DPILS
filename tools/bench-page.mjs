@@ -61,3 +61,16 @@ export async function draws(frames) {
   const by = {}, rows = [...sums].map(([k, [ms, c, t]]) => { const p = k.split(' ')[0]; by[p] = +((by[p] || 0) + ms / frames).toFixed(2); return [+(ms / frames).toFixed(3), +(c / frames).toFixed(1), Math.round(t / frames), k]; }).sort((a, b) => b[0] - a[0]);
   return { by, rows: rows.slice(0, 50) };
 }
+
+/* The frames that came late (over 40 ms) from now on, into window.__late: [the step and what lay over the city, the time since the
+   frame before, the work of the page's processor in it, the programs so far, the second]. Over the city: «card» the start card,
+   «dark» the dark screen of a respawn, «dead» the screen of the dead; nothing of these: the player sees every late frame */
+export function late() {
+  const C = window.__city, S = C.STATE, L = window.__late = { mark: '', list: [], on: true, seen: {}, t0: performance.now() }, cover = document.getElementById('mpCover'); let last = 0, was = '';
+  const over = () => (!S.started ? S.warmView ? ' (card)' : ' (lobby)' : cover && !cover.hidden && !cover.classList.contains('out') ? ' (dark)' : S.mpDead ? ' (dead)' : '');
+  const step = now => {
+    const d = now - last, k = L.mark + was; was = over();
+    if (last) { const s = L.seen[k] ||= { frames: 0, longest: 0, ms: 0 }; s.frames++; s.ms = Math.round(s.ms + d); s.longest = Math.max(s.longest, Math.round(d)); if (d > 40) { L.list.push([k, Math.round(d), Math.round(C.PERF.last), C.renderer.info.programs.length, +((now - L.t0) / 1000).toFixed(2)]); performance.mark('LATE ' + k + ' ' + Math.round(d)); } }
+    last = now; if (L.on) requestAnimationFrame(step);
+  }; requestAnimationFrame(step);
+}
