@@ -1,6 +1,7 @@
 import { WATER, onRoad, waterAt } from './data.js';
 import { PATCHES, terrainH, walkLift, waterLevel } from './terrain.js';
 import { bedDepth, shoreDist, shoreGrid } from './water-depth.mjs';
+import { Y as POOL, poolAt, poolBed } from '../landmarks/dubrovin-plan.mjs';
 
 /* ---------- the body of the water: where a swimmer floats and a car sinks ----------
    The surface is the one the page draws (src/world/ground.js: waterLevel less 0.1), the bed the modelled one of
@@ -37,6 +38,7 @@ function lowRoad(x, z) {
 const onBed = (x, z) => PATCHES.some(P => P.bed && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
 function wet(x, z) {
   if (!WATER.length || !waterAt(x, z)) return false;
+  if (poolAt(x, z)) { WB.surf = POOL.water; WB.bed = poolBed(x, z); WB.depth = POOL.water - WB.bed; return true; }   // the fountain of Dubrovin park: one wades in it
   const surf = surfaceAt(x, z), g = terrainH(x, z);
   if (g > surf + 0.25 && onBed(x, z)) return false;   // a bank the patch's own bed leaves dry
   if (onRoad(x, z, 0.5) && (g > surf + 1 || lowRoad(x, z))) return false;   // a dam, a ford, a low bridge: the road over the water; or the ground itself, the stream in a culvert under it (Kārklu iela: a footbridge 2.4 m over the water beside the street made a pit in the asphalt)

@@ -9,6 +9,7 @@ import { PU } from '../render/cityprobe.js';
 import { WAVES_GLSL, WAVE_TEX } from './waves.js';
 import { CLOUD_GLSL, CLOUD_U } from '../render/clouds.js';
 import { LITE } from '../render/device.js';
+import { poolAt } from '../landmarks/dubrovin-plan.mjs';
 
 /* ---------- water ----------
    The rivers, the lakes and the ponds. Ripples that live (src/world/waves.js), smooth lanes and ruffled ones as the
@@ -144,7 +145,7 @@ function built(r) {
   return n < 5 || 2 * Math.PI * Math.abs(A) > 0.93 * L * L;
 }
 function bankOf(a) {
-  if (built(a.rings[0])) return 0;
+  const r0 = a.rings[0]; if (built(r0) || poolAt(r0[0], r0[1])) return 0;
   if (!SHORE) SHORE = shoreTexture();
   const s = SHORE, bb = a.bb, ds = [];
   const i0 = Math.max(0, Math.ceil((bb[0] - s.X0) / s.S - 0.5)), i1 = Math.min(s.NX - 1, Math.floor((bb[2] - s.X0) / s.S - 0.5));
