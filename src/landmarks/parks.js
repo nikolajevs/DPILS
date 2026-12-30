@@ -10,7 +10,7 @@ import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { bareScale, groundMaterial } from '../render/materials.js';
 import { RIM, TURF_EDGE, TURF_PHOTO } from '../render/turf.js';
-import { loadInto } from '../render/textures.js';
+import { groundTex } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { DUBROVIN, TERR, lawnLift, subTris, terrainH } from '../world/terrain.js';
@@ -85,19 +85,6 @@ function onPath(x, z, margin) {
   }
   return false;
 }
-// the photographs of the ground (CC0, textures/): the lawn of the parks and the earth of their yards. A pixel of the
-// photograph's average colour (its mean in linear light, as the sampler reads it) stands in until the file has come, so
-// the ground is never black and has its colour at once; the texture object itself is kept, only its image swaps. The
-// stand-in was white: the lawn multiplies its colour by the photograph (× 1.7), and where the file did not come (a
-// failed request) every park lay pale mint in the sun, a shadow on it the only green
-function groundTex(url, mean) {
-  const c = document.createElement('canvas'); c.width = c.height = 1;
-  const g = c.getContext('2d'); g.fillStyle = mean; g.fillRect(0, 0, 1, 1);
-  const t = new THREE.Texture(c);   // a plain Texture: both the canvas and the loaded image upload as TexImageSource (a DataTexture would not take the image)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return loadInto(url, t);   // the pixel's storage let go first, if it was drawn already (src/render/textures.js)
-}
-
 // The turf has its own normals and depth, including where the eye looks across a path at grazing
 // incidence. Its lie and its edge finer than the mesh: src/render/turf.js. The usual lawn remains underneath, running out at the park boundary and the water.
 function raisedLawn(under, tex, colour) {
@@ -296,10 +283,9 @@ function lmParks(K) {
   // the lawn under everything: above the city land (-40), below the footways (-37…-33) — the paths stay on top of it;
   // the photograph of grass colours it (the red-channel detail of groundMaterial is switched off, the extra takes the RGB)
   const lawn = new GB(false), colour = hb('#9ab86a'), tex = groundTex('textures/ground_grass.webp', '#4a4d34');
-  const photo = 'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;';
   const under = new GB(false), dub = DUBROVIN ? PD.parks.findIndex(p => p[1] === 'w27078691') : -1;   // Dubrovin park has a turf of its own over it
   for (const r of PARK_RINGS) fillPoly(r === PARK_RINGS[dub] ? under : lawn, [r], colour, AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
-  groundMesh(lawn, groundMaterial(tex, 1 / 6, 0, 'park-lawn', photo), -39.5);
+  groundMesh(lawn, groundMaterial(tex, 1 / 6, 0, 'park-lawn', TURF_PHOTO), -39.5);
   if (DUBROVIN) raisedLawn(under, tex, colour);
   // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
@@ -344,4 +330,4 @@ function lmParks(K) {
 // at night: the lit jets (the light of the lamps is src/world/lamp-light.js)
 function parksNight(n) { if (PARK_JETS) PARK_JETS.emissiveIntensity = n * 0.9; }
 
-export { PARK_RINGS, PARK_TREES, bbq, groundTex, lmParks, onPath, parkNoTree, parksNight, picnic };
+export { PARK_RINGS, PARK_TREES, bbq, lmParks, onPath, parkNoTree, parksNight, picnic };

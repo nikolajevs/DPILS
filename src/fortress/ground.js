@@ -11,7 +11,8 @@ import { AREA_HEX } from '../world/palette.js';
 import { SMALL_WATER, waterMat } from '../world/water.js';
 import { layEdge } from '../world/ground-jobs.js';
 import { groundMaterial } from '../render/materials.js';
-import { groundTex } from '../landmarks/parks.js';
+import { groundTex } from '../render/textures.js';
+import { TURF_TONE } from '../render/turf.js';
 import { terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { due, pause } from '../core/pause.js';
@@ -65,16 +66,17 @@ function rimColours(L) {
 /* The grass: that colour under the photograph of the lawns of the city, and the trails (ways.js) trodden through it: bare
    earth a step wide, frayed by the grain of the grass, and a yard of short dry grass on both sides. The blades that stand
    on it (src/world/grass.js) ask fortLawn too: they take its colour, and none grows where it is worn. */
-const PARS = `uniform sampler2D uFort; uniform vec4 uFortA; uniform sampler2D uTrail;
+const PARS = `${TURF_TONE}uniform sampler2D uFort; uniform vec4 uFortA; uniform sampler2D uTrail;
 // the grass at p, its colour c at the edge of the works, own: how much of that of the orthophoto; rub: how worn the ground is, how dry
 vec3 fortLawn(vec3 c, vec2 p, float own, vec3 blade, out vec2 rub) {
   vec2 q = (p - uFortA.xy) * uFortA.zw; float tussock = texture2D(uDetail, p * 0.023).g * 13.4 - 1.0, trod = (1.0 - texture2D(uTrail, vec2(q.x, -q.y)).r) * ${REACH.toFixed(1)};
   rub = 1.0 - smoothstep(vec2(0.2, 0.4), vec2(0.6, 1.7), trod + tussock * vec2(0.2, 0.5) + vec2((blade.g - 1.0) * 0.12, 0.0));
-  c = mix(c, texture2D(uFort, q).rgb, own) * mix(vec3(1.0), vec3(1.42, 1.2, 1.02), rub.y * 0.75);
-  return mix(c, vec3(0.262, 0.213, 0.128), rub.x * 0.9);
+  c = turfTone(mix(c, texture2D(uFort, q).rgb, own), 0.0) * mix(vec3(1.0), vec3(1.42, 1.2, 1.02), rub.y * 0.75);
+  return mix(c, vec3(0.157, 0.128, 0.077), rub.x * 0.9);
 }
 `, LAWN = `
-      vec3 blade = texture2D(uDetail, vWxz * 0.1667).rgb * vec3(14.4, 13.4, 29.0); vec2 rub;   // the photograph over its own mean, #4a4d34
+      vec2 rub; float wide = smoothstep(0.003, 0.009, max(length(gdx), length(gdy)));
+      vec3 blade = mix(textureGrad(uDetail, vWxz * 0.6, gdx * 0.6, gdy * 0.6).rgb, texture2D(uDetail, vWxz * 0.1667).rgb, wide) * vec3(14.4, 13.4, 29.0);   // the photograph over its own mean, #4a4d34
       diffuseColor.rgb = fortLawn(diffuseColor.rgb, vWxz, vOwn, blade, rub); diffuseColor.rgb *= mix(vec3(1.0), blade, 0.75 - 0.4 * rub.x);`;
 // verge: the strip of it that lies on the ground of the city round the works (fortVerge)
 function lawnMaterial(verge = false) {
@@ -82,8 +84,8 @@ function lawnMaterial(verge = false) {
     uniforms: { uFort: { value: groundTex('textures/fort_land.webp', '#5d7042') }, uFortA: { value: new THREE.Vector4(LAND.x0, LAND.z0, 1 / LAND.w, -1 / LAND.h) }, uTrail: { value: trailTex(LAND) } },
     ...(verge ? { attrs: '', vars: '', pars: 'const float vOwn = 0.0;\n' + PARS, vert: '', sheet: true } : { attrs: 'attribute float aOwn;\n', vars: 'varying float vOwn;\n', pars: PARS, vert: '\nvOwn = aOwn;' }) };
   const m = groundMaterial(photo, 1 / 6, 0, verge ? 'fort-verge' : 'fort-lawn', LAWN, own);
-  m.userData.grows = { ...own, inOrder: verge, uniforms: { ...own.uniforms, uDetail: { value: photo } }, pars: 'uniform sampler2D uDetail;\n' + own.pars, look: [0.2, 1, 0.7, 0], bb: [LAND.x0, LAND.z0, LAND.x0 + LAND.w, LAND.z0 + LAND.h],
-    colour: '\nvec2 rub; c = fortLawn(c, vP.xz, vOwn, vec3(1.0), rub); green = (1.0 - rub.x) * (1.0 - 0.5 * rub.y);' };
+  m.userData.grows = { ...own, inOrder: verge, turf: true, uniforms: { ...own.uniforms, uDetail: { value: photo } }, pars: 'uniform sampler2D uDetail;\n' + own.pars, look: [0.2, 1, 0.7, 0], bb: [LAND.x0, LAND.z0, LAND.x0 + LAND.w, LAND.z0 + LAND.h],
+    colour: '\nvec2 rub; c = fortLawn(c, vP.xz, vOwn, vec3(1.0), rub) * turfBlade(0.0); green = (1.0 - rub.x) * (1.0 - 0.5 * rub.y);' };
   return m;
 }
 /* The triangles in the order they are drawn: halved by place until RUN are left, so that each run of them, which is drawn
