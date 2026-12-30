@@ -59,8 +59,15 @@ RUNS.push(['bars', 2.2, [-1628.4, 1645.2, -1565.1, 1607], DARK, ['block', '#9b97
   ['panel', 2.2, [-761.5, 1115.5, -755.5, 1111.8]], ['sheet', 2.1, [-755.5, 1111.8, -750.5, 1108.6], '#6a4a3a'],
   ['bars', 1.9, [-786.6, 1117.4, -777.3, 1111.7], '#5a3f33'], ['bars', 1.9, [-775.8, 1110.8, -763.3, 1103.1], '#5a3f33'],
   ['mesh', 1.6, [-760.1, 1100.7, -706.4, 1067.6], '#7a5a46', GREY_POST]);
+/* Viestura iela (Mapillary 2019–2025; FRAMES and TUBES of src/landmarks/viestura-street.mjs): the low frames along the strip between its
+   carriageways and at the walks; the wall of the Central Park, of blocks with a grille between its piers; the fence before the Palace of
+   Culture at Raiņa iela */
+const STONE = '#a29b8d';
+RUNS.push(...[[-872.3, 1415.7, -878.1, 1406.3, -893.1, 1380.3, -909.8, 1350.7], [-928.1, 1321.8, -937, 1307.8, -944.7, 1295, -949.9, 1286.4, -954.7, 1277.6, -962.6, 1264.8, -971.5, 1250.3], [-983.1, 1229.4, -1023.2, 1161.3], [-737.1, 1660.8, -757.2, 1627.4], [-813, 1510.7, -847.3, 1455.5], [-849.9, 1451.2, -858.9, 1436.8], [-807.7, 1502.7, -850.3, 1433.9], [-759.2, 1584.4, -795.5, 1525.8]].map(p => ['frame', 0.9, p, GREY]),
+  ...[[-887, 1332.5, -901.5, 1341.8, -857.2, 1417.2, -853.9, 1415.4], [-782.9, 1496.6, -802.2, 1508.3, -852, 1425.1, -849.4, 1423.6]].map(p => ['bars', 1.9, p, DARK, ['block', STONE, 0.28], [0.9, 'block', STONE]]),
+  ['bars', 1.3, [-784.2, 1535.8, -794.7, 1518.8, -785.3, 1512.4], DARK, ['plaster', '#d9cfb4', 0.18], [0.5, 'plaster', '#8fa3b3']]);
 // the runs of the city (Y.city) that go for them, by their first point
-const OUT_CITY = [[-840.8, 1162.7]];
+const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
 const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];

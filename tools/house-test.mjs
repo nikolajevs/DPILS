@@ -10,7 +10,7 @@ import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.m
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { FS, noHouse } from '../src/fortress/works.mjs';
-import { IMANTAS, KANDAVAS, LACPLESA, PARADES, RIGAS, SAULES, VALDEMARA, VALKAS, townOf } from '../src/fortress/town-houses.mjs';
+import { IMANTAS, KANDAVAS, LACPLESA, PARADES, RIGAS, SAULES, VALDEMARA, VALKAS, VIESTURA, townOf } from '../src/fortress/town-houses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -143,12 +143,12 @@ for (const p of homes.values()) {
     flights++;
   }
 }
-// Rīgas, Parādes, Valkas, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša and Kandavas iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, saules-data.mjs, imantas-data.mjs, valdemara-data.mjs, lacplesa-data.mjs, kandavas-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
-// of Valkas iela 18. novembra 193V, Krišjāņa Valdemāra iela 21 and Vienības iela 11 over their driveways, the gymnasium at Cietokšņa iela 33 and Lāčplēša iela 39B, 5.7 m wide
+// Rīgas, Parādes, Valkas, Saules, Imantas, Krišjāņa Valdemāra, Lāčplēša, Kandavas and Viestura iela (src/landmarks/rigas-data.mjs, parades-data.mjs, valkas-data.mjs, saules-data.mjs, imantas-data.mjs, valdemara-data.mjs, lacplesa-data.mjs, kandavas-data.mjs, viestura-data.mjs): every description finds its house, and all open but Rīgas iela 59E, too small for a stair, the garage
+// of Valkas iela 18. novembra 193V, Krišjāņa Valdemāra iela 21 and Vienības iela 11 over their driveways, the gymnasium at Cietokšņa iela 33, Lāčplēša iela 39B, 5.7 m wide, Viestura iela 86, 5.9 m wide, and the house of brick at Sakņu iela 16/18 over its driveway
 {
   const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
-  const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES, ...IMANTAS, ...VALDEMARA, ...LACPLESA, ...KANDAVAS]; assert.equal(found.size, S.length);
-  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000']);
+  const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES, ...IMANTAS, ...VALDEMARA, ...LACPLESA, ...KANDAVAS, ...VIESTURA]; assert.equal(found.size, S.length);
+  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000', 'vie5145', 'vie31456']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
 
