@@ -46,7 +46,7 @@ function play(list) {
   }
   return { color, depth, work };
 }
-let before = 0, after = 0, once = 0, seen = 0; const RUNS = 400;
+let before = 0, after = 0, once = 0, seen = 0, hid = 0; const RUNS = 400;
 const program = m => m.prog, turns = q => { let n = 0, last; for (const it of q) if (it.mark === MARK && !it.material.userData.twice && it.material.depthWrite && it.renderOrder === 0 && it.object.parent !== camera && !(it.material.alphaTest > 0)) { if (it.material.prog !== last) n++; last = it.material.prog; } return n; };
 for (let i = 0; i < RUNS; i++) {
   const L = city(), was = play(L), q = [...L];
@@ -57,10 +57,18 @@ for (let i = 0; i < RUNS; i++) {
   /* Where the sheet after the last street takes a thing away, the streets before it find the depth of the thing there, and what was
      painted together with its depth is gone: a sliver at the edge of the fortress, left out here */
   const now = play(q), lid = L.find(it => it.renderOrder === -29.8), known = p => !lid || !lid.object.frags[p].length || !L.some(it => (it.renderOrder > -30 && !it.material.transparent && it !== lid && it.object.parent !== camera && it.renderOrder < 50) && it.object.frags[p].some(f => lid.object.frags[p].some(l => l.z < f.z)));
-  for (let p = 0; p < PX; p++) if (known(p)) { assert.equal(now.color[p], was.color[p], 'the same picture'); assert.equal(now.depth[p], was.depth[p], 'the same depth'); seen++; }
+  /* A blade of grass behind a street (a lawn lower than the pavement before it) goes, though the old order painted it over the
+     slabs: the only thing the two do not agree on. The street is there now, or what stands before both */
+  const turf = L.find(it => it.renderOrder === -29), streets = L.filter(it => it.renderOrder > -37.8 && it.renderOrder < -30), grids = L.filter(it => it.renderOrder < -30 && it.material.depthWrite), first = (l, p) => Math.min(1, ...l.flatMap(it => it.object.frags[p].map(f => f.z)));
+  const behind = p => { const b = first([turf], p); return b < 1 && streets.some(it => it.object.frags[p].some(f => f.z < b)); };
+  for (let p = 0; p < PX; p++) if (behind(p)) {
+    const b = first([turf], p), whole = streets.some(it => !it.material.depthWrite && it.object.frags[p].some(f => f.a === 1 && f.z < b && f.z < first(grids, p)));
+    if (whole) { assert.notEqual(now.color[p], turf.object.color, 'no blade shows through a street'); hid++; }
+  } else if (known(p)) { assert.equal(now.color[p], was.color[p], 'the same picture'); assert.equal(now.depth[p], was.depth[p], 'the same depth'); seen++; }
   before += was.work; after += now.work;
 }
 assert.ok(seen > RUNS * PX * 0.8, `${seen} points compared`);
+assert.ok(hid > RUNS, `${hid} blades behind a street`);
 assert.ok(after < once, `the crowns drawn twice work out fewer points: ${after} against ${once}`);
 assert.ok(after < before * 0.62, `fewer points worked out: ${after} of ${before}`);
 
