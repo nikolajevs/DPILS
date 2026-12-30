@@ -1,38 +1,104 @@
 /* ---------- the interface of a fight, drawn once before it is needed ----------
-   The page is painted by the video card too: for each new kind of painting (a radial gradient over the whole screen, a cut-out
-   shape, a soft shadow) Chromium builds a program of its own, at the moment the first such thing appears, in the very process
-   that draws the city, and the city waits. The red flash of the first hit was ten programs: the game stood still for 90 and
-   then 139 ms (RTX 3050, programs the driver had not seen before, 2026-12-27), and players told of a freeze at the first bullet,
-   the first grenade, the first moments of a fight.
+   The page is painted by the video card too: for each new kind of painting (a gradient seen through, a stroke with a gradient, a
+   blurred glass, a cut-out shape) the browser builds a program of its own, at the moment the first such thing appears, in the very
+   process that draws the city, and the city waits. The players' Chrome paints with Skia Graphite, whose programs are the dearest:
+   50–190 ms each on the bench, up to a second on the owner's own screen (2026-12-30): the first bullet, the crash of a car, the
+   first grenade, the card of the dead, each panel of an event stopped the game.
 
-   warmHud(): copies of all that a fight may show (SHOWN, and a few that are made by the code) lie over the whole page for FRAMES
-   frames, so faint that nobody sees them, while the place of the spawn is still covered (enterFight, src/game/mp.js). Faint
-   and on top, not under the cover: what is covered whole is not painted at all. Copies, for the code looks at the real ones; they
-   stand at the end of the page, so whoever asks for an id gets the real one. Once a page. warming(): whether they still lie there.
-   A new part of the interface that comes up in the middle of a fight belongs in SHOWN. */
-const SHOWN = ['hud', 'cross', 'mpHud', 'evStack', 'mpHit', 'mpHurt', 'mpBurn', 'mpSupp', 'mpFlash', 'mpBanner', 'nadeUi', 'nadeMenu', 'nadeWarn', 'mpItemHint', 'mpHints', 'mpScope', 'mpDot', 'mpDead', 'mpVoice', 'mpChat'];
-const FRAMES = 8, FAINT = 0.008;
-let done = false, left = 0;
+   warmHud(): copies of all that a fight may show, in every look it has (LOOKS), stand for FRAMES frames each where the real ones
+   will, right over the canvas of the city, while the loading screen still covers them (src/main.js). The browser does not paint what
+   is covered whole, so the screen on top is let through by a 250th part (VEIL) meanwhile: too little to be seen.
+   They must be painted as the real ones will be, or another program is built and the one of the fight still waits: at first the
+   copies lay in one faint box over the page, a layer of its own, in which the red edge of a hit was not itself seen through and the
+   glass had nothing behind it, and the fight built its programs all the same.
+   Copies, for the code looks at the real ones; they stand at the end of the page, so whoever asks for an id gets the real one.
+   A new part of the interface that comes up in the middle of a fight belongs in LOOKS. What was missed is found by
+   ENTRY=1 TRACE=gpu.dawn node tools/bench.mjs (docs/tools-and-sources.md). */
+const FRAMES = 3, VEIL = 0.996;
 
-const made = (cls, text = '') => { const e = document.createElement('div'); e.className = cls; e.textContent = text; return e; };
+let given = {};   // what another module makes its copy of itself: { id: () => the copy }
+const made = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
 function copyOf(id) {
   const real = document.getElementById(id); if (!real) return null;
-  const c = real.cloneNode(true); for (const e of [c, ...c.querySelectorAll('[hidden]')]) e.hidden = false;
-  for (const e of c.querySelectorAll('input, button, textarea')) e.tabIndex = -1;
+  const c = given[id]?.() || real.cloneNode(true); if (given[id]) { c.hidden = false; return c; }   // its hidden parts stay hidden
+  for (const e of [c, ...c.querySelectorAll('[hidden]')]) e.hidden = false;
+  for (const e of c.querySelectorAll('input, button, textarea, select')) e.tabIndex = -1;
   return c;
 }
-function warmHud() {
-  if (done) return; done = true;
-  const box = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); box.inert = true;
-  box.style.cssText = `position:fixed;inset:0;z-index:2147483000;opacity:${FAINT};pointer-events:none;overflow:hidden;contain:strict`;
-  for (const id of SHOWN) { const c = copyOf(id); if (c) { if (id === 'mpFlash') c.style.opacity = '1'; box.append(c); } }
-  const hit = document.getElementById('mpHit'); if (hit) for (const how of ['head', 'kill']) { const c = copyOf('mpHit'); c.classList.add(how); box.append(c); }
-  const feed = box.querySelector('#mpFeed'); if (feed) feed.append(made('', 'Бой'), made('dead', 'Бой'), made('sys', 'Бой'), made('coin', 'Бой'));
-  const hp = box.querySelector('#mpStat'); if (hp) { const low = hp.cloneNode(true); low.dataset.hp = 'low'; hp.after(low); }
-  const tag = made('mp-tag'); tag.style.cssText = 'left:50%;top:40%'; tag.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: 'Бой' }), document.createElement('i')); box.append(tag);
-  document.body.append(box); left = FRAMES;
-  const step = () => { if (--left > 0) requestAnimationFrame(step); else box.remove(); }; requestAnimationFrame(step);
-}
-const warming = () => left > 0;
+// a copy with this style and these attributes; more(copy): what the code of the fight puts into it
+const look = (id, css = '', set = {}, more = null) => () => {
+  const c = copyOf(id); if (!c) return null; c.style.cssText += ';' + css;
+  for (const k in set) if (k === 'class') c.classList.add(...set[k].split(' ')); else c.setAttribute(k, set[k]);
+  more?.(c); return c;
+};
+const all = (c, sel, f) => c.querySelectorAll(sel).forEach(f);
+// the arcs of the throw half filled. A gradient of a picture that is hidden (the real one) paints nothing: the copy strokes with its own
+const charge = c => { const g = c.querySelector('linearGradient'); if (g) g.id += 'Warm'; all(c, '.ng-fill', e => { e.style.strokeDashoffset = '20'; if (g && !c.dataset.kind) e.style.stroke = `url(#${g.id})`; }); };
+const feedRows = c => all(c, '#mpFeed', e => e.append(...['', 'mine', 'dead', 'sys', 'coin'].map(k => made(k, 'Бой ➜ 🎯 🎁 ⚡'))));
+const chips = c => {
+  const svg = '<svg viewBox="0 0 24 24"><path d="M12 3v18M5 8h14"/></svg>';
+  all(c, '#holyPoints', e => e.append(...['', 'owned mine', 'owned rival', 'contest'].map(k => made('holy-chip ' + k, svg + '<b>Храм</b><small class="holy-who">ваш</small><div class="holy-prog"><i style="width:41.3%"></i></div>'))));
+  all(c, '#holyBuffs', e => e.append(made('holy-buff', svg)));
+};
+const only = id => c => { panels(c); for (const e of [...c.children]) if (e.id !== id) e.remove(); };   // an event has the column to itself as a rule
+const panels = c => { chips(c); all(c, '.siege-side', (e, i) => e.classList.add(i ? 'wait' : 'kbd')); all(c, '#siegeProgFill', e => { e.style.width = '41.3%'; }); all(c, 'b:empty, small:empty, .drone-note, .siege-note', e => { e.textContent = 'Ивент'; }); };
+const tags = () => {
+  const box = made(''); box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
+  const at = (e, x) => { e.style.transform = `translate(${x}px, 300.5px)`; box.append(e); };
+  at(made('mp-tag', '<span class="nm">Бой</span><i class="mk"></i>'), 400.5); at(made('mp-tag mate named marked speaking', '<span class="nm">Бой</span><i class="mk"></i>'), 600.5);
+  at(made('mp-float', '34'), 700.5); at(made('mp-float head', '100'), 760.5); at(made('mp-float kill', '100'), 820.5);
+  at(made('cargo-label', 'Груз'), 900.5); at(made('holy-label', 'Храм'), 980.5); at(made('siege-label', 'Алтарь'), 1060.5);
+  box.lastChild.previousSibling.style.opacity = '.6'; return box;
+};
+const plain = cls => () => { const e = document.querySelector('.' + cls); if (!e) return null; const c = e.cloneNode(true); for (const x of [c, ...c.querySelectorAll('[hidden]')]) x.hidden = false; c.style.display = cls === 'car-hud' ? 'flex' : 'block'; return c; };
+/* The glow and the shadow of a shape (filter: drop-shadow) are blurred by a program for each width of the blur, and a mark that jumps in
+   grows: every width up to the widest */
+const glows = () => { const box = made('', [0.4, 0.7, 1, 1.5, 2, 2.6, 3.3, 4, 5, 6, 7, 8, 10, 12].map((r, i) => `<i style="position:fixed;left:${60 + 50 * i}px;top:90px;width:${i % 2 ? 9 : 26}px;height:26px;background:#fff;border-radius:3px;filter:drop-shadow(0 0 ${r}px #e22);will-change:transform"></i>`).join('')); return box; };
+const chat = c => all(c, '#mpChatLog', e => e.append(made('line', '<b class="tf">Игрок</b> привет'), made('line team', '<b>Игрок</b> привет')));
 
-export { warmHud, warming };
+/* What is on the screen at once, a set after a set. Half seen through (opacity) whatever flares up and fades: seen through it is
+   painted by another program than whole */
+const LOOKS = [
+  [look('hud'), look('cross', '', { class: 'reloading' }), look('mpHud', '', {}, feedRows), look('mpChat', 'display:block', {}, chat), look('mpVoice', 'display:flex', { 'data-talk': '1' }), look('mpItemHint'), look('mpHints', '', {}, c => { c.innerHTML = '<span>G — граната</span>'; }), tags],
+  [look('mpHurt', 'opacity:.8', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; })), look('mpSupp', 'opacity:.4'), look('mpHit'), look('mpBurn')],
+  [look('mpHurt', 'opacity:.3', {}, c => all(c, 'i', e => { e.hidden = true; })), look('mpHit', '', { class: 'head' }), look('mpFlash', 'opacity:.4'), look('mpHud', '', {}, c => all(c, '#mpStat', e => { e.dataset.hp = 'low'; }))],
+  [look('nadeUi', '', {}, charge), look('nadeMenu'), look('nadeWarn', 'left:300.5px;top:200.5px;--ang:.7rad', { 'data-edge': '1' }), look('mpHit', '', { class: 'kill' })],
+  [look('nadeUi', '', { 'data-full': '1' }, charge), look('nadeMenu', '', { class: 'calm' }), look('mpFlash', 'opacity:.7'), look('mpSupp', 'opacity:.8')],
+  [look('nadeUi', '', { 'data-full': '1', 'data-kind': 'smoke' }, charge), look('mpCover', 'opacity:.5'), look('mpDot'), look('mpBreath')],
+  [look('evStack', '', {}, only('holyHud')), look('mpBanner', '', { class: 'holy' }, c => { c.textContent = 'ЦАРЬ ГОРЫ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)', { class: 'edge' }), look('holyFlash', 'opacity:.5')],
+  [look('evStack', '', {}, c => { only('siegeHud')(c); all(c, '#siegeAltar', e => { e.hidden = true; }); }), look('mpBanner', '', { class: 'siege' }, c => { c.textContent = 'ШТУРМ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)'), look('siegeFlash', 'opacity:.55;background:radial-gradient(ellipse at center, rgba(120,170,255,.5), rgba(63,127,214,.26) 58%, transparent 82%)')],
+  [look('evStack', '', {}, c => { only('siegeHud')(c); c.firstElementChild?.classList.add('signed'); }), look('cargoPoint', 'transform:translate(700.5px, 300.5px)', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; }))],
+  [look('evStack', '', {}, c => { panels(c); all(c, '#holyHud, #siegeHud', e => e.remove()); }), glows],
+  [look('stormHurt', '', { class: 'hit' }), look('stormTint'), look('stormFlash', 'opacity:.5'), plain('car-hud'), plain('car-tip')],
+  [look('mpScope'), look('mpHud', '', {}, feedRows)],
+  [look('mpScope', '', { 'data-ret': 'red' }), look('mpHurt', 'opacity:.6')],
+  [look('mpDead', '', {}, c => all(c, '#mpDeadHow', e => { e.innerHTML = '<span>АК</span><span class="hd">в голову</span>'; })), look('mpHud', '', {}, feedRows)],
+  [look('mpInv', 'z-index:8'), look('mpHurt', 'opacity:.5'), look('hud', '', {}, c => all(c, '.bar', e => { e.style.cssText += ';opacity:.5;background:var(--hud-glass);backdrop-filter:var(--hud-blur)'; }))],   // the bar of buttons fades in with the mouse let go
+  [look('mpBoard', '', {}, c => all(c, '#mpBoardList', e => { e.innerHTML = '<div>Игрок 1</div>'; })), look('mpFlash', 'opacity:.2')],
+  [look('mpDead', '', {}, c => all(c, '#mpRespawn', e => { e.disabled = false; })), look('mpCover', 'opacity:.7')],
+];
+
+let done = false;
+const painted = box => Promise.race([Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 400))]);   // its pictures are unpacked
+// nextFrame(): after the next frame of the page is drawn (src/ui/loading.js); own: the copies made by their modules
+async function warmHud(nextFrame, own = {}) {
+  if (done) return; done = true; given = own;
+  const tops = ['start', 'auth'].map(id => document.getElementById(id)).filter(e => e && !e.hidden), view = document.getElementById('view'); if (!tops.length || !view) return;
+  const box = made('mp ffa'); box.setAttribute('aria-hidden', 'true'); box.inert = true; box.style.display = 'contents'; document.body.append(box);   // no box of its own: its children lie among the real ones
+  const shown = view.classList.contains('shown'); for (const e of tops) e.style.opacity = VEIL; view.classList.add('shown');
+  try {
+    for (const set of LOOKS) {
+      box.replaceChildren(...set.map(f => f()).filter(Boolean)); if (box.querySelector('img')) await painted(box);
+      for (let i = 0; i < FRAMES; i++) await nextFrame();
+      /* What comes in with a movement is a layer of its own while it moves, and is painted once more, into the page and by other
+         programs, when it stands: that was the longer half of the first opening of the inventory */
+      const moves = box.getAnimations({ subtree: true }).filter(a => a.effect?.getComputedTiming().endTime !== Infinity); if (!moves.length) continue;
+      for (const a of moves) a.finish();
+      for (let i = 0; i < FRAMES; i++) await nextFrame();
+    }
+  } catch (e) { console.error(e); } finally {
+    box.remove(); if (!shown && !document.body.classList.contains('mp')) view.classList.remove('shown'); for (const e of tops) e.style.opacity = '';
+  }
+}
+
+export { warmHud };
