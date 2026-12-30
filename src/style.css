@@ -1834,11 +1834,11 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 @media (max-height: 500px) {
   .holy-t, .siege-t { display: flex; align-items: baseline; gap: 8px; }
   .holy-t small, .siege-t small { font-size: 11px; }
-  .siege-hud.signed .siege-top { gap: 5px; padding: 5px 7px 6px; }   /* the chip of a taken side ends over the grenade button: no caption, the altar's bar without its line */
+  .siege-hud.signed .siege-top { gap: 5px; padding: 5px 7px 6px; }   /* the chip of a taken side ends over the reload button: no caption, the altar's bar without its line */
   .signed .siege-t b, .signed .siege-altar small { display: none; }
 }
-/* ...and with the thumbs' buttons: a tall column (two events at once) comes down to the grenade button, the highest
-   left one of the right cluster (style.css, «#touch .t-nade»), so the column stays narrower than the gap between them */
+/* ...and with the thumbs' buttons: a tall column (two events at once) comes down to the reload button, the highest
+   left one of the right cluster (style.css, «#touch .t-reload»), so the column stays narrower than the gap between them */
 @media (max-height: 500px) and (pointer: coarse) {
   :root { --ev-wid: max(300px, min(440px, calc(100vw - 2 * var(--ev-side)), calc(100vw - 2 * (var(--hud-r) + 208px * var(--tk))))); }
   .ev-stack:has(:is(.cargo-banner, .cargo-self):not([hidden])) .siege-hud.signed { --sg-out: 0px; }   /* under a cargo banner it comes down to the buttons: it keeps to the column */
@@ -2143,11 +2143,13 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 /* ---------- the fight buttons of a touch screen (src/game/mobile.js) ----------
    Laid out the way the mobile shooters lay them (CoD Mobile, PUBG Mobile, Standoff 2), so the thumbs find them
    without looking: the left thumb walks with the joystick (resting dim bottom-left, src/game/input.js) and has a
-   second, smaller fire over it; the right thumb has the big fire low in the corner and round it in an arc the sight
-   (up and left), the jump (over it), the reload (left) and the crouch (down and left), a little farther out the
-   grenade and the med kit with their counts. A row of small square buttons at the top left: the menu, the held
-   scoreboard, the chat, the inventory and, online, the held radio. The two weapons, the health and the magazine
-   stand in the bottom middle, between the thumbs. Round glass buttons with an icon and no words; the size and the
+   second, smaller fire over it; the right thumb has the look joystick low in the corner and round it in an arc the
+   crouch, the sight, the big fire and the jump, farther out the reload and, only by a car, the steering wheel. A row of
+   small square buttons at the top left: the menu, the held scoreboard, the chat, the inventory and, online, the held
+   radio. The weapons with the med kit and the grenade at their sides, the health and the magazine stand in the bottom
+   middle, between the thumbs. Nothing else goes to the right half: what is free there turns the view by a swipe.
+   The places of the arc are measured from the corner to the middle of a button (--x, --y): the joystick is at 72, 72,
+   55 px round. Round glass buttons with an icon and no words; the size and the
    places grow with --tk on a tablet. The layer lives only in a living fight and fades under the windows and the
    menu; the buttons keep their pointer events while faded, so a held fire still gets its release. */
 :root { --tk: 1; }   /* the scale of the touch controls and of the bottom middle of the HUD (a tablet: below) */
@@ -2161,39 +2163,49 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn.on { background: rgba(255, 255, 255, .88); border-color: #fff; color: #10141a; }   /* the crouch, held in */
 #touch .t-btn.on svg { filter: none; }
 #touch .t-btn[data-empty="1"] { opacity: .42; }
-/* the right thumb */
-#touch .t-fire { width: calc(80px * var(--tk)); height: calc(80px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 38px * var(--tk)); border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .5); }
+/* the right thumb: --x, --y — the middle of the button from the corner, --d — its size */
+#touch .t-fire, #touch .t-jump, #touch .t-aim, #touch .t-reload, #touch .t-crouch, #touch .t-use, #touch .t-dsc, #touch .t-seat, #touch .t-horn { --d: 50; width: calc(var(--d) * 1px * var(--tk)); height: calc(var(--d) * 1px * var(--tk)); right: calc(var(--hud-r) + (var(--x) - var(--d) / 2) * 1px * var(--tk)); bottom: calc(var(--hud-b) + (var(--y) - var(--d) / 2) * 1px * var(--tk)); }
+#touch .t-crouch { --x: 151; --y: 25; }
+#touch .t-aim { --d: 56; --x: 171; --y: 84; }
+#touch .t-aim svg { width: 54%; height: 54%; }
+#touch .t-fire { --d: 72; --x: 141; --y: 155; border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .5); }
 #touch .t-fire svg { width: 42%; height: 42%; }
 #touch .t-fire.held, #touch .t-lfire.held { background: rgba(232, 76, 61, .42); border-color: #ff9285; }
-#touch .t-jump { width: calc(54px * var(--tk)); height: calc(54px * var(--tk)); right: calc(var(--hud-r) + 20px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
-#touch .t-aim { width: calc(56px * var(--tk)); height: calc(56px * var(--tk)); right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 122px * var(--tk)); }
-#touch .t-aim svg { width: 54%; height: 54%; }
-#touch .t-reload { right: calc(var(--hud-r) + 123px * var(--tk)); bottom: calc(var(--hud-b) + 67px * var(--tk)); }
-#touch .t-crouch { right: calc(var(--hud-r) + 108px * var(--tk)); bottom: calc(var(--hud-b) + 2px * var(--tk)); }
-#touch .t-nade, #touch .t-med { width: calc(46px * var(--tk)); height: calc(46px * var(--tk)); }
-#touch .t-nade { right: calc(var(--hud-r) + 154px * var(--tk)); bottom: calc(var(--hud-b) + 151px * var(--tk)); }
-#touch .t-med { right: calc(var(--hud-r) + 189px * var(--tk)); bottom: calc(var(--hud-b) + 95px * var(--tk)); }
+#touch .t-jump { --d: 54; --x: 50; --y: 164; }
+#touch .t-reload { --d: 48; --x: 184; --y: 205; }
+/* the med kit and the grenade: at the sides of the belt of weapons; --belt: how many cells it has (mobile.js), --cell: one with its gap */
+#touch { --cell: calc(62px * var(--tk) + 6px); }
+#touch .t-nade, #touch .t-med { width: calc(42px * var(--tk)); height: calc(42px * var(--tk)); bottom: calc(var(--hud-b) + 42px - 4px * var(--tk)); }
+#touch .t-nade { left: calc(50% + var(--belt, 2) * var(--cell) / 2 + 4px); }
+#touch .t-med { right: calc(50% + var(--belt, 2) * var(--cell) / 2 + 4px); }
 #touch .t-nade[data-kind="smoke"] { color: #cfe0ee; } #touch .t-nade[data-kind="napalm"] { color: #ff9a6a; }
-#touch .t-cnt { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #fff; color: #10141a; font: 700 11px/18px var(--f-body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
-/* the cars (src/game/vehicles.js): the steering wheel shows by a car and in it; at the wheel the
-   gun's buttons go — the jump button is the handbrake, the left thumb's joystick the gas, the brake and the steering */
-#touch .t-use { display: none; width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 210px * var(--tk)); border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }
+#touch .t-cnt { position: absolute; right: -4px; top: -5px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #fff; color: #10141a; font: 700 11px/18px var(--f-body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+/* the cars (src/game/vehicles.js): the steering wheel shows only within reach of a car (body.carnear) and in it, as the
+   way out; at the wheel the gun's buttons go — the fire's place takes the handbrake (the jump button), the sight's the
+   horn; the left thumb's joystick is the gas, the brake and the steering, the right one's looks round */
+#touch .t-use { display: none; --d: 52; --x: 128; --y: 224; border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }
 body.carnear #touch .t-use, body.driving #touch .t-use { display: grid; }
 body.driving:not(.riding) #touch .t-fire, body.driving:not(.riding) #touch .t-lfire, body.driving:not(.riding) #touch .t-aim, body.driving:not(.riding) #touch .t-reload, body.driving #touch .t-crouch, body.driving:not(.riding) #touch .t-nade { display: none; }   /* the driver's hands are on the wheel; a passenger shoots */
 body.driving.carstuck #touch .t-reload { display: grid; border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }   /* a stuck or overturned car: the reload button sets it free (R) */
-#touch .t-dsc { display: none; right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 128px * var(--tk)); }
+body.driving:not(.riding) #touch .t-jump { --d: 72; --x: 141; --y: 155; border-width: 2px; }
+#touch .t-jump .brake, body.driving #touch .t-jump svg:not(.brake) { display: none; } body.driving #touch .t-jump .brake { display: block; }
+#touch .t-dsc { display: none; --x: 50; --y: 164; }
 body.driving #touch .t-dsc { display: grid; }
-#touch .t-seat { display: none; right: calc(var(--hud-r) + 92px * var(--tk)); bottom: calc(var(--hud-b) + 196px * var(--tk)); }
+#touch .t-seat { display: none; --x: 151; --y: 25; }
 body.driving #touch .t-seat { display: grid; }
-#touch .t-horn { display: none; right: calc(var(--hud-r) + 150px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
+#touch .t-horn { display: none; --d: 52; --x: 171; --y: 84; }
 body.driving:not(.riding) #touch .t-horn { display: grid; }
-body.riding #touch .t-dsc, body.riding #touch .t-jump, body.riding .joy { display: none; }   /* a passenger has nothing to drive with */
+body.driving:not(.riding) #touch .t-med { right: calc(50% + 104px); }   /* beside the speed */
+body.riding #touch .t-dsc, body.riding #touch .t-jump, body.riding #joy { display: none; }   /* a passenger has nothing to drive with */
 body.driving.cardrift #touch .t-dsc { border-color: #ffb347; color: #ffb347; }
 #touch .t-word { font: 700 13px/1 var(--f-body); letter-spacing: .04em; pointer-events: none; }
 body.cardrift #touch .t-word { text-decoration: line-through; }
 /* the left thumb: the second fire, over the joystick's place */
-#touch .t-lfire { width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); left: calc(var(--hud-l) + 6px * var(--tk)); bottom: calc(var(--hud-b) + 172px * var(--tk)); border-color: rgba(255, 255, 255, .45); }
+#touch .t-lfire { width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); left: calc(var(--hud-l) + 6px * var(--tk)); bottom: calc(var(--hud-b) + 162px * var(--tk)); border-color: rgba(255, 255, 255, .45); }
 #touch .t-lfire svg { width: 44%; height: 44%; }
+/* the torch: by the minimap, under the frame rate */
+#touch .t-light { width: calc(38px * var(--tk)); height: calc(38px * var(--tk)); right: calc(var(--hud-r) + var(--mm) + 18px); top: calc(42px + env(safe-area-inset-top, 0px)); }
+body.lit #touch .t-light { background: rgba(255, 226, 140, .9); border-color: #ffe9a8; color: #10141a; }
 /* the top left: the small buttons of the fight */
 #touch .t-util { position: absolute; left: var(--hud-l); top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; gap: 6px; pointer-events: none; }
 #touch .t-util .t-btn { position: static; width: calc(36px * var(--tk)); height: calc(36px * var(--tk)); border-radius: 10px; border-width: 1px; background: rgba(12, 16, 22, .48); }
@@ -2203,8 +2215,12 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
    sprint (pushed on forward past the ring) and the lock of the sprint (slid up to it and let go) */
 .joy { display: none; left: calc(var(--hud-l) + 92px); top: calc(100% - var(--hud-b) - 92px); }
 .joy.on { display: block; }
-@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu):not(.riding) .joy { display: block; } }
-.joy:not(.on) { opacity: .42; } .joy.lock { opacity: .8; }
+@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu) .joy { display: block; } }
+/* the look joystick: the right thumb's, resting bottom-right; an eye on its knob tells it from the other */
+.joy.look { left: calc(100% - var(--hud-r) - 72px * var(--tk)); top: calc(100% - var(--hud-b) - 72px * var(--tk)); }
+.joy.look i { display: grid; place-items: center; }
+.joy.look svg { width: 24px; height: 24px; fill: none; stroke: #10141a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.joy:not(.on) { opacity: .42; } .joy.look:not(.on) { opacity: .6; } .joy.lock { opacity: .8; }
 .joy .joy-run { position: absolute; left: 50%; top: -60px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(12, 16, 22, .3); color: #fff; display: none; place-items: center; transition: background-color .12s, color .12s; }
 .joy.on .joy-run, .joy.lock .joy-run { display: grid; }
 .joy .joy-run svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; grid-area: 1 / 1; }
@@ -2244,6 +2260,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   body.mp .mp-stat .mp-ammo small { font-size: 11px; }
   body.mp .mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 10px/18px var(--f-body); }
   body.mp .mp-slots { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--hud-b) + 42px); width: auto; max-width: none; overflow: visible; opacity: 1; translate: 0 0; pointer-events: auto; gap: 6px; }
+  body.driving:not(.riding) .mp-slots { display: none; }   /* the driver takes no gun: the speed stands there */
   body.mp .mp-slots span { width: calc(62px * var(--tk)); height: calc(34px * var(--tk)); cursor: pointer; }
   /* the top left belongs to the small buttons: the player's chip goes (the score plate says «Вы N»), the radio is the
      mic button, the kill feed and the speakers come under the row, three lines at most */
@@ -2271,12 +2288,22 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   body.mp .mp-stat { left: var(--hud-l); transform: none; bottom: auto; top: calc(98px + env(safe-area-inset-top, 0px)); }
   body.mp .mp-slots { left: var(--hud-l); transform: none; bottom: auto; top: calc(142px + env(safe-area-inset-top, 0px)); }
   body.mp .mp-feed, body.mp .mp-voice { top: calc(186px + env(safe-area-inset-top, 0px)); }
-  #touch .t-nade { right: calc(var(--hud-r) + 30px); bottom: calc(var(--hud-b) + 204px); }
-  #touch .t-med { right: calc(var(--hud-r) + 88px); bottom: calc(var(--hud-b) + 190px); }
-  #touch .t-use { bottom: calc(var(--hud-b) + 258px); }   /* above the grenade and the medkit: a passenger has all four */
-  #touch .t-seat { bottom: calc(var(--hud-b) + 246px); }
+  #touch .t-fire, body.driving:not(.riding) #touch .t-jump { --x: 131; --y: 152; }
+  #touch .t-aim { --x: 44; --y: 232; }
+  #touch .t-reload { --x: 112; --y: 226; }
+  #touch .t-crouch, #touch .t-seat { --x: 152; --y: 26; }
+  #touch .t-horn { --x: 50; --y: 226; }
+  #touch .t-use { --x: 104; --y: 288; }
+  #touch .t-nade { left: auto; right: calc(var(--hud-r) + 151px); bottom: calc(var(--hud-b) + 184px); }
+  #touch .t-med, body.driving:not(.riding) #touch .t-med { right: calc(var(--hud-r) + 147px); bottom: calc(var(--hud-b) + 236px); }
+  #touch .t-light { right: var(--hud-r); top: calc(204px + env(safe-area-inset-top, 0px)); }
   .t-tip { top: 40%; }
   .nade-menu { top: calc(50% - 130px); }
+}
+@media (max-width: 751px) and (max-height: 500px) and (pointer: coarse) {   /* a short phone held sideways: the event column keeps its 300 px there, so the reload goes under it; a narrower belt */
+  #touch .t-reload { --d: 46; --x: 200; --y: 143; } #touch .t-aim { --x: 160; --y: 88; }
+  body.mp .mp-slots span { width: 54px; } #touch { --cell: 60px; }
+  #touch .t-nade, #touch .t-med { width: 38px; height: 38px; }
 }
 @media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap, the corner texts yield */
   :root { --mm: 90px; }
@@ -2305,9 +2332,9 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 }
 @media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-height: 380px) and (pointer: coarse) { .f3 { font-size: 9px; } }   /* small print, so the crosshair stays clear */
 @media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) { body.mp.f3-on #status { top: calc(200px + env(safe-area-inset-top, 0px)); right: var(--hud-r); } }
-@media (max-height: 500px) and (pointer: coarse) { body.mp.f3-on #status { top: calc(50px + env(safe-area-inset-top, 0px)); left: calc(var(--hud-l) + 72px); right: calc(var(--hud-r) + 156px); } }   /* sideways: a band over the crosshair, between the thumbs' buttons */
+@media (max-height: 500px) and (pointer: coarse) { body.mp.f3-on #status { top: calc(50px + env(safe-area-inset-top, 0px)); left: calc(var(--hud-l) + 72px); right: calc(var(--hud-r) + 210px); } }   /* sideways: a band over the crosshair, between the thumbs' buttons */
 @media (pointer: coarse), (pointer: none) { body.mp.f3-on.ev-on #status { top: calc(var(--ev-top) + var(--evh) + 6px); } }   /* under the event panels */
-@media (max-height: 500px) and (pointer: coarse) { body.mp.f3-on.ev-on #status { right: calc(var(--hud-r) + 208px); } body.ev-on .f3 { font-size: 9px; } }   /* and then left of the grenade button */
+@media (max-height: 500px) and (pointer: coarse) { body.ev-on .f3 { font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn, .joy .joy-run { transition: none; } }
 
 /* ---------- the stash, the shop and the garage (src/game/stash.js, garage-view.js) ---------- */
@@ -2706,8 +2733,13 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.driving:not(.ridegun) #cross, body.driving #mpHints, body.carnear #mpHints { display: none !important; }
 .car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
 /* the thumbs' layout: the speedometer in the corner of the fire button (hidden at the wheel), the top is the map's and the events' */
-@media (pointer: coarse) { .car-tip { bottom: calc(var(--hud-b, 16px) + 142px); } }
-@media (pointer: coarse) and (orientation: portrait) { .car-hud { min-width: 180px; } .car-tip { bottom: calc(var(--hud-b, 16px) + 322px); } }
+/* a touch screen: the right corner is the look joystick's — the speed stands in the bottom middle over the health, the petrol and the lamps over it */
+@media (pointer: coarse) {
+  .car-hud { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--hud-b, 16px) + 42px); }
+  .car-hud .car-lamps { left: 0; right: auto; bottom: calc(100% + 6px); }
+  .car-tip { bottom: calc(var(--hud-b, 16px) + 92px); } body.driving:not(.riding) .car-tip { bottom: calc(var(--hud-b, 16px) + 134px); }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) { .car-hud { min-width: 180px; bottom: calc(var(--hud-b, 16px) + 326px); } .car-tip { bottom: calc(var(--hud-b, 16px) + 322px); } body.driving:not(.riding) .car-tip { bottom: calc(var(--hud-b, 16px) + 420px); } }
 /* The leaderboard in the glass of the HUD. */
 #mpLeaders .panel {
   --ink: #fff; --muted: rgba(255, 255, 255, .55); --line: var(--glass-line); --panel-solid: #12171e; --panel: rgba(255, 255, 255, .06);
@@ -3207,7 +3239,7 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
      their own they take an eighth of that (docs/mobile/findings.md, «Пятый замер»). One thing left out brings the whole
      layer back: a new part of the HUD that shows in a fight belongs in this list. */
   #cross, #mini, .mp-top, .mp-me, .mp-slots, .mp-stat, .mp-sys, .mp-feed > div, #mpTags > *, .ev-stack > *, .mp-chat, .mp-voice, .mp-hints, .mp-itemhint,
-  .car-tip, .car-hud, #joy, .t-util, #touch > .t-btn { will-change: transform; }
+  .car-tip, .car-hud, #joy, #joyLook, .t-util, #touch > .t-btn { will-change: transform; }
 }
 
 /* the record of a fight (src/game/frame-record.js): one line, a button on a touch screen */
