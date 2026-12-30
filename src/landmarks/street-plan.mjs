@@ -1,7 +1,7 @@
-/* ---- the plan of a street ----
-   What the plans of streets are written with (src/landmarks/kandavas-street.mjs, src/landmarks/cietoksna-street.mjs). A place on a
-   street is (s, d): s metres along its axis, d metres off it, + to the right of the way it runs. Numbers only: no drawing and no
-   imports, so that the streets (src/world/streets.js), the trees, the server and the tests read the same. */
+/* ---- A street with a plan of its own ----
+   What the plans of the streets are put together from (src/landmarks/kandavas-street.mjs, src/landmarks/viestura-street.mjs, src/landmarks/cietoksna-street.mjs): the axis,
+   along which a place is (s, d), the pair of carriageways with grass between, the single carriageway between two kerbs, the
+   slabs of the walks. Numbers only: no drawing and no imports from the city. */
 function axis(P) {
   const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   const mid = s => { let k = 0; while (k < P.length - 2 && s > S[k + 1]) k++; const a = P[k], b = P[k + 1], L = S[k + 1] - S[k], ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, t = s - S[k]; return [a[0] + ux * t, a[1] + uz * t, ux, uz]; };
@@ -21,9 +21,14 @@ function axis(P) {
   });
   return { mid, at, along, way, length: S[S.length - 1] };
 }
-// the points of a line p (flat x, z pairs) with their place on the axis: [x, z, s, d]
+
+/* What a street with a plan asks for (src/world/streets.js, src/world/street-tags.js: plan for a carriageway of a pair, road for a
+   single one). walks: [side, from s, to s, where it begins off the axis (0: at the kerb), where it ends, the look, the same two at its
+   other end]; the look: ASPH asphalt, else the pattern of its pavers (LAY of src/core/paving.js) */
+const ASPH = -1, BRICK = 1, SLAB = 3, SETT = 6, FLAT = 8, FIELD = 9;
+const LAP = 0.12, HALF = 3.6, CORNER = 1.2;   // half a carriageway of the boulevard; the grass between has square ends, their corners rounded
 const pieces = (p, along) => { const Q = []; for (let i = 0; i < p.length; i += 2) Q.push([p[i], p[i + 1], ...along(p[i], p[i + 1])]); return Q; };
-// the points of a line p with more of them at the places s of want, none nearer than gap to one that is there: a piece of a few millimetres has no direction
+// the points of a line p (flat x, z pairs) with more of them at the places s of want, none nearer than gap to one that is there: a piece of a few millimetres has no direction
 function cutAt(p, along, want, gap) {
   const out = [p[0], p[1]];
   for (let i = 2; i < p.length; i += 2) {
@@ -33,10 +38,49 @@ function cutAt(p, along, want, gap) {
   }
   return out;
 }
+/* the slabs of the walks on the sides given along a line p: [{ p, A, B, look }], a piece of the line and how far off it, to its own
+   right, the slab begins and ends; kerb(side, s, d) how far the kerb is from the line, which lies d off the axis */
+function slabsOf(X, walks, sides, p, kerb) {
+  const Q = pieces(p, X.along), g = Q[Q.length - 1][2] > Q[0][2] ? 1 : -1, out = []; if (g < 0) Q.reverse();
+  for (const [side, s0, s1, a0, b0, look, a1 = a0, b1 = b0] of walks) {
+    if (!sides.includes(side)) continue; const lo = Math.max(s0, Q[0][2]), hi = Math.min(s1, Q[Q.length - 1][2]); if (hi - lo < 0.5) continue;
+    const pick = s => { let k = 0; while (k < Q.length - 2 && Q[k + 1][2] < s) k++; const a = Q[k], b = Q[k + 1], t = (s - a[2]) / (b[2] - a[2] || 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, s, a[3] + (b[3] - a[3]) * t]; };
+    const P = [pick(lo), ...Q.filter(q => q[2] > lo + 0.05 && q[2] < hi - 0.05), pick(hi)];
+    const on = (i, k) => { const a = P[i], b = P[k], L = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; P[i] = [a[0] + (a[0] - b[0]) / L * LAP, a[1] + (a[1] - b[1]) / L * LAP, a[2], a[3]]; };   // over the end of a slab that goes on along the next line
+    if (s0 < lo - 0.5) on(0, 1); if (s1 > hi + 0.5) on(P.length - 1, P.length - 2);
+    if (g < 0) P.reverse();   // the way the line itself runs
+    const A = [], B = [];
+    for (const [, , s, d] of P) { const t = (s - s0) / (s1 - s0), a = a0 + (a1 - a0) * t, b = b0 + (b1 - b0) * t, u = g * (a0 ? side * a - d : side * (kerb(side, s, d) + 0.1)), v = g * (side * b - d); A.push(Math.min(u, v)); B.push(Math.max(u, v)); }
+    out.push({ p: P.flatMap(q => [q[0], q[1]]), A, B, look });
+  }
+  return out;
+}
+// a pair of carriageways. split: the d between them; islands: the grass or the paving between, from s to s; bays: [side, from s, to s at its full depth, how deep, over how many metres the kerb runs out to it]
+function pair(X, { split, islands, bays = [], walks, lamps }) {
+  const outer = (side, s) => HALF + bays.reduce((w, [g, a, b, deep, run]) => g === side ? Math.max(w, deep * Math.max(0, Math.min(1, (s - a) / run + 1, (b - s) / run + 1))) : w, 0);
+  const inner = (s, gap) => {   // how far the inner kerb is off the middle of a carriageway, gap between the two middles: null where their asphalt meets
+    const I = islands.find(([a, b]) => s >= a - 1e-6 && s <= b + 1e-6); if (!I) return null;
+    const u = Math.min(s - I[0], I[1] - s), full = gap / 2 - 0.02; if (u < 0.03) return full; return u >= CORNER ? HALF : Math.min(full, HALF + CORNER - Math.sqrt(CORNER * CORNER - (CORNER - u) * (CORNER - u)));
+  };
+  const want = []; for (const [, a, b, , run] of bays) want.push(a - run, a, b, b + run);
+  for (const I of islands) for (const [e, g] of [[I[0], 1], [I[1], -1]]) for (const u of [-0.02, 0, 0.05, 0.2, 0.5, 0.85, CORNER]) want.push(e + g * u);
+  for (const [, a, b] of walks) want.push(a, b);
+  const sideOf = d => d < split ? -1 : 1;
+  return { half: HALF, along: X.along, cut: p => cutAt(p, X.along, want, 0.015), inner, outer, sideOf, slabs: (p, side) => slabsOf(X, walks, [side], p, outer),
+    lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
+}
+// a single carriageway between kerbs: edges [s, the d of the left kerb, of the right one]
+function road(X, { edges, walks, lamps }) {
+  const kerbAt = (side, s) => { let k = 0; while (k < edges.length - 2 && s > edges[k + 1][0]) k++; const a = edges[k], b = edges[k + 1], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))), i = side < 0 ? 1 : 2; return a[i] + (b[i] - a[i]) * t; };
+  const outer = (side, s, d) => side * (kerbAt(side, s) - d), want = [...edges.map(e => e[0]), ...walks.flatMap(w => [w[1], w[2]])];
+  return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, slabs: p => slabsOf(X, walks, [-1, 1], p, outer), lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
+}
+
 // the value of a table of rows [s, v, …] at s, straight between them; i: which value of a row
 function table(T, s, i = 1) { let k = 0; while (k < T.length - 2 && s > T[k + 1][0]) k++; const a = T[k], b = T[k + 1] || a, t = b[0] === a[0] ? 0 : Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[i] + (b[i] - a[i]) * t; }
 
-/* A single carriageway between kerbs that come and go (the tag road of src/world/street-tags.js).
+/* A single carriageway of a street of many looks (the tag road of src/world/street-tags.js): the kerbs come and go, the asphalt stops
+   short of them at strips of paving, the grass, the walks and what they reach to change from house to house.
    edges: rows [s, the d of the left kerb, of the right one];
    strips: [side, from s, to s, how wide]: paving inside the kerb where the asphalt stops short of it;
    walks: { side, look, from, to, edge: rows [s, how far off the axis the walk ends], grass: [from s, to s, how wide] behind the kerb,
@@ -73,4 +117,4 @@ function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
   return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
-export { NARROW, axis, cutAt, pieces, street, table };
+export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street };
