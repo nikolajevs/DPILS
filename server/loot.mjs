@@ -1,4 +1,4 @@
-import { INV, LOOT, WEAPONS } from './combat.mjs';
+import { INV, KNIVES, LOOT, LOOT_KNIFE, WEAPONS, W_KNIFE } from './combat.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 
 // Keep the mix stable even on small fields. Guns are an incentive to look inside, away from the spawn points.
@@ -6,7 +6,7 @@ const SUPPLIES = ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'nap
 const INDOORS = ['ammo', 'med', 'sight', 'nade', 'ammo', 'optic', 'smoke', 'med', 'napalm', 'ammo', 'med', 'ammo', 'med', 'mro', 'nade', 'ammo', 'smoke', 'med'];   // what lies in a room beside the guns (LOOT.gun)
 const GUNS = [1, 2, 4, 5, 6, 7];   // shotgun, sniper, machine gun, M4A1, SCAR-L, AR-15
 const pick = a => a[Math.floor(Math.random() * a.length)];
-export const lootWeapon = kind => kind === 'gun' ? pick(GUNS) : kind === 'ammo' ? Math.floor(Math.random() * WEAPONS.length) : undefined;
+export const lootWeapon = kind => kind === 'gun' ? (Math.random() < LOOT_KNIFE ? W_KNIFE + Math.floor(Math.random() * KNIVES.length) : pick(GUNS)) : kind === 'ammo' ? Math.floor(Math.random() * WEAPONS.length) : undefined;
 
 const APART = 18, ROOM_APART = 5;   // m between two things in the open, and on one storey of a building
 

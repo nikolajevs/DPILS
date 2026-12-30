@@ -678,7 +678,7 @@ export function createBrain(g) {
     }
   }
   const b0 = p => LEVELS[p.bot.guard ? GUARD.level[p.bot.level] : p.bot.level] || LEVELS.normal;   // the guard of the fortress: a level sharper
-  const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
+  const safeReload = (p, now) => { const W = g.WEAPONS[p.wep]; if (W && g.reload && p.reloadDone <= now && p.mag[p.wep] < W.mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
 
   // ---- the fire ladders and the roofs ----
   // world.ladders comes from ladders.js (server/world.mjs).

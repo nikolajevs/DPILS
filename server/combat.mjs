@@ -145,20 +145,32 @@ export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
 export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
 export const W_CRASH = 18;   // the kill feed: killed in a car by its crash (crew.mjs) — nobody's, or the driver's who rammed it
 export const W_SNIPER = 19;   // the kill feed: shot by the marksman of the quarantine post behind the edge of the city (border.mjs)
-export const W_KNIFE = 20;   // the kill feed: the knife (KNIFE below)
-/* the knife (server/melee.mjs, src/game/knife.js): every fighter has it, besides the two guns. slash — the left button, stab —
-   the right one: dmg, gapMs from blow to blow, hitMs from the press to the blade's arrival, reach from the eyes, metres.
-   back: the cosine between the blow and the way the victim looks past which it is a blow into the back, and that kills.
+/* The knives: weapons like the guns — bought, found, carried in one of the two slots or in the pack, dropped by the fallen —
+   only without rounds and sights. Their indices, and their numbers in the kill feed, are W_KNIFE + 0…3, past the numbers
+   above; their models are models/item_knife0…3.glb. slash — the left button, stab — the right one: dmg, gapMs from blow to
+   blow, hitMs from the press to the blade's arrival, reach from the eyes, metres. None kills with two slashes. The blows
+   are judged by server/melee.mjs, the hand is src/game/knife.js */
+export const W_KNIFE = 20;
+export const KNIVES = [
+  { name: 'Штык-нож АКМ', about: 'ровный во всём',
+    slash: { key: 'slash', dmg: 45, gapMs: 480, hitMs: 95, reach: 1.9 }, stab: { key: 'stab', dmg: 80, gapMs: 1000, hitMs: 210, reach: 1.75 } },
+  { name: 'Штык-нож M9', about: 'самый длинный и тяжёлый',
+    slash: { key: 'slash', dmg: 48, gapMs: 560, hitMs: 110, reach: 2 }, stab: { key: 'stab', dmg: 90, gapMs: 1100, hitMs: 225, reach: 1.85 } },
+  { name: 'Финка НР-40', about: 'лёгкая, быстро колет',
+    slash: { key: 'slash', dmg: 40, gapMs: 420, hitMs: 85, reach: 1.85 }, stab: { key: 'stab', dmg: 75, gapMs: 850, hitMs: 180, reach: 1.75 } },
+  { name: 'Керамбит', about: 'самый быстрый и короткий',
+    slash: { key: 'slash', dmg: 36, gapMs: 340, hitMs: 75, reach: 1.7 }, stab: { key: 'stab', dmg: 65, gapMs: 800, hitMs: 170, reach: 1.6 } },
+];
+/* back: the cosine between the blow and the way the victim looks past which it is a blow into the back, and that kills.
    lockMs: no shot so soon after a blow, no blow so soon after a shot; seen: how far the others are told of a blow */
-export const KNIFE = {
-  name: 'Нож', kinds: ['Штык-нож АКМ', 'Штык-нож M9', 'Финка НР-40', 'Керамбит'],   // the looks of it, models/item_knife0…3.glb: the player's own choice, the blows are the same
-  back: 0.5, backDmg: 300, lockMs: 200, seen: 90,
-  slash: { key: 'slash', dmg: 45, gapMs: 480, hitMs: 95, reach: 1.9 },
-  stab: { key: 'stab', dmg: 80, gapMs: 1000, hitMs: 210, reach: 1.75 },
-};
-// what the state of a player tells of his hands (f in 'state', the ninth number of a row of the snapshot; none of them: left out)
-export const F_KNIFE = 1, F_LIGHT = 2;   // the knife is in the hand (which of KNIFE.kinds: the two bits after these); his flashlight is on
-export const knifeOf = f => (f & F_KNIFE ? (f >> 2) & 3 : -1), handFlags = f => (f & F_KNIFE ? f & 15 : f & F_LIGHT);   // −1: no knife in the hand; what of a number from the page is taken
+export const KNIFE = { back: 0.5, backDmg: 300, lockMs: 200, seen: 90 };
+export const isKnife = w => Number.isInteger(w) && w >= W_KNIFE && w < W_KNIFE + KNIVES.length;
+export const armOf = w => WEAPONS[w] || KNIVES[w - W_KNIFE];   // a gun or a knife by its index
+export const ARMS = [...WEAPONS.keys(), ...KNIVES.map((k, i) => W_KNIFE + i)];   // the indices of both: what a slot, a cell of the pack and a key 'g<index>' of the stash can name
+export const armOfKey = k => (typeof k === 'string' && /^g\d+$/.test(k) && ARMS.includes(+k.slice(1)) ? +k.slice(1) : -1);   // the index behind a key, −1: not a weapon
+// what the state of a player tells of his hands besides the weapon (f in 'state', the ninth number of a row of the snapshot; none: left out)
+export const F_LIGHT = 2;   // his flashlight is on
+export const handFlags = f => f & F_LIGHT;   // what of a number from the page is taken
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body
@@ -417,14 +429,14 @@ export function domeFront(ms) {
 export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18];
 export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];   // the RG-6's drum is refilled round by round: the slowest
 // the loadout (keep src/game/mp.js in step): only two weapons are equipped on the player at a time — the rifle and the
-// pistol by default. The other seven ride in the backpack (PACK): 30 cells, seven filled with them at the start and
-// 23 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
+// pistol by default. The other seven and the knives ride in the backpack (PACK): 30 cells, eleven filled with them at the
+// start and 19 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
 // pack cell with a loadout slot (server/game.mjs swapWeapon); the magazines and the reserve stay per weapon type.
 // A pack cell holds a weapon index or an item kind string ('sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm'): the sights live in the pack
 // until mounted (mounting frees the cell, taking off returns the sight to a free cell), and the med kits and grenades
 // beyond the ready belt (INV.medMax / INV.nadeMax) are stored here — the belt refills from the pack as it is spent.
 export const LOADOUT = [0, 3];
-export const PACK = [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I) and 23 free cells
+export const PACK = [1, 2, 4, 5, 6, 7, 8, 20, 21, 22, 23, ...Array(19).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I), the four knives and 19 free cells
 export const ITEMS = {
   gun: { name: 'Оружие', respawnMs: 180000 },   // a long gun in an open building (LOOT)
   ammo: { name: 'Патроны', respawnMs: 25000 },   // a box of rounds for one gun (AMMO below): the crate on the map names its gun
@@ -448,9 +460,10 @@ export const ammoKey = w => 'a' + w;
 export const ammoOf = k => (typeof k === 'string' && /^a\d$/.test(k) && +k.slice(1) < WEAPONS.length ? +k.slice(1) : -1);   // the gun of a box key, −1: not a box
 /* The loot of the open buildings (server/loot.mjs, loot-rooms.mjs) by their kind: a home of one or two storeys, a block of
    flats, a warehouse, a shop, a landmark (the arsenals of the fortress and the car services too). A building has slots by
-   its size; fill: the chance that a slot holds a thing, gun: that the thing is a gun. */
+   its size; fill: the chance that a slot holds a thing, gun: that the thing is a weapon; LOOT_KNIFE: that this weapon is a knife. */
+export const LOOT_KNIFE = 0.2;
 export const LOOT = {
-  house: { fill: 0.6, gun: 0.25 }, block: { fill: 0.6, gun: 0.3 }, hall: { fill: 0.75, gun: 0.4 }, shop: { fill: 0.85, gun: 0.35 }, landmark: { fill: 0.85, gun: 0.45 },
+  house: { fill: 0.6, gun: 0.31 }, block: { fill: 0.6, gun: 0.37 }, hall: { fill: 0.75, gun: 0.5 }, shop: { fill: 0.85, gun: 0.44 }, landmark: { fill: 0.85, gun: 0.56 },
 };
 export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 72, pickR: 1.7, medGapMs: 800, sightMax: 2, mroMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/mroMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
 /* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
@@ -466,21 +479,21 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 72, pickR:
    The gun in the hands of the fallen lies beside the bag by itself (game.mjs dropGun): of a player always, of a bot when
    a human killed it. The gun of a bot and a player's own one belong to whoever picks them up; a gun the fight had lent
    to a player stays lent in the next hands too (else two friends would print rifles out of the free kit).
-   Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'a0'…'a8' the boxes of rounds of each gun (AMMO_BOX), 'sight',
+   Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'g20'…'g23' the knives (KNIVES), 'a0'…'a8' the boxes of rounds of each gun (AMMO_BOX), 'sight',
    'mro', 'optic', 'med', 'nade', 'smoke', 'napalm'.
    The garage is a part of the stash: the cars (CARS, the models/car_*.glb of tools/car.mjs) are bought and sold in the
    same shop, one of each model, and are never at risk — the kit names the car taken to the fight (kit.car), the join
    reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
 export const ECON = {
   start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
-  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_outlander: 3000, car_gaz24: 3500, car_niva: 4000, car_niva1600: 4500, car_uaz469: 5000, car_quattro: 6000, car_e39: 7000, car_impreza: 8000, car_m3: 8500, car_e60: 9000, sight: 300, mro: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, g20: 90, g21: 150, g22: 110, g23: 180, car_vaz2107: 2500, car_outlander: 3000, car_gaz24: 3500, car_niva: 4000, car_niva1600: 4500, car_uaz469: 5000, car_quattro: 6000, car_e39: 7000, car_impreza: 8000, car_m3: 8500, car_e60: 9000, sight: 300, mro: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
   bagMs: 300000, bagR: 1.9, bagMax: 60, gunMs: 120000, gunMax: 40, gunFallMs: 600, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); gunMs, gunMax: the same for the guns of the bots and the lent ones (a player's own gun lies as long as his bag), gunFallMs: till it has reached the ground nobody picks it up; at most 999 of a key in the stash
   botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.03], ['mro', 0.02], ['optic', 0.03]],   // 'ammo': a box for the gun the bot held
 };
-export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
+export const ITEM_KEYS = [...ARMS.map(w => 'g' + w), 'sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
 // the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
 export const CARS = [
   { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },
@@ -499,12 +512,11 @@ export const CAR_KEYS = CARS.map(c => c.key);
 export const STASH_KEYS = [...ITEM_KEYS, ...CAR_KEYS];   // what a stash can hold and the shop can sell
 export const isCarKey = k => CAR_KEYS.includes(k);
 const KIT_KEYS = new Set(ITEM_KEYS);
-const isGunKey = k => /^g\d$/.test(k) && +k.slice(1) < WEAPONS.length;
 // the sights a gun can wear: the two red dots (the same in the fight, another body to look through) and the 8× optic
 export const DOT_KEYS = ['sight', 'mro'], SIGHT_KEYS = [...DOT_KEYS, 'optic'];
 export const isDot = k => DOT_KEYS.includes(k), isSightKey = k => SIGHT_KEYS.includes(k);
 
-/* a kit from the page, cleaned: two gun slots (distinct guns or empty), a sight on a filled slot only, the pack of known
+/* a kit from the page, cleaned: two slots (distinct weapons or empty), a sight on a slot with a gun only, the pack of known
    keys that fit its cells — a gun of the pack not one of the slots and not twice, the sights of a kind (mounted and
    stored) within INV.sightMax / mroMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
 export function cleanKit(k) {
@@ -512,15 +524,15 @@ export function cleanKit(k) {
   if (!k || typeof k !== 'object') return out;
   if (isCarKey(k.car)) out.car = k.car;
   const guns = Array.isArray(k.guns) ? k.guns : [];
-  for (let s = 0; s < 2; s++) { const w = guns[s]; if (Number.isInteger(w) && w >= 0 && w < WEAPONS.length && !out.guns.includes(w)) out.guns[s] = w; }
+  for (let s = 0; s < 2; s++) { const w = guns[s]; if (ARMS.includes(w) && !out.guns.includes(w)) out.guns[s] = w; }
   const owned = Object.fromEntries(SIGHT_KEYS.map(a => [a, 0])), cap = kind => INV[kind + 'Max'];
   const att = Array.isArray(k.attach) ? k.attach : [];
-  for (let s = 0; s < 2; s++) { const a = att[s]; if (out.guns[s] != null && isSightKey(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
+  for (let s = 0; s < 2; s++) { const a = att[s]; if (WEAPONS[out.guns[s]] && isSightKey(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
   const seen = new Set(out.guns.filter(w => w != null).map(w => 'g' + w));
   for (const key of Array.isArray(k.pack) ? k.pack : []) {
     if (out.pack.length >= INV.packSlots) break;
     if (typeof key !== 'string' || !KIT_KEYS.has(key)) continue;
-    if (isGunKey(key)) { if (seen.has(key)) continue; seen.add(key); }
+    if (armOfKey(key) >= 0) { if (seen.has(key)) continue; seen.add(key); }
     if (isSightKey(key)) { if (owned[key] >= cap(key)) continue; owned[key]++; }
     out.pack.push(key);
   }

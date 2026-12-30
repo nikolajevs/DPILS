@@ -1,5 +1,5 @@
 import { $ } from '../core/env.js';
-import { WEAPONS, W_NADE, W_FIRE, W_CAR, W_CRASH, W_KNIFE } from '../../server/combat.mjs';
+import { ARMS, W_NADE, W_FIRE, W_CAR, W_CRASH, armOf } from '../../server/combat.mjs';
 import { setPic } from './inventory.js';
 import { onPic } from './inv-icons.js';
 import { keys } from './player.js';
@@ -59,10 +59,9 @@ const showTime = () => text('stTime', dur(totals().secs) + ' в игре');
 
 // Use the inventory pictures, including their SVG fallback while a model is loading.
 const weapons = [
-  ...WEAPONS.map((w, id) => ({ id, name: w.name, key: 'g' + id })),
+  ...ARMS.map(id => ({ id, name: armOf(id).name, key: 'g' + id })),
   { id: W_NADE, name: 'Граната', key: 'nade' },
   { id: W_FIRE, name: 'Напалм', key: 'napalm' },
-  { id: W_KNIFE, name: 'Нож', key: 'knife' },
   { id: W_CAR, name: 'Наезд', key: '' },
   { id: W_CRASH, name: 'Таран', key: '' },
 ];

@@ -13,7 +13,7 @@ import { unpackLoot } from './loot-list.mjs';
 import { gunModel, looseGun } from './avatar.js';
 import { farLevel } from './far-models.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
-import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, SIGHT_KEYS, WEAPONS as WSRV, ammoOf, isDot, isSightKey } from '../../server/combat.mjs';
+import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, ARMS, KNIVES, SIGHT_KEYS, WEAPONS as WSRV, W_KNIFE, ammoOf, armOf, armOfKey, isDot, isKnife, isSightKey } from '../../server/combat.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { roofLift } from '../buildings/roofs.js';
 
@@ -37,11 +37,11 @@ const KINDS = {
   mro: { name: 'Коллиматор MRO', color: 0xff5040, hint: 'быстрый прицел с красной точкой, трубка — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
 };
-// the name of a stash key ('g0'…'g8' the guns, 'a0'…'a8' their rounds, the kinds): the bag hints, the pickup lines and
+// the name of a stash key ('g0'…'g8' the guns, 'g20'…'g23' the knives, 'a0'…'a8' their rounds, the kinds): the bag hints, the pickup lines and
 // the stash panel (stash.js)
-const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KINDS[k] ? KINDS[k].name : k);
+const itemName = k => (armOfKey(k) >= 0 ? armOf(armOfKey(k)).name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KINDS[k] ? KINDS[k].name : k);
 // { key: n } in words: the guns first, then the sights, then the kits and grenades, then the rounds — «SCAR-L, коллиматор, 2 × аптечка»
-const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'mro', 'med', 'nade', 'smoke', 'napalm', ...WSRV.map((w, i) => 'a' + i)];
+const KEY_ORDER = [...ARMS.map(w => 'g' + w), 'optic', 'sight', 'mro', 'med', 'nade', 'smoke', 'napalm', ...WSRV.map((w, i) => 'a' + i)];
 const lowName = n => (/^.[a-zа-яё]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);   // «Аптечка» → «аптечка», «M4A1» and «РГ-6» stay
 const itemsLine = (it, max = 6) => {
   const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + lowName(itemName(k)));
@@ -84,6 +84,7 @@ function fillBody(body, { kind, w }) {
   const m = kind === 'gun' ? gunModel(w, true) : prop(kind);   // the guns on the ground share the materials of the guns in the hands
   if (m && kind === 'gun') {
     // The avatar holds the model by its grip. Centre the whole gun over the gold ring.
+    if (isKnife(w)) m.scale.setScalar(1.5);
     const box = new THREE.Box3().setFromObject(m), mid = box.getCenter(new THREE.Vector3());
     m.position.set(-mid.x, 0.12 - box.min.y, -mid.z);
   }
@@ -252,7 +253,14 @@ const SLOT_SVG = [
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="25" y="9" width="13" height="2"/><rect x="9" y="8" width="17" height="5"/><polygon points="1,8 9,8 9,14 2,15"/><rect x="12" y="5" width="7" height="3"/><polygon points="14,13 18,13 17,19 13,19"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="27" y="7" width="2" height="2"/></svg>',   // AR-15: the fixed stock, the ACOG hump, the straight magazine
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="26" y="8.5" width="12" height="2.6"/><rect x="17" y="5.5" width="10" height="11" rx="2.5"/><rect x="2" y="7" width="15" height="1.8"/><rect x="1" y="5.5" width="2.2" height="7"/><rect x="9" y="8" width="8" height="3"/><polygon points="10,11 14,11 13,17 9.5,17"/><rect x="30.5" y="11" width="2" height="6"/><rect x="12" y="4" width="17" height="1.5"/></svg>',   // RG-6: the thin stock, the fat drum, the short barrel with its fore grip
 ];
-const KNIFE_SVG = '<svg viewBox="0 0 40 20" aria-hidden="true"><path d="M2 9.5 13 8.5v4L3 13.5c-1.5 0-2-4-1-4zM14 6.5h2v8h-2zM17 8.5h15c3 0 5 1.5 6 3.5-7 1.5-14 1-21 .5z"/></svg>';   // the knife on the belt (mp.js mpSlots)
+// the knives in the order of KNIVES: the bayonet of the AKM with its clipped point, the long M9, the slim НР-40, the hooked karambit with its ring
+const KNIFE_SVG = [
+  'M2 9 13 8.5v4L3 13.5c-1.5 0-2-4.5-1-4.5zM14 6h2v8.5h-2zM17 8.5h12l3 1.8c2.5 0 4.5.7 6 2.2H17z',
+  'M1 8.5h11v4.5H1zM12.5 6h2v9.5h-2zM15 8.3h16l1.5 1.4c3 0 5 1 6.5 3.3H15z',
+  'M3 9.2c3-.8 6-.8 10 0v3.1c-4 .8-7 .8-10 .2-1.5-.6-1.5-2.7 0-3.3zM13.5 7h1.6v5.3l-1.6 2.2zM16 9.2h15c3 .2 5 1.4 6.5 3H16z',
+  'M5.5 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM9 8.5l10-1.5v5L9 12.5zM20 6.5c8-1.5 14 2 17 10-5-4.5-10-5-17-4.5z',
+].map(d => '<svg viewBox="0 0 40 20" aria-hidden="true"><path fill-rule="evenodd" d="' + d + '"/></svg>');
+const slotSvg = w => SLOT_SVG[w] || KNIFE_SVG[w - W_KNIFE];
 const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are filled)
   nade: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg>',
   smoke: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg>',
@@ -261,7 +269,6 @@ const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are fille
   ammo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="10" rx="1"/><path d="M3 12h18M8 9V6h8v3"/></svg>',
   sight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14v2H5zM6 8h2v10H6zM16 8h2v10h-2zM6 6h12v2H6z"/><circle cx="12" cy="12" r="1.6"/></svg>',
   mro: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6.5"/><circle cx="12" cy="10" r="1.6"/><path d="M10 2h4v2h-4zM9 16h6l1.5 4h-9z"/></svg>',
-  knife: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l6-6M7.5 13.5l3 3M9.5 13.5 19 4c1.5 3 .5 6.5-2 9l-4.5 3.5z"/></svg>',
   optic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="5" rx="2.5"/><rect x="6" y="14" width="3" height="5"/><rect x="15" y="14" width="3" height="5"/><rect x="10" y="6" width="4" height="3"/></svg>',
   '-sight': '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>',   // the empty sight slot
 };
@@ -285,9 +292,10 @@ WSRV.forEach((w, i) => {
 const BELT = ['nade', 'smoke', 'napalm', 'med'];
 const BELT_NAME = { nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм', med: 'Аптечка' };
 const gunTag = w => (w.launcher ? 'граната рвётся от удара, взвод через 10 м · ПКМ — дуга' : w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
+const knifeTag = K => K.about + ' · порез ' + K.slash.dmg + ' (ЛКМ), укол ' + K.stab.dmg + ' (ПКМ) · в спину насмерть';
 const fmt1 = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const isGun = it => !!it && typeof it.i === 'number';
+const isGun = it => !!it && typeof it.i === 'number';   // a weapon, a knife too: that one has its row of KNIVES in knife
 const lent = k => !!(data && data.issued && data.issued[k] > 0);   // a thing the fight lent (the free kit): never dropped, never banked
 const isSight = isSightKey;
 
@@ -310,7 +318,7 @@ function setPic(el, key) {
   el.classList.toggle('gun', key[0] === 'g'); el.classList.toggle('real', !!url);
   if (!key) el.textContent = '';
   else if (url) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = url; el.replaceChildren(im); }
-  else el.innerHTML = key[0] === 'g' ? SLOT_SVG[+key.slice(1)] : ITEM_SVG[src];
+  else el.innerHTML = key[0] === 'g' ? slotSvg(+key.slice(1)) : ITEM_SVG[src];
   if (aw >= 0) el.append(mk('b', 'ammo-tag', AMMO_SHORT[aw]));
 }
 onPic(key => { if (!refs) return; for (const el of box.querySelectorAll('.inv-pic')) if (el.dataset.pic === key || (key === 'ammo' && ammoOf(el.dataset.pic) >= 0)) setPic(el, el.dataset.pic); cardSig = ''; showCard(); });
@@ -318,13 +326,14 @@ onPic(key => { if (!refs) return; for (const el of box.querySelectorAll('.inv-pi
 /* what lies in a slot: z is the zone ('w' a gun slot, 'att' its sight slot, 'belt' a pocket, 'pack' a backpack cell) */
 function thing(z, i) {
   if (!data) return null;
-  if (z === 'w' || z === 'att') { const w = data.weapons[i]; return w ? { t: z === 'w' ? 'gun' : 'att', w, s: i, kind: w.attach, where: 'w' } : null; }
+  if (z === 'w' || z === 'att') { const w = data.weapons[i]; return w && !(z === 'att' && w.knife) ? { t: z === 'w' ? 'gun' : 'att', w, s: i, kind: w.attach, where: 'w' } : null; }
   if (z === 'belt') return BELT.includes(i) ? { t: 'belt', kind: i } : null;
   if (z === 'pack') { const it = (data.pack || [])[i]; return !it ? { t: 'empty', c: i } : isGun(it) ? { t: 'gun', w: it, c: i, where: 'pack' } : { t: 'item', kind: it.kind, c: i }; }
   return null;
 }
 const idx = el => (el.dataset.z === 'belt' ? el.dataset.i : +el.dataset.i);
 
+const sightGun = () => data.weapons.find(w => w.on && !w.knife) || data.weapons.find(w => !w.knife);   // where a click puts a sight: on the gun in the hands, on the other one beside a knife
 /* ---------- what a click does ---------- */
 function act(z, i) {
   const x = thing(z, i); if (!x) return;
@@ -337,7 +346,7 @@ function act(z, i) {
     if (x.kind === 'med') { if (data.hp < 100) { cb.useMed(); cb.beep('med'); } }
     else cb.nade(x.kind);   // the grenade to the hand: the panel closes, the mouse aims the throw
   } else if (x.t === 'item') {
-    if (isSight(x.kind)) { const held = data.weapons.find(w => w.on); if (held) cb.attach(held.i, x.kind); }
+    if (isSight(x.kind)) { const held = sightGun(); if (held) cb.attach(held.i, x.kind); }
     else if (ammoOf(x.kind) < 0) cb.ready(x.kind);   // a box of rounds waits for the reload of its gun
   }
 }
@@ -349,9 +358,9 @@ function dropAct(src, z, i) {
   const free = (data.pack || []).includes(null);
   if (a.t === 'gun' && a.where === 'pack' && z === 'w') return () => cb.swap(a.w.i, i);
   if (a.t === 'gun' && a.where === 'w' && b.t === 'gun' && b.where === 'pack') return () => cb.swap(b.w.i, src.i);
-  if (a.t === 'item' && isSight(a.kind) && (z === 'w' || z === 'att')) { const w = data.weapons[i]; return w.attach === a.kind ? null : () => cb.attach(w.i, a.kind); }
+  if (a.t === 'item' && isSight(a.kind) && (z === 'w' || z === 'att')) { const w = data.weapons[i]; return w.knife || w.attach === a.kind ? null : () => cb.attach(w.i, a.kind); }
   if (a.t === 'att' && a.kind && z === 'pack' && free) return () => cb.attach(a.w.i, null);
-  if (a.t === 'att' && a.kind && (z === 'w' || z === 'att') && i !== src.i && free) { const w = data.weapons[i]; return () => { cb.attach(a.w.i, null); cb.attach(w.i, a.kind); }; }
+  if (a.t === 'att' && a.kind && (z === 'w' || z === 'att') && i !== src.i && free && !data.weapons[i].knife) { const w = data.weapons[i]; return () => { cb.attach(a.w.i, null); cb.attach(w.i, a.kind); }; }
   if (a.t === 'item' && z === 'belt' && a.kind === i && beltN(i) < beltMax(i)) return () => cb.ready(i);
   return null;
 }
@@ -428,10 +437,12 @@ function paint() {
     const reloading = data.reloadW === s;
     r.c.classList.toggle('on', w.on); r.c.classList.toggle('reloading', reloading); r.c.classList.toggle('lent', lent('g' + w.i));
     r.c.setAttribute('aria-pressed', w.on ? 'true' : 'false');
-    r.c.setAttribute('aria-label', w.name + (w.on ? ', в руках' : ', взять в руки — ' + w.key));
+    r.c.setAttribute('aria-label', w.name + (w.on ? ', в руках' : ', взять в руки' + (w.key && ' — ' + w.key)));
     r.key.textContent = w.key;
     setPic(r.pic, 'g' + w.i);
     r.nm.textContent = w.name;
+    r.att.hidden = r.magF.parentElement.hidden = !!w.knife;
+    if (w.knife) { r.ammo.textContent = ''; r.ammo.dataset.st = ''; setPic(r.attPic, ''); return; }
     r.ammo.textContent = reloading ? 'перезарядка' : w.mag + ' / ' + w.reserve;
     r.ammo.dataset.st = reloading ? 'rl' : w.mag === 0 ? 'empty' : w.mag <= w.magSize * 0.25 ? 'low' : '';
     r.magF.style.width = (w.mag / w.magSize * 100).toFixed(1) + '%';
@@ -457,7 +468,7 @@ function paint() {
     else { r.c.removeAttribute('role'); r.c.tabIndex = -1; r.c.removeAttribute('aria-label'); }
     setPic(r.pic, !it ? '' : isGun(it) ? 'g' + it.i : it.kind);
     r.key.textContent = isGun(it) ? it.key : '';
-    r.lbl.textContent = !it ? '' : isGun(it) ? it.mag + '/' + it.reserve : SHORT[it.kind];
+    r.lbl.textContent = !it ? '' : it.knife ? 'нож' : isGun(it) ? it.mag + '/' + it.reserve : SHORT[it.kind];
   });
   R.fill.textContent = pk.filter(Boolean).length + ' / ' + pk.length;
   R.dot.className = 'dot tf';
@@ -487,7 +498,7 @@ function showCard() {
   const p = t => { const e = mk('p', 'inv-card-p', t); txt.append(e); return e; };
   const hint = mk('div', 'inv-card-hint');
   if (x.t === 'gun') {
-    const w = x.w, guns = allGuns();
+    const w = x.w, guns = allGuns(), click = 'Щелчок' + (w.key && ' или ' + w.key);
     setPic(pic, 'g' + w.i); pic.classList.add('wide');
     title.textContent = w.name;
     tag.textContent = x.where === 'pack' ? 'в рюкзаке' : w.on ? 'в руках' : 'на игроке';
@@ -498,14 +509,14 @@ function showCard() {
       const bar = mk('span', 'inv-bar'), bf = mk('i'); bf.style.width = Math.round(frac * 100) + '%'; bar.append(bf);
       const r = mk('span', 'inv-st'); if (tip) r.title = tip; r.append(mk('small', '', label), bar, mk('b', '', val)); stats.append(r);
     };
-    stat('урон', w.pellets > 1 ? w.dmg + '×' + w.pellets : String(w.dmg), w.dmg * w.pellets / maxDmg, w.launcher ? 'взрыв: ' + w.dmg + ' в центре, к краю радиуса — ноль' : 'в тело ' + w.dmg + ' · в голову ' + w.head + (w.pellets > 1 ? ' — за одну дробину' : ''));
+    stat('урон', w.pellets > 1 ? w.dmg + '×' + w.pellets : String(w.dmg), w.dmg * w.pellets / maxDmg, w.knife ? 'порез, левая кнопка' : w.launcher ? 'взрыв: ' + w.dmg + ' в центре, к краю радиуса — ноль' : 'в тело ' + w.dmg + ' · в голову ' + w.head + (w.pellets > 1 ? ' — за одну дробину' : ''));
     stat('темп', Math.round(60000 / w.gapMs) + '/мин', (60000 / w.gapMs) / maxRate);
-    stat('дальность', w.range + ' м', w.range / maxRange);
+    stat('дальность', fmt1(w.range) + ' м', w.range / maxRange);
     txt.append(stats);
-    p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? sightName(w.attach) : 'нет'));
+    p(w.knife ? knifeTag(w.knife) : gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? sightName(w.attach) : 'нет'));
     if (lent('g' + w.i)) p('Казённое: выдано на бой, на склад не уходит. После гибели ствол из рук достаётся другому только до конца боя.').classList.add('inv-card-lent');
-    hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
-      : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
+    hint.textContent = x.where === 'pack' ? click + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
+      : w.on ? 'В руках · ' + (w.knife ? '' : data.reloadKey + ' — перезарядка · ') + 'колесо мыши — второе оружие' : click + ' — взять в руки';
   } else if (x.t === 'att') {
     const w = x.w;
     if (x.kind) {
@@ -536,8 +547,8 @@ function showCard() {
       p(g ? 'У «' + g.name + '» ' + g.mag + ' в магазине и ' + g.reserveOnly + ' в запасе' + (boxes > 1 ? ' · коробок в рюкзаке: ' + boxes : '') + '.' : 'Ствола «' + WSRV[aw].name + '» с собой нет: коробку можно отнести на склад и продать.');
       hint.textContent = g ? 'Откроется сама, когда перезарядке не хватит запаса' : 'Не подходит ни к одному стволу при себе';
     } else if (isSight(k)) {
-      const held = data.weapons.find(w => w.on);
-      hint.textContent = 'Щелчок — поставить на ' + (held ? held.name.toLowerCase() : 'оружие в руках') + ' · перетащите на нужное оружие';
+      const held = sightGun();
+      hint.textContent = held ? 'Щелчок — поставить на ' + held.name.toLowerCase() + ' · перетащите на нужное оружие' : 'На нож прицел не ставится';
     } else {
       const full = beltN(k) >= beltMax(k);
       p('В разгрузке ' + beltN(k) + ' из ' + beltMax(k) + '.');
@@ -666,4 +677,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, KNIFE_SVG, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, pickupName, slotSvg, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, knifeTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

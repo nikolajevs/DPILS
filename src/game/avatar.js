@@ -15,6 +15,7 @@ import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
 import { makeSeated } from './seated.js';
 import { bladePose, inFist, poseOut } from './knife-pose.js';
+import { W_KNIFE, isKnife } from '../../server/combat.mjs';
 
 /* ---------- the ready models of the players ----------
    Nine characters (CC BY 4.0, see models/README.md), each a rigged body with the same Mixamo clips — standing, the
@@ -275,9 +276,10 @@ function placeFlash(gun, flash, mount) {
 }
 // a new shot (its time changed): the flash of the weapon in hand; true on the frame of a new shot
 function shotFlash(flash, s, st) { let fired = false; if (s.shotAt && s.shotAt !== st.at) { st.at = s.shotAt; if (!s.dead) { flash.fire(1, FLASH_SIZE[st.w] || 1); fired = true; } } flash.tick(st.dt); return fired; }
-// a gun lying on the ground (inventory.js): the middle of its box at the origin, the muzzle along +z, half its thickness in userData.half; null before the files have come
+const looseKnife = i => { const m = prop('knife' + (i - W_KNIFE)); if (m) m.traverse(o => { if (o.isMesh) o.castShadow = true; dress(o, true); }); return m; };
+// a weapon lying on the ground (inventory.js): the middle of its box at the origin, the muzzle along +z, half its thickness in userData.half; null before the files have come
 function looseGun(i) {
-  const h = heldGun(i, true); if (!h) return null;
+  const h = isKnife(i) ? looseKnife(i) : heldGun(i, true); if (!h) return null;
   const box = new THREE.Box3().setFromObject(h), g = new THREE.Group(); box.getCenter(h.position).negate(); g.add(h);
   g.userData = { half: (box.max.x - box.min.x) / 2, far: h.userData.far };
   return g;
@@ -549,9 +551,9 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     else { if (seat) settle(); else if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
     shot.dt = dt; const fired = shotFlash(flash, s, shot);
     st.kick = fired ? RECOIL[shot.w] || 1 : st.kick * (1 - ease(11, dt));
-    if (!s.dead) takeKnife(H && !seat && s.knife ? s.knife.kind : -1);
-    if (blade) blade.visible = far < 2;
-    gun.visible = !blade && !(seat && seat.wheel) && !(s.dead && s.bare);   // both hands on the wheel; bare: the gun has fallen out of the dead hands and lies by itself (inventory.js)
+    if (!s.dead) takeKnife(H && !seat ? kind : -1);
+    if (blade) blade.visible = far < 2 && !(s.dead && s.bare);
+    gun.visible = kind < 0 && !(seat && seat.wheel) && !(s.dead && s.bare);   // both hands on the wheel; bare: the gun has fallen out of the dead hands and lies by itself (inventory.js)
     if (s.dead) { if (tied) carry(H, inner, blade || gun, tied); return; }
     armBones.forEach((o, i) => o.quaternion.copy(armQ[i]));
     if (head) head.scale.setScalar(MODEL.headScale);
@@ -560,7 +562,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
       const q = seated.sit(dt, { ...seat, fired });
       flinch(s); bones.touch();
       if (seat.wheel) seated.steer(seat.wheel);
-      else if (H && gun.userData.both) hold(H, inner, gun, q.pitch, st.kick, q);
+      else if (H && kind < 0 && gun.userData.both) hold(H, inner, gun, q.pitch, st.kick, q);
       if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000, seat.yaw);
       return;
     }
@@ -572,7 +574,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     // offset is fresh every frame
     flinch(s);
     bones.touch();
-    if (blade) holdKnife(H, inner, blade, s.knife, st.pitch); else if (H && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
+    if (blade) holdKnife(H, inner, blade, s.knife || { kind, t: 9, k: '', side: 0, ms: 0 }, st.pitch); else if (H && kind < 0 && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
@@ -583,14 +585,16 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const kit = scopeKit(guns, () => gun, fight, () => shown), farGun = () => { if (gun.userData.far) gun.userData.far(shown); };
   if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); bones.hang(mount); }
   mount.quaternion.setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), Math.PI * 2 / 3);   // the axes of the fist: x forward, z up; the gun's muzzle is z, its top y
+  let kind = -1;   // which of KNIVES is his weapon now (setGun), −1: a gun
   const wear = (g, on) => { whenSeen(g).visible = on; if (g.userData.both) inner.add(g); else { mount.add(g); bones.show(mount); } };
   guns.forEach((g, i) => { if (g) wear(g, g === gun); });
   function setGun(i) {
     if (own >= 0) i = own;
+    kind = isKnife(i) ? i - W_KNIFE : -1; if (kind >= 0) { late = POSE; return; }   // the gun stays as it was, out of sight (update)
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
     guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
-  const knives = []; let blade = null;   // the knives it has held (KNIFE.kinds); the one in the hand now, in place of the gun
+  const knives = []; let blade = null;   // the knives it has held (KNIVES); the model of the one in the hand now, in place of the gun
   function takeKnife(k) {
     if (k >= 0 && !knives[k]) { knives[k] = heldKnife(k, fight); if (knives[k]) inner.add(whenSeen(knives[k])); }
     const b = k >= 0 ? knives[k] || null : null; if (b === blade) return;
@@ -613,6 +617,6 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
 // the model of a weapon as its file has it (metres, the muzzle along +z, the grip at the origin): the arms of viewmodel.js hold a clone of it
 const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) || null; };
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
-function gunModel(i, fight) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
+function gunModel(i, fight) { if (isKnife(i)) return looseKnife(i); const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
 
 export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, loadFarChar, looseGun, makeAvatar, parseChar, randomChar, ready };

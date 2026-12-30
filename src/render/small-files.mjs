@@ -13,8 +13,9 @@ const SMALL_SIDE = 512;   // the longer side of a picture of a model, points; af
 const GRAIN_FILES = ['textures/grain.webp', 'textures/grain_n.webp'], SMALL_GRAIN = 'textures/small/grain.avif';
 // the address of the small version of a model; the flowers of models/ez-tree have none, their pictures are small as they are
 const smallModel = file => file.replace(/^models\/([^/]+\.glb)$/, 'models/small/$1');
-// a picture of the inventory → the model on it; its address. g0…g8: the guns in the order of WEAPONS (src/game/mp.js)
+// a picture of the inventory → the model on it; its address. g0…g8: the guns in the order of WEAPONS (src/game/mp.js), g20…g23: the knives (KNIVES of server/combat.mjs)
 const PICS = Object.fromEntries([...['ak47', 'shotgun', 'sniper', 'pistol', 'mg', 'm4', 'scar', 'ar15', 'rg6'].map((n, i) => ['g' + i, `models/fp_${n}.glb`]),
+  ...[0, 1, 2, 3].map(i => ['g2' + i, `models/item_knife${i}.glb`]),
   ...['nade', 'smoke', 'napalm', 'med', 'sight', 'mro', 'optic', 'ammo'].map(k => [k, `models/item_${k}.glb`])]);
 const picFile = key => `textures/small/pics/${key}.webp`;
 
