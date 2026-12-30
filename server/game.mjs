@@ -570,7 +570,7 @@ export function createGame(opts) {
     if (opts.dac && bd) for (const q of players.values()) send(q, q === p || q === v ? { ...killed, ...way } : killed);   // the way from the body to the shooter is for the two of them; the others' pages lay the body along bd
     else all({ ...killed, ...way });
     sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
-    dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell (a bot killed by a human adds a little loot)
+    dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell, the gun out of his hands beside it (a bot killed by a human adds a little loot)
     if (siegeFight() && v.siege) siegeDrop(v);   // send the kill before the spawn: the client must not mark a freshly spawned player dead again
     if (p !== v && p.kills >= WIN) endRound(p);
   }
@@ -814,32 +814,53 @@ export function createGame(opts) {
     for (const k of CARRY) p[k] = structuredClone(c[k]);
     return p.kitted = true;
   }
-  // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns, 'ammo' a box for the gun it held
+  // a little loot of a bot a human killed (ECON.botDrop): 'ammo' is a box for the gun it held
   function botLoot(p) {
     const out = {};
-    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'gun' ? gk([0, 1, 2, 4, 5, 6, 7][Math.random() * 7 | 0]) : k === 'ammo' ? ammoKey(okWeapon(p.wep) && !WEAPONS[p.wep].launcher ? p.wep : 0) : k; out[key] = (out[key] || 0) + 1; }
+    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'ammo' ? ammoKey(okWeapon(p.wep) && !WEAPONS[p.wep].launcher ? p.wep : 0) : k; out[key] = (out[key] || 0) + 1; }
     return out;
   }
-  // the dropped backpacks: id → { id, x, y, z, own, name, items: { key: n }, until }. y: the feet of the fallen
+  // the dropped backpacks: id → { id, x, y, z, own, name, items: { key: n }, until }. y: the feet of the fallen.
+  // A gun out of the hands of the fallen is one of them with gun (its index) and nothing but the gun in items; lent: it
+  // stays lent in the next hands; spare: a bot's or a lent one (ECON.gunMs, gunMax); from: it has reached the ground
   const bags = new Map(); let nextBag = 1;
-  const bagMsg = b => ({ t: 'bag', id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), own: b.own, name: b.name, items: b.items, left: Math.max(0, b.until - now()) });
+  const bagMsg = b => ({ t: 'bag', id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), own: b.own, name: b.name, items: b.items, gun: b.gun, lent: b.lent, left: Math.max(0, b.until - now()) });
   function dropBag(p, t, loot) {
     const items = ownItems(p);
+    dropGun(p, t, loot, items);
     if (loot && p.bot) for (const [k, n] of Object.entries(botLoot(p))) items[k] = (items[k] || 0) + n;
     newKit(p); p.kitted = false;   // the body carries nothing of its own now; the next spawn lends the free kit again
     if (p.conn) invMsg(p);
     if (!Object.keys(items).length) return null;
-    const b = { id: nextBag++, x: p.x, y: p.y - (p.eye || 1.7), z: p.z, own: p.id, name: p.name, items, until: t + ECON.bagMs };
-    bags.set(b.id, b);
-    while (bags.size > ECON.bagMax) { const old = bags.values().next().value; bags.delete(old.id); all({ t: 'bagEnd', id: old.id }); }
+    return layBag({ x: p.x, y: p.y - (p.eye || 1.7), z: p.z, own: p.id, name: p.name, items, until: t + ECON.bagMs });
+  }
+  function layBag(b) {
+    b.id = nextBag++; bags.set(b.id, b);
+    const kin = [...bags.values()].filter(q => !q.spare === !b.spare);   // the guns of the bots do not push out what the players lost
+    for (const old of kin.slice(0, Math.max(0, kin.length - (b.spare ? ECON.gunMax : ECON.bagMax)))) { bags.delete(old.id); all({ t: 'bagEnd', id: old.id }); }
     all(bagMsg(b));
     return b;
+  }
+  /* The gun in the hands of the fallen lies on the ground a step before him, taken out of the things of his backpack
+     (items). A bot's falls when a human killed it (loot): with every bot shot by a bot the city would be strewn with them;
+     its launcher does not, as it is not found for free on the map either (loot.mjs) — its favourite gun falls instead. The
+     musket of the guard is no thing to carry off. Without the stash everybody has every gun: nothing to pick up. */
+  function dropGun(p, t, loot, items) {
+    if (!stash || p.musket || (p.bot && !loot)) return;
+    const w = p.bot ? (WEAPONS[p.wep]?.launcher ? p.bot.role : p.wep) : held(p, p.wep) ? p.wep : p.loadout[0];
+    if (!okWeapon(w)) return;
+    const k = gk(w), own = items[k] > 0, y = p.y - (p.eye || 1.7), floor = (x, z) => surfaceAt(x, y + 0.3, z);
+    if (own && !--items[k]) delete items[k];
+    const a = p.yaw + (Math.random() - 0.5) * 1.6;
+    let x = p.x - Math.sin(a) * 0.8, z = p.z - Math.cos(a) * 0.8;
+    if (world.wallCut?.(p.x, p.z, x, z) || Math.abs(floor(x, z) - floor(p.x, p.z)) > 0.5) { x = p.x; z = p.z; }   // a wall, the edge of a roof: at his feet
+    layBag({ x, y, z, own: p.id, name: p.name, items: { [k]: 1 }, gun: w, lent: own || p.bot ? undefined : 1, spare: !own, from: t + ECON.gunFallMs, until: t + (own ? ECON.bagMs : ECON.gunMs) });
   }
   // one thing of a bag into a body: a gun it has not (into a free cell) or holds only lent (now its own), a sight within
   // the cap, a grenade or a kit to the belt or a free cell, a box of rounds to a free cell (with the pack full, straight
   // into the reserve of its gun when the body carries that gun and the reserve has room). false: it does not fit;
-  // 'pack' / 'belt': where it went
-  function putIn(p, k) {
+  // 'pack' / 'belt': where it went. lent: a gun the fight had lent to the fallen (dropGun) is lent to him too
+  function putIn(p, k, lent) {
     const aw = ammoOf(k);
     if (aw >= 0) {
       const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = k; return 'pack'; }
@@ -848,8 +869,8 @@ export function createGame(opts) {
     }
     const w = gunOf(k);
     if (w >= 0) {
-      if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return held(p, w) ? 'belt' : 'pack'; }
-      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return 'pack';
+      if (held(p, w) || p.pack.includes(w)) { if (lent || !p.issued[k]) return false; delete p.issued[k]; return held(p, w) ? 'belt' : 'pack'; }
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; if (lent) p.issued[k] = 1; return 'pack';
     }
     if (isSightKey(k)) {
       const owned = p.pack.filter(x => x === k).length + p.attach.filter(a => a === k).length;
@@ -865,7 +886,7 @@ export function createGame(opts) {
     const got = {};
     for (const k of Object.keys(b.items)) {
       let n = b.items[k];
-      while (n > 0 && putIn(p, k)) { n--; got[k] = (got[k] || 0) + 1; }
+      while (n > 0 && putIn(p, k, b.lent)) { n--; got[k] = (got[k] || 0) + 1; }
       if (n > 0) b.items[k] = n; else delete b.items[k];
     }
     return got;
@@ -873,11 +894,12 @@ export function createGame(opts) {
   function stepBags(t) {
     for (const b of [...bags.values()]) {
       if (t >= b.until) { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); continue; }
+      if (t < b.from) continue;
       for (const p of players.values()) {
-        if (!p.alive || Math.hypot(p.x - b.x, p.z - b.z) > ECON.bagR || Math.abs((p.y - (p.eye || 1.7)) - b.y) > 2.5) continue;
-        const got = lootBag(p, b);
+        if (!p.alive || (b.gun != null && p.bot) || Math.hypot(p.x - b.x, p.z - b.z) > ECON.bagR || Math.abs((p.y - (p.eye || 1.7)) - b.y) > 2.5) continue;
+        const had = b.gun != null && (held(p, b.gun) || p.pack.includes(b.gun)), got = lootBag(p, b);   // had: the gun he held only lent is his now
         if (!Object.keys(got).length) continue;   // nothing of it fits: the bag stays for someone else
-        if (p.conn) { send(p, { t: 'bagTook', id: b.id, items: got, name: b.name, own: b.own === p.id ? 1 : undefined }); invMsg(p); }
+        if (p.conn) { send(p, { t: 'bagTook', id: b.id, items: got, name: b.name, own: b.own === p.id ? 1 : undefined, gun: b.gun, lent: b.lent, had: had ? 1 : undefined }); invMsg(p); }
         if (p.bot) for (const k of SIGHT_KEYS) if (p.pack.includes(k)) setSight(p, p.wep, k);
         if (Object.keys(b.items).length) all(bagMsg(b)); else { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); }
         break;
@@ -2327,6 +2349,7 @@ export function createGame(opts) {
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get bags() { return bags; },   // the dropped backpacks: the tests walk over them
     stepBags: () => stepBags(now()),   // and pick them up by the test clock
+    hurt,   // a blow without a shot: the tests fell whom they choose
     bankAll() { let n = 0; for (const p of players.values()) if (p.alive && !p.bot && p.acct && stash) { bank(p); n++; } return n; },   // the server stops (index.mjs): whoever is alive keeps his things in the stash
     get zones() { return zones; },   // the smoke screens and burning patches: the tests probe them too
     get nades() { return nades; },   // the grenades in the air: the admin panel's debug picture counts them

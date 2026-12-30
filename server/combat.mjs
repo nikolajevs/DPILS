@@ -443,6 +443,9 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR:
    the belt): it is spent first, never dropped and never banked. The coins come for the kills (a human, a bot, a
    headshot on top), the cargo, the storm's win and the events' prizes; the shop sells at price and buys back at
    sell × price. A fallen bot drops a bag with a chance of a little loot (botDrop: [key, chance]).
+   The gun in the hands of the fallen lies beside the bag by itself (game.mjs dropGun): of a player always, of a bot when
+   a human killed it. The gun of a bot and a player's own one belong to whoever picks them up; a gun the fight had lent
+   to a player stays lent in the next hands too (else two friends would print rifles out of the free kit).
    Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'a0'…'a8' the boxes of rounds of each gun (AMMO_BOX), 'sight',
    'mro', 'optic', 'med', 'nade', 'smoke', 'napalm'.
    The garage is a part of the stash: the cars (CARS, the models/car_*.glb of tools/car.mjs) are bought and sold in the
@@ -454,8 +457,8 @@ export const ECON = {
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
-  bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
-  botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.03], ['mro', 0.02], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
+  bagMs: 300000, bagR: 1.9, bagMax: 60, gunMs: 120000, gunMax: 40, gunFallMs: 600, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); gunMs, gunMax: the same for the guns of the bots and the lent ones (a player's own gun lies as long as his bag), gunFallMs: till it has reached the ground nobody picks it up; at most 999 of a key in the stash
+  botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.03], ['mro', 0.02], ['optic', 0.03]],   // 'ammo': a box for the gun the bot held
 };
 export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
 // the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash

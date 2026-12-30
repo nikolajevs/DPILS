@@ -4,15 +4,17 @@ import { P, keys } from './player.js';
 import { walkLift } from '../world/terrain.js';
 import { grassBack, grassCut } from '../world/grass.js';
 import { resumeGame } from './pointer-lock.js';
-import { canvas, scene } from '../render/renderer.js';
+import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
-import { gunModel } from './avatar.js';
+import { gunModel, looseGun } from './avatar.js';
+import { farLevel } from './far-models.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
 import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, SIGHT_KEYS, WEAPONS as WSRV, ammoOf, isDot, isSightKey } from '../../server/combat.mjs';
 import { groundH } from '../fortress/ground-height.js';
+import { roofLift } from '../buildings/roofs.js';
 
 /* ---------- the inventory ----------
    The server owns what a player carries (server/game.mjs: magazines, reserve, grenades, med kits); this module draws
@@ -20,7 +22,8 @@ import { groundH } from '../fortress/ground-height.js';
    bindInv, so there is no circle of imports. Items are picked up by walking over them; a taken item comes back after a
    while, and the server says so ('item' / 'took' messages). A death drops the own things of the fallen in a backpack
    where he fell ('bag' / 'bagEnd', server/game.mjs dropBag): it lies on the ground for a few minutes and is taken by
-   walking over it too — what fits; the rest stays in it. The rounds are each gun's own: a crate on the map and a box in
+   walking over it too — what fits; the rest stays in it. The gun out of his hands lies beside it, a 'bag' with its
+   index in gun (layGun below). The rounds are each gun's own: a crate on the map and a box in
    the pack ('a0'…'a8', AMMO_BOX of combat.mjs) fit one gun, named on the box's picture. */
 const KINDS = {
   gun: { name: 'Оружие', color: 0xffc14b },
@@ -45,7 +48,7 @@ const itemsLine = (it, max = 6) => {
 };
 const pickupName = it => it.kind === 'gun' ? itemName('g' + it.w) : it.kind === 'ammo' && it.w != null ? AMMO_NAME[it.w] : KINDS[it.kind].name;
 const items = new Map();   // id → active pickup, with a model only near the player
-let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {} };
+let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {}, clank: () => {} };
 const bindInv = f => { cb = f; };
 
 /* ---------- the items on the map ---------- */
@@ -125,7 +128,7 @@ function clearItems() { for (const it of items.values()) hideItem(it); items.cle
    bob like a pickup: it lies, the ring breathes. One set of materials for all the bags. */
 const BAG_MAT = { canvas: mat(0x55603a), dark: mat(0x3d4529), strap: mat(0x2b2f22) };
 const BAG_RING = worldSpace(new THREE.MeshBasicMaterial({ color: 0xf0b429, transparent: true, opacity: 0.4, depthWrite: false }));
-const bags = new Map();   // id → { group, ring, b: { id, x, y, z, own, name, items, left }, until }
+const bags = new Map();   // id → { group, ring, b: { id, x, y, z, own, name, items, left }, until, gun: the gun of a fallen (layGun) }
 function bagMesh() {
   const g = new THREE.Group(), body = new THREE.Group();
   const box = (m, sx, sy, sz, x, y, z) => { const o = new THREE.Mesh(GEO.box, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; body.add(o); };
@@ -139,12 +142,41 @@ function bagMesh() {
   g.userData.noProbe = true;
   return { g, ring };
 }
-function addBag(b) {
+function addBag(b, from) {   // from: the hands a gun falls out of (layGun)
   const had = bags.get(b.id);
   if (had) { had.b = b; return; }   // the same bag, emptied a little: its contents change, it stays where it lies
+  if (b.gun != null) { layGun(b, from); return; }
   const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, groundH(b.x, b.z, b.y) - 0.3) : groundH(b.x, b.z);
   g.position.set(b.x, y, b.z); g.userData.round = 2; scene.add(g); addMover(g, 0.7); grassCut('bag' + b.id, b.x, b.z, 1.1);
   bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0) });
+}
+/* The gun of a fallen: it drops out of the hands where the body stood (from: { x, y, z, yaw }; without it, from the air
+   over its place), turns over onto its side, hops once and lies along the slope, in the gold ring of the guns on the
+   map. The server gives it to nobody till it lies (ECON.gunFallMs). The model is made when the player is near. */
+const FALL_G = 4.905, HOP = 0.16, UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), NV = new THREE.Vector3(), Q1 = new THREE.Quaternion();
+const floorAt = (x, y, z) => Math.max(walkLift(x, z, y), roofLift(x, z, y));
+function layGun(b, from) {
+  const y = floorAt(b.x, b.y, b.z), g = new THREE.Group(), body = new THREE.Group(), ring = new THREE.Mesh(gunRing, ringMat('gun'));
+  // the slope under it; a kerb or a step within its length is none
+  const e = 0.35, rise = (dx, dz) => { const h = floorAt(b.x + dx, y + 0.1, b.z + dz) - floorAt(b.x - dx, y + 0.1, b.z - dz); return Math.abs(h) < 0.4 ? h / (2 * e) : 0; };
+  NV.set(-rise(e, 0), 1, -rise(0, e)).normalize();
+  const tilt = new THREE.Quaternion().setFromUnitVectors(UP, NV), lie = tilt.clone().multiply(Q1.setFromAxisAngle(UP, b.id * 2.4)).multiply(Q1.setFromAxisAngle(FWD, b.id % 2 ? Math.PI / 2 : -Math.PI / 2));
+  const hand = from ? { x: from.x - b.x, y: Math.max(0.3, from.y - y), z: from.z - b.z, q: new THREE.Quaternion().setFromAxisAngle(UP, from.yaw + Math.PI) } : null;
+  ring.quaternion.copy(tilt); ring.position.y = 0.03; g.add(ring, body);
+  g.position.set(b.x, y, b.z); g.userData.noProbe = true; g.userData.round = 2; scene.add(g); addMover(g, 0.8); grassCut('bag' + b.id, b.x, b.z, 1);
+  bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0), gun: { body, lie, up: NV.clone(), hand, t: hand ? 0 : Infinity, down: hand ? Math.sqrt(hand.y / FALL_G) : 0, half: 0.03, far: 0, model: null } });
+}
+function gunTick(r, dt, d, ppr) {   // ppr: pixels a radian, for the far model (far-models.js): whole again through a sight
+  const G = r.gun, B = G.body;
+  if (!G.model && d < 160 && (G.model = looseGun(r.b.gun))) { G.half = G.model.userData.half; B.add(G.model); G.set = false; }
+  if (G.model && G.model.userData.far) G.model.userData.far(G.far = farLevel(ppr / Math.max(0.1, d), G.far));
+  if (G.set) return;
+  const t = G.t += dt, h = G.hand, k = h ? Math.min(1, t / G.down) : 1;
+  if (k < 1) { B.position.set(h.x * (1 - k), h.y * (1 - k * k) + G.half, h.z * (1 - k)); B.quaternion.slerpQuaternions(h.q, G.lie, k); r.ring.visible = false; return; }
+  if (!r.ring.visible) { r.ring.visible = true; cb.clank(r.b.x, r.group.position.y, r.b.z); }
+  const u = h ? Math.min(1, (t - G.down) / HOP) : 1;
+  B.quaternion.copy(G.lie); B.position.copy(G.up).multiplyScalar(G.half + 0.005); B.position.y += 0.2 * u * (1 - u);
+  G.set = u === 1;
 }
 function setBags(list) { clearBags(); for (const b of list || []) addBag(b); }
 function bagEnd(id) { const r = bags.get(id); if (!r) return; scene.remove(r.group); grassBack('bag' + id); bags.delete(id); }
@@ -166,15 +198,20 @@ function tickItems(dt, now) {
     r.group.position.y = r.baseY + 0.06 + (Math.sin(now * 0.002 + r.id) * 0.5 + 0.5) * 0.08;
     if (!STATE.mpDead && d2 < nd * nd && Math.abs(P.y - P.eye - r.baseY) < 2) { nd = Math.sqrt(d2); near = r; }
   }
-  let nearBag = null, bd = 8;
+  let nearBag = null, bd = 8, blocked = ''; const ppr = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   for (const r of bags.values()) {
     const d = Math.hypot(r.group.position.x - P.x, r.group.position.z - P.z);
     r.group.visible = d < 200;
     if (!r.group.visible) continue;
-    r.ring.scale.setScalar(1.15 + 0.15 * Math.sin(now * 0.004 + r.b.id));
-    if (!STATE.mpDead && d < bd && d < nd) { bd = d; nearBag = r; }
+    if (r.gun) gunTick(r, dt, d, ppr); else r.ring.scale.setScalar(1.15 + 0.15 * Math.sin(now * 0.004 + r.b.id));
+    if (STATE.mpDead || d >= 8 || d >= nd || Math.abs(P.y - P.eye - r.group.position.y) > 2.5) continue;
+    // a gun he cannot take gives way to anything he can
+    const no = r.gun ? cb.gunBlocked(r.b.gun, r.b.lent) : ''; if (nearBag && (no && !blocked || !no === !blocked && d >= bd)) continue;
+    bd = d; nearBag = r; blocked = no;
   }
-  if (nearBag) { const b = nearBag.b, t = (b.own === STATE.mpId ? 'Ваш рюкзак' : 'Рюкзак ' + b.name) + ' · ' + itemsLine(b.items, 4) + ' · ' + Math.max(1, Math.round(bd)) + ' м — подойдите, чтобы забрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  if (blocked && near) nearBag = null;
+  if (nearBag && nearBag.gun) { const b = nearBag.b, t = itemName('g' + b.gun) + (b.own === STATE.mpId ? ' (ваше оружие)' : ' (' + b.name + ')') + ' · ' + Math.max(1, Math.round(bd)) + ' м — ' + (blocked || 'подойдите, чтобы забрать' + (b.lent ? ' до конца боя' : '')); if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  else if (nearBag) { const b = nearBag.b, t = (b.own === STATE.mpId ? 'Ваш рюкзак' : 'Рюкзак ' + b.name) + ' · ' + itemsLine(b.items, 4) + ' · ' + Math.max(1, Math.round(bd)) + ' м — подойдите, чтобы забрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
   else if (near) {
     const reason = near.kind === 'gun' && cb.gunBlocked(near.w);
     const t = pickupName(near) + ' · ' + Math.max(1, Math.round(nd)) + ' м — ' + (reason || 'подойдите, чтобы подобрать');
@@ -458,7 +495,7 @@ function showCard() {
     stat('дальность', w.range + ' м', w.range / maxRange);
     txt.append(stats);
     p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? sightName(w.attach) : 'нет'));
-    if (lent('g' + w.i)) p('Казённое: выдано на бой. После гибели не выпадает в рюкзак и на склад не уходит.').classList.add('inv-card-lent');
+    if (lent('g' + w.i)) p('Казённое: выдано на бой, на склад не уходит. После гибели ствол из рук достаётся другому только до конца боя.').classList.add('inv-card-lent');
     hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
       : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
   } else if (x.t === 'att') {

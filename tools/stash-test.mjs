@@ -6,7 +6,8 @@
       (the free gun fills the slot the kit leaves empty, the lent things are marked); leaving alive puts the own things
       back and never the lent ones; leaving right after a blow drops the backpack; a death drops the own things where
       the body fell, the killer earns coins, another player walks over the backpack and takes them — a gun he holds
-      only lent becomes his own; the bag goes after ECON.bagMs; a bot a human killed may drop a little loot.
+      only lent becomes his own; the bag goes after ECON.bagMs; a bot a human killed may drop a little loot. The gun out
+      of the hands of the fallen lies beside the backpack: a bot's and an own one for good, a lent one lent again.
    3. The rounds of each gun: the boxes 'a0'…'a8' are sold in the shop and ride in the pack of the kit; a reload short
       of rounds opens the boxes of its gun only; a crate on the map names its gun and goes into the pack as a box (the
       pack full — into the reserve of a gun at hand); the unopened boxes go back to the stash. */
@@ -146,12 +147,15 @@ console.log('the fight with the stash:');
   ok(p2.hp < 100 && p2.hurtAt > 0, 'the pistol hurts', String(p2.hp));
   A2.handle.close();
   const bag = [...g.bags.values()][0];
-  ok(bag && bag.items.g6 === 1 && bag.items.optic === 1 && bag.name === 'Анна', 'leaving right after a blow drops the backpack', JSON.stringify(bag && bag.items));
+  const pack = [...g.bags.values()].find(b => b.gun == null);
+  ok(bag && bag.gun === 6 && bag.items.g6 === 1 && !bag.lent && pack && pack.items.optic === 1 && !pack.items.g6 && pack.name === 'Анна', 'leaving right after a blow drops the gun in hand and the backpack', JSON.stringify([...g.bags.values()]));
   ok(!st.view('Анна').items.g6, 'and nothing goes back into the stash');
   // Борис walks over it: the SCAR-L and the optic are his now
   q.x = bag.x; q.z = bag.z; g.stepBags();
+  ok(!q.pack.includes(6) && g.bags.has(bag.id), 'the gun is nobody\'s while it falls');
+  clock += ECON.gunFallMs; g.stepBags();
   ok(q.pack.includes(6) && q.pack.includes('optic') && !g.bags.size, 'another player takes the backpack by walking over it', JSON.stringify(q.pack));
-  ok(B.last('bagTook') && B.last('bagTook').items.g6 === 1 && B.last('bagTook').name === 'Анна', 'the pickup tells him what and whose');
+  ok(B.all('bagTook').some(m => m.gun === 6 && m.items.g6 === 1 && m.name === 'Анна'), 'the pickup tells him what and whose');
   B.handle.close();
   ok(st.view('Борис').items.g6 === 1 && st.view('Борис').items.optic === 1, 'he leaves alive: the trophies are in his stash', JSON.stringify(st.view('Борис').items));
   g.stop();
@@ -176,16 +180,18 @@ console.log('the kill, the coins and the bot loot:');
   const got = st.view('Анна').coins - coins0;
   ok(got === ECON.kill || got === ECON.kill + ECON.head, 'the killer earns the coins of a kill', String(got));
   ok(A.last('coins') && A.last('coins').why === 'kill' && A.last('coins').coins === st.view('Анна').coins, 'the page hears the new balance');
-  const bag = [...g.bags.values()].find(b => b.own === v.id);
-  ok(bag && bag.items.g5 === 1 && bag.items.sight === 1 && !bag.items.g3, 'her backpack holds the kit, not the lent pistol', JSON.stringify(bag && bag.items));
+  const bag = [...g.bags.values()].find(b => b.own === v.id && b.gun == null), arm = [...g.bags.values()].find(b => b.own === v.id && b.gun != null);
+  ok(bag && bag.items.sight === 1 && !bag.items.g5 && !bag.items.g3, 'her backpack holds the kit, not the lent pistol', JSON.stringify(bag && bag.items));
+  ok(arm && arm.gun === 5 && arm.items.g5 === 1 && !arm.lent && A.all('bag').some(m => m.gun === 5), 'the M4A1 out of her hands lies by itself, everybody hears of it', JSON.stringify(arm));
+  clock += ECON.gunFallMs;
   // Анна came with the starting kit — her own M4A1: a gun she already owns stays in the bag
   const before = a.pack.slice();
   a.x = bag.x; a.z = bag.z; g.stepBags();
   ok(a.pack.includes('sight'), 'the sight is taken', JSON.stringify(a.pack));
-  ok(bag.items.g5 === 1 && g.bags.size === 1, 'a gun she already owns stays in the backpack', JSON.stringify(bag.items) + ' ' + JSON.stringify(before));
+  ok(arm.items.g5 === 1 && g.bags.size === 1 && g.bags.has(arm.id), 'a gun she already owns stays on the ground', JSON.stringify(arm.items) + ' ' + JSON.stringify(before));
   // the bag goes after ECON.bagMs
   clock += ECON.bagMs + 1; g.stepBags();
-  ok(g.bags.size === 0 && A.last('bagEnd'), 'the backpack is gone after its time');
+  ok(g.bags.size === 0 && A.last('bagEnd'), 'the gun of a player is gone after the time of a backpack');
   // a gun held only lent is made the own one by a bag that has it
   const b2 = { id: 999, x: a.x, y: 0, z: a.z, own: 0, name: 'x', items: { g3: 1 }, until: clock + 1000 };
   ok(a.issued.g3 === 1, 'the free pistol is lent');
@@ -196,11 +202,37 @@ console.log('the kill, the coins and the bot loot:');
   const bot = g.addBot('easy'); bot.protectUntil = 0; bot.x = a.x - 3; bot.z = a.z; bot.y = 1.7; bot.hist.length = 0; bot.bot.target = 0;
   for (let k = 0; k < 20 && bot.alive; k++) { msg(A, { t: 'state', x: a.x, y: 1.7, z: a.z, yaw: 0, pitch: 0 }); msg(A, { t: 'shoot', w: 3, rays: [[-1, 0, 0]] }); clock += 200; g.stepBullets(); bot.x = a.x - 3; bot.z = a.z; }
   Math.random = r0;
-  const bb = [...g.bags.values()].find(b => b.own === bot.id);
+  const bb = [...g.bags.values()].find(b => b.own === bot.id && b.gun == null), bg = [...g.bags.values()].find(b => b.own === bot.id && b.gun != null);
   ok(!bot.alive && bb && bb.items.med >= 1 && bb.items.optic >= 1, 'a bot a human killed drops a little loot', JSON.stringify(bb && bb.items));
-  ok(bb && Object.keys(bb.items).filter(k => /^g\d$/.test(k)).length === 1, 'its lent guns stay with it: only the one rolled gun drops', JSON.stringify(bb && bb.items));
+  ok(bb && !Object.keys(bb.items).some(k => /^g\d$/.test(k)) && bg && bg.gun === bot.wep && !bg.lent, 'the gun it held lies beside the backpack, its other lent guns stay with it', JSON.stringify([bb && bb.items, bg]));
   ok(bb && Object.keys(bb.items).some(k => k === 'a' + bot.wep), 'and a box of rounds for the gun it held', JSON.stringify(bb && bb.items) + ' wep ' + bot.wep);
   ok(A.last('coins').why === 'kill', 'a bot kill earns coins too');
+  g.bags.clear();
+  // what falls out of whose hands: every case ends with the guns on the ground
+  const down = (who, wep, by, prep) => { who.alive = true; who.hp = 1; who.protectUntil = 0; who.wep = wep; prep && prep(); g.hurt(by, who, 50, 0, 0, [who.x + 1, who.y, who.z]); const l = [...g.bags.values()].filter(b => b.gun != null); g.bags.clear(); return l; };
+  ok(down(bot, 2, a)[0]?.gun === 2, 'a sniper of the bots drops the SVD');
+  const other = g.addBot('easy');
+  ok(!down(bot, 2, other).length, 'a bot shot by a bot drops nothing');
+  bot.bot.role = 6; ok(down(bot, 8, a)[0]?.gun === 6, 'the launcher of a bot does not fall: its favourite gun does');
+  ok(!down(bot, 2, a, () => { bot.musket = true; }).length, 'nor does the musket of the guard'); bot.musket = false;
+  // a bot does not pick a gun up, a player does; the pack full, it stays
+  const lay = o => { const b = { id: 5000 + g.bags.size, x: a.x, y: a.y - a.eye, z: a.z, own: 0, name: 'x', items: { ['g' + o.gun]: 1 }, from: 0, until: clock + 1000, ...o }; g.bags.set(b.id, b); return b; };
+  a.alive = true; a.pack = a.pack.map(k => (typeof k === 'number' ? null : k)); other.x = a.x + 0.1; other.z = a.z; other.y = a.y; a.x += 50;
+  lay({ gun: 2, x: other.x }); g.stepBags(); ok(g.bags.size === 1, 'a bot walks past a gun'); g.bags.clear(); a.x -= 50;
+  const keep = a.pack; a.pack = keep.map(k => k ?? 'med'); lay({ gun: 2 }); g.stepBags(); ok(g.bags.size === 1, 'the pack full, the gun stays'); a.pack = keep;
+  g.stepBags(); ok(a.pack.includes(2) && !a.issued.g2 && !g.bags.size, 'the gun of a bot is his own');
+  // a gun lent to a player stays lent in the next hands
+  ok(a.loadout.includes(3), 'the pistol is in hand'); const lentDrop = down(v, 0, a, () => { v.loadout = [0, 3]; v.issued = { g0: 1, g3: 1 }; })[0];
+  ok(lentDrop && lentDrop.gun === 0 && lentDrop.lent === 1, 'the lent rifle of a player falls as a lent one', JSON.stringify(lentDrop));
+  a.loadout = [5, 3]; a.pack = a.pack.map(k => (k === 0 ? null : k)); delete a.issued.g0;
+  lay({ gun: 0, lent: 1 }); g.stepBags(); ok(a.pack.includes(0) && a.issued.g0 === 1 && A.last('bagTook').lent === 1, 'he takes it for the fight only', JSON.stringify(a.issued));
+  lay({ gun: 0, lent: 1 }); g.stepBags(); ok(a.issued.g0 === 1 && g.bags.size === 1, 'a second lent one does not make it his'); g.bags.clear();
+  lay({ gun: 0 }); g.stepBags(); ok(!a.issued.g0 && A.last('bagTook').had === 1, 'the rifle of a bot does');
+  // the field keeps ECON.gunMax of the bots' guns, and they do not push out what a player lost
+  const mine = down(v, 5, a, () => { v.loadout = [5, 3]; v.issued = { g3: 1 }; })[0]; g.bags.set(mine.id, mine); a.x += 90;
+  for (let k = 0; k < ECON.gunMax + 5; k++) { bot.alive = true; bot.hp = 1; bot.wep = 0; g.hurt(a, bot, 50, 0, 0, [0, 1, 0]); }
+  ok([...g.bags.values()].filter(b => b.spare).length === ECON.gunMax && g.bags.has(mine.id), 'the oldest guns of the bots go first', String(g.bags.size));
+  clock += ECON.gunMs + 1; g.stepBags(); ok(![...g.bags.values()].some(b => b.spare) && g.bags.has(mine.id), 'they lie for a shorter time than his own gun');
   g.stop();
 }
 
