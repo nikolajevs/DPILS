@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { NO_LIFT, worldSpace } from '../render/world-space.js';
+import { NO_SMOKE } from '../render/renderer.js';
 import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
@@ -151,7 +152,7 @@ const OVER = 'gl_Position.z = (-1.0 + 0.0015 * clamp(-mvPosition.z / 4.0, 0.0, 1
 function drawOver(m) {
   metalSky(m);   // the steel of the gun in the shade: the sky in it, not a black cut-out (src/render/metal.js)
   const base = m.onBeforeCompile;   // the page's own patch (world/terrain.js) stays
-  m.onBeforeCompile = function (s, r) { base.call(this, s, r); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + OVER); };
+  m.onBeforeCompile = function (s, r) { base.call(this, s, r); s.uniforms.uSmoke = NO_SMOKE; s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + OVER); };   // NO_SMOKE: the gun in hand stays in sight inside a smoke screen
   m.customProgramCacheKey = () => 'over' + NO_LIFT;   // all of them are worldSpace: no terrain lift in the program
   return m;
 }

@@ -383,4 +383,18 @@ THREE.ShaderChunk.lights_fragment_begin += `
 #endif
 `;
 
-export { STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable };
+/* The light of the lamps at a point in the air, all the sides of it together, as the shader reckons it for a surface but
+   without the walls: for what is lit as a whole, a smoke screen (src/game/nades.js). */
+function lampsAt(x, y, z) {
+  if (!TAB || !(U.uLampOn.value.x > 0)) return 0;
+  const S = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let sum = 0;
+  for (let j = 0, o = 0; j < TAB.n; j++, o += 4) {
+    const dx = TAB.F[o] - x, dz = TAB.F[o + 2] - z, k = TAB.T[o + 3] & 3, r = REACH[k], h2 = dx * dx + dz * dz; if (h2 >= r * r) continue;
+    const dy = TAB.F[o + 1] - y, d2 = h2 + dy * dy, q = d2 / (r * r); if (q >= 1) continue;
+    const c = dy / Math.sqrt(d2), I = k === 0 ? 240 * (1 + 1.5 * S(1, 0.45, c)) * S(0.06, 0.3, c) : k === 1 ? 60 * (0.3 + 0.7 * S(-0.5, 0.4, c)) : 12 * S(-0.2, 0.5, c);
+    sum += I * (1 - q * q) ** 2 / (d2 + (k === 0 ? 16 : k === 1 ? 6 : 2));
+  }
+  return sum * U.uLampOn.value.x;
+}
+
+export { STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable, lampsAt };

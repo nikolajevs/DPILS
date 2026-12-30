@@ -36,8 +36,9 @@
    kills for nobody (W_DRONE: the kill feed names the drone) and sets off the drones close by. A bullet brings a drone
    down: the game's bullets meet it (shownAt: its place rewound by the shooter's lag, as the page draws it) and it blows
    up where it is hit; the shooter earns ECON.drone. */
-import { DRONES, DRONE_KINDS, ECON, RAID_FORMS, RAID_PLANS } from './combat.mjs';
+import { DRONES, DRONE_KINDS, ECON, RAID_FORMS, RAID_PLANS, SMOKE, smokeDepth } from './combat.mjs';
 import { createSweep } from './drone-sweep.mjs';
+import { PANE_BLAST } from './panes.mjs';
 
 const STEP = 50;   // ms: the flight's clock (game.mjs runs step on it)
 const SIDES = ['севера', 'северо-востока', 'востока', 'юго-востока', 'юга', 'юго-запада', 'запада', 'северо-запада'];
@@ -112,10 +113,11 @@ export function planRaid(cfg = DRONES, kind = '', last = '', rnd = Math.random) 
 /* g: the game's side of it — world (freePath, ground, roofOver, foliage), players, now(), all(msg), hurt(v, dmg, at)
    (a drone's blow: nobody's), tell(p, msg) (a word to one player), knock(v, vx, vy, vz) (the blast's push), earn(p, coins, why), noise(x, y, z) (the bots
    hear the blast), evOn() (the admin's auto-run), busy() (the reason another event holds the field, or ''), fmtSpan(ms),
-   cars(o, R, power) (what the blast does to the cars), area {cx, cz} (where to go with nobody on the field) */
+   cars(o, R, power) (what the blast does to the cars), smoke(t) (the cores of the smoke screens), panes (the broken windows, panes.mjs), area {cx, cz} (where to go with nobody on the field) */
 export function createRaid(g) {
   const { world, players, now, all } = g;
   const drones = new Map();
+  let fog = [];   // the smoke screens at this step
   let raid = null, lastPlan = '', seq = 1, did = 1, nextAt = now() + DRONES.firstMs;
   const r1 = v => Math.round(v * 10) / 10;
   const sky = (x, z) => { const gr = world.ground(x, z), r = world.roofOver ? world.roofOver(x, z) : null; return r != null && r > gr ? r : gr; };
@@ -154,7 +156,7 @@ export function createRaid(g) {
   function finish(t, why) {
     if (!raid || raid.phase === 'end') return;
     const was = raid.phase; raid.phase = 'end'; raid.until = t;
-    for (const d of drones.values()) { if (d.mode === 'look') sweep.rise(d); d.job = d.lock = null; d.mode = 'leave'; d.leaveAt = t; }
+    for (const d of drones.values()) { if (d.job?.in) continue; if (d.mode === 'look') sweep.rise(d); d.job = d.lock = null; d.mode = 'leave'; d.leaveAt = t; }
     beat(t);
     if (was === 'warn') all({ t: 'chat', text: '🚨 Горячие небеса: налёт отменён' });
     else all({ t: 'chat', text: '🚨 Горячие небеса: отбой тревоги — сбито дронов: ' + raid.downs + (raid.kills ? ', погибших: ' + raid.kills : '') + (why === 'admin' ? ' (остановлено администрацией)' : '') });
@@ -181,11 +183,13 @@ export function createRaid(g) {
     return c.length ? c[c.length - 1][0] : null;
   }
   // the body part a drone at d sees: the chest, else the head (a body crouched behind a low wall), or null
+  // (a smoke in the way hides both, by the rule of the bots: SMOKE.hide metres of its dense core)
   function seenPart(d, p) {
     for (const pt of [[p.x, p.y - 0.45 * (p.eye || 1.7), p.z], [p.x, p.y - 0.12, p.z]]) {
       const dx = pt[0] - d.x, dy = pt[1] - d.y, dz = pt[2] - d.z, l = Math.hypot(dx, dy, dz);
       if (l > DRONES.see * d.K.see) return null;
       if (l > 1 && world.freePath([d.x, d.y, d.z], [dx / l, dy / l, dz / l], l) < l - 0.5) continue;
+      if (fog.length && smokeDepth(fog, [d.x, d.y, d.z], pt) >= SMOKE.hide) continue;
       if (world.foliage) { const tau = world.foliage.depth([d.x, d.y, d.z], pt); if (tau > 0.05 && Math.random() > Math.exp(-tau)) continue; }   // the leaves hide: the deeper, the likelier unseen
       return pt;
     }
@@ -226,7 +230,7 @@ export function createRaid(g) {
   const toSearch = (d, t) => { d.mode = 'search'; d.target = 0; d.scanAt = t + 600; d.seekAt = 0; sweep.rise(d); };
   const under = (x, y, z) => { const r = world.roofOver ? world.roofOver(x, z) : null; return r != null && y < r; };   // the point is in a room (or a passage under a house)
 
-  const sweep = createSweep({ world, drones, players, under, sky, indoor, scan, dive, steer, tell: g.tell });   // the low flight: the houses, the lures
+  const sweep = createSweep({ world, drones, players, under, sky, indoor, scan, dive, steer, boom: (d, at) => boom(d, at), tell: g.tell, all, panes: g.panes, ended: () => raid?.phase !== 'raid' });   // the low flight: the houses, the lures, the rooms
 
   // ---- the blast: a grenade's, nobody's ----
   function boom(d, at, by = null) {
@@ -236,6 +240,7 @@ export function createRaid(g) {
     if (g.noise) g.noise(at[0], at[1], at[2]);
     const blocked = (o, p) => { const bx = p[0] - o[0], by2 = p[1] - o[1], bz = p[2] - o[2], l = Math.hypot(bx, by2, bz); return l > 0.6 && world.freePath(o, [bx / l, by2 / l, bz / l], l) < l - 0.7; };
     const o = [at[0], at[1], at[2]];
+    g.panes?.blast(at[0], at[1], at[2], PANE_BLAST.drone * d.K.radius);
     g.cars?.(o, R, d.K.dmg);   // the cars by it (game.mjs blastCars)
     for (const v of players.values()) {
       if (!v.alive || t <= v.protectUntil || v.siege) continue;
@@ -305,8 +310,8 @@ export function createRaid(g) {
       if (t - d.seenAt > 600 && l < 1.2) toSearch(d, t);   // at the spot he was last seen, and he is not there: up again
       else { const v = DRONES.diveSpeed * d.K.dive; steer(d, ax / l * v, ay / l * v, az / l * v, DRONES.diveAccel * d.K.turn, dt); }
     }
-    if (d.mode !== 'dive' && under(d.x, d.y, d.z)) { boom(d, [d.x, d.y, d.z]); return; }   // the dive through a window was broken off in the room (the victim is gone): it goes off there, a room is no place to search
-    if (d.mode === 'look') sweep.fly(d, t, dt);
+    if (d.mode !== 'dive' && !d.job?.in && under(d.x, d.y, d.z)) { boom(d, [d.x, d.y, d.z]); return; }   // the dive through a window was broken off in the room (the victim is gone): it goes off there, a room is no place to search
+    if (d.mode === 'look') { sweep.fly(d, t, dt); if (!drones.has(d.id)) return; }
     else if (d.low && d.mode !== 'dive') { if (d.y > d.low - 1) d.low = 0; steer(d, 0, 9, 0, DRONES.accel * d.K.turn, dt); }   // out from between the houses first
     else if (d.mode === 'search') {
       const q = d.grp, scout = d.K.k === 'scout'; let hx, hz, sp = DRONES.speed * d.K.speed;
@@ -336,14 +341,15 @@ export function createRaid(g) {
     // the move: a dive ends on what it touches; the cruise never throws itself on a wall — it rises over it
     const sp = Math.hypot(d.vx, d.vy, d.vz), len = sp * dt;
     if (len > 1e-3) {
-      const dir = [d.vx / sp, d.vy / sp, d.vz / sp], f = world.freePath([d.x, d.y, d.z], dir, len + 0.35);
-      if (f < len + 0.35) {
+      const dir = [d.vx / sp, d.vy / sp, d.vz / sp], nose = d.job?.in ? 0.12 : 0.35, f = world.freePath([d.x, d.y, d.z], dir, len + nose);   // in a room it creeps past the jambs
+      if (f < len + nose) {
         if (d.mode === 'dive') { const s = Math.max(0, f - 0.3); boom(d, [d.x + dir[0] * s, d.y + dir[1] * s, d.z + dir[2] * s]); return; }
+        if (d.job?.in) { sweep.bump(d, t); return; }   // in a room there is no way up
         d.vx *= 0.3; d.vz *= 0.3; d.vy = Math.max(d.vy, 6); d.y += f > 0 ? d.vy * dt : 4;   // up over it (stuck in stone: lifted out)
         if (d.mode === 'look') sweep.bump(d, t);
       } else {
         const x = d.x + d.vx * dt, y = d.y + d.vy * dt, z = d.z + d.vz * dt;
-        if (d.mode !== 'dive' && under(x, y, z)) { boom(d, [d.x, d.y, d.z]); return; }   // broken off at the very glass, too fast to turn away: it goes off in the window
+        if (d.mode !== 'dive' && !d.job?.in && under(x, y, z)) { boom(d, [d.x, d.y, d.z]); return; }   // broken off at the very glass, too fast to turn away: it goes off in the window
         d.x = x; d.y = y; d.z = z;
       }
     }
@@ -382,6 +388,7 @@ export function createRaid(g) {
       while (raid.queue.length && raid.queue[0].at <= t && (!drones.size || drones.size + raid.queue[0].crew.length <= DRONES.airMax)) launch(raid.queue.shift(), t);
       if (t >= raid.until) finish(t, 'time');
     }
+    fog = g.smoke ? g.smoke(t) : [];
     for (const d of [...drones.values()]) {
       fly(d, t, dt);
       if (d.mode === 'leave' && drones.has(d.id) && t - d.leaveAt > 25000) drones.delete(d.id);
