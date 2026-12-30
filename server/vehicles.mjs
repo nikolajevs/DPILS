@@ -813,7 +813,10 @@ function kerbStrike(c, s, env, was, at, hs, sag) {
   let knock = 0, du = 0, dl = 0, turn = 0;
   for (let k = 0; k < 4; k++) {
     const y0 = roadUnder(c, k), h = hs[k] - (hs.off ? hs.off[k] : 0) - y0;
-    if (Math.abs(h) < KERB.min || h < -s.step || !c.loads[k]) continue;
+    if (Math.abs(h) < KERB.min || h < -s.step) continue;
+    // The shallow gutter between asphalt and slab can unload the tyre for a substep. It can still hit
+    // the face while the suspension reaches the ground, unlike a wheel hanging over a gap.
+    if (!c.loads[k] && (h < 0 || wheelStroke(c, s, k, c.wy[k]) <= -s.droop)) continue;
     const normal = kerbNormal(env, was[k], at[k], y0 + (sag ? sag[k] : 0), h);
     if (!normal) continue;
     const [nx, nz] = normal, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
@@ -821,6 +824,13 @@ function kerbStrike(c, s, env, was, at, hs, sag) {
     const arm = s.wb * (k < 2 ? s.cg : s.cg - 1), left = (k % 2 ? -0.5 : 0.5) * s.track;
     const lever = arm * nl - left * nu, vn = -(c.v * nu + c.vl * nl + c.r * lever);
     if (vn <= 0) continue;
+    // A fast slide can trip over the leading side. Use the actual edge even when a long substep
+    // makes the average slope along the wheel's path as shallow as a ramp.
+    if (h > TUMBLE.kerb && c.vl * left > 0 && -c.vl * nl > tripV(s) && vn > tripV(s)) {
+      const speed = Math.abs(c.vl);
+      trip(c, s, Math.sign(c.vl), speed);
+      return speed * 0.4;
+    }
     const lip = clamp((Math.abs(h) - 0.04) / (0.32 * s.wheelR), 0, 1);
     const feel = lip * Math.sqrt(clamp(vn / 11, 0, 1));
     if (h < 0) {
@@ -1326,13 +1336,8 @@ export function driveStep(c, inp, dt, env) {
       if (knock > (c.hit?.[4] || 0)) c.hit = [c.v >= 0 ? S.x1 : S.x0, 0, c.v >= 0 ? -1 : 1, 0, knock];   // a bumper into the house
       c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
-    // tripped: sliding sideways onto a kerb that rises under the leading wheels, the car goes over them
-    const lead = c.vl > 0 ? [0, 2] : [1, 3], side = Math.abs(c.vl);
-    if (!c.air && side > tripV(S) && lead.some(k => { const r = hs[k] - c.wy[k]; return r > TUMBLE.kerb && r > RAMP_MAX * Math.hypot(at[k][0] - was[k][0], at[k][1] - was[k][1]); })) {
-      trip(c, S, Math.sign(c.vl), side);
-      knock = Math.max(knock, side * 0.4); return knock;
-    }
     if (rise) knock = Math.max(knock, kerbStrike(c, S, env, was, at, hs, sag));
+    if (c.tumble) return knock;
     const land = suspensionStep(c, S, hs, h, rise);
     /* the climb: what the road lifted and threw up the car takes from its way (and gives back on the way down), so a rampart
        taken at a run slows it by as much as it flies; its wheels and its belly plough the ground where the springs bottom */

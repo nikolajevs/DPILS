@@ -664,6 +664,23 @@ console.log('the suspension:');
   const one = drift(8, 0, 120, 0.13, true), both = drift(8, 0, 120), low = drift(8, 0, 120, 0.025);
   ok(one.across > both.across + 1 && one.roll < both.roll, 'one tyre catches less of a slide than both on that side');
   ok(!low.thud && low.across > 7.5, 'a lowered kerb leaves the slide alone');
+  ok(drift(21, 0.53, 30).over, 'a fast broadside slide still trips over a kerb crossed in one long substep');
+
+  const skim = Object.assign(car('car_e60'), { v: 18, yaw: 1.4, gear: 2 });
+  const edgeZ = Math.min(...wheelSpots(skim).map(p => p[1])) - 0.01;
+  const [vx, vz] = carVel(skim);
+  driveStep(skim, {}, 1 / 120, { ground: (x, z) => z < edgeZ ? 0.13 : 0 });
+  const [afterX, afterZ] = carVel(skim);
+  ok(skim.kerb > 0.3 && afterZ - vz > 0.5 && Math.abs(afterX - vx) < 0.2,
+    'with DSC on a tyre grazing the edge at ten degrees feels the kerb across the street');
+
+  // Saules iela: a narrow strip at ground level between the raised asphalt and the pavement.
+  const gutter = Object.assign(car('car_e60'), { v: 13, vl: 11, y: 0.021, gear: 2 });
+  const road = { ground: x => -x > s.track / 2 + 0.12 ? 0.13 : -x > s.track / 2 + 0.01 ? 0 : 0.021 };
+  driveStep(gutter, { dsc: false }, 1 / 120, road);
+  const light = gutter.loads[0] + gutter.loads[2] === 0;
+  driveStep(gutter, { dsc: false }, 1 / 120, road);
+  ok(light && gutter.kerb > 0.5 && gutter.vl < 7, 'a gutter briefly unloads both tyres without hiding the kerb');
 
   // The wheel leaves the top first. Sound and camera follow the tyre taking load on the lower surface.
   const fall = Object.assign(car('car_e60'), { v: 12, gear: 2 }), thuds = [];
