@@ -38,6 +38,7 @@ import { lmFuel } from './fuel.js';
 import { lmServices } from './service.js';
 import { SPW, lmSpeedway } from './speedway.js';
 import { lmStation } from './station.js';
+import { lmStationBridge } from './station-bridge.js';
 import { lmStationYard } from './station-yard.js';
 import { lmAutoosta } from './autoosta.js';
 import { lmTVTower } from './tv-tower.js';
@@ -170,7 +171,7 @@ async function buildLandmarks() {
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   const solo = builders(K), was = mark(solo); let n = 0; const did = () => { for (const b of [K.plain, K.stone]) b.stuff = b.base = 0; loading.did(`№ ${++n}`); };   // how long each takes, by its place in the lists below
   loading.did('краски');
-  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
+  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmStationBridge, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
   for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null; did();
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel, lmBorder]) { await rest(); await f(K); did(); }

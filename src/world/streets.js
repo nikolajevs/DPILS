@@ -8,6 +8,7 @@ import { fortBridgeLine, fortSkipLine, fortYardLine } from '../fortress/index.js
 import { gfSkipLine } from '../landmarks/griva-fortress.js';
 import { worksLinesDone, worksSkipLine } from '../landmarks/industry.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
+import { yardBridgeOnLine } from '../landmarks/station-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
@@ -1018,7 +1019,7 @@ async function buildLines() {
   const halfOf = l => { const t = l.cls <= 3 && !l.ring ? tagsOf(l.pts) : null; return l.ring ? l.ring.hw : l.hw || (t && t.hw && !t.oneway ? t.hw : LINE[l.cls][0] / 2); };   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
   const decks = new Map();
   for (let li = 0; li < sorted.length; li++) { const l = sorted[li], { cls, pts } = l;
-    if (!l.bridge || cls > 9 || !LINE[cls] || vbOnLine(pts) || gubOnLine(pts) || airOnLine(pts) || fortYardLine(cls, pts) || spwTrackLine(cls, pts) || fortBridgeLine(pts) || pondBridgeLine(pts) || smOnLine(pts) || jnOf(pts)) continue;
+    if (!l.bridge || cls > 9 || !LINE[cls] || vbOnLine(pts) || gubOnLine(pts) || airOnLine(pts) || yardBridgeOnLine(pts) || fortYardLine(cls, pts) || spwTrackLine(cls, pts) || fortBridgeLine(pts) || pondBridgeLine(pts) || smOnLine(pts) || jnOf(pts)) continue;
     if (cls === 8 ? rbOnLine(pts) || l.karklu || l.twin || onVidzemes(pts) || onDaugavas(pts) : TERR.on && ovTouches(bbox(pts))) continue;
     decks.set(li, smallDeck(l, pts, halfOf(l), tagsOf(pts))); }
   joinDecks();
@@ -1075,7 +1076,7 @@ async function buildLines() {
       for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, l.name);
       continue;
     }
-    if (l.bridge && airOnLine(pts)) {   // the air bridge to JaunДЃ ForЕЎtadte: lmAirBridge draws it and sets its heights
+    if (l.bridge && (airOnLine(pts) || yardBridgeOnLine(pts))) {   // the footbridge by the station (lmStationBridge); the air bridge to JaunДЃ ForЕЎtadte: lmAirBridge draws it and sets its heights
       for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, l.name);
       continue;
     }

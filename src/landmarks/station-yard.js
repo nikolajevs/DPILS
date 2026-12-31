@@ -1,18 +1,16 @@
 import * as THREE from 'three';
 import { bench } from './bench.js';
-import { lmBar } from './helpers.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
-import { COL, ROAD } from '../world/data.js';
+import { COL } from '../world/data.js';
 import { hook, scene } from '../render/renderer.js';
 import { GB, box, lathe } from '../core/geometry.js';
-import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
+import { area2, hb, offsetRing, reversed } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
 import { RAIL_TOP, railTop } from '../world/tracks.js';
 
-/* ---- the railway station round its tracks (trains.js, from OpenStreetMap; the main platform is lmStation's) ----
+/* ---- the railway station round its tracks (trains.js, from OpenStreetMap; the main platform is lmStation's, the footbridge
+   over the tracks lmStationBridge's) ----
    - the island platforms: low (0.35 m, as the main one), asphalt with a white edge, lamp posts every 30 m and benches;
-   - the footbridge over the tracks south-west of the station: a steel deck 6.8 m over the ground on piers that keep off
-     the tracks, parapets, and its steps as mapped, from their foot up to the deck;
    - the pedestrian crossings over the tracks: rubber panels between and beside the rails; the level crossings
      (their slabs: src/world/tracks.js): a striped half barrier standing up at each side and a pair of red lamps;
    - the signals, as mapped (which way they face, on which side): the exit signals on 5 m masts with three lamps, red lit;
@@ -35,20 +33,6 @@ function lmStationYard(K) {
       box(K.globe, x + ux * 0.75, z + uz * 0.75, ux, uz, 0.16, 0.08, 4.05, 4.15, WHITE, false); addLight(x + ux * 0.75, 4.0, z + uz * 0.75, 1);
       bench(x + ux * 8, z + uz * 8, Math.atan2(uz, ux), { length: 1.8, wood: '#8b6446', floor: 0.35 });
       COL.add(x, z, x + 0.01, z, 0.12, 0); }
-  }
-  // the footbridge: its deck and piers; then the steps from their foot up to it
-  const H = 6.8, onTrack = (x, z) => { let on = false; ROAD.near(x, z, 6, (id, d) => { if (d < 2.6 && ROAD.s[id * 6 + 4] >= 1.8 && ROAD.s[id * 6 + 4] <= 2.0) on = true; }); return on; };
-  for (const d of S.bridges) for (let i = 0; i + 3 < d.length; i += 2) {
-    const ax = d[i], az = d[i + 1], bx2 = d[i + 2], bz2 = d[i + 3], L = Math.hypot(bx2 - ax, bz2 - az); if (L < 1) continue; const ux = (bx2 - ax) / L, uz = (bz2 - az) / L, cx = (ax + bx2) / 2, cz = (az + bz2) / 2;
-    box(G, cx, cz, ux, uz, L / 2, 1.3, H - 0.55, H, STEEL); box(G, cx, cz, ux, uz, L / 2, 1.2, H, H + 0.05, hb('#6e6f70'));
-    for (const s of [-1, 1]) { box(G, cx - uz * s * 1.25, cz + ux * s * 1.25, ux, uz, L / 2, 0.04, H, H + 1.15, STEEL); box(G, cx - uz * s * 1.25, cz + ux * s * 1.25, ux, uz, L / 2, 0.07, H + 1.1, H + 1.2, DARK); }
-    for (let s = 0; s <= L; s += Math.max(6, L / Math.ceil(L / 14))) { const x = ax + ux * s, z = az + uz * s; if (onTrack(x, z)) continue; for (const k of [-1, 1]) lathe(G, x - uz * k * 0.9, z + ux * k * 0.9, 0, [[0.16, 0], [0.16, H - 0.55]], 8, 0, STEEL); }
-  }
-  for (const st of S.steps) {
-    const fx = st[0], fz = st[1], tx = st[st.length - 2], tz = st[st.length - 1], L = Math.hypot(tx - fx, tz - fz); if (L < 1) continue; const ux = (tx - fx) / L, uz = (tz - fz) / L, n = Math.max(4, Math.round(H / 0.17));
-    for (let k = 0; k < n; k++) { const s0 = L * k / n, s1 = L * (k + 1) / n, x = fx + ux * (s0 + s1) / 2, z = fz + uz * (s0 + s1) / 2; box(G, x, z, ux, uz, (s1 - s0) / 2, 1.1, H * k / n - 0.15, H * (k + 1) / n, sh(hb('#8f8a84'), 0.96 + (k % 2) * 0.05), true); }
-    for (const s of [-1, 1]) lmBar(G, [fx - uz * s * 1.15, 1.0, fz + ux * s * 1.15], [tx - uz * s * 1.15, H + 1.0, tz + ux * s * 1.15], 0.05, DARK);
-    COL.add(fx, fz, tx, tz, 1.1, 0);
   }
   // crossings over the tracks: between and beside the rails, at the height of their heads
   for (const [x, z, dx, dz] of S.crossings) { const y = railTop(x, z, 8) || RAIL_TOP; if (y > 0.1) box(G, x, z, -dz, dx, 1.35, 1.5, y - 0.05, y + 0.02, RUBBER); }   // lower ones lie in the asphalt of a level crossing
