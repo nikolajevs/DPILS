@@ -104,14 +104,17 @@ function dust() {   // a patch of sand, 1 long (x, along the kerb) and half as w
 /* ---------- where a vertex goes ----------
    at: the thing on its ground, p: the vertex from there, nn: its normal, all from the eye, in metres; far: how far the thing is.
    In a lawn (the map of src/world/grass.js) a leaf lies on the blades, and what belongs on stone is not there.
-   What is under a pixel and a half shrinks to nothing: it would only flicker. */
-const LIT_U = { uLit: { value: new THREE.Vector4() }, uLitPx: { value: 0.0013 } };
+   What is under a pixel and a half shrinks to nothing: it would only flicker. So does what is beyond the ground laid out so far
+   (uLitFar, by the part), and from a fast car what is smaller than the way it goes across the view while a shutter would be
+   open (uLitRun): a row of leaves along a kerb is a smear to the eye, and here it would be other leaves in every frame.
+     uLit  the eye from the origin of the set; uLitPx  how much a pixel takes, a metre from the eye */
+const LIT_U = { uLit: { value: new THREE.Vector3() }, uLitPx: { value: 0.0013 }, uLitFar: { value: new Array(8).fill(0) }, uLitRun: { value: new THREE.Vector2() } };
 const PLACE = `
 attribute vec4 iA; attribute vec4 iB; attribute vec4 aAlt; attribute vec2 aT;
-uniform vec4 uLit; uniform float uLitPx; uniform float uTime; uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM;
+uniform vec3 uLit; uniform float uLitPx; uniform float uLitFar[8]; uniform vec2 uLitRun; uniform float uTime; uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM;
 float lh(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 void litter(out vec3 at, out vec3 p, out vec3 nn, out float far, out float lawn, out float seed, out float sort) {
-  at = iA.xyz - uLit.xyz; p = position; nn = normal; lawn = 0.0; float up = floor(iB.y); seed = iB.y - up; sort = iB.w;
+  at = iA.xyz - uLit; p = position; nn = normal; lawn = 0.0; float up = floor(iB.y); seed = iB.y - up; sort = iB.w;
   float size = iA.w, yaw = iB.x, curl = iB.z, part = floor(aT.y + 0.5), tilt = 0.0; vec2 way = vec2(1.0, 0.0); bool air = sort > ${(FALLING - 0.5).toFixed(1)};
   if (air) {   // out of the crown over there one leaf after another, each from its own place, swinging from side to side; it lies a while and is gone
     sort -= ${FALLING.toFixed(1)}; float v = 0.7 + 0.5 * seed, T = size / v + 6.0 + 20.0 * lh(seed * 7.3), c = uTime / T + iB.x, n = floor(c), t = (c - n) * T, a = lh(n * 0.37 + seed * 91.0), b = 6.2832 * lh(n * 0.71 + seed * 37.0);
@@ -129,7 +132,8 @@ void litter(out vec3 at, out vec3 p, out vec3 nn, out float far, out float lawn,
     } else lawn = 0.0;
   }
   if (sort > ${(LAWN_ONLY - 0.5).toFixed(1)} && lawn == 0.0) size = 0.0;
-  far = length(at); { float r = min(uLit.w, size * (part == 2.0 ? 0.045 : part > 3.5 && part < 5.5 ? 0.5 : 1.0) / (1.5 * uLitPx)); size *= 1.0 - smoothstep(0.65 * r, r, far); }
+  far = length(at); { float wide = size * (part == 2.0 ? 0.045 : part > 3.5 && part < 5.5 ? 0.5 : 1.0), r = max(min(uLitFar[int(part)], wide / (1.5 * uLitPx)), 1e-3); size *= 1.0 - smoothstep(0.65 * r, r, far);
+    if (part < 3.5 || part == 6.0) size *= wide / (wide + length(cross(vec3(uLitRun.x, 0.0, uLitRun.y), at)) / max(far, 0.1) + 1e-6); }
   if (size < 1e-4) { p = vec3(0.0); at = vec3(0.0, -50.0, 0.0); return; }
   if (part < 1.5) {
     vec2 q = sort < 0.5 ? position.xz : sort < 1.5 ? aAlt.xy : aAlt.zw; float side = abs(q.x) < 0.02 ? 0.0 : sign(q.x);

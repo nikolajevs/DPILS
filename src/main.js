@@ -55,7 +55,7 @@ import './ui/places.mjs';
 import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees, treeShapes } from './world/trees.js';
 import { GRASS, askGrass, buildGrass, firstMap } from './world/grass.js';
-import { LITTER, buildLitter } from './world/litter.js';
+import { LITTER, buildLitter, litterFloors } from './world/litter.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
 import { GUB_STAT } from './landmarks/gubisce.js';
@@ -206,7 +206,7 @@ const step = (key, text, share = 1, reported = false) => {
     buildBenches();
     did('берег'); buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth(); did('глубина');   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
-    shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
+    litterFloors(); shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
     did('комнаты'); await rest(); await buildLamps(); buildWires(); did('фонари и провода'); relight(); shaders(); did('свет фонарей');
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands

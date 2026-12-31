@@ -2002,7 +2002,7 @@ const DEPTH_AT = 8;   // the small bridges lay their copy in the depth buffer be
 let laid = [], roadTris = 0;   // the geometries laid, till the streets stand; the indices of the carriageways when their surface was read
 function laySheet(k, geo) {   // geo(the material): its geometry, null: nothing drawn
   const [mat, order, casts, culled] = SHEETS[k], M = mat(), g = laid[k] = geo(M); if (!g) return;
-  const m = new THREE.Mesh(g, M); m.renderOrder = order; m.frustumCulled = !!culled; m.castShadow = !!casts; m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, M); m.renderOrder = order; m.frustumCulled = !!culled; m.castShadow = !!casts; m.receiveShadow = true; m.userData.sheet = true; scene.add(m);
 }
 const sheetsReady = {
   out: () => ({ geos: laid.map(g => g && geoOut(g)), roadTris, LAMPS }),
