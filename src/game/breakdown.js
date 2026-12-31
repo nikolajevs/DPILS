@@ -181,8 +181,8 @@ function bayFx(c, now) {
 
 /* the services on the maps (STATE.mapOverlay of mp.js): on the full map always, on the minimap at the wheel; the nearest
    one of a broken car stays at the edge */
-export function serviceMap(ctx, cx, cz, ppm, w, h, c) {
-  const full = w > 400; if (!full && !c) return;
+export function serviceMap(ctx, cx, cz, ppm, w, h, c, full) {
+  if (!full && !c) return;
   const bad = c && fault(c)[1] > 1, near = bad ? nearestService(c.x, c.z) : null, blink = bad && performance.now() % 900 < 450;
   for (const s of serviceStops()) {
     let x = w / 2 + (s.x - cx) * ppm, y = h / 2 + (s.z - cz) * ppm; const own = near && s.x === near.x && s.z === near.z;

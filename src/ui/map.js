@@ -269,76 +269,137 @@ function drawLabels(ctx, V) {
 const big = $('bigmap'), bigC = $('mapCanvas'), bctx = bigC.getContext('2d'), info = $('mapInfo');
 const V = { cx: 0, cz: 0, ppm: 0.05, fit: 0.05, w: 0, h: 0, dpr: 1, opened: false };
 const MAXPPM = 6;
+const layers = { auto: $('mapAuto'), names: $('mapNames'), grid: $('mapGrid'), transit: $('mapTransit') };
+const key = $('mapKey'), go = $('mapGo'), clear = $('mapClear');
+let target = null;
+const directory = initDirectory(it => { mark(it); showTarget(); }, () => target, dismiss);
+const worldAt = (x, y) => ({ x: V.cx + (x - V.w / 2) / V.ppm, z: V.cz + (y - V.h / 2) / V.ppm });
+const square = p => sector(p.x, p.z, HX, HY);
 function sizeMap() {
-  // the room the window leaves: its padding, the panel's padding and gaps, the header and the legend (they may wrap)
-  const sheet = bigC.parentElement, cs = getComputedStyle(big), ss = getComputedStyle(sheet), num = v => parseFloat(v) || 0;
-  const padW = num(cs.paddingLeft) + num(cs.paddingRight) + num(ss.paddingLeft) + num(ss.paddingRight), gap = num(ss.rowGap);
-  const others = [...sheet.children].filter(e => e !== bigC).reduce((s, e) => s + e.offsetHeight + gap, 0);
-  const padH = num(cs.paddingTop) + num(cs.paddingBottom) + num(ss.paddingTop) + num(ss.paddingBottom) + others;
-  const w = Math.max(200, Math.min(window.innerWidth - padW, 1600)), h = Math.max(160, window.innerHeight - padH), dpr = Math.min(2, window.devicePixelRatio || 1);
-  V.w = Math.round(w); V.h = Math.round(h); V.dpr = dpr; bigC.width = Math.round(V.w * dpr); bigC.height = Math.round(V.h * dpr); bigC.style.width = V.w + 'px'; bigC.style.height = V.h + 'px';
-  V.fit = Math.min(V.w / (2 * HX), V.h / (2 * HY)); LBL = null;
+  const overview = !V.opened || V.ppm <= V.fit;
+  V.w = bigC.clientWidth; V.h = bigC.clientHeight; V.dpr = Math.min(2, window.devicePixelRatio || 1);
+  bigC.width = Math.round(V.w * V.dpr); bigC.height = Math.round(V.h * V.dpr);
+  const gap = Math.min(28, Math.min(V.w, V.h) * 0.08);
+  V.fit = Math.min((V.w - 2 * gap) / (2 * HX), (V.h - 2 * gap) / (2 * HY)); LBL = null;
+  if (overview) showAll(); else clampView();
 }
 function clampView() {
-  V.ppm = Math.max(V.fit * 0.9, Math.min(MAXPPM, V.ppm));
-  V.cx = Math.max(-HX, Math.min(HX, V.cx)); V.cz = Math.max(-HY, Math.min(HY, V.cz));
+  V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm));
+  // Do not lose the city by dragging its edge into the middle of an overview.
+  const limit = (half, size) => Math.min(half, Math.max(0, half - size / (2 * V.ppm) + 32 / V.ppm));
+  const dx = limit(HX, V.w), dz = limit(HY, V.h);
+  V.cx = Math.max(-dx, Math.min(dx, V.cx)); V.cz = Math.max(-dz, Math.min(dz, V.cz));
 }
-function zoomAt(f, x, y) {   // by f about the canvas point (x, y)
-  const wx = V.cx + (x - V.w / 2) / V.ppm, wz = V.cz + (y - V.h / 2) / V.ppm;
-  V.ppm *= f; clampView(); V.cx = wx - (x - V.w / 2) / V.ppm; V.cz = wz - (y - V.h / 2) / V.ppm; clampView();
+function zoomAt(f, x, y) {
+  const p = worldAt(x, y);
+  V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm * f));
+  V.cx = p.x - (x - V.w / 2) / V.ppm; V.cz = p.z - (y - V.h / 2) / V.ppm; clampView();
 }
-// the map by the sticks of a gamepad (src/game/gamepad.js): moved by (dx, dy) of its pixels, zoomed f times about its middle
-function driveMap(dx, dy, f) { V.cx += dx / V.ppm; V.cz += dy / V.ppm; if (f !== 1) zoomAt(f, V.w / 2, V.h / 2); clampView(); }
-const showAll = () => { V.ppm = V.fit; V.cx = 0; V.cz = 0; };
-const showMe = () => { V.ppm = Math.max(V.ppm, 0.6); V.cx = P.x; V.cz = P.z; clampView(); };
+function driveMap(dx, dy, f) {
+  V.cx += dx / V.ppm; V.cz += dy / V.ppm;
+  if (f !== 1) zoomAt(f, V.w / 2, V.h / 2);
+  clampView(); describe(V.w / 2, V.h / 2);
+}
+function showAll() { V.ppm = V.fit; V.cx = V.cz = 0; }
+function centerOn(p) { V.ppm = Math.max(V.ppm, 0.7); V.cx = p.x; V.cz = p.z; clampView(); hint(); }
+function showMe() { centerOn(P); }
+function showTarget() { if (target) { centerOn(target); bigC.focus(); } }
+function showKey(open) {
+  key.hidden = !open; $('mapLayers').setAttribute('aria-expanded', String(open));
+}
+function dismiss() { showKey(false); directory.drawer(false); }
 function openMap() {
   big.hidden = false; STATE.mapOpen = true; if (document.pointerLockElement) document.exitPointerLock();
-  sizeMap(); sizeMap();   // twice: the header wraps by the width the canvas gives the panel
-  if (!V.opened) { V.opened = true; showAll(); } clampView();
-  hint();
+  sizeMap(); V.opened = true;
+  directory.update(); hint(); bigC.focus();
 }
-function closeMap() { big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); WANT = WANT.filter(q => q.T !== BT); if (job && job.T === BT) job = null; LBL = null; canvas.focus(); }
-function hint() { info.textContent = 'Колёсико — масштаб, перетаскивание — сдвиг'; }
-// a frame of the full map (called by the frame loop while it is open)
+function closeMap() {
+  dismiss(); ptrs.clear(); drag = null; bigC.style.cursor = '';
+  big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); WANT = WANT.filter(q => q.T !== BT);
+  if (job && job.T === BT) job = null;
+  LBL = null; canvas.focus();
+}
+function mark(p) {
+  target = p; STATE.mapTimer = 0; LBL = null;
+  go.disabled = clear.hidden = !p;
+  $('mapPlace').textContent = p ? p.name || 'Личная метка' : 'Личная метка';
+  if (!p) $('mapDistance').textContent = 'Выберите место или точку на карте';
+  directory.selectRow(p);
+  targetInfo(); hint();
+}
+function targetInfo() {
+  if (!target) return;
+  const dx = target.x - P.x, dz = target.z - P.z, d = Math.hypot(dx, dz);
+  const course = d < 3 ? 'Вы на месте' : distance(d) + ' · ' + bearing(dx, dz);
+  write($('mapDistance'), square(target) + ' · ' + course + (beyond(target.x, target.z) > 0 ? ' · Карантин' : ''));
+}
+function hint() {
+  const cell = square(P);
+  info.textContent = (cell ? 'Вы в ' + cell + '  ·  ' : '') + (target ? 'Нажмите на карту, чтобы перенести метку' : 'Нажмите на карту, чтобы поставить метку');
+}
+// The map and the mini-map share all combat information. The filters only affect the big map.
 function mapFrame() {
   if (big.hidden) return;
-  const ctx = bctx, w = V.w, h = V.h;
-  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr); mapTick(30);   // whoever opens the map waits for it: it fills in about half a second, at some 30 frames a second
+  const ctx = bctx, { w, h, ppm, cx, cz } = V;
+  drawTiles(ctx, BT, w, h, cx, cz, ppm, V.dpr); mapTick(30);
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-  if (!LBL || LBL.ppm !== V.ppm || LBL.night !== STATE.night || LBL.w !== w || (!drag && (Math.abs(LBL.cx - V.cx) * V.ppm > w * 0.3 || Math.abs(LBL.cz - V.cz) * V.ppm > h * 0.3))) {
-    if (!(drag && LBL && LBL.ppm === V.ppm)) LBL = placeLabels(ctx, V);
+  drawGrid(ctx, V, layers.grid.checked, STATE.night);
+  if (layers.names.checked) {
+    if (!LBL || LBL.ppm !== ppm || LBL.night !== STATE.night || (!drag && (Math.abs(LBL.cx - cx) * ppm > w * 0.3 || Math.abs(LBL.cz - cz) * ppm > h * 0.3))) LBL = placeLabels(ctx, V);
+    drawLabels(ctx, V);
   }
-  drawLabels(ctx, V);
-  drawVehicles(ctx, V.cx, V.cz, V.ppm, w, h, V.ppm > 0.5 ? 4 : 2.5);
-  if (STATE.mapOverlay) STATE.mapOverlay(ctx, V.cx, V.cz, V.ppm, w, h);
-  const px = w / 2 + (P.x - V.cx) * V.ppm, py = h / 2 + (P.z - V.cz) * V.ppm;
-  ctx.beginPath(); ctx.arc(px, py, 13, 0, 6.3); ctx.fillStyle = 'rgba(179, 39, 45, 0.16)'; ctx.fill();
-  arrow(ctx, px, py, 1.25);
-  scaleBar(ctx, w, h);
+  waypoint(ctx, target, P, V, false, true);
+  if (layers.transit.checked) {
+    ctx.save(); ctx.beginPath(); ctx.rect(w / 2 - (cx + HX) * ppm, h / 2 - (cz + HY) * ppm, 2 * HX * ppm, 2 * HY * ppm); ctx.clip();
+    drawVehicles(ctx, cx, cz, ppm, w, h, ppm > 0.5 ? 4 : 2.5);
+    ctx.restore();
+  }
+  if (STATE.mapOverlay) STATE.mapOverlay(ctx, cx, cz, ppm, w, h, layers.auto.checked);
+  waypoint(ctx, target, P, V, false, false);
+  playerArrow(ctx, w / 2 + (P.x - cx) * ppm, h / 2 + (P.z - cz) * ppm, P.yaw, 1.4);
+  scaleBar(ctx, V);
+  targetInfo();
 }
-function scaleBar(ctx, w, h) {
-  const K = pal(), steps = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]; let m = steps[0]; for (const s of steps) if (s * V.ppm <= 140) m = s;
-  const len = m * V.ppm, x = 14, y = h - 16, text = m >= 1000 ? m / 1000 + ' км' : m + ' м';
-  ctx.lineWidth = 5; ctx.strokeStyle = K.halo; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5); ctx.stroke();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = K.text; ctx.stroke();
-  ctx.font = '500 11px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = K.halo; ctx.strokeText(text, x + len + 6, y + 2); ctx.fillStyle = K.text; ctx.fillText(text, x + len + 6, y + 2);
-  ctx.textBaseline = 'middle';
+// The clickable footprint includes the lettering, even if the dot is on the other side.
+function pointAt(x, y) {
+  const point = worldAt(x, y);
+  if (!square(point)) return null;
+  if (layers.auto.checked) {
+    const stop = carStops().find(s => Math.hypot(s.x - point.x, s.z - point.z) * V.ppm < 10);
+    if (stop) return stop;
+  }
+  if (layers.names.checked && LBL) {
+    for (const it of LBL.items) {
+      if (!it.dot) continue;
+      const dx = (point.x - it.x) * V.ppm * (it.left ? -1 : 1), dy = (point.z - it.z) * V.ppm;
+      if (Math.abs(dy) <= 9 && dx >= -7 && dx <= (it.tw || 0) + 8) return { x: it.x, z: it.z, name: it.text || it.name };
+    }
+  }
+  let best = Math.max(8, Math.min(24, 6 / V.ppm));
+  ROAD.near(point.x, point.z, best + 10, (id, d) => {
+    const n = ROAD.s[id * 6 + 5];
+    if (n >= 0 && d < best) { best = d; point.name = NAMES[n]; }
+  });
+  if (!point.name && inWater(point.x, point.z)) point.name = 'Вода';
+  return point;
 }
-// what is under the pointer: a place, a street, the river; and where
 function describe(x, y) {
-  const wx = V.cx + (x - V.w / 2) / V.ppm, wz = V.cz + (y - V.h / 2) / V.ppm, r = 14 / V.ppm;
-  let name = '', best = r * r;
-  for (const p of PLACES) { const d = (p[2] - wx) ** 2 + (p[3] - wz) ** 2; if (d < best) { best = d; name = p[0]; } }
-  if (!name) for (const p of C.p) { const d = (p[1] - wx) ** 2 + (p[2] - wz) ** 2; if (d < best) { best = d; name = NAMES[p[0]]; } }
-  if (!name) { let bd = Math.max(8, 6 / V.ppm), n = -1; ROAD.near(wx, wz, bd + 10, (id, d) => { const k = ROAD.s[id * 6 + 5]; if (k >= 0 && d < bd) { bd = d; n = k; } }); if (n >= 0) name = NAMES[n]; }
-  if (!name && inWater(wx, wz)) name = 'вода';
-  const lat = C.lat0 - wz / C.ky, lon = C.lon0 + wx / C.kx;
-  info.textContent = (name ? name + ' · ' : '') + lat.toFixed(4) + '° с. ш., ' + lon.toFixed(4) + '° в. д.';
+  const p = pointAt(x, y);
+  if (!p) { hint(); return; }
+  const lat = (C.lat0 - p.z / C.ky).toFixed(4), lon = (C.lon0 + p.x / C.kx).toFixed(4);
+  info.textContent = square(p) + ' · ' + (p.name ? p.name + ' · ' : '') + lat + '° с. ш., ' + lon + '° в. д.';
+}
+function markCenter() {
+  const p = pointAt(V.w / 2, V.h / 2);
+  if (p) mark(target && Math.hypot(p.x - target.x, p.z - target.z) * V.ppm < 10 ? null : p);
 }
 let drag = null; const ptrs = new Map();
 bigC.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const popup = !key.hidden || directory.panel.classList.contains('open');
+  dismiss(); bigC.focus();
   bigC.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-  if (ptrs.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: V.cx, cz: V.cz, moved: false };
+  if (ptrs.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: V.cx, cz: V.cz, moved: false, popup };
   else { drag = drag || { moved: true }; drag.moved = true; const [a, b] = [...ptrs.values()]; drag.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
 });
 bigC.addEventListener('pointermove', e => {
@@ -356,25 +417,64 @@ bigC.addEventListener('pointermove', e => {
 });
 const endPtr = e => {
   if (!ptrs.delete(e.pointerId)) return;
-  if (ptrs.size) { if (drag) { drag.pinch = null; const [a] = [...ptrs.values()]; Object.assign(drag, { x: a.x, y: a.y, cx: V.cx, cz: V.cz }); } return; }
+  if (ptrs.size) {
+    const [a, b] = [...ptrs.values()];
+    drag.pinch = b ? { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 } : null;
+    Object.assign(drag, { x: a.x, y: a.y, cx: V.cx, cz: V.cz, moved: true }); return;
+  }
+  if (e.type === 'pointerup' && drag && !drag.moved && !drag.popup && Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) <= 5) {
+    const p = pointAt(e.offsetX, e.offsetY);
+    if (p) mark(p);
+  }
   drag = null; bigC.style.cursor = '';
 };
 bigC.addEventListener('pointerup', endPtr); bigC.addEventListener('pointercancel', endPtr);
+bigC.addEventListener('lostpointercapture', endPtr);
 bigC.addEventListener('pointerleave', () => { if (!ptrs.size) hint(); });
 bigC.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode ? 33 : 1))) * 0.0018), e.offsetX, e.offsetY); }, { passive: false });
 $('mapZoomIn').onclick = () => zoomAt(1.6, V.w / 2, V.h / 2);
 $('mapZoomOut').onclick = () => zoomAt(1 / 1.6, V.w / 2, V.h / 2);
-$('mapMe').onclick = showMe; $('mapAll').onclick = showAll;
-window.addEventListener('keydown', e => {
-  if (big.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
+$('mapMe').onclick = () => { dismiss(); showMe(); };
+$('mapAll').onclick = () => { dismiss(); showAll(); hint(); };
+$('mapLayers').onclick = () => { directory.drawer(false); showKey(key.hidden); };
+layers.auto.onchange = () => { LBL = null; };
+go.onclick = () => { dismiss(); showTarget(); };
+clear.onclick = () => { mark(null); bigC.focus(); };
+big.addEventListener('keydown', e => {
+  e.stopPropagation();   // the keys of the map do not also fire the actions of the fight
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (!key.hidden || directory.panel.classList.contains('open')) { dismiss(); bigC.focus(); }
+    else if (e.target === directory.input) { directory.input.value = ''; directory.update(); bigC.focus(); }
+    else closeMap();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const controls = [...big.querySelectorAll('button:enabled,input,canvas')].filter(el => el.offsetWidth);
+    const last = controls[controls.length - 1];
+    if (e.shiftKey && e.target === controls[0]) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && e.target === last) { e.preventDefault(); controls[0].focus(); }
+    return;
+  }
+  if (e.target === directory.input) return;
+  if (e.code === 'KeyM') { if (!e.repeat) closeMap(); return; }
+  if (e.code === 'Slash') {
+    e.preventDefault(); showKey(false);
+    if ($('mapBrowse').offsetWidth) directory.drawer(true);
+    directory.input.focus(); directory.input.select(); return;
+  }
+  if (e.key === 'Delete') { mark(null); return; }
+  if (e.key === 'Enter' && e.target === bigC) { if (!e.repeat) markCenter(); return; }
   const step = 0.25 / V.ppm;
   if (e.key === '+' || e.key === '=') zoomAt(1.4, V.w / 2, V.h / 2); else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.4, V.w / 2, V.h / 2);
   else if (e.code === 'Digit0' || e.code === 'Numpad0') showAll(); else if (e.code === 'KeyC') showMe();
   else if (e.code === 'ArrowLeft') V.cx -= step * V.w; else if (e.code === 'ArrowRight') V.cx += step * V.w; else if (e.code === 'ArrowUp') V.cz -= step * V.h; else if (e.code === 'ArrowDown') V.cz += step * V.h;
   else return;
-  clampView();
+  e.preventDefault(); clampView(); describe(V.w / 2, V.h / 2);
 });
-window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
+window.addEventListener('resize', () => { if (!big.hidden) { if (!$('mapBrowse').offsetWidth) directory.drawer(false); sizeMap(); } });
+new ResizeObserver(() => { if (!big.hidden && (V.w !== bigC.clientWidth || V.h !== bigC.clientHeight)) sizeMap(); }).observe(bigC);
 
 // The lobby needs one small, unlabelled tile per choice. Keep the centre under the pin at every screen size.
 function drawSpawnMap(tile, index) {
@@ -387,4 +487,4 @@ function drawSpawnMap(tile, index) {
   while (!job.next().done) { /* one fixed-size crop, only on selection */ }
 }
 
-export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, openMap, showMe };
+export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, markCenter, openMap, showMe };
