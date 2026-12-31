@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Тред «Сделать графику игры дорогой» | `claude/project-thread-cn818h` | Отражения в воде и лужах, мелочь на земле, материалы (вторая часть) | `src/world/water.js`, `src/render/wet.js`, `src/world/grass.js`, `src/world/streetwear.js` |
+| Тред «Сделать графику игры дорогой» | `claude/project-thread-cn818h` | Мелочь на земле (листья, ветки, камешки), материалы без рельефа (третья часть) | новый `src/world/litter.js`, `src/world/grass.js`, `src/render/materials.js` |
 
 ## Автономный цикл улучшений
 

@@ -130,7 +130,7 @@ function cover(o) {
   o.intersectsFrustum = f => {
     if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; delete o.still; if (ways) { delete o.onBeforeRender; delete o.onAfterRender; } o.frustumCulled = was; return true; }
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
-    planes(f); return !(ways && OCC.main && !ways()) && seen(OCC.main);
+    planes(f); return !(ways && OCC.main && !ways()) && seen(OCC.main || OCC.under);
   };
   const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle
   STILL.objects++; STILL.parts += parts; return true;

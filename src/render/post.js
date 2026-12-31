@@ -24,11 +24,15 @@ import { worksLod } from '../landmarks/industry.js';
 import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
-import { terrainH } from '../world/terrain.js';
+import { terrainH, sky } from '../world/terrain.js';
+import { AREAS, onRoad } from '../world/data.js';
+import { walkH } from '../world/walkgrid.js';
+import { pip } from '../core/util.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, terrUniforms } from './renderer.js';
 import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
@@ -37,6 +41,8 @@ import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { DOME, domeAsk, domeTick } from './cloud-dome.js';
+import { MIST_GLSL, MIST_ON, mistMaterials, mistPass } from './mist.js';
 import { SMOKE_GLSL } from './smoke-fog.mjs';
 import { PART, part } from './parts.js';
 import { unitsFrame } from './units.js';
@@ -366,7 +372,7 @@ uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform in
 uniform vec4 uHaze; uniform vec2 uHazeZT;
 uniform vec3 uFilm; uniform float uSat; uniform float uLeaf; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
 varying vec2 vUv;
-${FILM_GLSL}${GRADE_GLSL}${AIR_ON ? AIR_GLSL : ''}
+${FILM_GLSL}${GRADE_GLSL}${AIR_ON ? AIR_GLSL : ''}${MIST_GLSL}
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // Filter the fraction of lit air at half resolution, but take the path length at full resolution so even a
 // thin post or the edge of a window stops the shafts. Neighbours across a jump in depth contribute very little.
@@ -453,7 +459,7 @@ void main() {
     vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
     col += m * (uExposure * (1.0 - smk));   // read from the scene before its exposure, as the scene itself above
   }
-  if (uBloom > 0.0) col = col * (1.0 - uBloom * ${VEIL}) + texture2D(tGlow, vUv).rgb * uBloom;
+${MIST_ON ? '  if (uMistPx.z > 0.0) { vec2 m = mistAt(zAt(vUv)) * (1.0 - smk); col = col * (1.0 - m.g) + (uMistSky * m.g + uMistSun * m.r) * uExposure; }   // the mist over the water (mist.js)\n' : ''}  if (uBloom > 0.0) col = col * (1.0 - uBloom * ${VEIL}) + texture2D(tGlow, vUv).rgb * uBloom;
   if (uRayMode != 0) {
     vec3 ray = viewRay(vUv);
     float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
@@ -475,7 +481,7 @@ const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VE
 const PROJ = new THREE.Vector4(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // All targets stay at the scene's resolution or below. Only the last pass goes to the larger canvas.
-const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, air: null, air2: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
+const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, air: null, air2: null, mist: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
 let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale, matsAir = [];
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
@@ -489,9 +495,9 @@ if (POST) {
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
-    uSmoke: U.smoke, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() } });
+    uSmoke: U.smoke, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() }, tMist: t(), uMistPx: { value: new THREE.Vector3() }, uMistSky: { value: new THREE.Vector3() }, uMistSun: U.sunCol });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
-  matsAir = airMaterials(DEPTH_GLSL, PROJ, fsMat);
+  matsAir = [...airMaterials(DEPTH_GLSL, PROJ, fsMat), ...mistMaterials(DEPTH_GLSL, PROJ, fsMat)];
   if (TOUCH) matUpscale = fsMat(UPSCALE_FRAG, { tSrc: t(), uPx: v2() });
 }
 function ppTargets() {
@@ -504,7 +510,7 @@ function ppTargets() {
   PP.end = edge || upscale ? PP.pic : null;
 }
 function allocateTargets(w, h, msaa) {
-  for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.air, PP.air2, PP.pic, ...PP.bl]) if (t) t.dispose();
+  for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.air, PP.air2, PP.mist, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
   PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o, { stencilBuffer: ORDER.able, resolveStencilBuffer: false }));
@@ -513,6 +519,7 @@ function allocateTargets(w, h, msaa) {
   PP.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
   if (AIR_ON) { PP.air = small(2); PP.air2 = small(2); }
+  if (MIST_ON) PP.mist = small(2);
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
@@ -528,7 +535,7 @@ const drawList = [], casters = [];
 function forEye(o, keep) { if (!keep || !offer(o)) drawList.push(o); }
 function renderCity() {
   const all = scene.children, keep = KEPT.able && !KEPT.off;
-  drawList.length = casters.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  drawList.length = casters.length = 0; look(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
   if (keep) { syncBatches(); start(); }
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
@@ -546,17 +553,23 @@ function renderCity() {
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }
+// what the mirror of the wet street asks of the city; hard: asphalt or paving there
+let squares = null;
+const CITY = { sky, terrainH, awake, occ: OCC, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
+  if (DOME) domeTick(sky.material.uniforms.uCover.value);
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   waterDepthOn(!!(GFX.ssr || GFX.ao || GFX.bloom));   // the mirror, the shade in the corners and the glare of the sun read it
+  occFrame();   // what the houses hide from the eye: asked by renderCity and by the mirror of the street
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   ppTargets();
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
@@ -619,6 +632,8 @@ function renderFrame() {
       fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
     } else u.uRayMode.value = 1;
   }
+  if (MIST_ON) { const on = mistPass(q.bloom ? T.mist : 0, PP.rt.depthTexture, PP.mist, PP.air2, waterSsr(), fsPass, fsMat); u.tMist.value = PP.mist.texture; u.uMistPx.value.set(1 / PP.mist.width, 1 / PP.mist.height, on ? 1 : 0);
+    const a = T.c.hor, b = T.c.top; u.uMistSky.value.set(0.45 * a.r + 0.35 * b.r, 0.45 * a.g + 0.35 * b.g, 0.45 * a.b + 0.35 * b.b); }
   if (AIR_ON) { const on = q.bloom ? airPass(PP.rt.depthTexture, PP.air, PP.air2, fsPass, 1) : airOff(); u.tAir.value = PP.air.texture; u.uAirPx.value.set(1 / PP.air.width, 1 / PP.air.height, on ? 1 : 0); }
   fsPass(matFinal, PP.end);   // onto the screen, or into PP.pic for the last pass
   if (!PP.end) return;
@@ -648,7 +663,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
-const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
+const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {
   endEarly();
   const objs = combos(only), batch = 12, until = performance.now() + 60000;
@@ -668,7 +683,7 @@ async function warmUp(report, nextFrame, only) {
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
     for (const p of PASSES) compilePass(p);
-    airCompile(PP.air); }
+    airCompile(PP.air); domeAsk(); }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 /* The sun's shadow maps for the frame to come (src/render/sun-cascades.js). Their reach grows with the eye's height
