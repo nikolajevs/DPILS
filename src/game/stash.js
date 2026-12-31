@@ -1,4 +1,5 @@
 import { $ } from '../core/env.js';
+import { STATE } from '../core/state.js';
 import { serverHttp, serverReady } from './server.js';
 import { account, playerKey } from './identity.js';
 import { ARMS, CARS, ECON, INV, LOADOUT, SIGHT_KEYS, WEAPONS as WSRV, armOf, armOfKey, cleanKit, isCarKey, isSightKey, kitCounts } from '../../server/combat.mjs';
@@ -6,6 +7,7 @@ import { ABOUT, KEY_ORDER, SHORT, itemName, knifeTag, setPic, sightName } from '
 import { onPic } from './inv-icons.js';
 import { hideGarage, pauseGarage, showCar, setRotation, turnGarage, zoomGarage } from './garage-view.js';
 import { CAR_SPEC } from '../../server/vehicles.mjs';
+import { applyCombatRules } from '../../server/gunplay.mjs';
 import { SET, keyName } from './settings.js';
 import { setLobbyKit } from '../ui/lobby.js';
 
@@ -25,6 +27,7 @@ import { setLobbyKit } from '../ui/lobby.js';
    lobby shows the kit in one line and the chosen first gun in the hands of the figure (src/ui/lobby.js setLobbyKit). */
 const box = $('stashPanel'), body = $('stashBody'), msg = $('stashMsg'), coinsEl = $('stashCoins');
 const ERR = {
+  'price-changed': 'Цена изменилась. Проверьте стоимость и повторите покупку или продажу.',
   'bad-count': 'Проверьте количество товара.',
   'bad-order': 'Заказ не принят. Обновите страницу.',
   'coin-limit': 'На счёте недостаточно места для выручки.',
@@ -76,6 +79,8 @@ async function call(op, extra = {}) {
     const order = op === 'buy' || op === 'sell' ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') : undefined;
     const r = await fetch(serverHttp() + '/stash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: playerKey(), op, order, ...extra }) });
     const j = await r.json().catch(() => null);
+    if (j?.price) { ECON.price = j.price; ECON.sell = j.sell; Object.assign(ECON, j.rewards); }
+    if (j?.tuning && !STATE.mp) applyCombatRules(j.tuning);
     if (j && j.items) V = { name: j.name, coins: j.coins, items: j.items, kit: pendingKit || cleanKit(j.kit), short: j.short || {} };   // a kit changed meanwhile stays as the page has it
     if (!r.ok || !j || !j.ok) { say(ERR[j && j.error] || 'Склад не ответил (' + r.status + ').', 'bad'); if (r.status === 501) V = null; return null; }
     return j;
@@ -440,12 +445,12 @@ function paintLobby() {
 }
 
 /* ---------- actions ---------- */
-async function buy(k) {
+async function buy(k, quote = price(k)) {
   armed = null;
-  const j = await call('buy', { item: k, n: 1 });
+  const j = await call('buy', { item: k, n: 1, unitPrice: quote });
   if (j) say('Куплено: ' + nameOf(k) + ' — ' + fmt(j.cost) + ' Ls.' + (isCarKey(k) ? ' Машина в гараже.' : ''), 'good');
 }
-async function sell(k) {
+async function sell(k, quote = sellPrice(k)) {
   const equipped = isCarKey(k) ? V.kit.car === k : avail(k) <= 0;
   if (!isCarKey(k) && armed !== 'sell:' + k && (price(k) >= 400 || equipped)) {
     if (equipped) say('Продать из комплекта? ' + nameOf(k) + ' ×1', 'warn');
@@ -454,13 +459,13 @@ async function sell(k) {
     return;
   }
   armed = null;
-  const j = await call('sell', { item: k, n: 1 });
+  const j = await call('sell', { item: k, n: 1, unitPrice: quote });
   if (j) say('Продано: ' + nameOf(k) + ' — +' + fmt(j.gain) + ' Ls.', 'good');
 }
 let slot = null, trading = false;
-async function trade(action, k) {
+async function trade(action, k, quote) {
   trading = true;
-  try { await action(k); } finally { trading = false; }
+  try { await action(k, quote); } finally { trading = false; }
 }
 function confirmCar(action, k) {
   const selling = action === 'sell', cost = selling ? sellPrice(k) : price(k);
@@ -468,7 +473,7 @@ function confirmCar(action, k) {
   // A queued kit must reach the server before a sale can remove its car.
   if (kitTimer) { clearTimeout(kitTimer); sendKit(); }
   $('garConfirm').disabled = !!busy;
-  garPrompt.dataset.action = action; garPrompt.dataset.key = k;
+  garPrompt.dataset.action = action; garPrompt.dataset.key = k; garPrompt.dataset.quote = cost;
   $('garQuestion').textContent = label + ' «' + carOf(k).name + '» за ' + fmt(cost) + ' Ls?';
   $('garBalance').textContent = (selling && V.kit.car === k ? 'Машина будет убрана из боевого комплекта. ' : '')
     + 'Баланс после сделки — ' + fmt(V.coins + (selling ? cost : -cost)) + ' Ls.';
@@ -477,9 +482,9 @@ function confirmCar(action, k) {
 }
 $('garCancel').onclick = () => garPrompt.close();
 $('garConfirm').onclick = () => {
-  const { action, key } = garPrompt.dataset;
+  const { action, key, quote } = garPrompt.dataset;
   garPrompt.close();
-  if (!trading && key === carSel && tab === 'garage') trade(action === 'sell' ? sell : buy, key);
+  if (!trading && key === carSel && tab === 'garage') trade(action === 'sell' ? sell : buy, key, +quote);
 };
 function showStock(group) {
   filters.kit = group; paint();

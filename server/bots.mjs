@@ -132,6 +132,15 @@ let NODE_AT = null, nodeBase = 1;
 // g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, spares(a, b), WEAPONS,
 // R, shoot(p, w, rays, lagMs), throwNade(p, dir), spawn(p), roundOver(), reload(p, w, t0), items (the map pickups)
 export function createBrain(g) {
+  // Per game, including the sharper fortress guards. Recompute once on edit, never per bot tick.
+  let levels = LEVELS;
+  function tune(c) {
+    levels = Object.fromEntries(Object.entries(LEVELS).map(([name, v]) => [name, {
+      ...v, sigma: v.sigma * 100 / c.accuracy, react: v.react * 100 / c.reaction,
+      sight: v.sight * c.vision / 100, notice: v.notice * c.notice / 100,
+      pause: v.pause * 100 / c.aggression, nades: v.nades * c.grenades / 100, gl: v.gl * c.grenades / 100,
+    }]));
+  }
   const world = g.world;
   // the storm of the match (game.mjs) opens the whole field to the bots of the open city: they follow the circle wherever
   // its final point lies; an arena keeps its edge (the circle lies inside it). The area is read live and per bot
@@ -381,7 +390,7 @@ export function createBrain(g) {
       if (it.home || !it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs; what lies in a home is left for the players
       const d = (it.x - p.x) ** 2 + (it.z - p.z) ** 2;
       if (d >= bd) continue;   // only count ammo for crates within reach
-      const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || !p.musket && ((it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0)));   // a guard of the fortress has his musket and nothing else: he does not leave his post for a grenade
+      const want = (it.kind === 'med' && p.hp < 65 * g.R.hp / 100 && p.meds < INV.medMax) || !p.musket && ((it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0)));   // a guard of the fortress has his musket and nothing else: he does not leave his post for a grenade
       if (!want) continue;
       if (inArea(it.x, it.z) && world.walkable(it.x, it.z) && !bound(others, it.x, it.z, 2)) { bd = d; best = [it.x, it.z]; }   // one bot to a pickup
     }
@@ -677,7 +686,7 @@ export function createBrain(g) {
       hearAt(p, x, y, z, d * SEE.hearErr, now, src && src.id);
     }
   }
-  const b0 = p => LEVELS[p.bot.guard ? GUARD.level[p.bot.level] : p.bot.level] || LEVELS.normal;   // the guard of the fortress: a level sharper
+  const b0 = p => levels[p.bot.guard ? GUARD.level[p.bot.level] : p.bot.level] || levels.normal;   // the guard of the fortress: a level sharper
   const safeReload = (p, now) => { const W = g.WEAPONS[p.wep]; if (W && g.reload && p.reloadDone <= now && p.mag[p.wep] < W.mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
 
   // ---- the fire ladders and the roofs ----
@@ -1025,11 +1034,11 @@ export function createBrain(g) {
       safeReload(p, now);
     } else if (roof) {   // holding a roof: by its edge crouched, looking out; up to shoot, down in the pauses; then down again
       const [rx, rz] = topIn(lad.L);
-      if (!lad.leave && (now > lad.until || p.hp < 40 || lowAmmo(p) || g.storm || g.siege || g.holy || g.cargo)) lad.leave = now;
+      if (!lad.leave && (now > lad.until || p.hp < 40 * g.R.hp / 100 || lowAmmo(p) || g.storm || g.siege || g.holy || g.cargo)) lad.leave = now;
       if (!lad.spot) lad.spot = roofSpot(p, lad);
       if (engaged) {
         aimAt();
-        if (p.hp < 40 && !lad.leave) lad.leave = now;
+        if (p.hp < 40 * g.R.hp / 100 && !lad.leave) lad.leave = now;
         if (lad.leave) roofWalk(p, rx, rz, SPD.strafe, dt); else b.moving = false;
         b.crouch = !lad.leave && (now < b.react || now < b.pauseUntil || p.reloadDone > now || now < b.switchAt);   // up over the parapet to fire, down behind it between the bursts
       } else {
@@ -1050,16 +1059,16 @@ export function createBrain(g) {
       const dx = q.x - p.x, dz = q.z - p.z;
       // fall back to cover when hurt, or when a slow gun is reloading with the enemy close: duck behind a wall, crouch,
       // reload and heal, then come back out. With no cover nearby it is the old straight retreat.
-      if (b.retreatUntil < now && ((p.hp < 35 && Math.random() < 0.02) || (p.reloadDone > now && dist < 40 && (p.wep === 2 || p.wep === 4)))) {
-        b.retreatUntil = now + (p.hp < 35 ? 3000 : 2500); b.retreatAt = now; b.cover = findCover(p, q.x, q.z);
-        if (p.hp < 35) coverSmoke(p, q, dist, now, L);
+      if (b.retreatUntil < now && ((p.hp < 35 * g.R.hp / 100 && Math.random() < 0.02) || (p.reloadDone > now && dist < 40 && (p.wep === 2 || p.wep === 4)))) {
+        b.retreatUntil = now + (p.hp < 35 * g.R.hp / 100 ? 3000 : 2500); b.retreatAt = now; b.cover = findCover(p, q.x, q.z);
+        if (p.hp < 35 * g.R.hp / 100) coverSmoke(p, q, dist, now, L);
       }
       if (b.retreatUntil > now) {
         if (b.cover) {
           walk(p, b.cover[0], b.cover[1], SPD.retreat, dt);
           b.crouch = Math.hypot(b.cover[0] - p.x, b.cover[1] - p.z) < 2.5;   // crouched behind the wall
           if (b.crouch) safeReload(p, now);
-          if (p.hp >= 55 && p.reloadDone <= now && now - b.retreatAt > 1200) b.retreatUntil = now;   // recovered and loaded: peek back out
+          if (p.hp >= 55 * g.R.hp / 100 && p.reloadDone <= now && now - b.retreatAt > 1200) b.retreatUntil = now;   // recovered and loaded: peek back out
         } else { walk(p, p.x - dx, p.z - dz, SPD.retreat, dt); b.crouch = false; }
       } else if (b.gl) {   // the launcher up: stand and lob, steady
         b.crouch = false; b.moving = false;
@@ -1343,5 +1352,5 @@ export function createBrain(g) {
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
       aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, rest: null, pace: rnd(0.93, 1.04), run: Math.random() < 0.6, gaitAt: 0, vx: 0, vz: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
   };
-  return { think, make, route, reachFrom, roomy, warm, noise };
+  return { think, make, route, reachFrom, roomy, warm, noise, tune };
 }
