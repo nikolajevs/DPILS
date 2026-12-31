@@ -3,7 +3,7 @@ import { $, reduceMotion } from '../core/env.js';
 import { camera, hemi, renderer, scene, sun, U, WEAK_GPU } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { rainCoverTick } from '../render/rain-cover.js';
-import { rainTick } from '../render/rain.js';
+import { buildRain, rainTick } from '../render/rain.js';
 import { setWet } from '../render/wet.js';
 import { sky, terrainH } from '../world/terrain.js';
 import { groundH } from '../fortress/ground-height.js';
@@ -205,6 +205,7 @@ function build() {
   }
   for (let i = 0; i < ARC_N; i++) arcs.push({ R: ribbon(48, 23, [2.6, 3.4, 5.6], [0.4, 0.32, 1.5]), t: 9, life: 0, regen: 0, x: 0, z: 0, tx: 1, tz: 0, len: 10, hgt: 1 });
   motes = moteCloud(WEAK_GPU ? 260 : 560);
+  buildRain();
 }
 
 /* ---------- a strike ---------- */

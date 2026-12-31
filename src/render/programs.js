@@ -92,10 +92,11 @@ async function whenDone(materials, limit = 20000) {
 // the same lights, and (for PCF) the opposite face. Compile those variants too, including the animated
 // models whose shadows lamp-shadows.js enables only when they first get near the camera.
 // only(object), here and in combos: a tool that looks at one place asks for the programs of what is seen there.
-function compileShadows(r, root, cam, only) {
-  if (!r.shadowMap.enabled) return;
+// The rain cover alone also needs depth programs with shadows off, every caster double-sided.
+function compileShadows(r, root, cam, only, side) {
+  if (!r.shadowMap.enabled && side === undefined) return;
   const seen = new Set(), samples = [];
-  root.traverse(o => { if (o.isMesh && o.layers.mask && !isStandIn(o) && (!only || only(o))) samples.push(...shadowSamples(o, seen)); });
+  root.traverse(o => { if (o.isMesh && o.layers.mask && !isStandIn(o) && (!only || only(o))) samples.push(...shadowSamples(o, seen, side)); });
   compileSamples(r, root, cam, samples);
 }
 function compileSamples(r, root, cam, samples) {
@@ -104,11 +105,11 @@ function compileSamples(r, root, cam, samples) {
   r.compile(stage, cam);
 }
 // what draws o into a shadow map, but for the variants of seen
-function shadowSamples(o, seen) {
+function shadowSamples(o, seen, forceSide) {
     const out = [];
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (!o.castShadow && !(m.userData.noTerr && !m.transparent)) continue;
-      const side = m.shadowSide ?? (m.side === THREE.DoubleSide ? THREE.DoubleSide : m.side === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide);
+      const side = forceSide ?? m.shadowSide ?? (m.side === THREE.DoubleSide ? THREE.DoubleSide : m.side === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide);
       const alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;
       const morph = o.geometry.morphAttributes;
       const key = [side, o.customDepthMaterial?.id, m.map?.channel, m.alphaMap?.channel, alphaTest > 0,

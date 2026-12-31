@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { U, camera, renderer } from './renderer.js';
+import { POST, U, WEAK_GPU, camera, renderer, scene } from './renderer.js';
+import { compileShadows } from './programs.js';
 
 /* ---------- the cover of the rain: what stands over each point near the eye ----------
    The rain of the storm (src/game/storm-fx.js) fell through everything: the deck of a bridge, the vault of a passage,
@@ -18,11 +19,9 @@ import { U, camera, renderer } from './renderer.js';
    (tram-wires.js), only its steel and concrete underside does, which faces down. So in this pass every depth material
    is drawn from both sides (onBeforeShadow of meshes and batches, for this pass only): the map keeps the topmost face
    over each point, up or down, roof or soffit.
-   A 96 m square round the eye at 512² (19 cm a texel), drawn again only when the eye has gone 12 m from its middle or
-   20 m up or down: a pass like one map of a lamp (a few hundred draw calls), every couple of seconds at a run. Only
-   while the storm's weather is near and only with shadows on (the page always has them, «высокая»); without the map
-   the rain falls everywhere, as before. */
-const RES = 512, HALF = 48, STEP = 12, LIFT = 20, UP = 150, DOWN = 60;
+   A 96 m square round the eye at 512² (80 m at 256² on a weak GPU), drawn again only when the eye has gone 12 m from
+   its middle or 20 m up or down. Even at that offset the 28 m of rain around the eye fit inside the map. */
+const RES = WEAK_GPU ? 256 : 512, HALF = WEAK_GPU ? 40 : 48, STEP = 12, LIFT = 20, UP = 150, DOWN = 60;
 const STAT = { draws: 0, ms: 0, on: false };   // for checks: window.__city.rainCover
 
 class CoverShadow extends THREE.LightShadow {
@@ -56,17 +55,31 @@ function target() {
 }
 const sm = renderer.shadowMap;
 let base = null, want = false;
+// Queue compilation when the storm starts, while the wall is still far away. Only the depth pass
+// needs the cover target. For the rain itself it doubles as a linear target on the HDR page.
+export function prepareRain(mesh) {
+  rt = target(); U.tRainCover.value = rt.depthTexture;
+  const prev = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(rt);
+    if (!sm.enabled) compileShadows(renderer, scene, cam, o => o.castShadow, THREE.DoubleSide);
+    if (!POST) renderer.setRenderTarget(null);
+    renderer.compile(mesh, camera, scene);
+  } finally { renderer.setRenderTarget(prev); }
+}
 function draw(sc, x, y, z) {
   const t0 = performance.now(), tx = 2 * HALF / RES;
   cx = Math.round(x / tx) * tx; cz = Math.round(z / tx) * tx; cy = y;   // on the map's own texel grid: a roof edge does not crawl from one drawing to the next
   cam.position.set(cx, cy + UP, cz); cam.lookAt(cx, cy + UP - 1, cz); cam.updateMatrixWorld();
   LIGHT.shadow.fr.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem);
-  if (!rt) { rt = target(); U.tRainCover.value = rt.depthTexture; }
   LIGHT.shadow.map = rt;
-  // the shadow renderer leaves its white clear colour behind and spends the flag of the sun's cascades: both put back
-  renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate;
-  sm.needsUpdate = true; O3.onBeforeShadow = o3Both; BM.onBeforeShadow = bmBoth;
-  try { base.call(sm, [LIGHT], sc, cam); } finally { O3.onBeforeShadow = o3Shadow; BM.onBeforeShadow = bmShadow; sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
+  // On low quality the sun and lamp shadows stay off. Enable the depth pass only for this top-down camera.
+  renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate, enabled = sm.enabled;
+  sm.enabled = sm.needsUpdate = true; O3.onBeforeShadow = o3Both; BM.onBeforeShadow = bmBoth;
+  try { base.call(sm, [LIGHT], sc, cam); } finally {
+    O3.onBeforeShadow = o3Shadow; BM.onBeforeShadow = bmShadow;
+    sm.enabled = enabled; sm.needsUpdate = nu; renderer.setClearColor(CC, ca);
+  }
   U.uRainCover.value.set(cx, cz, 1 / (2 * HALF), 1);
   U.uRainCoverY.value.set(cy + UP - 1, UP + DOWN - 1);   // orthographic: the depth is linear from the near plane (1 m under the camera) to the far
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
@@ -79,7 +92,7 @@ function hook() {
   base = sm.render;
   sm.render = function (lights, sc, c) {
     base.call(this, lights, sc, c);
-    if (!want || c !== camera || !sm.enabled) return;
+    if (!want || c !== camera) return;
     const p = camera.position;
     if (U.uRainCover.value.w === 0 || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || Math.abs(p.y - cy) > LIFT) draw(sc, p.x, p.y, p.z);
   };
@@ -87,7 +100,7 @@ function hook() {
 // each frame of the storm (storm-fx.js): on — the storm's rain or its wet ground may be within the map; the map itself
 // is drawn in the render of the frame that follows
 function rainCoverTick(on) {
-  STAT.on = want = on && sm.enabled;
+  STAT.on = want = on;
   if (want && !base) hook();
   if (!want) U.uRainCover.value.w = 0;
 }
