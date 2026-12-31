@@ -65,11 +65,11 @@ function treesIn(x0, z0, x1, z1) {
 }
 
 /* ---------- a cell ---------- */
-// what lies under a point: 2 a raised pavement, 1 asphalt or a floor level with it (Rīgas iela, a car park, a square), 0 anything else
+// what lies under a point: 2 a raised pavement, 1 asphalt, a car park, 3 a paved floor without kerbs (Rīgas iela, a square), 0 anything else
 let squares = null;
 function groundOf(x0, z0) {   // → that question for the cell at x0, z0 and a metre round it
   const x1 = x0 + CELL + 1, z1 = z0 + CELL + 1, S = (squares ||= AREAS.filter(a => a.cls === 12)).filter(a => a.bb[0] < x1 && a.bb[2] > x0 - 1 && a.bb[1] < z1 && a.bb[3] > z0 - 1), rg = rgNear(x0 - 1, z0 - 1, x1, z1);
-  return (x, z) => (walkH(x, z) > 0.06 ? 2 : roadHeightAt(x, z) !== null || rg && rgPaved(x, z) || S.some(a => pip(x, z, a.rings[0])) || parkingPaved(x, z) === true ? 1 : 0);
+  return (x, z) => (walkH(x, z) > 0.06 ? 2 : rg && rgPaved(x, z) ? 3 : roadHeightAt(x, z) !== null || parkingPaved(x, z) === true ? 1 : S.some(a => pip(x, z, a.rings[0])) ? 3 : 0);
 }
 const turned = new WeakMap(), side = b => { let s = turned.get(b); if (!s) turned.set(b, s = area2(b.ring) > 0 ? 1 : -1); return s; };   // which way round the outline of a house goes
 function fill(i, j) {
@@ -105,24 +105,27 @@ function fill(i, j) {
   for (let n = 0; n < 5; n++) { const x = x0 + die() * CELL, z = z0 + die() * CELL; if (die() < 0.15 + 0.85 * step(0.4, 0.8, lump(x, z, 3.1))) put(STONE, x, z, 0.007 + 0.022 * die() ** 3, 0, 0, swept); }
   for (let n = 0; n < 9; n++) { const x = x0 + die() * CELL, z = z0 + die() * CELL; if (die() < 0.6 * step(0.45, 0.85, lump(x, z, 5.3))) put(WEED, x, z, 0.09 + 0.09 * die(), 0, LAWN_ONLY, kind => !kind); }
 
-  /* The gutter: the edge of the asphalt, whatever lies beyond it, and that of a raised pavement (groundOf), found on a lattice of a
-     metre and then to a few centimetres. Leaves, grit and sand gather there on the lower side, grass comes up in the joint */
+  /* The gutter: the edge of the asphalt and that of a raised pavement (groundOf), found on a lattice of a metre and then to a few
+     centimetres. Leaves, grit and sand gather there on the lower side, grass comes up in the joint */
   const N = CELL + 1, kinds = new Uint8Array(N * N), kindAt = groundOf(x0, z0); let one = true;
   for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const k = kinds[a * N + b] = kindAt(x0 + a, z0 + b); if (k !== kinds[0]) one = false; }
+  const LOW = [[-1, 1, 0, -1], [1, -1, 1, -1], [0, 1, -1, 3], [-1, -1, 3, -1]];   // of two neighbours the one that lies lower; −1: no kerb between them
   const gutter = (x, z, kind) => {   // kind: what lies on the lower side
     let gx = 0, gz = 0; for (let k = 0; k < 8; k++) { const c = Math.cos(k * TAU / 8), s = Math.sin(k * TAU / 8); if (kindAt(x + c * 0.35, z + s * 0.35) === kind) { gx += c; gz += s; } }
     const l = Math.hypot(gx, gz); if (l < 1) return; gx /= l; gz /= l;
-    if (kind && kindAt(x - gx * 0.25, z - gz * 0.25) === 0 && kindAt(x - gx, z - gz) === 1) return;   // a gap between the asphalt and the paving that meets it: no kerb there
-    const foot = kind ? 0.02 : 0.17, at = (out, along) => [x + gx * out - gz * along, z + gz * out + gx * along], a = leafy(x, z), d = 0.3 + 1.4 * lump(x, z, 2.3), low = k => k === kind;   // past the edge of a slab stands the kerb stone, 0.16 m wide
+    if (kind === 1 && kindAt(x - gx * 0.25, z - gz * 0.25) === 0 && kindAt(x - gx, z - gz) & 1) return;   // a gap between the asphalt and the paving that meets it: no kerb there
+    const foot = kind ? 0.02 : 0.17, at = (out, along) => [x + gx * out - gz * along, z + gz * out + gx * along], a = leafy(x, z), d = 0.3 + 1.4 * lump(x, z, 2.3), low = k => k < 2;   // past the edge of a slab stands the kerb stone, 0.16 m wide
+    if (!kind && a < 0.3) return;   // the edge of a pavement by a lawn: leaves alone, under trees
     if (!a) sort = die() < 0.5 ? 0 : 1;
     for (let n = Math.min(16, Math.floor((2.6 * a + 2) * d + die())); n > 0; n--) { const [px, pz] = at(foot + 0.03 + 0.4 * die() ** 2.2, die() - 0.5); fallen(px, pz, 0.2 + 0.8 * die(), low); }
+    if (!kind) return;
     for (let n = Math.floor(8 * d * die()); n > 0; n--) { const [px, pz] = at(foot + 0.01 + 0.45 * die() ** 2, die() - 0.5); put(STONE, px, pz, 0.008 + 0.02 * die() ** 3, 0, 0, low); }
     for (let n = 0; n < 3; n++) if (die() < 0.85 * step(0.38, 0.68, lump(x, z, 6.7))) put(WEED, ...at(foot, die() - 0.5), 0.05 + 0.12 * die() ** 1.5, 0, die() < 0.75 ? 0 : 1);
     lay(...at(foot, 0), gx, gz, 1 + 0.6 * die(), 0.4 + 0.6 * d * die(), low);
   };
   if (!one) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) for (const [da, db] of [[1, 0], [0, 1]]) {
     if (a + da >= N || b + db >= N) continue; const k0 = kinds[a * N + b], k1 = kinds[(a + da) * N + b + db]; if (k0 === k1) continue;
-    const kind = k0 === 1 || k1 === 1 ? 1 : 0; let s = 0, e = 1; for (let k = 0; k < 6; k++) { const m = (s + e) / 2; if ((kindAt(x0 + a + da * m, z0 + b + db * m) === kind) === (k0 === kind)) s = m; else e = m; }
+    const kind = LOW[k0][k1]; if (kind < 0) continue; let s = 0, e = 1; for (let k = 0; k < 6; k++) { const m = (s + e) / 2; if ((kindAt(x0 + a + da * m, z0 + b + db * m) === kind) === (k0 === kind)) s = m; else e = m; }
     gutter(x0 + a + da * (k0 === kind ? s : e), z0 + b + db * (k0 === kind ? s : e), kind);
   }
 

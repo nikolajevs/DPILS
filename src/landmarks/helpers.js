@@ -1,7 +1,8 @@
 import { LMT, LMWS, lr } from './tiles.js';
 import { LMWHITE, lmW } from './core.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
-import { polyA } from '../core/geometry.js';
+import { polyA, round } from '../core/geometry.js';
+import { stuffOf } from '../core/stuff.mjs';
 import { area2, offsetRing, reversed, sh } from '../core/util.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { STATE } from '../core/state.js';
@@ -15,37 +16,41 @@ function lmWF(Pw, Qw) {
 }
 // box in wall coordinates: s along the wall, y up, d depth into the wall (negative = in front of it)
 function lmBoxW(G, F, s0, s1, y0, y1, d0, d1, col, bottom = true) {
-  const a = F.at, N = [F.nx, 0, F.nz];
+  const a = F.at, N = [F.nx, 0, F.nz], was = G.stuff; G.stuff = was || stuffOf(col, Math.abs(s1 - s0), Math.abs(d1 - d0), y1 - y0);
   polyA(G, [a(s0, y0, d0), a(s1, y0, d0), a(s1, y1, d0), a(s0, y1, d0)], col, N[0], 0, N[2]);
   polyA(G, [a(s0, y1, d0), a(s1, y1, d0), a(s1, y1, d1), a(s0, y1, d1)], sh(col, 1.06), 0, 1, 0);
   if (bottom) polyA(G, [a(s0, y0, d0), a(s1, y0, d0), a(s1, y0, d1), a(s0, y0, d1)], sh(col, 0.72), 0, -1, 0);
   polyA(G, [a(s0, y0, d0), a(s0, y0, d1), a(s0, y1, d1), a(s0, y1, d0)], sh(col, 0.9), -F.tx, 0, -F.tz);
   polyA(G, [a(s1, y0, d0), a(s1, y0, d1), a(s1, y1, d1), a(s1, y1, d0)], sh(col, 0.9), F.tx, 0, F.tz);
+  G.stuff = was;
 }
 // box in a local frame: u0..u1 × v0..v1 × y0..y1, all six faces unless told otherwise
 function lmBoxL(G, f, u0, u1, v0, v1, y0, y1, col, bottom = true) {
-  const p = (u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; }, ex = f[2], ez = f[3];
+  const p = (u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; }, ex = f[2], ez = f[3], was = G.stuff; G.stuff = was || stuffOf(col, Math.abs(u1 - u0), Math.abs(v1 - v0), y1 - y0);
   polyA(G, [p(u0, v0, y0), p(u0, v1, y0), p(u0, v1, y1), p(u0, v0, y1)], sh(col, 0.95), -ex, 0, -ez);
   polyA(G, [p(u1, v0, y0), p(u1, v1, y0), p(u1, v1, y1), p(u1, v0, y1)], sh(col, 0.95), ex, 0, ez);
   polyA(G, [p(u0, v0, y0), p(u1, v0, y0), p(u1, v0, y1), p(u0, v0, y1)], col, ez, 0, -ex);
   polyA(G, [p(u0, v1, y0), p(u1, v1, y0), p(u1, v1, y1), p(u0, v1, y1)], col, -ez, 0, ex);
   polyA(G, [p(u0, v0, y1), p(u1, v0, y1), p(u1, v1, y1), p(u0, v1, y1)], sh(col, 1.06), 0, 1, 0);
   if (bottom) polyA(G, [p(u0, v0, y0), p(u1, v0, y0), p(u1, v1, y0), p(u0, v1, y0)], sh(col, 0.72), 0, -1, 0);
+  G.stuff = was;
 }
 // thin bar between two 3D points (square section w)
 function lmBar(G, A, B, w, col) {
   const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], L = Math.hypot(dx, dy, dz); if (L < 1e-4) return;
   const d = [dx / L, dy / L, dz / L], up = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nm = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
-  const s1 = nm(cr(d, up)), s2 = cr(s1, d), h = w / 2;
+  const s1 = nm(cr(d, up)), s2 = cr(s1, d), h = w / 2, was = G.stuff; G.stuff = was || (Math.abs(d[1]) > 0.7 ? stuffOf(col, w, w, L) : stuffOf(col, L, w, w));
   const off = (P, a, b) => [P[0] + (s1[0] * a + s2[0] * b) * h, P[1] + (s1[1] * a + s2[1] * b) * h, P[2] + (s1[2] * a + s2[2] * b) * h];
   for (const [a1, b1, a2, b2] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) {
     const n = [s1[0] * (a1 + a2) / 2 + s2[0] * (b1 + b2) / 2, s1[1] * (a1 + a2) / 2 + s2[1] * (b1 + b2) / 2, s1[2] * (a1 + a2) / 2 + s2[2] * (b1 + b2) / 2];
     polyA(G, [off(A, a1, b1), off(A, a2, b2), off(B, a2, b2), off(B, a1, b1)], col, n[0], n[1], n[2]);
   }
+  G.stuff = was;
 }
 // lathe with normals smooth around the axis (columns, lamp posts, globes)
 function lmLathe(G, cx, cz, y0, prof, seg, col) {
+  const was = G.stuff; G.stuff = round(G, prof, col);
   for (let k = 0; k < prof.length - 1; k++) {
     const [r0, h0] = prof[k], [r1, h1] = prof[k + 1], dr = r1 - r0, dh = h1 - h0, l = Math.hypot(dr, dh) || 1, nr = dh / l, ny = -dr / l;
     for (let s = 0; s < seg; s++) {
@@ -55,6 +60,7 @@ function lmLathe(G, cx, cz, y0, prof, seg, col) {
       G.tri(v[0], v[2], v[1]); G.tri(v[0], v[3], v[2]);
     }
   }
+  G.stuff = was;
 }
 
 /* One wall from Pw to Qw between y0 and y1, with openings cut into it. An opening is {s0, s1, y0, y1, d (depth),

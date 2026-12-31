@@ -9,6 +9,7 @@ import { scene } from '../render/renderer.js';
 import { std } from '../render/materials.js';
 import { GB, polyA } from '../core/geometry.js';
 import { LAY } from '../core/paving.js';
+import { STUFF, stuffOf } from '../core/stuff.mjs';
 import { hb, rnd, sh } from '../core/util.js';
 import { bench } from './bench.js';
 import { lmBar, lmLathe } from './helpers.js';
@@ -141,10 +142,11 @@ const spot = (s, d) => frameAt(at(s, d), mid(s), Math.sign(d) || 1), soloSpot = 
 const to = (o, u, v) => [o.x + o.ux * u + o.vx * v, o.z + o.uz * u + o.vz * v];
 // a block between corners given as [x, z] round its foot
 function prism(G, q, y0, y1, col, top = true) {
-  const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2;
+  const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2, was = G.stuff, far = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]); G.stuff = was || stuffOf(col, far(q[0], q[1]), far(q[1], q[2]), y1 - y0);
   for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; let nx = dz / l, nz = -dx / l; if (nx * ((a[0] + b[0]) / 2 - cx) + nz * ((a[1] + b[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
     polyA(G, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], sh(col, i & 1 ? 0.94 : 1), nx, 0, nz); }
   if (top) polyA(G, q.map(p => [p[0], y1, p[1]]), sh(col, 1.05), 0, 1, 0);
+  G.stuff = was;
 }
 const block = (G, o, u0, u1, v0, v1, y0, y1, col) => prism(G, [to(o, u0, v0), to(o, u1, v0), to(o, u1, v1), to(o, u0, v1)], y0, y1, col);
 // a top one steps onto
@@ -168,7 +170,9 @@ const GREEN = hb('#39471f'), BLOOM = ['#b3261c', '#c8501d', '#d08a1f', '#a92a3a'
 function bed(G, [s0, s1, a, e, , flowers]) {
   const g = Math.sign(a), WALL = hb('#66645f'), COPE = hb('#b4b2ac'), P = (s, d) => at(s, g * d), n = Math.abs(a), f = Math.abs(e), w = 0.26, H = BED_H - 0.07;
   const Q = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  G.stuff = STUFF.granite;
   for (const [u0, u1, v0, v1] of [[s0, s1, n, n + w], [s0, s1, f - w, f], [s0, s0 + w, n + w, f - w], [s1 - w, s1, n + w, f - w]]) { prism(G, Q(u0, u1, v0, v1), 0, H, WALL, false); prism(G, Q(u0 === s0 ? u0 - 0.03 : u0, u1 === s1 ? u1 + 0.03 : u1, v0 === n ? v0 - 0.03 : v0, v1 === f ? v1 + 0.03 : v1), H, BED_H, COPE); }
+  G.stuff = STUFF.stone;
   const mi = (s0 + s1) / 2, half = x => (flowers === 3 || (flowers === 1 && x < mi) || (flowers === 2 && x > mi));
   const lay = (u0, u1, col) => polyA(G, Q(u0, u1, n + w, f - w).map(p => [p[0], H - 0.02, p[1]]), col, 0, 1, 0), MULCH = hb('#5c2c22'), SOIL = GREEN;
   if (!flowers || flowers === 3) lay(s0 + w, s1 - w, flowers ? SOIL : MULCH); else { lay(s0 + w, mi, flowers === 1 ? SOIL : MULCH); lay(mi, s1 - w, flowers === 2 ? SOIL : MULCH); }

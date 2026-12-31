@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fbm, mkCanvas, toTex, valueNoise } from '../render/textures.js';
 import { hb } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
+import { COATED, glassFill } from './glass-paint.js';
 
 /* ---- textures ---- */
 let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147483647;
@@ -64,14 +65,13 @@ function lmTiles() {
   const cv = mkCanvas(AW, AH), g = cv.getContext('2d'), om = mkCanvas(AW, AH), o = om.getContext('2d'), gm = mkCanvas(AW, AH), e = gm.getContext('2d');
   g.fillStyle = '#808080'; g.fillRect(0, 0, AW, AH); o.fillStyle = 'rgb(0,225,0)'; o.fillRect(0, 0, AW, AH); e.fillStyle = '#000'; e.fillRect(0, 0, AW, AH);
   let X = 0, Y = 0;
-  const ORM = ['rgb(0,225,0)', 'rgb(0,110,110)', 'rgb(0,26,0)', 'rgb(0,34,140)', 'rgb(0,150,0)'];   // matte, metal frame, glass, mirror glass, wood
+  const ORM = ['rgb(0,225,0)', 'rgb(0,110,110)', 'rgb(0,26,0)', COATED, 'rgb(0,150,0)'];   // matte, metal frame, glass, mirror glass, wood
   const pr = (x, y, w, h) => [X + x * PX, Y + y * PX, w * PX, h * PX];
   function R(x, y, w, h, col, k = 0, glow = '#000') { if (k !== 2 && k !== 3) paneBar(x, y, w, h); const [a, b, c, d] = pr(x, y, w, h); g.fillStyle = col; g.fillRect(a, b, c, d); o.fillStyle = ORM[k]; o.fillRect(a, b, c, d); e.fillStyle = glow; e.fillRect(a, b, c, d); }
   const GL = [['#38434c', '#5d6c77', '#29323a'], ['#3f6476', '#86a9ba', '#33566a'], ['#d6d2c7', '#ebe7de', '#c9c4b8'], ['#2d3a44', '#47596a', '#24303a'], ['#1d4446', '#34706d', '#153336'], ['#26354a', '#43597a', '#1a2434']];
   function glass(x, y, w, h, tone = 0, glow = '#ffc98a') {
     if (tone !== 2) paneMark(x, y, w, h);
-    const [a, b, c, d] = pr(x, y, w, h), gr = g.createLinearGradient(0, b, 0, b + d), cc = GL[tone];
-    gr.addColorStop(0, cc[0]); gr.addColorStop(0.42, cc[1]); gr.addColorStop(0.5, cc[2]); gr.addColorStop(1, cc[0]); g.fillStyle = gr; g.fillRect(a, b, c, d);
+    const [a, b, c, d] = pr(x, y, w, h); g.fillStyle = tone === 2 ? '#d6d2c7' : glassFill(g, b, d, GL[tone], [0.42, 0.5], tone === 1); g.fillRect(a, b, c, d);   // tone 2: a drawn blind
     o.fillStyle = ORM[tone === 1 ? 3 : tone === 2 ? 0 : 2]; o.fillRect(a, b, c, d);
     const ge = e.createLinearGradient(0, b, 0, b + d); ge.addColorStop(0, glow); ge.addColorStop(1, shadeHex(glow, 0.55)); e.fillStyle = ge; e.fillRect(a, b, c, d);
   }

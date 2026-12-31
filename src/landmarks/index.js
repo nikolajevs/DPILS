@@ -119,12 +119,13 @@ const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader
       roughnessFactor = mix(roughnessFactor, 1.0, max(brk.x, 0.85 * brk.y)); metalnessFactor *= 1.0 - max(brk.x, brk.y);
     }`)
   .replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)', 'brkTilt')); };
-const plastered = s => skinned(s, LAYER.plaster, 2.6, 0.7);   // the plain and the rendered walls of the landmarks near the eye
+const plastered = s => skinned(s, LAYER.plaster, 2.6, 0.7);   // the rendered walls of the landmarks near the eye
+const mixed = s => skinned(s, LAYER.plaster, 2.6, 0.7, true);   // and what has no picture: plaster too, or what its vertices say (src/core/stuff.mjs)
 function lmStd(opts, key, patch) {
   const all = s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); }; all.key = patch ? patch.key || key : 'lm';   // (one shader for all without a patch: std)
   return std(opts, key, all);
 }
-plastered.key = 'lm-plastered';
+plastered.key = 'lm-plastered'; mixed.key = 'lm-mixed';
 async function buildLandmarks() {
   const [dc, dorm, dglow] = lmTiles(); await rest(); const [sc, sglow] = lmSigns(), WT = []; const [ocf, ocg] = lmOCFacade();
   for (let k = 0; k < 8; k++) { await rest(); WT.push(lmWallTex(k)); }
@@ -151,14 +152,14 @@ async function buildLandmarks() {
   LMM.ocF = lmStd({ vertexColors: true, map: ocf, alphaTest: 0.5, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(1, 1, 1), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocf', litPatch);
   // its aluminium wave: the same atlas, brushed metal, the LED dots glowing in the colour of the moment (ocLedTick)
   LMM.ocB = lmStd({ vertexColors: true, map: ocf, roughness: 0.42, metalness: 0.45, emissive: new THREE.Color(1, 0.1, 0.08), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocb', litPatch);
-  LMM.plain = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'lm-plain', plastered);
-  LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone', plastered);
+  LMM.plain = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'lm-plain', mixed);
+  LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone', mixed);
   const ccv = mkCanvas(256, 80); lmClk = { cv: ccv, g: ccv.getContext('2d'), m: -1, tex: toTex(ccv, true, false) };
   LMM.clk = hook(new THREE.MeshStandardMaterial({ map: lmClk.tex, emissive: new THREE.Color(1, 1, 1), emissiveMap: lmClk.tex, roughness: 0.5, metalness: 0 }), 'lm-clk', LM_SAFE); allMats.push(LMM.clk); lmTick();
   const K = { far: new LMB(), ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false), ground: TERR.on ? terrainH : null };
   K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
-  const solo = builders(K), was = mark(solo); let n = 0; const did = () => loading.did(`№ ${++n}`);   // how long each takes, by its place in the lists below
+  const solo = builders(K), was = mark(solo); let n = 0; const did = () => { for (const b of [K.plain, K.stone]) b.stuff = b.base = 0; loading.did(`№ ${++n}`); };   // how long each takes, by its place in the lists below
   loading.did('краски');
   for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
   for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }

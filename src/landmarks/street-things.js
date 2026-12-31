@@ -3,6 +3,7 @@ import { addPole } from '../world/poles.js';
 import { terrainH } from '../world/terrain.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { polyA } from '../core/geometry.js';
+import { STUFF, stuffOf } from '../core/stuff.mjs';
 import { hb, sh } from '../core/util.js';
 import { lmLathe } from './helpers.js';
 
@@ -31,25 +32,25 @@ const FACES = {
 function streetThings(G, { at, mid }) {
   // a box standing on the ground, its long side along the street: the middle, half its sides along and across, from y0 to y1
   function box(s, d, a, b, y0, y1, col) {
-    const p = (u, v, y) => { const q = at(s + u, d + v); return [q[0], y, q[1]]; }, [, , ux, uz] = mid(s);
+    const p = (u, v, y) => { const q = at(s + u, d + v); return [q[0], y, q[1]]; }, [, , ux, uz] = mid(s), was = G.stuff; G.stuff = was || stuffOf(col, 2 * a, 2 * b, y1 - y0);
     for (const w of [-1, 1]) {
       polyA(G, [p(-a, w * b, y0), p(a, w * b, y0), p(a, w * b, y1), p(-a, w * b, y1)], col, -uz * w, 0, ux * w);
       polyA(G, [p(w * a, -b, y0), p(w * a, b, y0), p(w * a, b, y1), p(w * a, -b, y1)], sh(col, 0.94), ux * w, 0, uz * w);
     }
-    polyA(G, [p(-a, -b, y1), p(a, -b, y1), p(a, b, y1), p(-a, b, y1)], sh(col, 1.07), 0, 1, 0);
+    polyA(G, [p(-a, -b, y1), p(a, -b, y1), p(a, b, y1), p(-a, b, y1)], sh(col, 1.07), 0, 1, 0); G.stuff = was;
   }
   /* A post with the signs of whats (one name or several, from the top down). look: where their faces look, degrees from the north; their backs are grey */
   function sign(s, d, whats, look) {
     const [x, z] = at(s, d), W = [whats].flat(), H = 2.75 + 0.75 * (W.length - 1), a = look * Math.PI / 180, nx = Math.sin(a), nz = -Math.cos(a);
-    addPole(x, z, 0.04); lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL);
+    addPole(x, z, 0.04); lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL); G.stuff = STUFF.paint;
     W.forEach((what, k) => {
       const y0 = H - 0.36 - 0.75 * k;
       // a flat shape o before the post, [to the right of the one who reads it, up]; n −1 the back
       const face = (o, pts, col, n = 1) => { const P = pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]); for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]], col, nx * n, 0, nz * n); };
       const F = FACES[what]; face(0.045, F[0][0], sh(STEEL, 0.8), -1); F.forEach(([pts, col], i) => face(0.055 + 0.005 * i, pts, col));
-    });
+    }); G.stuff = STUFF.stone;
   }
-  const cabinet = (s, d, w, h) => { box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); };
+  const cabinet = (s, d, w, h) => { G.stuff = STUFF.paint; box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); G.stuff = STUFF.stone; };
   const bin = (s, d) => { box(s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(s, d, 0.2, 0.2, 0.62, 0.63, BLACK); };
   const flagpole = (s, d) => { const [x, z] = at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); addPole(x, z, 0.12); };
   return { box, sign, cabinet, bin, flagpole };

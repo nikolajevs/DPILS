@@ -14,6 +14,7 @@ import { mkCanvas, toTex } from '../render/textures.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
+import { glassFill } from './glass-paint.js';
 
 /* ---------- schools ----------
    The school and college buildings of the city (schools.js, from OpenStreetMap through tools/schools.js) are taken
@@ -134,8 +135,8 @@ function schAtlas() {
   const R = (x, y, w, h, col, k = 'matte') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = '#000'; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, tone = 0, glow = '#ffcf94') => {
     paneMark(x, y, w, h);
-    const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX), c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
-    gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.52, c[2]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX);
+    const a = X + x * PX, b = Y + y * PX, c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
+    g.fillStyle = glassFill(g, b, h * PX, c, [0.45, 0.52]); g.fillRect(a, b, w * PX, h * PX);
     o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   // a frame with panes: columns of widths (fractions), each column split at the given heights (fractions from the top)
