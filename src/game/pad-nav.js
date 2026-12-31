@@ -20,9 +20,11 @@ function light(el, scroll = true) {
   box = el.getBoundingClientRect();
 }
 function navClear() { if (cur) cur.classList.remove('pad-focus'); cur = rootNow = box = null; }
-// the first control of a window: the one the window itself has focused, its main button, its first one
-function first(root) {
+// the first control of a window: the one the window itself has focused, its main button, its first one. While the main
+// button is not ready («Играть онлайн» as the city loads) none is lit until a side is pressed (any): A must not press its neighbour
+function first(root, any) {
   const all = list(root), a = document.activeElement;
+  if (!any && !all.includes(a) && [...root.querySelectorAll('.go, .main')].some(el => el.disabled && seen(el))) return null;
   return all.includes(a) ? a : all.find(el => el.matches('.go, .main')) || all.find(el => el.matches('[aria-selected="true"], [aria-checked="true"]')) || all.find(el => !/close/i.test(el.id) && el.type !== 'search') || all[0] || null;
 }
 /* the nearest control from the box r on the side (dx, dy): the gap along the way, and the gap across it, dearer — a
@@ -70,7 +72,7 @@ const navOn = root => (cur && root.contains(cur) ? cur : null);
 function navStart(root) { hold(root); if (!cur) light(first(root)); return cur; }
 function navMove(root, dx, dy, stick) {
   hold(root);
-  if (!cur) { light(first(root)); return; }
+  if (!cur) { light(first(root, true)); return; }
   if (dx && !stick && adjusts(cur)) { adjust(cur, dx); return; }
   // first in the scrolled box of the focus (the other column of the settings lies nearer in sense than the tabs over it), then in the whole window
   const all = list(root), r = cur.getBoundingClientRect(), own = scrollBox(cur, root);
