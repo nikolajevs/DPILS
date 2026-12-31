@@ -25,10 +25,14 @@ import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
 import { terrainH, sky } from '../world/terrain.js';
+import { AREAS, onRoad } from '../world/data.js';
+import { walkH } from '../world/walkgrid.js';
+import { pip } from '../core/util.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, terrUniforms } from './renderer.js';
 import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
@@ -549,6 +553,9 @@ function renderCity() {
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }
+// what the mirror of the wet street asks of the city; hard: asphalt or paving there
+let squares = null;
+const CITY = { sky, terrainH, awake, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
@@ -561,6 +568,7 @@ function renderFrame() {
   ppTargets();
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it

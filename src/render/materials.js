@@ -517,7 +517,7 @@ const HARD_GLSL = {
    rise: how high over the ground it lies, metres (the slabs of the sidewalks; asphalt and pavers only): the grounds write no
    depth, and the shade passes ask the alpha of the frame, 1 + rise, where the surface is (HALF_FRAG, src/render/post.js) */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) {
-  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', turf = turfOf(key), grain = hard || !!turf, field = hard === 'pave' || hard === 'paint';
+  const hard = tex.userData.hard || '', land = key === 'land', turf = turfOf(key), grain = hard || !!turf, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
   const raised = hard === 'asph' || hard === 'pave', lawn = turf && !turf.over;
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5), ${bareScale(key).toFixed(2)});`;
@@ -528,6 +528,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
     : hard === 'pave' ? ['attribute vec3 aLay; varying vec3 vLay;\n', '\nvLay = aLay;', 'varying vec3 vLay;\n'] : ['', '', ''];
   // soft: it may run out over what lies under it (EDGE_GLSL); the width of the rim, metres
   const soft = SOFT[key] || 0;
+  const wet = wetGround(key, !!(mac || field || soft));   // the puddles lie by the noise of uMacro
   if (soft) { inn[0] += 'attribute float aEdge; varying float vEdge;\n'; inn[1] += `\nvEdge = ${EDGE_VERT};`; inn[2] += 'varying float vEdge;\n'; }
   // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela, by an alpha of 0 and blending, not
   // by a discard: many a video card gives up on passing over the covered points of a shader that has one, and this ground
@@ -581,6 +582,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null, rise = 0) 
 `);
     s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + (raised ? 'uniform float uRise; ' : '') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (grass || turf ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + (turf ? turf.pars : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${turf ? turf.ground : ''}${grass ? (turf ? GRASS_SHADE.replace('1.0 - 0.5 *', '1.0 - 0.28 *') : GRASS_SHADE) : ''}${wet.color}`)
+      .replace('#include <opaque_fragment>', wet.shine(grain ? `dN * ${NRM_K.toFixed(3)}` : 'vec2(0.0)') + '#include <opaque_fragment>')
       .replace('#include <opaque_fragment>', raised ? '#include <opaque_fragment>\n#ifdef USE_FOG\nif (uMirFade.y <= 0.0) gl_FragColor.a += uRise;\n#endif' : '#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

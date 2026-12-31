@@ -21,6 +21,7 @@ import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from './bake.js';
 import { wireMoved, wirePost } from './wires.js';
 import { ADD } from '../render/add-blend.js';
+import { onPuddle } from '../render/street-mirror.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
@@ -223,5 +224,9 @@ function lampsOn(k) {
   matLamp.emissiveIntensity = k > 0 ? 6 : 0;   // the glass: as bright as the plain colour (1, 0.8, 0.55) × 6 it was
   for (const m of lampHalos) m.visible = k > 0;
 }
+// a lamp is some hundred times brighter than the street it lights, the glass above only as bright as the picture can bear: what the wet street
+// makes of it, a streak spread over metres (src/render/street-mirror.js), needs more of it
+let lampWas = 0;
+onPuddle(on => { if (!matLamp) return; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = lampWas * 5; } else matLamp.emissiveIntensity = lampWas; });
 
 export { buildLamps, lampsNear, lampsOn };
