@@ -64,8 +64,8 @@ uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform
 float gPool = 0.0, gFilm = 0.0, gSheen = 0.0;   // the standing water and the film at the fragment, 0…1; how much the film shines
 void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
   float n = mStr(texture2D(uMacro, p * 0.0147 + 0.37).g, texture2D(uMacro, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0061).r, 0.28) + 0.1 * (texture2D(uMacro, p * 0.11).b - 0.5) - level - ${DRY.toFixed(2)} * (1.0 - water);   // the same sum in src/render/street-mirror.js (poolAt)
-  gPool = smoothstep(0.0, 0.025, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); 
-  float rim = 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water); gSheen = film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)); gFilm = max(gSheen, rim); gSheen = max(gSheen, 0.3 * rim);   // round a puddle the ground is damp by day too: darker, with little shine (with all of it the rim was a blue stain under a clear sky)
+  gPool = smoothstep(0.008, 0.024, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); 
+  float rim = 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water); gSheen = film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)); gFilm = max(gSheen, rim);   // round a puddle the ground is damp by day too: darker, without shine (with it the rim was a blue stain under a clear sky)
 }
 vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 inside it, less at its edges
   vec2 uv = c.xy / max(c.w, 1e-3), e = smoothstep(vec2(0.0), vec2(0.035), min(uv, 1.0 - uv));
