@@ -2391,7 +2391,7 @@ function radio() {
 hushNet.players = () => (MP.on ? MP.board.filter(e => !e.bot && e.id !== MP.id).map(e => e.name) : []);
 onHush((nick, on) => { if (on && voice) for (const e of MP.board) if (e.name === nick) voice.drop(e.id); drawBoard(); });
 // teammates on the maps; an enemy shows for two seconds after it fires
-STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
+STATE.mapOverlay = (ctx, cx, cz, ppm, w, h, showStops) => {
   if (!MP.on) return; const now = performance.now();
   stormMapOverlay(ctx, cx, cz, ppm, w, h);   // the circles of the storm under the players (nothing while there is no storm)
   edgeMap(ctx, cx, cz, ppm, w, h);
@@ -2417,11 +2417,15 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
     const marked = marks.has(r.id);
     if (!isMate(r) && !marked && now - (r.shotAt || 0) > 2000) continue;   // the cargo carrier is on the map for everyone
     const x = w / 2 + (p.x - cx) * ppm, y = h / 2 + (p.z - cz) * ppm; if (x < 4 || y < 4 || x > w - 4 || y > h - 4) continue;
-    ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();   // the own team in green, a rival who fired in amber ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
     if (marked) { ctx.beginPath(); ctx.arc(x, y, 8 + 2.5 * Math.sin(now * 0.006), 0, 6.3); ctx.strokeStyle = 'rgba(255, 59, 42, .85)'; ctx.lineWidth = 2; ctx.stroke(); }
   }
-  serviceMap(ctx, cx, cz, ppm, w, h, atWheel() ? carSelf()[0] : null);   // the car services, the same way
-  fuelMap(ctx, cx, cz, ppm, w, h, atWheel() ? carSelf()[0] : null);   // the filling stations: at the wheel, on the full map always
+  if (showStops !== false) {   // omitted on the minimap, where the driver's warnings are always active
+    const car = atWheel() ? carSelf()[0] : null;
+    serviceMap(ctx, cx, cz, ppm, w, h, car, !!showStops);
+    fuelMap(ctx, cx, cz, ppm, w, h, car, !!showStops);
+  }
   cargoMap(ctx, cx, cz, ppm, w, h);
   holyMap(ctx, cx, cz, ppm, w, h);   // the four temples of the race: their owners, the capture arcs and the bell flashes
   siegeMap(ctx, cx, cz, ppm, w, h);   // the siege: the dome of the prep and the altar of the assault

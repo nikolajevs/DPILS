@@ -3,7 +3,7 @@ import { $ } from '../core/env.js';
 import { onAway } from '../core/away.js';
 import { camera, canvas } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
-import { big, closeMap, driveMap, openMap, showMe } from '../ui/map.js';
+import { big, closeMap, driveMap, markCenter, openMap, showMe } from '../ui/map.js';
 import { P, keys, touch } from './player.js';
 import { SET, onChange } from './settings.js';
 import { stickTurn } from './input.js';
@@ -212,9 +212,10 @@ function mapStep(dt) {
   const cx = x + on[15] - on[14], cy = y + on[13] - on[12], v = Math.min(window.innerWidth, 1400) * 0.75 * dt, f = Math.exp(zoom * 1.8 * dt);
   if (cx || cy || f !== 1) driveMap(cx * v, cy * v, f);
   if (hit[padOk()]) showMe();
-  if (hit[padNo()] || hit[padKeys().board] || hit[padKeys().menu]) closeMap();
+  else if (hit[padNo()] || hit[padKeys().board] || hit[padKeys().menu]) closeMap();
+  else if (hit[padKeys().reload]) markCenter();
   const b = PAD.dpad ? 4 : 6;
-  strip(`${PAD.dpad ? 'Крестовина' : 'Левый стик'} — сдвиг · ${padName(b)} ${padName(b + 1)} — масштаб · ${padName(padOk())} — где я · ${padName(padNo())} — закрыть`, big);
+  strip(`${PAD.dpad ? 'Крестовина' : 'Левый стик'} — сдвиг · ${padName(b)} ${padName(b + 1)} — масштаб · ${padName(padOk())} — где я · ${padKey('reload')} — метка · ${padName(padNo())} — закрыть`, big);
 }
 function menuStep(root, dt, now) {
   if (root === big) { mapStep(dt); return; }

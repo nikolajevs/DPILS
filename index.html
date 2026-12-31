@@ -43,11 +43,49 @@
   </div>
 </div>
 
-<div class="bigmap" id="bigmap" hidden>
-  <div class="panel sheet">
-    <header><span class="map-info" id="mapInfo" aria-live="polite"></span><span class="map-tools"><button class="btn" id="mapZoomIn" title="Приблизить (+)" aria-label="Приблизить">+</button><button class="btn" id="mapZoomOut" title="Отдалить (−)" aria-label="Отдалить">−</button><button class="btn" id="mapMe" title="Показать, где я (C)">Где я</button><button class="btn" id="mapAll" title="Весь город (0)">Весь город</button><button class="btn" id="bMapClose">Закрыть</button></span></header>
-    <canvas id="mapCanvas" role="img" aria-label="Карта Даугавпилса"></canvas>
-    <footer class="map-legend"><span><i class="tram"></i>трамвай</span><span><i class="bus"></i>автобус</span><span><i class="coach"></i>междугородний</span><span><i class="train"></i>поезд</span><span><i class="me"></i>вы</span></footer>
+<div class="bigmap" id="bigmap" role="dialog" aria-modal="true" aria-label="Карта Даугавпилса" hidden>
+  <header>
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zm7-3v17m6-14v17"/></svg>Даугавпилс</h2>
+    <button id="mapBrowse" aria-label="Поиск мест" aria-controls="mapDirectory" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Поиск</span></button>
+    <div id="mapInfo"><b id="mapSquare"></b><span id="mapReadout"></span><span id="mapCoords"></span></div>
+    <button id="mapMe" title="Показать, где я (C)" aria-label="Где я"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg><span>Где я</span><kbd>C</kbd></button>
+    <button id="mapAll" title="Весь город (0)" aria-label="Весь город"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg><span>Весь город</span><kbd>0</kbd></button>
+    <button id="mapLayers" title="Слои и обозначения" aria-label="Слои и обозначения" aria-expanded="false" aria-controls="mapKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zm0 4 10 5 10-5M2 16l10 5 10-5"/></svg><span>Слои</span></button>
+    <button id="bMapClose" title="Закрыть карту (M или Esc)" aria-label="Закрыть карту"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg><kbd>Esc</kbd></button>
+  </header>
+  <aside id="mapDirectory" aria-label="Поиск по городу">
+    <label class="map-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="mapSearch" type="search" placeholder="Место или улица" aria-label="Место или улица" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-controls="mapResults"><kbd>/</kbd>
+    </label>
+    <div class="map-kinds">
+      <button data-kind="place" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4.5 14 4.5 9.5a7.5 7.5 0 1 1 15 0C19.5 14 12 22 12 22Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Места</button>
+      <button data-kind="fuel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V3h10v18M2 21h14M4 10h10m0 3h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V8l-4-4"/></svg>АЗС</button>
+      <button data-kind="service" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7a6 6 0 0 1-7.5 7.5L7 21a2.8 2.8 0 0 1-4-4l6.5-6.5A6 6 0 0 1 17 3l-4 4 4 4z"/></svg>Сервис</button>
+    </div>
+    <div id="mapCount" role="status"></div>
+    <div id="mapResults"></div>
+  </aside>
+  <div class="map-stage">
+    <canvas id="mapCanvas" tabindex="0" aria-label="Карта города. Стрелки для сдвига, плюс и минус для масштаба, Enter ставит метку в центре."></canvas>
+    <div class="map-north" aria-hidden="true">С<svg viewBox="0 0 32 32"><path d="M16 1l12 29-12-7L4 30Z" fill="currentColor"/><path d="M16 1v22L4 30Z" fill="#ffb747"/></svg></div>
+    <div class="map-zoom"><button id="mapZoomIn" title="Приблизить (+)" aria-label="Приблизить">+</button><button id="mapZoomOut" title="Отдалить (−)" aria-label="Отдалить">−</button></div>
+    <div id="mapKey" hidden>
+      <strong>Слои карты</strong>
+      <label><input id="mapNames" type="checkbox" checked>Названия и места</label>
+      <label><input id="mapGrid" type="checkbox" checked>Квадраты 1 × 1 км</label>
+      <label><input id="mapAuto" type="checkbox" checked>АЗС и автосервисы</label>
+      <label><input id="mapTransit" type="checkbox" checked>Транспорт</label>
+      <div class="map-legend"><span><i class="tram"></i>Трамвай</span><span><i class="bus"></i>Автобус</span><span><i class="coach"></i>Межгород</span><span><i class="train"></i>Поезд</span></div>
+      <strong>В бою</strong>
+      <div class="map-legend"><span><i class="me"></i>Вы</span><span><i class="friend"></i>Союзник</span><span><i class="shot"></i>Выстрел</span><span><i class="border"></i>Карантин</span></div>
+    </div>
+  </div>
+  <div id="mapTarget">
+    <button id="mapGo" title="Показать метку" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4.5 14 4.5 9.5a7.5 7.5 0 1 1 15 0C19.5 14 12 22 12 22Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <span><b id="mapPlace">Личная метка</b><small id="mapDistance">Выберите место или точку на карте</small></span>
+    </button>
+    <button id="mapClear" title="Убрать метку (Delete)" aria-label="Убрать метку" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
   </div>
 </div>
 

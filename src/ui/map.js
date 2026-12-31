@@ -4,7 +4,11 @@ import { PLACES } from './places.mjs';
 import { drawVehicles } from '../transit/transit.js';
 import { AREAS, BLD, LINES, ROAD, inWater } from '../world/data.js';
 import { canvas } from '../render/renderer.js';
-import { $, C, HX, HY, NAMES } from '../core/env.js';
+import { $, C, HX, HY, NAMES, write } from '../core/env.js';
+import { beyond } from '../landmarks/border-plan.mjs';
+import { bearing, distance, sector } from './map-nav.mjs';
+import { carStops, initDirectory } from './map-directory.js';
+import { drawGrid, pinLeft, pinText, playerArrow, scaleBar, waypoint } from './map-art.js';
 
 /* ---------- 2D map (minimap and full map) ----------
    Both are drawn from square tiles of the map (256 CSS pixels, at zoom levels half an octave apart) that are drawn
@@ -15,14 +19,14 @@ import { $, C, HX, HY, NAMES } from '../core/env.js';
 
 /* ---- colours: day and night ---- */
 const PAL = {
-  day: { bg: '#e6e4d8', area: { 0: '#9cc3d9', 1: '#b5d0a4', 2: '#c8d9b3', 3: '#d2e2be', 4: '#c3dcae', 5: '#c5d6b8', 6: '#efe4bd', 7: '#ebe6cb', 8: '#e0ddd1', 9: '#dbd4d1', 10: '#b2d6a3', 11: '#d3dfc0', 12: '#d9d4ca', 13: '#d2e4c2' },
-    bld: '#c9bfae', shed: '#d4ccbe', edge: '#a89d8a', water: '#9cc3d9', casing: '#bcb4a6', majorCase: '#d29d55', major: '#f3d08a', minor: '#ffffff',
-    path: '#cdc4b2', track: '#b39f7d', rail: '#8b8580', railDash: '#f4f2ea', tram: '#b3272d',
-    text: '#283033', halo: 'rgba(248, 246, 238, 0.92)', waterText: '#3a6a88', place: '#1d4f91', poi: '#5b6670' },
-  night: { bg: '#232b33', area: { 0: '#2c4f66', 1: '#2c4433', 2: '#2c4433', 3: '#2f4636', 4: '#31503a', 5: '#2f4636', 6: '#4c4a3c', 7: '#2b3329', 8: '#262e36', 9: '#2b2b32', 10: '#356043', 11: '#2d4234', 12: '#323940', 13: '#30483a' },
-    bld: '#4a535c', shed: '#414950', edge: '#5d6770', water: '#2c4f66', casing: '#1b2127', majorCase: '#7d6533', major: '#c4a36a', minor: '#6a737c',
-    path: '#59616a', track: '#6d6352', rail: '#8d8479', railDash: '#2a3138', tram: '#d0454a',
-    text: '#ebe7de', halo: 'rgba(22, 28, 34, 0.9)', waterText: '#8fbad3', place: '#7fb0ff', poi: '#a7b0b6' }
+  day: { bg: '#dce4e2', area: ['#78b8d5', '#93bda5', '#afcdb9', '#c4dcca', '#a8cfb4', '#bdd4be', '#eedcb5', '#e3e1cb', '#dde2df', '#c8cfd4', '#99c9a8', '#c4d7c3', '#d2d7d4', '#bdd9bd', '#c4cecf'],
+    bld: '#aabac2', shed: '#bfcbce', edge: '#8097a4', water: '#78b8d5', casing: '#abbcc1', majorCase: '#c48943', major: '#ffce80', minor: '#fffefa',
+    path: '#aebeb5', track: '#b39f7d', rail: '#7a868a', railDash: '#f4f2ea', tram: '#b3272d',
+    text: '#132c41', halo: '#f5f9f4f0', waterText: '#14587d', place: '#0a577f', poi: '#465c6a' },
+  night: { bg: '#182e40', area: ['#155373', '#1d453e', '#21483f', '#28473f', '#205248', '#26473e', '#50483c', '#283c3a', '#1d3343', '#273646', '#26614c', '#2a483e', '#2b3d4a', '#24453d', '#2e4250'],
+    bld: '#425e70', shed: '#364e5e', edge: '#5b7c8f', water: '#155373', casing: '#172c3a', majorCase: '#80592f', major: '#efb55e', minor: '#819ba9',
+    path: '#526772', track: '#736955', rail: '#928e86', railDash: '#273642', tram: '#df6763',
+    text: '#f5fcff', halo: '#0d2132f2', waterText: '#86d7f4', place: '#72d4ff', poi: '#b8ccda' }
 };
 const pal = () => (STATE.night ? PAL.night : PAL.day);
 
@@ -121,6 +125,7 @@ function drawTiles(ctx, T, w, h, cx, cz, ppm, dpr, early = 0) {
   const at = (c, half) => Math.floor((c + half / ppm) / size), a = w / 2 + early, b = h / 2 + early, i0 = at(cx, -a), i1 = at(cx, a), j0 = at(cz, -b), j1 = at(cz, b);
   T.max = Math.max(T.max, Math.ceil(1.5 * (i1 - i0 + 1) * (j1 - j0 + 1)));   // a big window shows up to 90 tiles: with fewer kept they would push one another out for ever
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    if (T === BT && (i * size >= HX || (i + 1) * size <= -HX || j * size >= HY || (j + 1) * size <= -HY)) continue;
     const x = w / 2 + (i * size - cx) * ppm, y = h / 2 + (j * size - cz) * ppm, L = size * ppm, seen = x < w && x + L > 0 && y < h && y + L > 0;
     let t = getTile(T, lv, i, j, dpr, night);
     if (!t) miss.push({ T, k: tileKey(lv, i, j, dpr, night), lv, i, j, dpr, night, seen, d: Math.hypot(x + L / 2 - w / 2, y + L / 2 - h / 2) + (seen ? 0 : 1e6) });
@@ -156,12 +161,11 @@ function drawMini() {
   const ppm = P.fly ? Math.max(0.03, css / (700 + P.y * 9)) : css / 380;
   drawTiles(mctx, MT, css, css, P.x, P.z, ppm, dpr, EARLY);
   drawVehicles(mctx, P.x, P.z, ppm, css, css, ppm > 0.1 ? 3.5 : 2.5);
+  const view = { cx: P.x, cz: P.z, w: css, h: css, ppm };
+  waypoint(mctx, target, P, view, true, true);
   if (STATE.mapOverlay) STATE.mapOverlay(mctx, P.x, P.z, ppm, css, css);
-  arrow(mctx, css / 2, css / 2, 1);
-}
-function arrow(ctx, x, y, k) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(-P.yaw); ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3.5 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath();
-  ctx.fillStyle = '#b3272d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.restore();
+  waypoint(mctx, target, P, view, true, false);
+  playerArrow(mctx, css / 2, css / 2, P.yaw, 1);
 }
 
 /* ---- names on the full map ----
@@ -182,9 +186,24 @@ function textW(ctx, font, text) { const k = font + '|' + text; let w = widths.ge
 function placeLabels(ctx, V) {
   const { w, h, ppm, cx, cz } = V, boxes = [], items = [], seen = new Map();
   const sx = x => w / 2 + (x - cx) * ppm, sy = z => h / 2 + (z - cz) * ppm;
-  const free = b => { if (b[0] < 2 || b[1] < 2 || b[2] > w - 2 || b[3] > h - 2) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
-  const near = (text, x, y, d) => { for (const [a, b] of seen.get(text) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
-  const keep = (text, x, y) => { let l = seen.get(text); if (!l) seen.set(text, l = []); l.push([x, y]); };
+  const xmin = Math.max(2, sx(-HX)), xmax = Math.min(w - 2, sx(HX)), ymin = Math.max(2, sy(-HY)), ymax = Math.min(h - 2, sy(HY));
+  const free = b => { if (b[0] < xmin || b[1] < ymin || b[2] > xmax || b[3] > ymax) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
+  const reserve = ({ x, z }, r) => boxes.push([sx(x) - r, sy(z) - r, sx(x) + r, sy(z) + r]);
+  if (layers.auto.checked) for (const stop of carStops()) reserve(stop, 8);
+  reserve(P, 15);
+  if (target) {
+    const x = sx(target.x), y = sy(target.z);
+    boxes.push([x - 12, y - 29, x + 12, y + 3]);
+    if (target.label && x >= 16 && x <= w - 16 && y > 65 && y <= h - 16) {
+      const left = pinLeft(x, w, target.label.width);
+      boxes.push([left, y - 56, left + target.label.width, y - 31]);
+    }
+  }
+  // The curated list and the city data may capitalise the same name differently.
+  const near = (text, x, y, d) => { for (const [a, b] of seen.get(text.toLowerCase()) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
+  const keep = (text, x, y) => { const name = text.toLowerCase(); let l = seen.get(name); if (!l) seen.set(name, l = []); l.push([x, y]); };
+  boxes.push([0, h - 36, Math.min(185, w / 4 + 66), h], [w - 64, h - 107, w, h], [w - 64, 0, w, 75]);
+  if (target?.name) keep(target.name, sx(target.x), sy(target.z));
   // a name along a line (screen points): its straightest long stretches, the longest first
   const along = (pts, text, font, fs, kind, gap) => {
     const tw = textW(ctx, font, text), n = pts.length >> 1, runs = [];
@@ -211,12 +230,15 @@ function placeLabels(ctx, V) {
   const toScreen = p => { const o = new Float32Array(p.length); for (let i = 0; i < p.length; i += 2) { o[i] = sx(p[i]); o[i + 1] = sy(p[i + 1]); } return o; };
   const x0 = cx - w / 2 / ppm, x1 = cx + w / 2 / ppm, z0 = cz - h / 2 / ppm, z1 = cz + h / 2 / ppm;
   // 1. the places of the list: a dot and the name beside it
-  const placeFont = '600 12px ' + FONT;
+  const placeFont = '600 13px ' + FONT;
   for (const p of PLACES) {
     const x = sx(p[2]), y = sy(p[3]); if (x < -50 || y < -20 || x > w + 50 || y > h + 20) continue;
-    const tw = textW(ctx, placeFont, p[0]), left = x > w - tw - 20, b = left ? [x - tw - 12, y - 9, x + 5, y + 9] : [x - 5, y - 9, x + tw + 12, y + 9];
-    if (!free(b)) { const d = [x - 5, y - 5, x + 5, y + 5]; if (free(d)) { boxes.push(d); items.push({ x: p[2], z: p[3], dot: true, kind: 'place' }); } continue; }
-    boxes.push(b); items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left, kind: 'place' });
+    const tw = textW(ctx, placeFont, p[0]);
+    const right = [x - 5, y - 10, x + tw + 13, y + 10], left = [x - tw - 13, y - 10, x + 5, y + 10];
+    const b = free(right) ? right : free(left) ? left : null;
+    if (!b) { const d = [x - 5, y - 5, x + 5, y + 5]; if (free(d)) { boxes.push(d); items.push({ x: p[2], z: p[3], dot: true, kind: 'place', name: p[0] }); } continue; }
+    boxes.push(b); keep(p[0], x, y);
+    items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left: b === left, kind: 'place', tw });
   }
   // 2–4. streets by class (the main ones first), the river between the main and the smaller streets
   const [, , lines] = query(x0, z0, x1, z1);
@@ -232,7 +254,9 @@ function placeLabels(ctx, V) {
     for (const p of C.p) {
       const x = sx(p[1]), y = sy(p[2]); if (x < 0 || y < 0 || x > w || y > h) continue;
       const text = NAMES[p[0]], tw = textW(ctx, font, text), b = [x - 4, y - 8, x + tw + 10, y + 8];
-      if (!free(b)) continue; boxes.push(b); items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi' });
+      if (!free(b) || near(text, x, y, 150)) continue;
+      boxes.push(b); keep(text, x, y);
+      items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi', tw });
     }
   }
   return { ppm, cx, cz, w, h, night: STATE.night, items };
@@ -244,7 +268,7 @@ function drawLabels(ctx, V) {
     if (it.dot) {
       ctx.beginPath(); ctx.arc(x, y, it.kind === 'place' ? 3.5 : 2.5, 0, 6.3); ctx.fillStyle = it.kind === 'place' ? K.place : K.poi; ctx.fill(); ctx.strokeStyle = STATE.night ? '#141a1f' : '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
       if (!it.text) continue;
-      ctx.font = it.font; ctx.textAlign = it.left ? 'right' : 'left'; const tx = x + (it.left ? -7 : 7);
+      ctx.font = it.font; ctx.textAlign = it.left ? 'right' : 'left'; const tx = x + (it.left ? -8 : 8);
       ctx.lineWidth = 3; ctx.strokeStyle = K.halo; ctx.strokeText(it.text, tx, y); ctx.fillStyle = it.kind === 'place' ? K.text : K.poi; ctx.fillText(it.text, tx, y);
       continue;
     }
@@ -255,79 +279,145 @@ function drawLabels(ctx, V) {
 }
 
 /* ---- the full map: moved by dragging, zoomed by the wheel, the buttons, the keys or two fingers ---- */
-const big = $('bigmap'), bigC = $('mapCanvas'), bctx = bigC.getContext('2d'), info = $('mapInfo');
+const big = $('bigmap'), bigC = $('mapCanvas'), bctx = bigC.getContext('2d');
 const V = { cx: 0, cz: 0, ppm: 0.05, fit: 0.05, w: 0, h: 0, dpr: 1, opened: false };
 const MAXPPM = 6;
+const layers = { auto: $('mapAuto'), names: $('mapNames'), grid: $('mapGrid'), transit: $('mapTransit') };
+const key = $('mapKey'), go = $('mapGo'), clear = $('mapClear');
+let target = null;
+const directory = initDirectory(it => { mark(it); showTarget(); }, () => target, dismiss);
+const worldAt = (x, y) => ({ x: V.cx + (x - V.w / 2) / V.ppm, z: V.cz + (y - V.h / 2) / V.ppm });
+const square = p => sector(p.x, p.z, HX, HY);
 function sizeMap() {
-  // the room the window leaves: its padding, the panel's padding and gaps, the header and the legend (they may wrap)
-  const sheet = bigC.parentElement, cs = getComputedStyle(big), ss = getComputedStyle(sheet), num = v => parseFloat(v) || 0;
-  const padW = num(cs.paddingLeft) + num(cs.paddingRight) + num(ss.paddingLeft) + num(ss.paddingRight), gap = num(ss.rowGap);
-  const others = [...sheet.children].filter(e => e !== bigC).reduce((s, e) => s + e.offsetHeight + gap, 0);
-  const padH = num(cs.paddingTop) + num(cs.paddingBottom) + num(ss.paddingTop) + num(ss.paddingBottom) + others;
-  const w = Math.max(200, Math.min(window.innerWidth - padW, 1600)), h = Math.max(160, window.innerHeight - padH), dpr = Math.min(2, window.devicePixelRatio || 1);
-  V.w = Math.round(w); V.h = Math.round(h); V.dpr = dpr; bigC.width = Math.round(V.w * dpr); bigC.height = Math.round(V.h * dpr); bigC.style.width = V.w + 'px'; bigC.style.height = V.h + 'px';
-  V.fit = Math.min(V.w / (2 * HX), V.h / (2 * HY)); LBL = null;
+  const overview = !V.opened || V.ppm <= V.fit;
+  V.w = Math.max(1, bigC.clientWidth); V.h = Math.max(1, bigC.clientHeight); V.dpr = Math.min(2, window.devicePixelRatio || 1);
+  bigC.width = Math.round(V.w * V.dpr); bigC.height = Math.round(V.h * V.dpr);
+  if (target) target.label = pinText(bctx, target.name, V.w);
+  const gap = Math.min(28, Math.min(V.w, V.h) * 0.08);
+  V.fit = Math.min((V.w - 2 * gap) / (2 * HX), (V.h - 2 * gap) / (2 * HY)); LBL = null;
+  if (!V.opened && Math.min(V.w, V.h) < 500) centerOn(P);
+  else if (overview) showAll(); else clampView();
 }
 function clampView() {
-  V.ppm = Math.max(V.fit * 0.9, Math.min(MAXPPM, V.ppm));
+  V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm));
   V.cx = Math.max(-HX, Math.min(HX, V.cx)); V.cz = Math.max(-HY, Math.min(HY, V.cz));
 }
-function zoomAt(f, x, y) {   // by f about the canvas point (x, y)
-  const wx = V.cx + (x - V.w / 2) / V.ppm, wz = V.cz + (y - V.h / 2) / V.ppm;
-  V.ppm *= f; clampView(); V.cx = wx - (x - V.w / 2) / V.ppm; V.cz = wz - (y - V.h / 2) / V.ppm; clampView();
+function zoomAt(f, x, y) {
+  const p = worldAt(x, y);
+  if (V.ppm * f <= V.fit && f < 1) { showAll(); return; }
+  V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm * f));
+  V.cx = p.x - (x - V.w / 2) / V.ppm; V.cz = p.z - (y - V.h / 2) / V.ppm; clampView();
 }
-// the map by the sticks of a gamepad (src/game/gamepad.js): moved by (dx, dy) of its pixels, zoomed f times about its middle
-function driveMap(dx, dy, f) { V.cx += dx / V.ppm; V.cz += dy / V.ppm; if (f !== 1) zoomAt(f, V.w / 2, V.h / 2); clampView(); }
-const showAll = () => { V.ppm = V.fit; V.cx = 0; V.cz = 0; };
-const showMe = () => { V.ppm = Math.max(V.ppm, 0.6); V.cx = P.x; V.cz = P.z; clampView(); };
+function driveMap(dx, dy, f) {
+  V.cx += dx / V.ppm; V.cz += dy / V.ppm;
+  if (f !== 1) zoomAt(f, V.w / 2, V.h / 2);
+  clampView(); describe(V.w / 2, V.h / 2);
+}
+function showAll() { V.ppm = V.fit; V.cx = V.cz = 0; }
+function centerOn(p) { V.ppm = Math.max(V.ppm, 0.7); V.cx = p.x; V.cz = p.z; clampView(); hint(); }
+function showMe() { centerOn(P); }
+function showTarget() { if (target) { centerOn(target); bigC.focus(); } }
+function showKey(open) {
+  key.hidden = !open; $('mapLayers').setAttribute('aria-expanded', String(open));
+}
+function dismiss() { showKey(false); directory.drawer(false); }
 function openMap() {
   big.hidden = false; STATE.mapOpen = true; if (document.pointerLockElement) document.exitPointerLock();
-  sizeMap(); sizeMap();   // twice: the header wraps by the width the canvas gives the panel
-  if (!V.opened) { V.opened = true; showAll(); } clampView();
-  hint();
+  sizeMap(); V.opened = true;
+  directory.update(); hint(); bigC.focus();
 }
-function closeMap() { big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); WANT = WANT.filter(q => q.T !== BT); if (job && job.T === BT) job = null; LBL = null; canvas.focus(); }
-function hint() { info.textContent = 'Колёсико — масштаб, перетаскивание — сдвиг'; }
-// a frame of the full map (called by the frame loop while it is open)
+function closeMap() {
+  dismiss(); ptrs.clear(); drag = null; bigC.style.cursor = '';
+  big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); WANT = WANT.filter(q => q.T !== BT);
+  if (job && job.T === BT) job = null;
+  LBL = null; canvas.focus();
+}
+function mark(p) {
+  target = p && { x: p.x, z: p.z, name: p.name, label: pinText(bctx, p.name, V.w) };
+  STATE.mapTimer = 0; LBL = null;
+  go.disabled = clear.hidden = !p;
+  $('mapPlace').textContent = p?.name || 'Личная метка';
+  if (!p) $('mapDistance').textContent = 'Выберите место или точку на карте';
+  directory.selectRow(p);
+  targetInfo(); hint();
+}
+function targetInfo() {
+  if (!target) return;
+  const dx = target.x - P.x, dz = target.z - P.z, d = Math.hypot(dx, dz);
+  const course = d < 3 ? 'Вы на месте' : distance(d) + ' · ' + bearing(dx, dz);
+  write($('mapDistance'), square(target) + ' · ' + course + (beyond(target.x, target.z) > 0 ? ' · Карантин' : ''));
+}
+function readout(p, name) {
+  const lat = (C.lat0 - p.z / C.ky).toFixed(4), lon = (C.lon0 + p.x / C.kx).toFixed(4);
+  write($('mapSquare'), square(p) || '—');
+  write($('mapReadout'), name);
+  write($('mapCoords'), lat + '° с. ш., ' + lon + '° в. д.');
+}
+function hint() { readout(P, 'Вы здесь'); }
+// The map and the mini-map share all combat information. The filters only affect the big map.
 function mapFrame() {
   if (big.hidden) return;
-  const ctx = bctx, w = V.w, h = V.h;
-  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr); mapTick(30);   // whoever opens the map waits for it: it fills in about half a second, at some 30 frames a second
+  const ctx = bctx, { w, h, ppm, cx, cz } = V;
+  drawTiles(ctx, BT, w, h, cx, cz, ppm, V.dpr); mapTick(30);
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-  if (!LBL || LBL.ppm !== V.ppm || LBL.night !== STATE.night || LBL.w !== w || (!drag && (Math.abs(LBL.cx - V.cx) * V.ppm > w * 0.3 || Math.abs(LBL.cz - V.cz) * V.ppm > h * 0.3))) {
-    if (!(drag && LBL && LBL.ppm === V.ppm)) LBL = placeLabels(ctx, V);
+  drawGrid(ctx, V, layers.grid.checked, STATE.night);
+  waypoint(ctx, target, P, V, false, true);
+  if (layers.names.checked) {
+    if (!LBL || LBL.ppm !== ppm || LBL.night !== STATE.night || (!drag && (Math.abs(LBL.cx - cx) * ppm > w * 0.3 || Math.abs(LBL.cz - cz) * ppm > h * 0.3))) LBL = placeLabels(ctx, V);
+    drawLabels(ctx, V);
   }
-  drawLabels(ctx, V);
-  drawVehicles(ctx, V.cx, V.cz, V.ppm, w, h, V.ppm > 0.5 ? 4 : 2.5);
-  if (STATE.mapOverlay) STATE.mapOverlay(ctx, V.cx, V.cz, V.ppm, w, h);
-  const px = w / 2 + (P.x - V.cx) * V.ppm, py = h / 2 + (P.z - V.cz) * V.ppm;
-  ctx.beginPath(); ctx.arc(px, py, 13, 0, 6.3); ctx.fillStyle = 'rgba(179, 39, 45, 0.16)'; ctx.fill();
-  arrow(ctx, px, py, 1.25);
-  scaleBar(ctx, w, h);
+  if (layers.transit.checked) {
+    ctx.save(); ctx.beginPath(); ctx.rect(w / 2 - (cx + HX) * ppm, h / 2 - (cz + HY) * ppm, 2 * HX * ppm, 2 * HY * ppm); ctx.clip();
+    drawVehicles(ctx, cx, cz, ppm, w, h, ppm > 0.5 ? 4 : 2.5);
+    ctx.restore();
+  }
+  if (STATE.mapOverlay) STATE.mapOverlay(ctx, cx, cz, ppm, w, h, layers.auto.checked);
+  waypoint(ctx, target, P, V, false, false);
+  playerArrow(ctx, w / 2 + (P.x - cx) * ppm, h / 2 + (P.z - cz) * ppm, P.yaw, 1.4);
+  scaleBar(ctx, V);
+  targetInfo();
 }
-function scaleBar(ctx, w, h) {
-  const K = pal(), steps = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]; let m = steps[0]; for (const s of steps) if (s * V.ppm <= 140) m = s;
-  const len = m * V.ppm, x = 14, y = h - 16, text = m >= 1000 ? m / 1000 + ' км' : m + ' м';
-  ctx.lineWidth = 5; ctx.strokeStyle = K.halo; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5); ctx.stroke();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = K.text; ctx.stroke();
-  ctx.font = '500 11px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = K.halo; ctx.strokeText(text, x + len + 6, y + 2); ctx.fillStyle = K.text; ctx.fillText(text, x + len + 6, y + 2);
-  ctx.textBaseline = 'middle';
+// The clickable footprint includes the lettering, even if the dot is on the other side.
+function pointAt(x, y) {
+  const point = worldAt(x, y);
+  if (!square(point)) return null;
+  if (layers.auto.checked) {
+    const stop = carStops().find(s => Math.hypot(s.x - point.x, s.z - point.z) * V.ppm < 10);
+    if (stop) return stop;
+  }
+  if (layers.names.checked && LBL) {
+    for (const it of LBL.items) {
+      if (!it.dot) continue;
+      const dx = (point.x - it.x) * V.ppm * (it.left ? -1 : 1), dy = (point.z - it.z) * V.ppm;
+      if (Math.abs(dy) <= 9 && dx >= -7 && dx <= (it.tw || 0) + 8) return { x: it.x, z: it.z, name: it.text || it.name };
+    }
+  }
+  let best = Math.max(8, Math.min(24, 6 / V.ppm));
+  ROAD.near(point.x, point.z, best + 10, (id, d) => {
+    const n = ROAD.s[id * 6 + 5];
+    if (n >= 0 && d < best) { best = d; point.name = NAMES[n]; }
+  });
+  if (!point.name && inWater(point.x, point.z)) point.name = 'Вода';
+  return point;
 }
-// what is under the pointer: a place, a street, the river; and where
 function describe(x, y) {
-  const wx = V.cx + (x - V.w / 2) / V.ppm, wz = V.cz + (y - V.h / 2) / V.ppm, r = 14 / V.ppm;
-  let name = '', best = r * r;
-  for (const p of PLACES) { const d = (p[2] - wx) ** 2 + (p[3] - wz) ** 2; if (d < best) { best = d; name = p[0]; } }
-  if (!name) for (const p of C.p) { const d = (p[1] - wx) ** 2 + (p[2] - wz) ** 2; if (d < best) { best = d; name = NAMES[p[0]]; } }
-  if (!name) { let bd = Math.max(8, 6 / V.ppm), n = -1; ROAD.near(wx, wz, bd + 10, (id, d) => { const k = ROAD.s[id * 6 + 5]; if (k >= 0 && d < bd) { bd = d; n = k; } }); if (n >= 0) name = NAMES[n]; }
-  if (!name && inWater(wx, wz)) name = 'вода';
-  const lat = C.lat0 - wz / C.ky, lon = C.lon0 + wx / C.kx;
-  info.textContent = (name ? name + ' · ' : '') + lat.toFixed(4) + '° с. ш., ' + lon.toFixed(4) + '° в. д.';
+  const p = pointAt(x, y);
+  if (!p) { hint(); return; }
+  readout(p, p.name || distance(Math.hypot(p.x - P.x, p.z - P.z)));
+}
+function markCenter() {
+  if (target && Math.hypot(target.x - V.cx, target.z - V.cz) * V.ppm < 10) { mark(null); return; }
+  // The reticle picks the ground under it even when a long name runs across it.
+  const p = pointAt(V.w / 2, V.h / 2);
+  if (p) mark({ x: V.cx, z: V.cz, name: Math.hypot(p.x - V.cx, p.z - V.cz) * V.ppm < 10 ? p.name : '' });
 }
 let drag = null; const ptrs = new Map();
 bigC.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const popup = !key.hidden || directory.panel.classList.contains('open');
+  dismiss(); bigC.focus();
   bigC.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-  if (ptrs.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: V.cx, cz: V.cz, moved: false };
+  if (ptrs.size === 1) drag = { x: e.offsetX, y: e.offsetY, cx: V.cx, cz: V.cz, moved: false, popup };
   else { drag = drag || { moved: true }; drag.moved = true; const [a, b] = [...ptrs.values()]; drag.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
 });
 bigC.addEventListener('pointermove', e => {
@@ -345,25 +435,65 @@ bigC.addEventListener('pointermove', e => {
 });
 const endPtr = e => {
   if (!ptrs.delete(e.pointerId)) return;
-  if (ptrs.size) { if (drag) { drag.pinch = null; const [a] = [...ptrs.values()]; Object.assign(drag, { x: a.x, y: a.y, cx: V.cx, cz: V.cz }); } return; }
+  if (ptrs.size) {
+    const [a, b] = [...ptrs.values()];
+    drag.pinch = b ? { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 } : null;
+    Object.assign(drag, { x: a.x, y: a.y, cx: V.cx, cz: V.cz, moved: true }); return;
+  }
+  if (e.type === 'pointerup' && drag && !drag.moved && !drag.popup && Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) <= 5) {
+    const p = pointAt(e.offsetX, e.offsetY);
+    if (p) mark(p);
+  }
   drag = null; bigC.style.cursor = '';
+  if (e.pointerType === 'mouse') describe(e.offsetX, e.offsetY); else hint();
 };
 bigC.addEventListener('pointerup', endPtr); bigC.addEventListener('pointercancel', endPtr);
+bigC.addEventListener('lostpointercapture', endPtr);
 bigC.addEventListener('pointerleave', () => { if (!ptrs.size) hint(); });
 bigC.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode ? 33 : 1))) * 0.0018), e.offsetX, e.offsetY); }, { passive: false });
 $('mapZoomIn').onclick = () => zoomAt(1.6, V.w / 2, V.h / 2);
 $('mapZoomOut').onclick = () => zoomAt(1 / 1.6, V.w / 2, V.h / 2);
-$('mapMe').onclick = showMe; $('mapAll').onclick = showAll;
-window.addEventListener('keydown', e => {
-  if (big.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
+$('mapMe').onclick = () => { dismiss(); showMe(); };
+$('mapAll').onclick = () => { dismiss(); showAll(); hint(); };
+$('mapLayers').onclick = () => { directory.drawer(false); showKey(key.hidden); };
+layers.auto.onchange = () => { LBL = null; };
+go.onclick = () => { dismiss(); showTarget(); };
+clear.onclick = () => { mark(null); bigC.focus(); };
+big.addEventListener('keydown', e => {
+  e.stopPropagation();   // the keys of the map do not also fire the actions of the fight
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (!key.hidden || directory.panel.classList.contains('open')) { dismiss(); bigC.focus(); }
+    else if (e.target === directory.input) { directory.input.value = ''; directory.update(); bigC.focus(); }
+    else closeMap();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const controls = [...big.querySelectorAll('button:enabled,input,canvas')].filter(el => el.offsetWidth);
+    const last = controls[controls.length - 1];
+    if (e.shiftKey && e.target === controls[0]) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && e.target === last) { e.preventDefault(); controls[0].focus(); }
+    return;
+  }
+  if (e.target === directory.input) return;
+  if (e.code === 'KeyM') { if (!e.repeat) closeMap(); return; }
+  if (e.code === 'Slash') {
+    e.preventDefault(); showKey(false);
+    if ($('mapBrowse').offsetWidth) directory.drawer(true);
+    directory.input.focus(); directory.input.select(); return;
+  }
+  if (e.key === 'Delete') { mark(null); return; }
+  if (e.key === 'Enter' && e.target === bigC) { if (!e.repeat) markCenter(); return; }
   const step = 0.25 / V.ppm;
   if (e.key === '+' || e.key === '=') zoomAt(1.4, V.w / 2, V.h / 2); else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.4, V.w / 2, V.h / 2);
   else if (e.code === 'Digit0' || e.code === 'Numpad0') showAll(); else if (e.code === 'KeyC') showMe();
   else if (e.code === 'ArrowLeft') V.cx -= step * V.w; else if (e.code === 'ArrowRight') V.cx += step * V.w; else if (e.code === 'ArrowUp') V.cz -= step * V.h; else if (e.code === 'ArrowDown') V.cz += step * V.h;
   else return;
-  clampView();
+  e.preventDefault(); clampView(); describe(V.w / 2, V.h / 2);
 });
-window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
+window.addEventListener('resize', () => { if (!big.hidden) { if (!$('mapBrowse').offsetWidth) directory.drawer(false); sizeMap(); } });
+new ResizeObserver(() => { if (!big.hidden && (V.w !== bigC.clientWidth || V.h !== bigC.clientHeight)) sizeMap(); }).observe(bigC);
 
 // The lobby needs one small, unlabelled tile per choice. Keep the centre under the pin at every screen size.
 function drawSpawnMap(tile, index) {
@@ -376,4 +506,4 @@ function drawSpawnMap(tile, index) {
   while (!job.next().done) { /* one fixed-size crop, only on selection */ }
 }
 
-export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, openMap, showMe };
+export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, markCenter, openMap, showMe };
