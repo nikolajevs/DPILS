@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `chatbox/storm-rain-01a2cccd` | Дождь во время шторма | `src/game/storm-fx.js`, `src/render/rain-*.js`, `docs/graphics.md` |
 
 ## Автономный цикл улучшений
 
