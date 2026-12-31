@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
+import { PAD, padKey } from './pad-hint.js';
 import { camera, scene } from '../render/renderer.js';
 import { $, hide, reduceMotion, write } from '../core/env.js';
 import { SIEGE } from '../../server/combat.mjs';
@@ -118,7 +119,7 @@ function paintHud(phaseChanged) {
   $('siegeCountA').textContent = S.counts.a; $('siegeCountD').textContent = S.counts.d;
   $('siegeAltar').hidden = !assault;
   const note = $('siegeNote');   // the full panel's only: what the sides do and how to sign up
-  const nt = reg && !S.mySide ? 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. ' + (touchScreen() ? 'Нажмите на сторону, чтобы записаться.' : 'F — записаться в подсвеченную.') : '';
+  const nt = reg && !S.mySide ? 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. ' + (touchScreen() ? 'Нажмите на сторону, чтобы записаться.' : (PAD.on ? padKey('light') : 'F') + ' — записаться в подсвеченную.') : '';
   if (note.textContent !== nt) note.textContent = nt;
   if (assault) {
     const fill = $('siegeProgFill');
@@ -228,6 +229,7 @@ function regStop() {
   $('siegeJoinA').classList.remove('kbd', 'wait'); $('siegeJoinD').classList.remove('kbd', 'wait');
 }
 function regPaint() {
+  const key = PAD.on ? padKey('light') : 'F'; for (const k of document.querySelectorAll('.siege-kbd')) if (k.textContent !== key) k.textContent = key;   // a gamepad signs up with the button of the torch (src/game/gamepad.js)
   $('siegeJoinA').classList.toggle('kbd', regLit === 'a');
   $('siegeJoinD').classList.toggle('kbd', regLit === 'd');
 }

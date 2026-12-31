@@ -10,7 +10,7 @@ import { onAway } from '../core/away.js';
 import './gfx-panel.js';   // the «Графика» tab of the settings: the level, the single things over it, the performance line
 
 /* ---------- input ---------- */
-document.addEventListener('pointerlockchange', () => { STATE.locked = document.pointerLockElement === canvas; canvas.classList.toggle('locked', STATE.locked); });   // the fight crosshair belongs to crossTick: settings and chat release the lock, but the fight goes on
+document.addEventListener('pointerlockchange', () => { STATE.locked = document.pointerLockElement === canvas; canvas.classList.toggle('locked', STATE.locked || !!STATE.pad); });   // the fight crosshair belongs to crossTick: settings and chat release the lock, but the fight goes on
 const look = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - dy * k * (SET.invertY ? -1 : 1))); };
 let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0, tapT = 0, tapX = 0, tapY = 0;
 /* ---------- the walking joystick of a touch screen ----------
@@ -58,12 +58,17 @@ function lookPush(e) {
 function lookTurn(now) {
   if (LOOK.id === null) return;
   requestAnimationFrame(lookTurn);
-  const dt = Math.min(0.1, Math.max(0, (now - LOOK.t) / 1000)), l = Math.hypot(LOOK.x, LOOK.y), zoom = Math.min(1, camera.fov / SET.fov); LOOK.t = now;
-  LOOK.edge = l > 0.97 && zoom > 0.9 ? LOOK.edge + dt : 0;
-  if (l <= LSOFT) return;
-  const s = (l - LSOFT) / (1 - LSOFT), v = TURN * (0.25 * s + 0.75 * s ** 2.4) * (1 + 0.5 * Math.max(0, Math.min(1, (LOOK.edge - 0.33) / 0.3)));
-  const k = v * SET.touchStick * zoom * (STATE.aimK || 1) * dt / l;
-  look(LOOK.x * k, LOOK.y * k * 0.6, 1);
+  const dt = Math.min(0.1, Math.max(0, (now - LOOK.t) / 1000)); LOOK.t = now;
+  stickTurn(LOOK, LOOK.x, LOOK.y, dt, SET.touchStick, LSOFT);
+}
+// the view turned by a stick held at (x, y), 0…1 from its centre, for dt seconds: the joystick above and the right stick of a gamepad (src/game/gamepad.js). H.edge: how long it has been held at its end
+function stickTurn(H, x, y, dt, sens, soft = 0) {
+  const l = Math.hypot(x, y), zoom = Math.min(1, camera.fov / SET.fov);
+  H.edge = l > 0.97 && zoom > 0.9 ? H.edge + dt : 0;
+  if (l <= soft) return;
+  const s = (l - soft) / (1 - soft), v = TURN * (0.25 * s + 0.75 * s ** 2.4) * (1 + 0.5 * Math.max(0, Math.min(1, (H.edge - 0.33) / 0.3)));
+  const k = v * sens * zoom * (STATE.aimK || 1) * dt / l;
+  look(x * k, y * k * 0.6, 1);
 }
 function lookRest() { LOOK.id = null; LOOK.x = LOOK.y = 0; lookEl.classList.remove('on'); lookEl.style.left = lookEl.style.top = lookKnob.style.transform = ''; }
 function stopTouch() { joyId = null; JOY.lock = JOY.arm = false; joyRest(); lookRest(); }   // both joysticks home
@@ -139,4 +144,4 @@ $('go').onclick = () => {
   canvas.focus(); if (matchMedia('(pointer: fine)').matches) tryLock();
 };
 
-export { stopTouch, touchLook };
+export { stickTurn, stopTouch, touchLook };

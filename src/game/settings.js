@@ -1,12 +1,13 @@
 import { $ } from '../core/env.js';
 import { RULES, ITEMS } from '../../server/combat.mjs';
 import { TOUCH } from '../render/device.js';
+import { PAD_KEYS, cleanKeys } from './pad-map.mjs';
 
 /* ---------- player settings ----------
    Mouse and touch look sensitivity, field of view, the volume of the sounds and of the voices, inverted look, the med kit used by
    itself, the look of the crosshair and of the sights, and the keys of the game. Kept in localStorage (the page works
    without it). The panel opens with the "Настройки" button or O.
-   The panel is split into tabs: Игра, Графика, Звук, Прицел, Оптика, Клавиши. The active tab is remembered between
+   The panel is split into tabs: Игра, Графика, Звук, Прицел, Оптика, Клавиши, Геймпад (src/game/pad-panel.js). The active tab is remembered between
    visits (dpils.setTab); the arrows move between tabs when one is focused. Other modules fill their tab through
    onBuild: the hook receives the map of tab panes (the graphics quality fills 'video', see game/input.js) and hears the
    reset through onReset. */
@@ -32,15 +33,18 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
 /* the med kit by itself (the Игра tab): spent as the health falls to the threshold, after a pause with no new damage,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
-const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: 1 };
+/* the gamepad (its tab: src/game/pad-panel.js): used at all, the speed of the look, the dead zone of the sticks, the
+   shake, the axes of the right stick of a pad the browser does not know; its buttons are SET.pad (pad-map.mjs) */
+const PAD_DEF = { padUse: true, padSens: 1, padDead: 0.12, padRumble: true, padAxes: '' };
+const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, ...PAD_DEF, perfHud: 1 };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
 const RETICLES = [['black', 'Чёрная', '#111111'], ['red', 'Красная подсветка', '#ff3b2a'], ['green', 'Зелёная подсветка', '#46f05a']];
 const HEX = /^#[0-9a-f]{6}$/i;
 /* the numbers: [min, max] — a stored value is clamped to them, the code of the crosshair too */
-const RANGE = { crossAlpha: [0.2, 1], crossLen: [0.3, 2.5], crossTh: [0.5, 3], crossGap: [0, 3], crossDotSize: [1, 8], crossOutline: [0, 1], adsSens: [0.3, 2], redSize: [3, 12], opticMag: [4, 8], autoHealAt: [10, 90], autoHealDelay: [0, 5] };
-const SET = { ...DEFAULTS, v: 3, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])) };
+const RANGE = { crossAlpha: [0.2, 1], crossLen: [0.3, 2.5], crossTh: [0.5, 3], crossGap: [0, 3], crossDotSize: [1, 8], crossOutline: [0, 1], adsSens: [0.3, 2], redSize: [3, 12], opticMag: [4, 8], autoHealAt: [10, 90], autoHealDelay: [0, 5], padSens: [0.3, 3], padDead: [0.04, 0.4] };
+const SET = { ...DEFAULTS, v: 3, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])), pad: { ...PAD_KEYS } };
 const listeners = [], buildHooks = [], resetHooks = [];
 const onBuild = f => { buildHooks.push(f); };
 const onReset = f => { resetHooks.push(f); };
@@ -50,8 +54,9 @@ try {
   SET.sens = num(s.sens, 0.2, 3, 1); SET.touchSens = num(s.touchSens, 0.4, 2.5, 1); SET.touchStick = num(s.touchStick, 0.4, 2.5, 1); SET.fov = num(s.fov, 60, 100, 66); SET.vol = num(s.vol, 0, 1, 0.8); SET.voiceVol = num(s.voiceVol, 0, 1, 1); SET.ambVol = num(s.ambVol, 0, 1, 0.6); SET.invertY = s.invertY === true;
   for (const [k, [lo, hi]] of Object.entries(RANGE)) SET[k] = num(s[k], lo, hi, DEFAULTS[k]);
   SET.opticMag = Math.round(SET.opticMag);
-  for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc']) SET[k] = s[k] !== false;   // on unless turned off
+  for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc', 'padUse', 'padRumble']) SET[k] = s[k] !== false;   // on unless turned off
   for (const k of ['aimToggle', 'autoHeal', 'autoHealKeep']) SET[k] = s[k] === true;   // off unless turned on
+  SET.pad = cleanKeys(s.pad); SET.padAxes = ['2,3', '2,5', '3,4'].includes(s.padAxes) ? s.padAxes : '';
   SET.crossStyle = STYLES.includes(s.crossStyle) ? s.crossStyle : 'cross';
   SET.crossCol = HEX.test(s.crossCol) ? s.crossCol.toLowerCase() : '#ffffff';
   SET.redCol = HEX.test(s.redCol) ? s.redCol.toLowerCase() : DEFAULTS.redCol;
@@ -179,6 +184,7 @@ const TABS = [
   ['cross', 'Прицел', ICON + '<circle cx="12" cy="12" r="6"/><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M12 12h.01"/></svg>'],
   ['optic', 'Оптика', ICON + '<path d="M2.5 10.5h3L7 9h10l1.5 1.5h3v3h-3L17 15H7l-1.5-1.5h-3z"/><path d="M10 9V6.5h4V9"/></svg>'],
   ['keys', 'Клавиши', ICON + '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5"/></svg>'],
+  ['pad', 'Геймпад', ICON + '<path d="M7.5 7h9a5 5 0 0 1 4.9 4.1l.9 4.6a2.6 2.6 0 0 1-4.6 2.1L15.5 15h-7l-2.2 2.8a2.6 2.6 0 0 1-4.6-2.1l.9-4.6A5 5 0 0 1 7.5 7z"/><circle cx="8.5" cy="11" r="1.6"/><path d="M15.5 9.7h.01M17.4 11.5h.01M15.5 13.2h.01"/></svg>'],
 ];
 const KEY_GROUPS = [
   ['Движение', ['forward', 'back', 'left', 'right', 'run', 'jump', 'crouch']],
@@ -489,7 +495,7 @@ $('mpSetReset').onclick = () => { cancelBinding(); promptBox.showModal(); };
 $('setCancel').onclick = () => promptBox.close();
 $('setConfirm').onclick = () => {
   promptBox.close();
-  Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]]));
+  Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); SET.pad = { ...PAD_KEYS };
   save(); for (const f of resetHooks) f();
   build(); tabEls[active].focus();
 };
@@ -497,4 +503,4 @@ $('bSet').onclick = openSettings; $('bSetStart').onclick = openSettings;
 window.addEventListener('keydown', e => { if (e.code === 'KeyO' && box.hidden && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.classList.contains('mp')) { e.preventDefault(); openSettings(); } });
 box.addEventListener('click', e => { if (e.target === box) closeSettings(); });
 
-export { ACTIONS, SET, check, closeSettings, crossLook, keyName, onBuild, onChange, onReset, openSettings, rgba, save, selectTab, showRange };
+export { ACTIONS, SET, check, choices, closeSettings, column, crossLook, group, head, hint, keyName, mult, onBuild, onChange, onReset, openSettings, percent, rgba, save, selectTab, showRange, slider };
