@@ -14,7 +14,7 @@ import { mkCanvas, toTex } from '../render/textures.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
-import { glassFill, roomUp } from './glass-paint.js';
+import { glassFill, roomUp, roomsIn } from './glass-paint.js';
 
 /* ---------- schools ----------
    The school and college buildings of the city (schools.js, from OpenStreetMap through tools/schools.js) are taken
@@ -169,7 +169,7 @@ function schAtlas() {
     x0 += pw + 4; rowH = Math.max(rowH, ph);
   }
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  return [mk(cv, true), mk(om, false), mk(gm, true)];
+  return [mk(cv, true), roomsIn(mk(om, false)), mk(gm, true)];
 }
 // the names in letters on a transparent canvas, red, white, steel or dark, sans-serif or serif; packed in rows
 function schSigns(list) {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fbm, mkCanvas, toTex, valueNoise } from '../render/textures.js';
 import { hb } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
-import { COATED, glassFill, roomUp } from './glass-paint.js';
+import { COATED, glassFill, roomUp, roomsIn } from './glass-paint.js';
 
 /* ---- textures ---- */
 let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147483647;
@@ -349,7 +349,7 @@ function lmTiles() {
   }
   if (bottom > AH) console.warn('landmark atlas overflow', bottom);
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  return [mk(cv, true), mk(om, false), mk(gm, true)];
+  return [mk(cv, true), roomsIn(mk(om, false)), mk(gm, true)];
 }
 
 /* signs: letters cut out of a transparent canvas; the second canvas is what they show when lit */

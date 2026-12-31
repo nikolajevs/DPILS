@@ -30,6 +30,8 @@ function roomUp(o, X, Y, pw, ph, h, AH) {
   if (!TRUE_GLASS) return;
   o.save(); o.globalCompositeOperation = 'lighter'; o.fillStyle = `rgb(${Math.max(1, Math.round((AH - Y - ph) / 16) * 2 + (h >= TALL ? 1 : 0))},0,0)`; o.fillRect(X, Y, pw, ph); o.restore();
 }
+// such a picture is not packed (src/render/pack-city.js): a block of colours keeps no exact number, and one step is another floor
+const roomsIn = t => { if (TRUE_GLASS) t.userData.whole = true; return t; };
 // the same number read back, up: the height over the floor. uRoomAt: the picture's height in points, points to a metre (0: it tells of no rooms)
 const ROOM_AT = `
   int rn = int(texelFetch(roughnessMap, ivec2(vRoughnessMapUv * vec2(textureSize(roughnessMap, 0))), 0).r * 255.0 + 0.5); float hall = float(rn & 1), up = (vRoughnessMapUv.y * uRoomAt.x - float(rn >> 1) * 16.0) / uRoomAt.y + mix(${SILL}, 0.1, hall);`;
@@ -74,4 +76,4 @@ vec4 lmRoom(float hall, float up, vec3 P, vec3 N, float f) {
 }
 `;
 
-export { COATED, ROOM_AT, ROOM_GLSL, TRUE_GLASS, glassFill, roomUp };
+export { COATED, ROOM_AT, ROOM_GLSL, TRUE_GLASS, glassFill, roomUp, roomsIn };
