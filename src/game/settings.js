@@ -1,4 +1,5 @@
 import { $ } from '../core/env.js';
+import { RULES, ITEMS } from '../../server/combat.mjs';
 import { TOUCH } from '../render/device.js';
 
 /* ---------- player settings ----------
@@ -344,10 +345,10 @@ function fillGame(p) {
   example.className = 'set-health';
   example.innerHTML = '<span>Здоровье после лечения</span><strong></strong><div><i></i><i></i></div>';
   const update = () => {
-    const hp = SET.autoHealAt, healed = Math.min(100 - hp, 50);
+    const hp = Math.min(RULES.hp - 1, SET.autoHealAt), healed = Math.min(RULES.hp - hp, ITEMS.med.heal);
     example.querySelector('strong').textContent = hp + ' → ' + (hp + healed) + ' HP';
-    example.querySelector('i').style.width = hp + '%';
-    example.querySelector('i + i').style.width = healed + '%';
+    example.querySelector('i').style.width = (hp * 100 / RULES.hp) + '%';
+    example.querySelector('i + i').style.width = (healed * 100 / RULES.hp) + '%';
   };
   threshold.addEventListener('input', update);
   update();

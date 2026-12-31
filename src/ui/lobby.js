@@ -362,7 +362,7 @@ function tick(t) {
 let matchPoll = 0, matchLast = null, matchAt = 0, userPick = false;
 const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
 const left = ms => Math.max(0, ms - (performance.now() - matchAt));   // a countdown of the last poll, counted on
-const isOpen = v => v.match.phase === 'fight' && v.match.open && left(v.match.joinLeft) > 0;   // the victory table is no door, whatever the grace of a restart says
+const isOpen = v => v.match.score ? !v.closed : v.match.phase === 'fight' && v.match.open && left(v.match.joinLeft) > 0;   // the victory table is no door, whatever the grace of a restart says
 const doorOrder = (a, b) => { const d = b.match.joinLeft - a.match.joinLeft; return Math.abs(d) > 5000 ? d : b.match.stormIn - a.match.stormIn; };
 const openFirst = list => list.filter(isOpen).sort(doorOrder)[0] || null;   // the door that stays open the longest; after a restart (every door open alike) the freshest match
 const nextFirst = list => [...list].sort((a, b) => a.match.left - b.match.left)[0];   // the next match that comes first
@@ -370,7 +370,9 @@ async function matchStatus() {
   try {
     const r = await fetch(serverHttp() + '/health', { cache: 'no-store' });
     const j = r.ok ? await r.json() : null;
-    const list = j && j.ok ? (j.servers || [{ ...j, id: 1 }]).filter(v => v.match) : [];   // an older server: itself alone
+    const list = j && j.ok ? (j.servers || [{ ...j, id: 1 }]).map(v => v.match ? v : {
+      ...v, match: { score: true, phase: 'fight', left: Infinity, joinLeft: 0, stormIn: 0 },
+    }) : [];   // Score-based games have no round clock, and can share the list with timed matches.
     matchLast = list.length ? list : null; matchAt = performance.now();
   } catch (e) { matchLast = null; }
   if (matchLast && !STATE.mp && (!userPick || !matchLast.some(v => v.id === serverPick()))) autoPick();   // never under a running fight: the social side tells the teammates its server
@@ -379,7 +381,7 @@ async function matchStatus() {
 /* His own match, still running: he played in it, and the server lets him in to the end of it, with the score and, soon
    enough, into the same body (server/comeback.mjs). 'out': the storm took him there, the door is shut for him. */
 function ownMatch(v, out = false) {
-  const last = lastServer(); return last && last.id === v.id && last.n === v.match.n && v.match.phase !== 'over' && !!last.out === out ? last : null;
+  const last = lastServer(); return !v.match.score && last && last.id === v.id && last.n === v.match.n && v.match.phase !== 'over' && !!last.out === out ? last : null;
 }
 const sameBody = (v, last) => !!last.body && (last.storm ? v.match.phase === 'storm' : Date.now() - last.at < BACK.bodyMs);
 function autoPick() {
@@ -427,7 +429,7 @@ function paintList(list) {
     const state = open ? 'Вход открыт' : m.phase === 'storm' ? 'Шторм' : m.phase === 'over' ? 'Итоги' : 'Вход закрыт';
     b.querySelector('b').textContent = v.name;
     b.querySelector('small').textContent = 'Игроки ' + v.players + ' · Боты ' + (v.bots || 0);
-    b.querySelector('span').textContent = state + ' · ' + clock(left(open ? m.joinLeft : m.left));
+    b.querySelector('span').textContent = v.closed ? 'Вход закрыт' : m.score ? 'До ' + v.win + ' убийств' : state + ' · ' + clock(left(open ? m.joinLeft : m.left));
     b.dataset.phase = open ? 'open' : m.phase;
     b.setAttribute('aria-current', String(v.id === serverPick()));
   }
@@ -451,15 +453,15 @@ function paintMatch() {
   }
   if (picker.open) paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
-  const m = j.match, next = clock(left(m.left)), open = isOpen(j);
+  const m = j.match, next = m.score ? '' : clock(left(m.left)), open = isOpen(j);
   const over = m.phase === 'over', inStorm = m.phase === 'storm', own = ownMatch(j), taken = ownMatch(j, true);
   box.dataset.phase = open ? 'open' : m.phase;
-  txt.textContent = open ? 'Вход открыт ещё ' + clock(left(m.joinLeft))
+  txt.textContent = j.closed ? 'Вход закрыт' : m.score ? 'Вход открыт · до ' + j.win + ' убийств' : open ? 'Вход открыт ещё ' + clock(left(m.joinLeft))
     : over ? 'Раунд завершён' : inStorm ? 'Шторм · вход закрыт' : 'Вход закрыт';
   $('matchName').textContent = j.name || 'Даугавпилс';
   $('matchPlayers').textContent = j.players;
   $('matchBots').textContent = j.bots || 0;
-  $('matchTimers').hidden = over;
+  $('matchTimers').hidden = over || m.score;
   $('stormLabel').textContent = inStorm ? 'В живых' : 'До шторма';
   $('stormTime').textContent = inStorm ? (j.storm?.alive ?? '—') : clock(left(m.stormIn));
   $('roundLabel').textContent = open ? 'До конца раунда' : 'Новый раунд';
@@ -467,7 +469,7 @@ function paintMatch() {
   const best = openFirst(list), storm = list.find(v => v.match.phase === 'storm'), soon = nextFirst(list);
   alt.hidden = open || !best;
   $('matchNote').hidden = !own && (open || (over && !best));
-  $('matchRule').textContent = own ? sameBody(j, own) ? 'Ваш раунд: вернётесь на то же место с тем же счётом' : 'Ваш раунд ещё идёт, счёт сохранён'
+  $('matchRule').textContent = j.closed && !own ? 'Администратор закрыл вход для новых игроков' : own ? sameBody(j, own) ? 'Ваш раунд: вернётесь на то же место с тем же счётом' : 'Ваш раунд ещё идёт, счёт сохранён'
     : taken ? 'Шторм уже забрал вас в этом раунде' : over ? 'Можно войти в другой раунд' : 'Вернуться могут только участники раунда';
   if (!alt.hidden) {
     alt.textContent = 'Выбрать «' + best.name + '»';
@@ -475,9 +477,9 @@ function paintMatch() {
   }
   badge.hidden = false;
   const mine = list.find(v => ownMatch(v));
-  badge.textContent = mine ? 'ваш раунд ещё ' + clock(left(mine.match.left)) : best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'раунд через ' + clock(left(soon.match.left));
+  badge.textContent = mine ? 'ваш раунд ещё ' + clock(left(mine.match.left)) : best?.match.score ? 'вход открыт' : best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : soon.closed ? 'вход закрыт' : 'раунд через ' + clock(left(soon.match.left));
   badge.dataset.phase = mine || best ? 'open' : storm ? 'play' : 'wait';
-  $('goLabel').textContent = open && !own ? 'В бой' : 'Вернуться в раунд';
+  $('goLabel').textContent = j.closed && !own ? 'Вход закрыт' : open && !own ? 'В бой' : 'Вернуться в раунд';
   $('goServer').textContent = open && !own ? (j.name || 'Даугавпилс') : '';
   if (over) $('roundWait').textContent = 'Новый раунд через ' + next;
 }

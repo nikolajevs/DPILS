@@ -53,12 +53,14 @@ export function createStash({ file, now = Date.now } = {}) {
   function setKit(name, kit) { const u = rec(name); if (!u) return { error: 'no-user' }; u.kit = cleanKit(kit); u.seen = now(); dirty = true; return { ok: true }; }
   // Keep the receipt and balance in the same atomic snapshot. A retry of the
   // same order returns its original result, with today's balance from view().
-  function trade(name, op, key, n = 1, order) {
+  function trade(name, op, key, n = 1, order, unitPrice) {
     if (op !== 'buy' && op !== 'sell') return { error: 'bad-request' };
     if (typeof order !== 'string' || !/^[a-zA-Z0-9-]{12,64}$/.test(order)) return { error: 'bad-order' };
     const u = rec(name); if (!u) return { error: 'no-user' };
     const prior = u.receipts?.find(r => r.order === order);
     if (prior) return prior.op === op && prior.key === key && prior.n === n ? { ...prior.result, repeated: true } : { error: 'bad-order' };
+    // A changed price requires a new confirmation. Receipts above still replay at the original price.
+    if (unitPrice !== undefined && KEYS.has(key) && unitPrice !== (op === 'buy' ? ECON.price[key] : Math.floor(ECON.price[key] * ECON.sell))) return { error: 'price-changed' };
     const result = op === 'buy' ? buy(name, key, n) : sell(name, key, n);
     if (result.ok) {
       u.receipts ??= [];

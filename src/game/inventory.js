@@ -13,7 +13,7 @@ import { unpackLoot } from './loot-list.mjs';
 import { gunModel, looseGun } from './avatar.js';
 import { farLevel } from './far-models.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
-import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, ARMS, KNIVES, SIGHT_KEYS, WEAPONS as WSRV, W_KNIFE, ammoOf, armOf, armOfKey, isDot, isKnife, isSightKey } from '../../server/combat.mjs';
+import { RULES, ITEMS, NADE, NAPALM, AMMO_BOX, AMMO_NAME, AMMO_SHORT, ARMS, KNIVES, SIGHT_KEYS, WEAPONS as WSRV, W_KNIFE, ammoOf, armOf, armOfKey, isDot, isKnife, isSightKey } from '../../server/combat.mjs';
 import { groundH } from '../fortress/ground-height.js';
 import { roofLift } from '../buildings/roofs.js';
 
@@ -31,8 +31,8 @@ const KINDS = {
   ammo: { name: 'Патроны', color: 0x9aa85a, hint: 'коробка патронов к одному стволу' },
   nade: { name: 'Граната', color: 0x6d8a44, hint: 'до 2 готовы к броску, излишки — в рюкзак' },
   smoke: { name: 'Дымовая граната', color: 0x9fb4c4, hint: 'дымовая завеса на 15 с · до 2 готовы, излишки — в рюкзак' },
-  napalm: { name: 'Напалм', color: 0xff6a2a, hint: 'огонь на 8 с, 30 урона/с, липнет: горит ещё 2 с, тушат вода и дым · до 2 готовы, излишки — в рюкзак' },
-  med: { name: 'Аптечка', color: 0xf2f2f2, hint: 'лечит 50 HP · до 3 готовы, излишки — в рюкзак' },
+  napalm: { name: 'Напалм', color: 0xff6a2a, get hint() { return 'огонь на 8 с, ' + NAPALM.dps + ' урона/с, липнет и горит ещё 2 с, тушат вода и дым · до 2 готовы, излишки — в рюкзак'; } },
+  med: { name: 'Аптечка', color: 0xf2f2f2, get hint() { return 'лечит ' + ITEMS.med.heal + ' HP · до 3 готовы, излишки — в рюкзак'; } },
   sight: { name: 'Коллиматор 510C', color: 0xff5040, hint: 'быстрый прицел с красной точкой, открытая рамка — хранится в рюкзаке, ставится на оружие' },
   mro: { name: 'Коллиматор MRO', color: 0xff5040, hint: 'быстрый прицел с красной точкой, трубка — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
@@ -274,10 +274,10 @@ const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are fille
 };
 // what each thing does (keep server/combat.mjs NADE, SMOKE, NAPALM, INV in step)
 const ABOUT = {
-  nade: 'Осколочная M67: до 100 урона в радиусе 8 м, взрыв через 2,5 с. По своим урона нет, по себе — вполовину.',
+  get nade() { return 'Осколочная M67 наносит до ' + NADE.dmg + ' урона в радиусе 8 м, взрыв через 2,5 с. По своим урона нет, по себе — вполовину.'; },
   smoke: 'Дымовая M18: шашка ложится и дымит, завеса радиусом 6 м встаёт за 2,5 с и держится 15 с — скрывает и от игроков, и от ботов, ники врагов за ней не видны. Урона нет.',
-  napalm: 'Зажигательная AN-M14: огонь радиусом 4 м на 8 с, 30 урона в секунду всем, кто стоит в огне.',
-  med: 'Лечит 50 HP. Между двумя аптечками — 0,8 с.',
+  get napalm() { return 'Зажигательная AN-M14 создаёт огонь радиусом 4 м на 8 с, ' + NAPALM.dps + ' урона в секунду всем, кто стоит в огне.'; },
+  get med() { return 'Лечит ' + ITEMS.med.heal + ' HP. Между двумя аптечками — 0,8 с.'; },
   sight: 'Красная точка: ПКМ поднимает ствол к прицелу, видно всё вокруг, целиться быстрее и точнее, чем через мушку; Shift в прицеле — короткий зум.',
   mro: 'Красная точка в круглой трубке: ПКМ поднимает ствол к прицелу, видно всё вокруг, целиться быстрее и точнее, чем через мушку; Shift в прицеле — короткий зум. Бьёт так же, как 510C.',
   optic: 'Зум 8× с сеткой: ПКМ — прицел, колесо мыши меняет кратность 4–8×; точно только стоя на месте, бег-клавиша задерживает дыхание.',
@@ -343,7 +343,7 @@ function act(z, i) {
     else { const it = (data.pack || []).find(p => p && isSight(p.kind)); if (it) cb.attach(x.w.i, it.kind); }
   } else if (x.t === 'belt') {
     if (beltN(x.kind) <= 0) return;
-    if (x.kind === 'med') { if (data.hp < 100) { cb.useMed(); cb.beep('med'); } }
+    if (x.kind === 'med') { if (data.hp < RULES.hp) { cb.useMed(); cb.beep('med'); } }
     else cb.nade(x.kind);   // the grenade to the hand: the panel closes, the mouse aims the throw
   } else if (x.t === 'item') {
     if (isSight(x.kind)) { const held = sightGun(); if (held) cb.attach(held.i, x.kind); }
@@ -475,8 +475,8 @@ function paint() {
   R.name.textContent = data.name || 'Вы';
   R.kd.textContent = data.kills + ' · ' + data.deaths; R.kd.title = 'убийства · смерти';
   const hp = Math.max(0, Math.ceil(data.hp));
-  R.hpN.textContent = hp; R.hpF.style.width = Math.max(0, Math.min(100, data.hp)) + '%';
-  R.hp.dataset.hp = data.hp <= 25 ? 'low' : data.hp <= 60 ? 'mid' : 'ok';
+  R.hpN.textContent = hp; R.hpF.style.width = Math.max(0, Math.min(100, data.hp * 100 / RULES.hp)) + '%';
+  R.hp.dataset.hp = data.hp <= RULES.hp * 0.25 ? 'low' : data.hp <= RULES.hp * 0.6 ? 'mid' : 'ok';
   const help = 'Щелчок — взять или использовать · перетащите вещь в нужный слот · ' + data.reloadKey + ' — перезарядка · Esc — закрыть';
   if (R.help.textContent !== help) R.help.textContent = help;
   showCard();
@@ -488,7 +488,7 @@ function showCard() {
   let x = hov && thing(hov.z, hov.i);
   if (!x) x = thing('w', Math.max(0, data.weapons.findIndex(w => w.on)));
   if (!x) return;
-  const sig = JSON.stringify([x, x.t === 'belt' || x.t === 'item' || x.t === 'att' ? [beltN(x.kind || 'med'), packN(x.kind), data.hp >= 100, data.sights] : 0, data.reloadKey, data.issued]);
+  const sig = JSON.stringify([x, x.t === 'belt' || x.t === 'item' || x.t === 'att' ? [beltN(x.kind || 'med'), packN(x.kind), data.hp >= RULES.hp, data.sights] : 0, data.reloadKey, data.issued]);
   if (sig === cardSig) return;
   cardSig = sig;
   const card = refs.card; card.textContent = ''; card.dataset.t = x.t;
@@ -536,7 +536,7 @@ function showCard() {
     p('Готово: ' + n + ' из ' + beltMax(k) + (more ? ' · в рюкзаке ещё ' + more + ' — сами пополнят разгрузку' : ' · излишки ложатся в рюкзак'));
     const ln = Math.min(n, (data.issued && data.issued[k]) || 0);
     if (ln > 0) p('Из них казённых ' + ln + ' — тратятся первыми, после гибели не выпадают.').classList.add('inv-card-lent');
-    hint.textContent = n <= 0 ? 'Нет — ищите на карте' : k === 'med' ? (data.hp >= 100 ? 'Здоровье полное · ' + beltKey(k) + ' — использовать' : 'Щелчок или ' + beltKey(k) + ' — использовать')
+    hint.textContent = n <= 0 ? 'Нет — ищите на карте' : k === 'med' ? (data.hp >= RULES.hp ? 'Здоровье полное · ' + beltKey(k) + ' — использовать' : 'Щелчок или ' + beltKey(k) + ' — использовать')
       : 'Щелчок или ' + beltKey(k) + ' — взять в руку · зажатая ЛКМ — сила броска';
   } else if (x.t === 'item') {
     const k = x.kind, aw = ammoOf(k);
