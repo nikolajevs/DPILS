@@ -1,6 +1,8 @@
 import { ACTIONS, SET, keyName, onChange } from './settings.js';
 import { $ } from '../core/env.js';
 import { REGEN } from '../../server/combat.mjs';
+import { PAD, padKey } from './pad-hint.js';
+import { PAD_ACTIONS } from './pad-map.mjs';
 
 /* ---------- key hints ----------
    A strip with the main keys at the foot of the screen (for the first 25 seconds of the first two games, then only when
@@ -8,6 +10,11 @@ import { REGEN } from '../../server/combat.mjs';
 const strip = $('mpHints'), box = $('mpHelp'), body = $('mpHelpBody'); let timer = 0;
 const k = a => keyName(SET.keys[a]);
 function stripText() {
+  if (PAD.on) {   // the gamepad's own (src/game/gamepad.js)
+    const p = padKey;
+    return ['левый стик — идти', 'правый стик — смотреть', `${p('fire')} — огонь`, `${p('aim')} — прицелиться`, `${p('run')} — бег, в прицеле — задержать дыхание`, `${p('jump')} — прыжок, у преграды — перелезть`, `${p('crouch')} — присесть`, `${p('reload')} — перезарядка, держать у машины — сесть`, `${p('weapon')} — другое оружие`,
+      `${p('grenade')} — граната (${p('fire')} — замах, отпустить — бросок)`, `${p('smoke')} — дым`, `${p('knife')} — нож`, `${p('med')} — аптечка`, `${p('light')} — фонарик`, `${p('voice')} — рация`, `${p('inv')} — инвентарь`, `${p('board')} — карта, держать — счёт`, `${p('menu')} — меню`];
+  }
   return [`${k('forward')} ${k('left')} ${k('back')} ${k('right')} — идти`, `${k('run')} — бег`, `${k('jump')} — прыжок, у преграды — перелезть`, `${k('crouch')} — присесть`, 'ЛКМ — огонь', 'ПКМ — прицелиться', `${k('run')} в прицеле — задержать дыхание`, `${k('reload')} — перезарядка`,
     `${k('grenade')} — гранаты (колесо — тип, зажми ЛКМ — сила)`, `${k('inv')} — инвентарь`, `${k('med')} — аптечка`, `${k('w1')}…${k('w9')} — оружие`, `${k('voice')} — рация`, `${k('chat')} ${k('teamChat')} — чат`, `${k('board')} — счёт`, 'O — настройки', 'F1 — все клавиши'];
 }
@@ -21,6 +28,7 @@ function firstGames() {
 function buildHelp() {
   body.textContent = '';
   const row = (name, key) => { const r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('kbd'); r.className = 'help-row'; a.textContent = name; b.textContent = key; r.append(a, b); body.append(r); };
+  if (PAD.here) { row('Геймпад: ходьба и руль / обзор', 'левый стик / правый стик'); for (const [a, label, , car] of PAD_ACTIONS) row('Геймпад: ' + label[0].toLowerCase() + label.slice(1) + (car ? ' · в машине: ' + car : ''), padKey(a)); }
   for (const [a, label] of ACTIONS) row(label, k(a));
   row('Машина: вытащить застрявшую, поставить на колёса', k('reload'));
   row('Машина: сигнал (держать)', k('grenade'));

@@ -25,7 +25,7 @@ function openChat(team) {
 function closeChat(send) {
   if (!CH.open) return; CH.open = false; box.classList.remove('open'); const text = inp.value.trim(); inp.hidden = true; inp.value = '';
   if (send && text && CH.send) CH.send(text, CH.team);
-  canvas.focus(); if (STATE.touch) return;   // the touch fight has no pointer lock (src/game/mobile.js)
+  canvas.focus(); if (STATE.touch || STATE.pad && !STATE.locked) return;   // the touch fight has no pointer lock (src/game/mobile.js)
   try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
 inp.addEventListener('keydown', e => {

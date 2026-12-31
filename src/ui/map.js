@@ -276,6 +276,8 @@ function zoomAt(f, x, y) {   // by f about the canvas point (x, y)
   const wx = V.cx + (x - V.w / 2) / V.ppm, wz = V.cz + (y - V.h / 2) / V.ppm;
   V.ppm *= f; clampView(); V.cx = wx - (x - V.w / 2) / V.ppm; V.cz = wz - (y - V.h / 2) / V.ppm; clampView();
 }
+// the map by the sticks of a gamepad (src/game/gamepad.js): moved by (dx, dy) of its pixels, zoomed f times about its middle
+function driveMap(dx, dy, f) { V.cx += dx / V.ppm; V.cz += dy / V.ppm; if (f !== 1) zoomAt(f, V.w / 2, V.h / 2); clampView(); }
 const showAll = () => { V.ppm = V.fit; V.cx = 0; V.cz = 0; };
 const showMe = () => { V.ppm = Math.max(V.ppm, 0.6); V.cx = P.x; V.cz = P.z; clampView(); };
 function openMap() {
@@ -374,4 +376,4 @@ function drawSpawnMap(tile, index) {
   while (!job.next().done) { /* one fixed-size crop, only on selection */ }
 }
 
-export { big, closeMap, drawMini, drawSpawnMap, mapFrame, mapTick, openMap };
+export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, openMap, showMe };

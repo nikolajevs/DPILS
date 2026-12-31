@@ -39,8 +39,8 @@ const FALL = { safe: 3 };
    quay, the edge of a slip); a higher wall is a wall. A fall into deep water hurts nobody: splash — the speed it came
    in at, for the sound (mp.js). The head stays over the water: no diving. */
 const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3, accel: 6, decel: 3, haul: 1.0, k: 16, c: 6 };   // keep in step with server/combat.mjs: a landing from above 3 m is reported to the server (it deals the damage)
-const keys = new Set(); const touch = { mx: 0, mz: 0 };
-STATE.started = false; STATE.night = false; STATE.locked = false; STATE.introT = 0;
+const keys = new Set(); const touch = { mx: 0, mz: 0, pedals: false, both: false };   // the stick of a touch screen or of a gamepad: right and forward, −1…1; pedals: mz is the triggers of a gamepad (gas less brake), both: it presses the two at once (vehicles.js)
+STATE.started = false; STATE.night = false; STATE.locked = false; STATE.pad = false; STATE.introT = 0;
 function freeSpot(x, z) {
   const bad = (a, b) => inBuilding(a, b) || (inWater(a, b) && !onRoad(a, b, 1)) || parkedAt(a, b);
   if (!bad(x, z)) return [x, z];

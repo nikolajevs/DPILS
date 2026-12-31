@@ -2,12 +2,13 @@
    nobody does — and who is speaking now. On a phone the key is the button with the microphone (mobile.js). */
 import { $ } from '../core/env.js';
 import { STATE } from '../core/state.js';
-import { SET, keyName, onChange } from './settings.js';
+import { onChange } from './settings.js';
+import { ctl } from './pad-hint.js';
 import { openHush } from './hush.js';
 import { HEAR } from '../../server/voice.mjs';
 
 const some = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ' и ещё ' + (names.length - 3) : '');
-const hold = () => (STATE.touch ? 'кнопку с микрофоном' : keyName(SET.keys.voice));
+const hold = () => (STATE.touch ? 'кнопку с микрофоном' : ctl('voice'));
 const SAY = {
   ask: () => 'Разрешите игре микрофон' + (STATE.touch ? '' : ' (Esc отпустит мышь)'),
   ready: () => 'Микрофон включён: держите ' + hold() + ' и говорите',
@@ -31,8 +32,8 @@ function showRadio(state, names = []) {
 }
 function showSpeakers(names) { $('mpVoiceList').textContent = some(names); }
 
-const label = () => { $('mpVoiceKey').textContent = keyName(SET.keys.voice) + ' — рация'; };
-label(); onChange(label);
+const voiceKey = () => { $('mpVoiceKey').textContent = ctl('voice') + ' — рация'; };
+voiceKey(); onChange(voiceKey);
 $('mpVoiceList').onclick = openHush;   // a phone only: with a mouse the line takes no clicks (style.css)
 
-export { showRadio, showSpeakers };
+export { showRadio, showSpeakers, voiceKey };

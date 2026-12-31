@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BODY as LOOKS, SHEER } from './car-looks.mjs';
 import { HX, HY, hide, reduceMotion } from '../core/env.js';
 import { LITE, TOUCH } from '../render/device.js';
+import { PAD, ctl, padKey } from './pad-hint.js';
 import { CAR_SPEED, POST, U, camera, renderer, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
@@ -544,7 +545,7 @@ function carUse() {
   const c = CAR.me || CAR.ride;
   if (c) {
     if (CAR.me && Math.abs(c.v) > SLOW) { say('Сначала сбросьте скорость'); return; }
-    if (CAR.me && c.tumble) { say('Машина перевёрнута — ' + (TOUCH ? '↻' : keyName(SET.keys.reload)) + ' поставит на колёса'); return; }
+    if (CAR.me && c.tumble) { say('Машина перевёрнута — ' + (PAD.on || !TOUCH ? ctl('reload') : '↻') + ' поставит на колёса'); return; }
     const spot = exitSpots(c, CAR.seat).find(([x, z]) => freeAt(x, z, c));
     if (!spot) { say('Выйти негде: двери упираются'); return; }
     const [x, z] = spot;
@@ -631,7 +632,8 @@ function carDsc() {
   CAR.dsc = !CAR.dsc; try { localStorage.setItem('dpils.carDsc', CAR.dsc ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('cardrift', !CAR.dsc);
   if (CAR.dsc) say('DSC включена — машина держит дорогу');
-  else say(TOUCH ? 'Дрифт — ведите джойстик по диагонали вперёд'
+  else say(PAD.on ? 'Дрифт — ' + padKey('fire') + ' и левый стик в сторону · Бурнаут на месте — ' + padKey('fire') + ' + ' + padKey('aim')
+    : TOUCH ? 'Дрифт — ведите джойстик по диагонали вперёд'
     : 'Дрифт — ' + keyName(SET.keys.forward) + ' и ' + keyName(SET.keys.left) + ' / ' + keyName(SET.keys.right)
       + ' · Бурнаут на месте — ' + keyName(SET.keys.forward) + ' + ' + keyName(SET.keys.back));
 }
@@ -926,12 +928,12 @@ function carDrive(dt) {
   turnedLook(now);
   // The round stick normally gives only 71% gas and steering on the diagonal. In drift, let the forward
   // diagonal reach both end stops together, keeping the distance from the centre for fine control.
-  const scale = !CAR.dsc && touch.mz > 0 ? Math.hypot(touch.mx, touch.mz) / Math.max(Math.abs(touch.mx), touch.mz) : 1;
+  const scale = !CAR.dsc && !touch.pedals && touch.mz > 0 ? Math.hypot(touch.mx, touch.mz) / Math.max(Math.abs(touch.mx), touch.mz) : 1;
   const forward = keys.has(SET.keys.forward) || keys.has('ArrowUp'), back = keys.has(SET.keys.back) || keys.has('ArrowDown');
   const f = Number(forward) - Number(back) + touch.mz * scale;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx * scale;
   const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc,
-    burnout: forward && back && !(c.sub > AQUA.stall) };
+    burnout: (forward && back || touch.both) && !(c.sub > AQUA.stall) };
   if ((c.sub || 0) > AQUA.stall) { input.thr = 0; input.hand = false; }   // the water over the intake: the engine is dead
   if (CAR.free) setFree(c);
   // stuck: the pedals pressed, and no way made (1.2 m) for a while
@@ -1564,7 +1566,8 @@ function carTick(dt) {
     if (now > CAR.sayT) {
       const show = held || word || now - CAR.tipT < 6000;
       if (show) {
-        const txt = !held && !word && TOUCH ? '' : !held && word ? word : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+        const txt = !held && !word && TOUCH && !PAD.on ? '' : !held && word ? word : held ? (PAD.on || !TOUCH ? ctl('reload') : '↻') + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+          : PAD.on ? padKey('weapon') + ' — выйти · ' + padKey('knife') + ' — вид · ' + padKey('jump') + ' — ручник · ' + padKey('crouch') + ' — сигнал · ' + padKey('smoke') + ' — DSC / дрифт · ' + padKey('grenade') + ' — пересесть'
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.grenade) + ' — сигнал · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
@@ -1577,12 +1580,13 @@ function carTick(dt) {
     if (show && tip.textContent !== txt) tip.textContent = txt;
     hide(tip, !show);
   };
+  if (CAR.ride && PAD.on) { hint(padKey('fire') + ' — огонь · держать ' + padKey('reload') + ' — выйти · ' + padKey('knife') + ' — вид · ' + padKey('jump') + ' — пересесть', now - CAR.tipT < 6000); return; }
   if (CAR.ride) { hint('ЛКМ — огонь · ' + keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.carSeat) + ' — пересесть', !TOUCH && now - CAR.tipT < 6000); return; }
   // on foot: the hint by a car
   const at = H.alive() ? carAtDoor() : null, i = at && Math.abs(at.v) <= SLOW ? seatFor(at) : -1;
   document.body.classList.toggle('carnear', i >= 0);
   const what = i > 0 ? 'сесть пассажиром · свободно мест: ' + freeSeats(at).length : 'сесть за руль';
-  hint(TOUCH ? what[0].toUpperCase() + what.slice(1) : keyName(SET.keys.use) + ' — ' + what, i >= 0);   // a touch screen: the button with the steering wheel stands by it
+  hint(PAD.on ? 'Держать ' + padKey('reload') + ' — ' + what : TOUCH ? what[0].toUpperCase() + what.slice(1) : keyName(SET.keys.use) + ' — ' + what, i >= 0);   // a touch screen: the button with the steering wheel stands by it
 }
 const SEAT_KEYS = () => ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys['w' + (CAR_SPEC[CAR.me.kind].pass.length + 1)]) + ' — пересесть';   // as many as the car has seats
 

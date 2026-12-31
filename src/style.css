@@ -3119,6 +3119,11 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
 .set-key { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; font-weight: 500; }
 .set-key button { color: #e4f0f5; font-weight: 600; min-width: 62px; min-height: 34px; background: #1d3948; box-shadow: inset 0 -3px #07162065; }
 .set-key .waiting { border-color: var(--gold); color: var(--gold); }
+.set-key small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.pad-state { display: flex; align-items: baseline; gap: 9px; margin: 0 0 8px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.pad-state::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #6b828d; }
+.pad-state.on { color: #e4f0f5; } .pad-state.on::before { background: var(--mint); }
+#setPane-pad .set-group[hidden], #setPane-pad .set-group[hidden] + .set-hint { display: none; }
 
 @media (min-width: 761px) {
   .set-preview, #setPane-optic .set-col { padding-block: 17px; }
@@ -3452,3 +3457,14 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
   .auth-control input, .auth-form .go { height: 44px; }
   .auth-field label { margin-bottom: 2px; }
 }
+
+/* The gamepad (src/game/gamepad.js): the control it stands on, the line of its buttons at the foot of a window, the note
+   that it came or went. The ring is drawn only while the pad is in the hand (body.pad). */
+body.pad .pad-focus { outline: 3px solid #ffc465 !important; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255, 196, 101, .22); }
+.pad-strip, .pad-toast { position: fixed; left: 50%; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 24px); margin: 0; border: 1px solid rgba(255, 255, 255, .16); background: rgba(8, 18, 25, .92); color: #e8f1f5; font: 500 13px/1.4 var(--f-body); text-align: center; pointer-events: none; }
+.pad-strip { inset: auto auto 10px 50%; padding: 6px 14px; border-radius: 999px; z-index: 90; display: none; }
+.pad-strip.on { display: block; }
+.pad-toast { top: 64px; padding: 10px 16px; border-radius: 10px; z-index: 91; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s linear .2s; }
+.pad-toast.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+@media (pointer: coarse) { body:not(.pad-here) #setTab-pad { display: none; } }   /* a phone shows the tab only to a pad */
+@media (max-width: 720px) { .pad-strip { border-radius: 12px; font-size: 12px; } }
