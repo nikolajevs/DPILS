@@ -91,7 +91,7 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .login-foot { padding: 12px 24px 18px; font-size: 11px; letter-spacing: .08em; color: var(--dim); text-align: center; border-top: 1px solid var(--seam); margin-top: 12px; }
 
 /* ---- the app shell: command rail + status bar + deck ---- */
-#app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+#app { display: grid; grid-template-columns: 254px minmax(0, 1fr); min-height: 100vh; }
 #side { position: sticky; top: 0; height: 100vh; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 18px 14px 16px; background: linear-gradient(180deg, #0b1119, #080d14); border-right: 1px solid var(--seam); }
 .brand { display: flex; align-items: center; gap: 11px; padding: 2px 6px; }
 .brand-mark { flex: none; width: 34px; height: 34px; filter: drop-shadow(0 0 9px rgba(53, 224, 255, .5)); }
@@ -119,7 +119,7 @@ nav button.on svg { opacity: 1; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--respawn); box-shadow: 0 0 9px rgba(61, 220, 132, .8); animation: beat 2s ease-in-out infinite; }
 @keyframes beat { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .clock { font-size: 13px; color: var(--muted); }
-#srvSel { height: 34px; min-width: 210px; font-size: 13px; }
+#srvSel { height: 34px; min-width: 180px; max-width: 42vw; font-size: 13px; }
 main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 24px 26px 80px; }
 section.tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .tab-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -200,6 +200,34 @@ tr.dim td { opacity: .45; }
 .ev-sub { margin: 16px 0 0; font: 600 11px/1.2 var(--f-display); letter-spacing: .09em; text-transform: uppercase; color: var(--text); }
 .ev-note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
 .ev-note b { color: var(--text); }
+
+/* Persistent settings share the same controls on all four tabs. */
+nav button[data-tab="bots"] { margin-top: 9px; }
+.tune-scope { border: 1px solid #35e0ff45; color: var(--pulse); padding: 5px 10px; font-size: 12px; border-radius: 5px; background: #35e0ff0c; }
+.tune-scope.common { border-color: #9d7bff55; color: #bba8ff; background: #9d7bff0c; }
+.tune-info { line-height: 1.55; font-size: 14px; margin: -4px 0 0; color: #a7b6ca; max-width: 88ch; }
+.tune-form { display: grid; gap: 16px; min-width: 0; }
+.tune-bar { position: sticky; z-index: 5; top: 54px; display: flex; gap: 9px; flex-wrap: wrap; align-items: center; padding: 12px; border: 1px solid var(--seam2); border-radius: 8px; background: var(--hull2); box-shadow: 0 6px 16px #0005; }
+.tune-bar .hint { margin-left: auto; }
+.tune-bar .hint.changed, .tune-group small, .tune-after { color: var(--flare); }
+.tune-group { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(204px,100%),1fr)); gap: 15px 20px; }
+.tune-group label { display: flex; flex-direction: column; min-width: 0; gap: 6px; justify-content: flex-end; color: #b6c5d9; font-size: 13px; }
+.tune-group input, .tune-group select { width: 100%; min-width: 0; height: 38px; scroll-margin-top: 180px; }
+.tune-group input[type="number"] { font-family: var(--f-mono); }
+.tune-group [data-changed] { border-color: var(--flare); background: #ffb4540a; }
+.tune-group input:invalid { border-color: var(--frag); }
+.tune-group small { display: block; margin-top: 2px; }
+.tune-after { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: normal; }
+.tuning .card h3 { flex-wrap: wrap; color: #a8bbd4; }
+.tune-copy select { max-width: 100%; }
+@media (max-width: 980px) { nav button[data-tab="bots"] { margin-top: 0; } }
+@media (max-width: 640px) {
+  .tune-bar { gap: 6px; padding: 9px; }
+  .tune-bar .btn { font-size: 12px; padding: 7px 9px; }
+  .tune-bar .hint { margin-left: 0; }
+  .tune-group { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .tuning .tab-head h2 { font-size: 20px; }
+}
 
 /* ---- teams ---- */
 .team-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
@@ -368,6 +396,10 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
       <button data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5a3 3 0 0 0 3 4M16 5h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6v3H9z"/></svg><span>Лидеры</span></button>
       <button data-tab="teams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 5 3.5 8 7 10 3.5-2 7-5 7-10V6z"/><path d="m9.5 11.5 2 2 3.5-4"/></svg><span>Команды</span></button>
       <button data-tab="events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg><span>Ивенты</span></button>
+      <button data-tab="bots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="4"/><path d="M12 3v4M8 12v2m8-2v2m-7 3h6"/></svg><span>Боты</span></button>
+      <button data-tab="economy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="9" ry="3"/><path d="M3 6v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0"/></svg><span>Экономика</span></button>
+      <button data-tab="balance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17m-6 1h12M3 6h18M6 6l-4 9h8zm12 0-4 9h8z"/></svg><span>Игровой баланс</span></button>
+      <button data-tab="server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h2m-2 11h2"/></svg><span>Настройки сервера</span></button>
       <button data-tab="debug"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10.5" y="10.5" width="3" height="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span>Отладка</span></button>
       <button data-tab="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span>Журнал</span><span class="badge" id="logBadge" hidden>0</span></button>
     </nav>
@@ -381,7 +413,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     <header>
       <div class="crumb"><span class="crumb-root">OPS</span><span class="crumb-sep">//</span><span id="pageTitle">Обзор</span></div>
       <div class="grow"></div>
-      <select id="srvSel" title="Сервер, которым управляют вкладки «Обзор», «Игроки», «Ивенты» и «Отладка»" hidden></select>
+      <select id="srvSel" title="Выбор игрового сервера. Экономика, баланс и правила ивентов общие." hidden></select>
       <span class="live"><span class="live-dot"></span>LIVE</span>
       <span class="clock num" id="clock">--:--:--</span>
     </header>
@@ -394,7 +426,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         <div class="card brick"><h3>Управление</h3>
           <div class="controls" style="margin-bottom:12px">
             <span class="hint">Игроки и боты, всего:</span>
-            <input type="number" id="botN" min="0" max="64" value="0">
+            <input type="number" id="botN" min="0" max="64" value="0" required>
             <button class="btn btn-plate btn-sm" data-act="bots">Применить</button>
             <button class="btn btn-sm" data-act="cargo">📦 Сбросить груз</button>
           </div>
@@ -503,7 +535,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     </section>
 
     <section class="tab" id="tab-events" hidden>
-      <div class="tab-head"><h2>Ивенты</h2><span class="hint">расписание и правила событий города · обновление каждые 3 с</span><div class="grow"></div><button class="btn btn-sm" data-act="refresh">Обновить</button></div>
+      <div class="tab-head"><h2>Ивенты</h2><span class="hint">Правила и автозапуск общие. Ручное управление действует на выбранном сервере.</span><div class="grow"></div><button class="btn btn-sm" data-act="refresh">Обновить</button></div>
 
       <div class="card brick" id="ev-holy">
         <h3>⛪ Царь горы</h3>
@@ -585,7 +617,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
           <button class="btn btn-brick btn-sm" data-act="ev-apply" data-kind="storm">Применить</button>
           <button class="btn btn-sm" data-act="ev-reset" data-kind="storm">По умолчанию</button>
         </div>
-        <div class="ev-note">Шторм — финал раунда: одна жизнь, сужающийся круг. Настройки применяются со <b>следующего</b> раунда; текущий идёт по своему расписанию. Длина раунда — переменная сервера DAY_MIN, бесконечные раунды без шторма — MATCH=off.</div>
+        <div class="ev-note">Шторм — финал раунда: одна жизнь, сужающийся круг. Настройки применяются со <b>следующего</b> раунда; текущий идёт по своему расписанию. Длину раунда и режим без шторма можно выбрать во вкладке «Настройки сервера».</div>
       </div>
 
       <div class="card brick" id="ev-siege">
@@ -689,6 +721,10 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
       </div>
     </section>
 
+    <section class="tab tuning" id="tab-bots" hidden></section>
+    <section class="tab tuning" id="tab-economy" hidden></section>
+    <section class="tab tuning" id="tab-balance" hidden></section>
+    <section class="tab tuning" id="tab-server" hidden></section>
     <section class="tab" id="tab-debug" hidden>
       <div class="tab-head"><h2>Отладка</h2><span class="hint">живой снимок процесса и боя · обновление каждые 3 с</span><div class="grow"></div>
         <button class="btn btn-sm" data-act="dump">Дамп JSON</button>
@@ -760,7 +796,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 'use strict';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', drones: 'Идёт налёт дронов — ивент недоступен', holy: 'Идёт «Царь горы» — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
+const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', drones: 'Идёт налёт дронов — ивент недоступен', holy: 'Идёт «Царь горы» — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', 'save-failed': 'Не удалось сохранить файл. Настройки не изменены.', 'stale-settings': 'Другой администратор изменил параметры. Обновите вкладку и повторите правки.', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
 Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт', 'bad-coins': 'Сумма: число, например 5000, -200 или =10000', 'bad-count': 'Количество: число, например 5, -1 или =30', 'bad-item': 'Такой вещи нет в каталоге склада' });
 const WHERE = { lobby: 'лобби', game: 'бой', storm: 'шторм' };
 const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false,
@@ -848,7 +884,7 @@ $('#loginForm').addEventListener('submit', async e => {
     showApp();
   } catch (e2) { err.textContent = 'Сервер недоступен'; }
 });
-$('#logout').onclick = () => run(async () => { await fetch('/admin/logout', { method: 'POST', headers: { 'x-admin-token': token } }).catch(() => {}); showLogin(); });
+$('#logout').onclick = () => run(async () => { if (!await canLeaveTuning()) return; await fetch('/admin/logout', { method: 'POST', headers: { 'x-admin-token': token } }).catch(() => {}); showLogin(); });
 
 /* ---- the restart: the process goes down, the supervisor (pm2/systemd) raises it again; the session dies with it ---- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1001,6 +1037,7 @@ setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state
 /* ---- tabs ---- */
 function setTab(t) {
   if (t !== 'dac' && state.tab === 'dac') clearDacReview();
+  tuning = null;
   state.tab = t;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   for (const s of document.querySelectorAll('section.tab')) s.hidden = s.id !== 'tab-' + t;
@@ -1008,7 +1045,10 @@ function setTab(t) {
   if (t === 'chat') { state.chatSeen = state.chatTotal; $('#chatBadge').hidden = true; }
   refresh();
 }
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+$('#tabs').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tab]');
+  if (b && b.dataset.tab !== state.tab && await canLeaveTuning()) { setTab(b.dataset.tab); window.scrollTo(0, 0); }
+});
 function refresh() {
   if (state.restarting) return;   // the server is down on purpose: no polling, no error toasts
   if (state.tab === 'overview') run(loadOverview);
@@ -1020,6 +1060,7 @@ function refresh() {
   else if (state.tab === 'board') run(loadBoard);
   else if (state.tab === 'teams') run(loadTeams);
   else if (state.tab === 'events') run(loadEvents);
+  else if (isTuning(state.tab)) run(loadTuning);
   else if (state.tab === 'debug') run(loadDebug);
   else if (state.tab === 'logs') run(() => loadLogs(true));
 }
@@ -1048,7 +1089,117 @@ function paintServers(list) {
     return '<option value="' + v.id + '"' + (v.id === state.srv ? ' selected' : '') + '>' + esc(v.name + ' — ' + v.players + ' игр.' + ph) + '</option>';
   }).join('');
 }
-$('#srvSel').addEventListener('change', e => { clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); state.srv = +e.target.value || 1; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); state.openDumps.clear(); refresh(); });
+$('#srvSel').addEventListener('change', async e => {
+  const id = +e.target.value || 1, common = state.tab === 'economy' || state.tab === 'balance';
+  e.target.value = state.srv;
+  if (!common && !await canLeaveTuning()) return;
+  clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); state.srv = id; e.target.value = id;
+  sessionStorage.setItem('dpils.admin.srv', String(id)); state.openDumps.clear();
+  if (!common) refresh();
+});
+
+/* ---- settings: no polling while the admin edits a form ---- */
+const tuningHelp = {
+  bots: 'Люди занимают места ботов. При нуле останутся только игроки. Заполнение ограничено лимитом сервера. 100% сохраняет поведение выбранной сложности. На лёгком уровне обычные боты не бросают гранаты.',
+  economy: 'Цены и награды меняются сразу для всех серверов. Стартовый комплект получают только новые склады. Баланс и вещи действующих игроков сохранятся.',
+  balance: 'Правила действуют на всех серверах. Время появления добычи меняется при следующем подборе. Отмеченные группы вступят в силу после перезапуска.',
+  server: 'Вход меняется сразу. В раунде со штормом его участники могут вернуться даже после закрытия входа. Остальные параметры применятся при следующем запуске. Сохранение не прерывает бой.',
+};
+let tuning = null;
+const isTuning = k => Object.hasOwn(tuningHelp, k);
+async function canLeaveTuning() {
+  if (tuning?.busy) return false;
+  return !tuning?.dirty || await ask({ title: 'Отменить изменения?', text: 'Правки на вкладке «' + TAB_TITLE[tuning.kind] + '» ещё не сохранены.', okText: 'Отменить правки', danger: true });
+}
+window.addEventListener('beforeunload', e => { if (tuning?.dirty) { e.preventDefault(); e.returnValue = ''; } });
+async function loadTuning() {
+  const kind = state.tab, root = $('#tab-' + kind), request = { kind, root };
+  tuning = request;
+  root.innerHTML = '<div class="hint">Загружаем настройки…</div>';
+  try {
+    const j = await api('settings', { q: '?kind=' + kind });
+    if (tuning === request) paintTuning(root, j);
+  } catch (e) {
+    if (tuning === request) {
+      root.innerHTML = '<div class="hint">' + esc(e.message) + '</div><div><button class="btn">Повторить</button></div>';
+      root.querySelector('button').onclick = () => run(loadTuning);
+    }
+  }
+}
+function paintTuning(root, j) {
+  const { kind, srv, cfg, active, groups, revision } = j;
+  const ui = tuning = { kind, root, dirty: false, busy: false };
+  const servers = state.overview?.servers || [], server = servers.find(s => s.id === srv);
+  const scope = srv ? (server?.name || 'Сервер ' + srv) : 'Все серверы';
+  const others = srv ? servers.filter(s => s.id !== srv) : [];
+  const pending = Object.keys(cfg).filter(k => cfg[k] !== active[k]).length;
+  function field(f) {
+    const k = f.key, v = cfg[k], attr = ' data-setting="' + esc(k) + '" name="' + esc(k) + '" required';
+    const control = f.options ? '<select' + attr + '>' + Object.entries(f.options).map(([id, name]) =>
+      '<option value="' + esc(id) + '"' + (v === id ? ' selected' : '') + '>' + esc(name) + '</option>').join('') + '</select>'
+      : '<input' + attr + ' value="' + esc(v) + '" ' + (f.maxLength ? 'type="text" maxlength="' + f.maxLength + '"' :
+        'type="number" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" title="От ' + f.min + ' до ' + f.max + '"') + '>';
+    const current = v === active[k] ? '' : '<small>Сейчас — ' + esc(f.options?.[active[k]] ?? active[k]) + '</small>';
+    return '<label><span>' + esc(f.label) + current + '</span>' + control + '</label>';
+  }
+  root.innerHTML = '<div class="tab-head"><h2>' + TAB_TITLE[kind] + '</h2><span class="tune-scope' + (srv ? '' : ' common') + '">' + esc(scope) + '</span></div>'
+    + '<p class="tune-info">' + tuningHelp[kind] + '</p>'
+    + '<form class="tune-form"><div class="tune-bar">'
+    + '<button type="submit" class="btn btn-plate btn-sm">Сохранить</button>'
+    + '<button type="button" class="btn btn-sm" data-reload>Обновить</button>'
+    + '<button type="button" class="btn btn-sm" data-defaults>По умолчанию</button>'
+    + '<span role="status" class="hint"></span></div>'
+    + (others.length ? '<div class="controls tune-copy"><select aria-label="Источник настроек">' + others.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('')
+      + '</select><button type="button" class="btn btn-sm" data-copy>Скопировать из выбранного</button>'
+      + '<span class="hint">В форму' + (kind === 'server' ? ' без названия и сдвига' : '') + ' · проверьте перед сохранением</span></div>' : '')
+    + groups.map(g => '<div class="card ' + (g.restart ? '' : 'plate') + '"><h3>' + esc(g.title)
+      + (g.restart ? ' <span class="tune-after">После перезапуска</span>' : '') + '</h3><div class="tune-group">'
+      + g.fields.map(field).join('') + '</div></div>').join('') + '</form>';
+  const form = root.querySelector('form'), save = form.querySelector('[type=submit]'), status = form.querySelector('[role=status]');
+  const fields = [...form.querySelectorAll('[data-setting]')];
+  function changes() {
+    const patch = {};
+    for (const input of fields) {
+      const k = input.dataset.setting, v = input.type === 'number' ? input.valueAsNumber : input.value;
+      input.toggleAttribute('data-changed', v !== cfg[k]);
+      if (v !== cfg[k]) patch[k] = v;
+    }
+    const n = Object.keys(patch).length;
+    ui.dirty = n > 0;
+    status.classList.toggle('changed', ui.dirty || pending > 0);
+    status.textContent = n ? 'Не сохранено · ' + n : pending ? 'Ждут перезапуска · ' + pending : 'Изменений нет';
+    save.disabled = !ui.dirty;
+    return patch;
+  }
+  form.oninput = changes;
+  changes();
+  async function submit(reset) {
+    if (ui.busy) return;
+    if (reset && !await ask({ title: 'Вернуть настройки по умолчанию?', text: 'Будут сброшены параметры вкладки «' + TAB_TITLE[kind] + '». Область действия — ' + scope + '. Несохранённые правки будут удалены.', okText: 'Сбросить', danger: true })) return;
+    const body = reset ? { kind, revision, reset: true } : { kind, revision, patch: changes() };
+    ui.busy = true; form.inert = true;
+    try {
+      const r = await api('settings', { method: 'POST', srv: srv || 1, body });
+      if (tuning !== ui) return;
+      paintTuning(root, r);
+      toast(Object.keys(r.cfg).some(k => r.cfg[k] !== r.active[k]) ? 'Сохранено. Отмеченные параметры ждут перезапуска.' : 'Настройки сохранены');
+    } finally { ui.busy = false; form.inert = false; }
+  }
+  form.onsubmit = e => { e.preventDefault(); if (ui.dirty) run(() => submit(false)); };
+  form.querySelector('[data-defaults]').onclick = () => run(() => submit(true));
+  form.querySelector('[data-reload]').onclick = () => run(async () => { if (await canLeaveTuning()) await loadTuning(); });
+  if (others.length) form.querySelector('[data-copy]').onclick = () => run(async () => {
+    if (!await canLeaveTuning()) return;
+    const source = +form.querySelector('.tune-copy select').value;
+    ui.busy = true; form.inert = true;
+    try {
+      const r = await api('settings', { q: '?kind=' + kind, srv: source });
+      if (tuning !== ui) return;
+      for (const f of fields) if (f.name !== 'name' && f.name !== 'offset') f.value = r.cfg[f.name];
+      changes(); toast(ui.dirty ? 'Проверьте значения и нажмите «Сохранить»' : 'Значения совпадают');
+    } finally { ui.busy = false; form.inert = false; }
+  });
+}
 
 /* ---- overview ---- */
 async function loadOverview() {
@@ -1091,10 +1242,10 @@ async function loadOverview() {
   $('#matchInfo').innerHTML = m;
   const e = j.env;
   $('#srvInfo').innerHTML = [
-    ['Режим', 'каждый сам за себя, союзники — команда'], ['Арена', e.arena || 'весь город (центр)'],
+    ['Режим', 'каждый сам за себя, союзники — команда'], ['Арена', e.arena || 'весь город'],
     ['Уровень ботов', { easy: 'лёгкий', normal: 'обычный', hard: 'сложный' }[e.level] || e.level],
-    ['Раунды', e.match === 'off' ? 'выключены' : 'по ' + e.day + ' мин'],
-    ['Серверы', e.servers > 1 ? e.servers + ', раунды со сдвигом ' + e.step + ' мин' : 'один'], ['Node', j.node],
+    ['Раунды', e.match === 'off' ? 'до ' + e.win + ' убийств' : 'по ' + e.day + ' мин'],
+    ['Сдвиг начала', e.offset + ' мин'], ['Node', j.node],
     ['Запущен', fmtDate(j.boot)],
   ].map(([k, v]) => '<span class="k">' + esc(k) + '</span><span>' + esc(v) + '</span>').join('');
   $('#fileInfo').innerHTML = j.files.map(f => '<span class="k">' + esc(f.name) + '</span><span class="num">' + (f.size ? fmtSize(f.size) + ' · ' + fmtAgo(f.mtime) : 'нет файла') + '</span>').join('')
@@ -1373,12 +1524,12 @@ document.addEventListener('click', e => {
     await api('logs/clear', { method: 'POST', body: {} }); toast('Журнал очищен'); loadLogs(true);
   });
   if (act === 'logdownload') { download('dpils-server-log.txt', state.logLines.map(e => new Date(e.t).toISOString() + ' [' + e.level + '] ' + e.text).join('\n'), 'text/plain'); toast('Журнал скачан'); return; }
-  if (act === 'bots') return run(async () => { const j = await api('bots', { method: 'POST', body: { n: +$('#botN').value } }); toast('Ботов в бою: ' + j.bots); loadOverview(); });
+  if (act === 'bots') return run(async () => { if (!$('#botN').reportValidity()) return; const j = await api('bots', { method: 'POST', body: { n: +$('#botN').value } }); toast('Сохранено. Ботов в бою — ' + j.bots); loadOverview(); });
   if (act === 'cargo') return run(async () => { await api('cargo', { method: 'POST', body: {} }); toast('📦 Груз сброшен — ищите дым-маяк'); });
   if (act === 'restart') return run(async () => {
-    const n = state.overview ? state.overview.server.players : 0;
+    const n = (await api('overview')).servers.reduce((sum, s) => sum + s.players, 0);
     const word = n % 10 === 1 && n % 100 !== 11 ? 'игрок' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'игрока' : 'игроков';
-    const ok = await ask({ title: 'Перезагрузка сервера', text: 'Процесс сервера будет остановлен и поднят заново (pm2/systemd). Бой прервётся' + (n ? ': ' + n + ' ' + word + ' в бою получат «соединение закрыто» и смогут зайти снова' : '') + '. Аккаунты, таблица лидеров и команды сохранятся. Сессия панели сбросится — после запуска нужно войти заново.', okText: 'Перезагрузить', danger: true });
+    const ok = await ask({ title: 'Перезагрузка сервера', text: 'Будут перезапущены все игровые серверы. Бой прервётся' + (n ? ': ' + n + ' ' + word + ' в бою получат «соединение закрыто» и смогут зайти снова' : '') + '. Данные и настройки сохранятся. После запуска нужно войти в панель заново.', okText: 'Перезагрузить', danger: true });
     if (!ok) return;
     await api('restart', { method: 'POST', body: {} });
     await waitRestart();
@@ -1676,7 +1827,7 @@ $('#logPause').onclick = () => {
 })();
 
 /* ---- deck chrome: the section title in the status bar and the live clock ---- */
-const TAB_TITLE = { dac: 'Античит', overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', debug: 'Отладка', logs: 'Журнал' };
+const TAB_TITLE = { dac: 'Античит', overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', bots: 'Боты', economy: 'Экономика', balance: 'Игровой баланс', server: 'Настройки сервера', debug: 'Отладка', logs: 'Журнал' };
 const baseSetTab = setTab;
 setTab = function (t) { baseSetTab(t); $('#pageTitle').textContent = TAB_TITLE[t] || t; };
 const tickClock = () => { const d = new Date(); $('#clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };
