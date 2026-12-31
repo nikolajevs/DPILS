@@ -12,7 +12,7 @@ import { scene } from '../render/renderer.js';
 import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
-import { glassFill } from './glass-paint.js';
+import { glassFill, roomUp } from './glass-paint.js';
 
 /* ---------- Miera iela 57: Daugavpils Tirdzniecības profesionālā vidusskola ----------
    The college of 1962 (OSM way 130274810, one cadastre part of four storeys) is really three volumes, measured on
@@ -49,7 +49,7 @@ function mAtlas() {
   };
   const put = (name, w, h, draw) => {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX);
-    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore(); roomUp(o, X, Y, pw, ph, h, AH);
     T[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     X += pw + 4;
   };
@@ -102,7 +102,7 @@ function lmMiera57(K, b, litPatch) {
   const e = b.parts[0], h = e.h, G = K.plain;
   const [dc, dorm, dglow, T] = mAtlas();
   const det = new LMB(), txt = new LMB();
-  const DM = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-m57-det', litPatch);
+  const DM = lmStd({ room: [256, 48], vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-m57-det', litPatch);
   const fascia = mFascia(), plates = mPlates();
   const FM = lmStd({ vertexColors: true, map: fascia, roughness: 0.6, metalness: 0.25, emissive: new THREE.Color(1, 1, 1), emissiveMap: fascia, emissiveIntensity: 0 }, 'lm-m57-fascia');
   const PM = lmStd({ vertexColors: true, map: plates.t, roughness: 0.7, metalness: 0 }, 'lm-m57-plates');

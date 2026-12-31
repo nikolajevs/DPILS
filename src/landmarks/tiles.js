@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fbm, mkCanvas, toTex, valueNoise } from '../render/textures.js';
 import { hb } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
-import { COATED, glassFill } from './glass-paint.js';
+import { COATED, glassFill, roomUp } from './glass-paint.js';
 
 /* ---- textures ---- */
 let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147483647;
@@ -78,6 +78,10 @@ function lmTiles() {
   function shadeHex(h, f) { const c = hb(h); return `rgb(${c[0] * f | 0},${c[1] * f | 0},${c[2] * f | 0})`; }
   function line(x1, y1, x2, y2, w, col, k = 1) { for (const [ctx, c] of [[g, col], [o, ORM[k]], [e, '#000']]) { ctx.strokeStyle = c; ctx.lineWidth = w * PX; ctx.beginPath(); ctx.moveTo(X + x1 * PX, Y + y1 * PX); ctx.lineTo(X + x2 * PX, Y + y2 * PX); ctx.stroke(); } }
   function txt(s, x, y, size, col, font = '700', align = 'center') { g.fillStyle = col; g.font = `${font} ${size * PX}px "Golos Text", "Trebuchet MS", sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, X + x * PX, Y + y * PX); }
+  // a word lit from inside, drawn to fit w × h about its middle; glow: its colour at night
+  function word(s, x, y, w, h, col, glow = col) {
+    for (const [ctx, c] of [[g, col], [e, glow]]) { let px = h * PX * 1.3; ctx.font = `800 ${px}px "Golos Text", "Trebuchet MS", sans-serif`; px *= Math.min(1, w * PX / ctx.measureText(s).width); ctx.font = `800 ${px}px "Golos Text", "Trebuchet MS", sans-serif`; ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, X + x * PX, Y + y * PX); }
+  }
   // window with frame f (thickness t), panes cols × rows; tone of glass
   function sash(x, y, w, h, fcol, t, cols, rows, tone = 0, glow) {
     R(x, y, w, h, fcol, 1); const iw = (w - t * (cols + 1)) / cols, ih = (h - t * (rows + 1)) / rows;
@@ -173,9 +177,10 @@ function lmTiles() {
   T('latCorner', 1.5, 1.9, () => { R(0, 0, 1.5, 1.9, '#30363c', 1); glass(0.04, 0.04, 1.42, 1.82, 5, '#fff1d8'); });
   T('latLight', 0.35, 0.35, () => R(0, 0, 0.35, 0.35, '#fffaf0', 0, '#ffffff'));
   T('mallGlass', 1.4, 2.45, () => { R(0, 0, 1.4, 2.45, '#8a9094', 1); glass(0.05, 0.05, 1.3, 2.35, 1, '#fff1d8'); });
-  T('mallStore', 3.6, 3.6, () => { R(0, 0, 3.6, 3.6, '#a5a9ac', 1); R(0, 0, 3.6, 0.5, '#5a5f63', 0); R(0.4, 0.15, 2.8, 0.2, ['#e23a3a', '#2d7fd1', '#2fa356', '#f0a020'][Math.floor(lr() * 4)], 0, '#ffffff'); glass(0.08, 0.58, 3.44, 2.94, 0, '#fff4e0'); R(1.76, 0.58, 0.08, 2.94, '#a5a9ac', 1); });
+  T('mallStore', 3.6, 3.6, () => { R(0, 0, 3.6, 3.6, '#a5a9ac', 1); R(0, 0, 3.6, 0.5, '#5a5f63', 0); { const c = ['#e23a3a', '#2d7fd1', '#2fa356', '#f0a020'][Math.floor(lr() * 4)]; R(0.4, 0.1, 2.8, 0.31, c, 0, c); word('VEIKALS', 1.8, 0.265, 2.2, 0.24, '#ffffff'); } glass(0.08, 0.58, 3.44, 2.94, 0, '#fff4e0'); R(1.76, 0.58, 0.08, 2.94, '#a5a9ac', 1); });
   T('mallDoor', 4.0, 3.6, () => { R(0, 0, 4.0, 3.6, '#a5a9ac', 1); glass(0.08, 0.08, 3.84, 0.7, 0, '#fff4e0'); glass(0.08, 0.86, 1.88, 2.74, 0, '#fff4e0'); glass(2.04, 0.86, 1.88, 2.74, 0, '#fff4e0'); });
-  T('mallSigns', 2.0, 7.0, () => { R(0, 0, 2.0, 7.0, '#3b3f42', 1); const cs = ['#d8262f', '#f4f2ec', '#1d6fb8', '#f2b705', '#2e8b57', '#f4f2ec', '#7a2e8e']; for (let k = 0; k < 7; k++) { R(0.12, 0.15 + k * 0.97, 1.76, 0.82, cs[k], 0, '#ffffff'); R(0.35, 0.45 + k * 0.97, 1.3, 0.2, k % 2 ? '#2b2b2b' : '#ffffff', 0, '#ffffff'); } });
+  T('mallSigns', 2.0, 7.0, () => { R(0, 0, 2.0, 7.0, '#3b3f42', 1); const cs = ['#d8262f', '#f4f2ec', '#1d6fb8', '#f2b705', '#2e8b57', '#f4f2ec', '#7a2e8e']; const what = ['APAVI', 'OPTIKA', 'GRĀMATAS', 'ZIEDI', 'APTIEKA', 'KAFEJNĪCA', 'ROTAS'];
+    for (let k = 0; k < 7; k++) { const pale = cs[k] === '#f4f2ec', y = 0.15 + k * 0.97; R(0.12, y, 1.76, 0.82, cs[k], 0, pale ? '#9a978e' : shadeHex(cs[k], 0.85)); word(what[k], 1.0, y + 0.42, 1.5, 0.42, pale || k === 3 ? '#2b2b2b' : '#ffffff', pale || k === 3 ? '#1c1a16' : '#ffffff'); } });
   T('mallService', 3.0, 3.2, () => { R(0, 0, 3.0, 3.2, '#8d9194', 1); for (let y = 0.1; y < 3.2; y += 0.12) line(0, y, 3.0, y, 0.02, '#6e7275'); });
   // ---- Daugavpils University, old building (Vienības iela 13): dark brown windows with a transom, oak doors
   const DUF = '#4a3a2c', DUW = '#4a3424';
@@ -338,7 +343,7 @@ function lmTiles() {
     }
     if (sx < 0) { const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + 6 : 2; rows.push({ y, h: ph, x: 2 + pw + 6, cols: [{ x: 2, w: pw, y: y + ph + 6 }] }); sx = 2; sy = y; }
     X = sx; Y = sy; g.save(); o.save(); e.save(); for (const ctx of [g, o, e]) { ctx.beginPath(); ctx.rect(X, Y, pw, ph); ctx.clip(); }
-    const panes = tilePanes(d.draw, d.w, d.h); g.restore(); o.restore(); e.restore();
+    const panes = tilePanes(d.draw, d.w, d.h); g.restore(); o.restore(); e.restore(); roomUp(o, sx, sy, pw, ph, d.h, AH);
     LMT[d.name] = { glass: panes, u0: (sx + 0.5) / AW, u1: (sx + pw - 0.5) / AW, v0: 1 - (sy + ph - 0.5) / AH, v1: 1 - (sy + 0.5) / AH };
     bottom = Math.max(bottom, sy + ph);
   }

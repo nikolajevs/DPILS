@@ -14,7 +14,7 @@ import { mkCanvas, toTex } from '../render/textures.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
-import { glassFill } from './glass-paint.js';
+import { glassFill, roomUp } from './glass-paint.js';
 
 /* ---------- schools ----------
    The school and college buildings of the city (schools.js, from OpenStreetMap through tools/schools.js) are taken
@@ -164,7 +164,7 @@ function schAtlas() {
   for (const [name, w, h, draw] of defs) {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX);
     if (x0 + pw > AW) { x0 = 2; rowY += rowH + 4; rowH = 0; }
-    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore(); roomUp(o, X, Y, pw, ph, h, AH);
     SCHT[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     x0 += pw + 4; rowH = Math.max(rowH, ph);
   }
@@ -613,7 +613,7 @@ function lmSchools(K, litPatch) {
   if (!SB.length) { schGrounds(K.plain); return; }
   const signs = []; for (const b of SB) { const sg = schSignOf(b); if (sg) { signs.push(sg); if (!b.spec.signCol) signs.push(Object.assign({}, sg, { col: 'white' })); } }
   const [dc, dorm, dglow] = schAtlas(), [sc, sglow] = schSigns(signs);
-  LMM.schDet = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sch-det', litPatch);
+  LMM.schDet = lmStd({ room: [512, 48], vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sch-det', litPatch);
   LMM.schTxt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.4, metalness: 0.35, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-sch-txt', litPatch);
   KS.det = new LMB(); KS.txt = new LMB();
   for (const b of SB) {

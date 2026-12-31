@@ -80,6 +80,7 @@ import { mkCanvas, toTex } from '../render/textures.js';
 import { TERR, terrainH, vbComp } from '../world/terrain.js';
 import { U, hook, scene } from '../render/renderer.js';
 import { GB } from '../core/geometry.js';
+import { ROOM_AT, ROOM_GLSL, TRUE_GLASS } from './glass-paint.js';
 
 /* ---- materials, night lights, the hotel clock ---- */
 const LMM = {}; let lmClk = null;
@@ -110,7 +111,9 @@ const LM_SAFE = s => { s.fragmentShader = 'bool lmBadV(vec3 v) { uvec3 b = float
   'if (lmBadV(outgoingLight)) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
 // the glass of the detail atlases (roughness 0.10–0.13 in their ORM, src/landmarks/tiles.js) mirrors the city cubes and
 // the wall in view like the glass of the houses (src/render/mirror.js), and breaks as it does (src/render/broken-glass.js)
-const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader = GLASS_GLSL + BRK_GLSL + s.fragmentShader
+// room: the size of the atlas (rows, points to a metre) where its tiles tell of the rooms behind the glass (roomUp, glass-paint.js). A number of
+// the material, not of the shader: the atlases share one program
+const LM_GLASS = (s, room = [0, 1]) => { Object.assign(s.uniforms, PU, MU, BRK, { uRoomAt: { value: new THREE.Vector2(...room) } }); s.fragmentShader = GLASS_GLSL + BRK_GLSL + ROOM_GLSL + s.fragmentShader
   .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
     ${BRK_POINT}
     if (roughnessFactor < 0.2 && uBrk.z > 0.0) {
@@ -118,11 +121,16 @@ const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader
       diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01), brk.x), vec3(0.6, 0.67, 0.67), brk.y);
       roughnessFactor = mix(roughnessFactor, 1.0, max(brk.x, 0.85 * brk.y)); metalnessFactor *= 1.0 - max(brk.x, brk.y);
     }`)
+  .replace('#include <emissivemap_fragment>', !TRUE_GLASS ? '#include <emissivemap_fragment>' : `#include <emissivemap_fragment>
+    if (roughnessFactor < 0.2 && uRoomAt.x > 0.0) {   // the room behind the glass${ROOM_AT}
+      vec4 rm = lmRoom(hall, up, brkP, brkN, brkFw);
+      totalEmissiveRadiance *= 0.42 * rm.rgb + 0.6 * rm.a; diffuseColor.rgb *= mix(0.55 + 0.9 * rm.rgb, vec3(1.0), metalnessFactor);
+    }`)
   .replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)', 'brkTilt')); };
 const plastered = s => skinned(s, LAYER.plaster, 2.6, 0.7);   // the rendered walls of the landmarks near the eye
 const mixed = s => skinned(s, LAYER.plaster, 2.6, 0.7, true);   // and what has no picture: plaster too, or what its vertices say (src/core/stuff.mjs)
-function lmStd(opts, key, patch) {
-  const all = s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); }; all.key = patch ? patch.key || key : 'lm';   // (one shader for all without a patch: std)
+function lmStd({ room, ...opts }, key, patch) {
+  const all = s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s, room); if (patch) patch(s); }; all.key = patch ? patch.key || key : 'lm';   // (one shader for all without a patch: std)
   return std(opts, key, all);
 }
 plastered.key = 'lm-plastered'; mixed.key = 'lm-mixed';
@@ -144,8 +152,9 @@ async function buildLandmarks() {
   LMM.panel = lmStd({ vertexColors: true, map: WT[5], roughness: 0.7, metalness: 0 }, 'lm-panel');
   LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff', s => bricked(s, [178, 152, 118], 0.4, LMWS[6]));
   LMM.sil = lmStd({ vertexColors: true, map: WT[7], roughness: 0.9, metalness: 0 }, 'lm-sil', s => bricked(s, [208, 203, 191], 1, LMWS[7]));
-  LMM.det = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det', litPatch);
-  LMM.detFar = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det-far', s => { litPatch(s); farPatch(s); });   // the glass of a shop that stands open near the eye (carve.js)
+  const room = [2048, 56];   // lmTiles
+  LMM.det = lmStd({ room, vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det', litPatch);
+  LMM.detFar = lmStd({ room, vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det-far', s => { litPatch(s); farPatch(s); });   // the glass of a shop that stands open near the eye (carve.js)
   LMM.txt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.35, metalness: 0.45, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-txt', litPatch);
   LMM.globe = lmStd({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: new THREE.Color(1, 0.82, 0.58), emissiveIntensity: 0 }, 'lm-globe');
   // the Olympic centre facade: its own atlas (glass bays, LED dots, the name letters), lit bays/dots/letters glow at night
