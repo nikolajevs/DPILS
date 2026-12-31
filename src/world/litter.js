@@ -7,8 +7,10 @@ import { area2, hash, pip } from '../core/util.js';
 import { rgNear, rgPaved } from '../landmarks/rigas-street.mjs';
 import { parkingPaved } from '../landmarks/parking.js';
 import { AREAS, BGRID, BLD, inBuilding, onCarriage, wetTree } from './data.js';
+import { floorsIn, readFloors } from './floors.js';
 import { roadHeightAt, shadeGround, shadeKind } from './road-surface.js';
 import { walkH } from './walkgrid.js';
+import { CELL, cellsRound } from './litter-cells.mjs';
 import { tileKey, treeTiles } from './trees.js';
 import { TREE_SIZE } from './tree-models.js';
 import { FALLING, LAWN_ONLY, LIT_U, cone, dust, leaf, litterMaterials, stone, twig, weed } from './litter-models.js';
@@ -19,19 +21,20 @@ import { FALLING, LAWN_ONLY, LIT_U, cone, dust, leaf, litterMaterials, stone, tw
    under the pines and the spruces, pebbles, weeds in the cracks at the foot of the walls and the kerbs, rosettes of plantain
    in the lawns; and from the crowns now and then a leaf comes down.
    None of it is stored or loaded. The ground is cut into cells of CELL metres, and what lies in one is thrown by dice that
-   start from the numbers of the cell (fill), so it is the same each time one comes there, and for everyone. A cell is filled when
-   the eye comes near, a few in a frame (BUDGET), by what the city knows: the trees and how wide their crowns are, where the
-   raised pavements end, the walls of the houses, the carriageways, where wheels sweep all of it aside, the water.
+   start from the numbers of the cell (fill), so it is the same each time one comes there, and for everyone. A cell is filled
+   before the eye comes near (src/world/litter-cells.mjs), a few in a frame (budget), by what the city knows: the trees and how wide
+   their crowns are, where the raised pavements end, the walls of the houses, the carriageways, where wheels sweep all of it aside,
+   the water.
    Five shapes (src/world/litter-models.js), one draw each and one more for its shadow. How far they go: SHAPES, and never farther than
    where they are still a pixel and a half wide. Only a picture: nothing is met, nothing is heard, no bot looks for it.
    Not on a phone and on built-in graphics (LITE); by the slider «Трава» of the settings (GFX.grass) it goes with the grass. */
 const ON = POST && !LITE;
-const CELL = 4, BUDGET = 0.6, KEEP = 1400, TAU = Math.PI * 2;   // metres; ms a frame; cells remembered
+const TAU = Math.PI * 2;
 const SHAPES = [   // how far they are laid out (the share of the reach), the most of each
-  { make: leaf, far: 1, cap: 9000 }, { make: twig, far: 0.5, cap: 900 }, { make: stone, far: 0.4, cap: 3000 }, { make: weed, far: 1, cap: 2600 }, { make: cone, far: 0.6, cap: 700 }, { make: dust, far: 1, cap: 1200, flat: true }];   // flat: only a tint of the ground, no body
-const LEAF = 0, TWIG = 1, STONE = 2, WEED = 3, CONE = 4, DUST = 5, EACH = 8;   // numbers of a thing: x, y, z, size, turn, seed, curl, sort
+  { make: leaf, far: 1, cap: 16000 }, { make: twig, far: 0.5, cap: 900 }, { make: stone, far: 0.5, cap: 3000 }, { make: weed, far: 1, cap: 2600 }, { make: cone, far: 0.6, cap: 700 }, { make: dust, far: 1, cap: 1200, flat: true }];   // flat: only a tint of the ground, no body
+const LEAF = 0, TWIG = 1, STONE = 2, WEED = 3, CONE = 4, DUST = 5, PARTS = [LEAF, LEAF, TWIG, STONE, WEED, WEED, CONE, DUST];   // PARTS: the shape each part of the shader belongs to (PART, litter-models.js)
 const LEAFY = [0, 5, 4.4, 0, 1.2];   // leaves to a square metre at the trunk, by the kind of the tree (src/world/tree-models.js)
-const STAT = { cells: 0, items: 0, tris: 0, fill: 0, pack: 0, worst: 0, rush: false };   // for the tools: window.__city.litter; rush: every cell at once
+const STAT = { cells: 0, missing: 0, sight: 0, items: 0, tris: 0, fill: 0, pack: 0, worst: 0, rush: false };   // for the tools: window.__city.litter; missing: cells not laid out in time, sight: how far the leaves are seen, m; rush: every cell at once
 
 function dice(i, j) {
   let a = Math.imul(i, 73856093) ^ Math.imul(j, 19349663);
@@ -68,8 +71,11 @@ function treesIn(x0, z0, x1, z1) {
 // what lies under a point: 2 a raised pavement, 1 asphalt, a car park, 3 a paved floor without kerbs (Rīgas iela, a square), 0 anything else
 let squares = null;
 function groundOf(x0, z0) {   // → that question for the cell at x0, z0 and a metre round it
-  const x1 = x0 + CELL + 1, z1 = z0 + CELL + 1, S = (squares ||= AREAS.filter(a => a.cls === 12)).filter(a => a.bb[0] < x1 && a.bb[2] > x0 - 1 && a.bb[1] < z1 && a.bb[3] > z0 - 1), rg = rgNear(x0 - 1, z0 - 1, x1, z1);
-  return (x, z) => (walkH(x, z) > 0.06 ? 2 : rg && rgPaved(x, z) ? 3 : roadHeightAt(x, z) !== null || parkingPaved(x, z) === true ? 1 : S.some(a => pip(x, z, a.rings[0])) ? 3 : 0);
+  const x1 = x0 + CELL + 1, z1 = z0 + CELL + 1, S = (squares ||= AREAS.filter(a => a.cls === 12)).filter(a => a.bb[0] < x1 && a.bb[2] > x0 - 1 && a.bb[1] < z1 && a.bb[3] > z0 - 1), rg = rgNear(x0 - 1, z0 - 1, x1, z1), floor = floorsIn(x0 - 1, z0 - 1, x1, z1);
+  return (x, z) => {
+    if (walkH(x, z) > 0.06) return 2; const f = floor ? floor(x, z) : 0; if (f > 8) return f - 8;
+    return rg && rgPaved(x, z) ? 3 : roadHeightAt(x, z) !== null || parkingPaved(x, z) === true ? 1 : f || (S.some(a => pip(x, z, a.rings[0])) ? 3 : 0);
+  };
 }
 const turned = new WeakMap(), side = b => { let s = turned.get(b); if (!s) turned.set(b, s = area2(b.ring) > 0 ? 1 : -1); return s; };   // which way round the outline of a house goes
 function fill(i, j) {
@@ -152,64 +158,55 @@ function fill(i, j) {
 }
 
 /* ---------- the sets ---------- */
-let SETS = null; const CELLS = new Map(), O = new THREE.Vector3(), WANT = [], at = { i: NaN, j: NaN, R: 0 };
-const key = (i, j) => (i + 4096) * 8192 + j + 4096;
+let SETS = null, GROUND = null; const SHADE = 14;   // how far a shadow is drawn, m (the shader ends it there)
 function build() {
-  const [mat, shade] = litterMaterials();
+  const [mat, shade] = litterMaterials(); GROUND = cellsRound(fill, SHAPES, SHADE);
   SETS = SHAPES.map(({ make, cap, flat }, k) => {
     const g = make(), A = ['iA', 'iB'].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }); g.instanceCount = 0;
     const gs = flat ? g : new THREE.InstancedBufferGeometry(); if (!flat) { Object.assign(gs.attributes, g.attributes); gs.setIndex(g.index); gs.instanceCount = 0; }   // the same shapes, only the near ones
     const [m, s] = [mat, shade].map((x, q) => { if (flat && !q) return null; const o = new THREE.Mesh(q ? gs : g, x); o.name = q ? 'litter-shade' : 'litter ' + k; o.frustumCulled = false; o.receiveShadow = !q; o.userData.moves = o.userData.noProbe = true; o.visible = false; if (q) o.renderOrder = 1; scene.add(o); return o; });
-    return { g, gs, A, m, s, n: 0, cap, tris: g.index.count / 3 };
+    return { g, gs, A, a: A[0].array, b: A[1].array, m, s, n: 0, close: 0, tris: g.index.count / 3 };
   });
 }
 /* The leaves in the air: two of each leafy tree within AIR metres, over and over (PLACE, src/world/litter-models.js) */
-const AIR = 42, SHADE = 17;   // SHADE: how far a shadow is drawn (the shader ends it at 14), and as far as a cell is across
-function falling(put, x, z) {
+const AIR = 42;
+function falling(put, { x, z }) {
   for (const t of treesIn(x - AIR, z - AIR, x + AIR, z + AIR)) {
     if (!LEAFY[t.kind] || t.kind === 4 || t.H < 4) continue; const y = shadeGround(t.x, t.z, null);
     for (let n = 0; n < 2; n++) { const s = hash(Math.round(t.x * 31) ^ Math.round(t.z * 17) * 7919 ^ n * 104729); put(t.x, y, t.z, t.H * 0.9, s, (s * 97) % 1, t.R * 0.85, FALLING + t.sort); }
   }
 }
 function pack() {
-  const t0 = performance.now(); STAT.items = STAT.tris = 0;
-  SETS.forEach((S, k) => {
-    const a = S.A[0].array, b = S.A[1].array, far = (at.R * SHAPES[k].far + CELL) ** 2; let n = 0, close = 0;
-    const put = (x, y, z, size, turn, seed, curl, sort) => { if (n >= S.cap) return; const o = 4 * n++; a[o] = x - O.x; a[o + 1] = y - O.y; a[o + 2] = z - O.z; a[o + 3] = size; b[o] = turn; b[o + 1] = seed; b[o + 2] = curl; b[o + 3] = sort; };
-    if (k === LEAF) falling(put, O.x, O.z);
-    for (const [i, j, d] of WANT) { if (d > far) break; if (d < SHADE * SHADE) close = -1; else if (close < 0) close = n; const c = CELLS.get(key(i, j)); if (!c) continue; const l = c[k]; for (let o = 0; o < l.length; o += EACH) put(l[o], l[o + 1], l[o + 2], l[o + 3], l[o + 4], l[o + 5], l[o + 6], l[o + 7]); }
-    if (close < 0) close = n; if (S.m) S.gs.instanceCount = close; S.n = S.g.instanceCount = n; for (const e of S.A) { e.clearUpdateRanges(); e.addUpdateRange(0, n * 4); e.needsUpdate = n > 0; }
-    STAT.items += n; STAT.tris += (n + (S.m ? close : 0)) * S.tris;
-  });
+  const t0 = performance.now(); STAT.items = STAT.tris = 0; GROUND.pack(SETS, camera.position.y, falling);
+  for (const S of SETS) {
+    if (S.m) S.gs.instanceCount = S.close; S.g.instanceCount = S.n; for (const e of S.A) { e.clearUpdateRanges(); e.addUpdateRange(0, S.n * 4); e.needsUpdate = S.n > 0; }
+    STAT.items += S.n; STAT.tris += (S.n + (S.m ? S.close : 0)) * S.tris;
+  }
   STAT.pack = +(performance.now() - t0).toFixed(2);
 }
-let frame = 0, open = [], dirty = false;
+let last = 0;
 const eyeOver = p => p.y - shadeGround(p.x, p.z, p.y);   // how high the eye is over what it stands on
 // Each frame, after grassFrame (its map says where the lawns are). R: how far the grass goes, m
 function litterFrame(R) {
   if (!ON) return;
   if (!SETS) build();
-  const p = camera.position, reach = R * 0.85; frame++;
-  const i = Math.floor(p.x / CELL), j = Math.floor(p.z / CELL);
-  if (i !== at.i || j !== at.j || reach !== at.R) {
-    Object.assign(at, { i, j, R: reach }); WANT.length = 0; const n = Math.ceil(reach / CELL);
-    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const d = (a * CELL) ** 2 + (b * CELL) ** 2; if (d <= (reach + CELL) ** 2) WANT.push([i + a, j + b, d]); }
-    WANT.sort((a, b) => a[2] - b[2]); O.set((i + 0.5) * CELL, p.y, (j + 0.5) * CELL); open = WANT.filter(([a, b]) => !CELLS.has(key(a, b))).reverse(); dirty = true;
-    if (CELLS.size > KEEP) for (const k of CELLS.keys()) { if (CELLS.size <= KEEP * 0.7) break; if (Math.max(Math.abs(Math.floor(k / 8192) - 4096 - i), Math.abs(k % 8192 - 4096 - j)) > n) CELLS.delete(k); }
+  const p = camera.position, t0 = performance.now(), dt = Math.max(0, Math.min(1, (t0 - last) / 1000)), reach = R * 0.85, high = reach > 0 ? eyeOver(p) : 99, near = high < 16, whole = STAT.rush || STATE.warmView; last = t0;
+  GROUND.move(p.x, p.z, reach, dt); const { origin: O, run } = GROUND, v = Math.hypot(run.x, run.z);
+  if (near) {
+    const budget = STAT.rush ? [1e9, 1e9] : STATE.warmView ? [12, 0] : [1.2, 0.5 + 0.01 * v];   // ms: while something is missing round the eye, and for the ground ahead of it
+    STAT.missing = GROUND.lay(...budget); STAT.fill = +(performance.now() - t0).toFixed(2); STAT.worst = Math.max(STAT.worst, STAT.fill); STAT.cells = GROUND.cells.size;
+    if (GROUND.ready()) pack();
   }
-  const near = reach > 0 && eyeOver(p) < 16;
-  if (near && open.length) {
-    const t0 = performance.now(), most = STAT.rush ? 1e9 : STATE.warmView ? 12 : BUDGET;
-    do { const [a, b] = open.pop(); CELLS.set(key(a, b), fill(a, b)); } while (open.length && performance.now() - t0 < most);
-    STAT.fill = +(performance.now() - t0).toFixed(2); STAT.worst = Math.max(STAT.worst, STAT.fill); STAT.cells = CELLS.size; dirty = true;
-  }
-  if (near && dirty && (!open.length || STAT.rush || frame % 8 === 0)) { dirty = false; pack(); }
-  LIT_U.uLit.value.set(p.x - O.x, p.y - O.y, p.z - O.z, reach); LIT_U.uLitPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
+  const far = GROUND.see(p.x, p.z, whole ? 1e9 : Math.min(0.1, dt), reach * (1 - step(10, 16, high))), smear = step(8, 20, v) / 120; STAT.sight = far[LEAF];   // smear: seconds, only from a car
+  PARTS.forEach((k, part) => { LIT_U.uLitFar.value[part] = far[k]; }); LIT_U.uLitRun.value.set(run.x * smear, run.z * smear);
+  LIT_U.uLit.value.set(p.x - O.x, p.y - O.y, p.z - O.z); LIT_U.uLitPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
   const sh = sun.shadow, lit = renderer.shadowMap.enabled && sh.map?.depthTexture ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0, u = SETS[0].s.material.uniforms;
-  if (lit) { u.tSun.value = sh.map.depthTexture; u.uSunAt.value.copy(sh.getMatrix(0)); const to = U.sunDir.value; u.uTo.value.set(to.x, Math.max(to.y, 0.22), to.z).normalize(); } u.uDark.value = lit;
+  if (lit) { u.tSun.value = sh.map.depthTexture; u.uSunAt.value = sh.getMatrix(0); const to = U.sunDir.value; u.uTo.value.set(to.x, Math.max(to.y, 0.22), to.z).normalize(); } u.uDark.value = lit;
   for (const S of SETS) { const on = near && S.n > 0; if (S.m) S.m.visible = on; S.s.visible = on && (!S.m || lit > 0); }
 }
 // at the end of the load: the meshes, for the warm-up of the shaders (src/main.js)
 function buildLitter() { if (ON && !SETS) build(); }
+// when the whole ground lies, still in one piece: the floors of the landmarks (src/world/floors.js)
+function litterFloors() { if (ON) readFloors(); }
 
-export { STAT as LITTER, buildLitter, litterFrame };
+export { STAT as LITTER, buildLitter, litterFloors, litterFrame };
