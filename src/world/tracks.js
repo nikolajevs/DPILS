@@ -232,10 +232,13 @@ function tracksNear(x, z, y = 0) {
   mesh.forEach((m, k) => { m.visible = n[k] > 0; m.geometry.instanceCount = n[k]; STAT.near[k] = n[k]; if (n[k]) for (const a of ['iA', 'iB', 'iC']) { const q = m.geometry.attributes[a]; q.clearUpdateRanges(); q.addUpdateRange(0, n[k] * q.itemSize); q.needsUpdate = true; } });
   TRACK_U.uSleepR.value = y < R * 0.8 ? Math.sqrt(Math.max(0, R * R - y * y)) - STEP : 0; STAT.ms = +(performance.now() - t0).toFixed(2);
 }
-// how high the heads of the rails stand over the ground at (x, z): the trams and the trains run on them; 0 off a track
-function railTop(x, z, cls) {
+/* how high the heads of the rails stand over the ground at (x, z): the trams and the trains run on them; 0 off a track.
+   level: the height of the surface asked about, for what may be on another level than the track — the wheels of a car on
+   the overpass of 18. novembra iela ran over the rails 8 m below it, a kerb of 17 cm at each. Without it any track counts */
+const RAIL_LEVEL = 1;
+function railTop(x, z, cls, level = null) {
   const l = NEAR.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)); let best = 0.8, top = 0;
-  if (l) for (let q = 0; q < l.length; q += 2) { const f = NEAR.rows[l[q]], a = l[q + 1] * F, b = a + F; if (f[a + 12] !== cls) continue; const dx = f[b] - f[a], dz = f[b + 1] - f[a + 1], t = Math.max(0, Math.min(1, ((x - f[a]) * dx + (z - f[a + 1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - f[a] - dx * t, z - f[a + 1] - dz * t); if (d < best) { best = d; top = f[a + 9] + (f[b + 9] - f[a + 9]) * t; } }
+  if (l) for (let q = 0; q < l.length; q += 2) { const f = NEAR.rows[l[q]], a = l[q + 1] * F, b = a + F; if (f[a + 12] !== cls) continue; const dx = f[b] - f[a], dz = f[b + 1] - f[a + 1], t = Math.max(0, Math.min(1, ((x - f[a]) * dx + (z - f[a + 1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - f[a] - dx * t, z - f[a + 1] - dz * t); if (d < best && (level === null || Math.abs((f[a + 5] + f[a + 6]) * (1 - t) + (f[b + 5] + f[b + 6]) * t - 2 * level) < 2 * RAIL_LEVEL)) { best = d; top = f[a + 9] + (f[b + 9] - f[a + 9]) * t; } }
   return top;
 }
 

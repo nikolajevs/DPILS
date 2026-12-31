@@ -674,9 +674,10 @@ function freePlace(c) {
    lies under the water there (the server's judge: game.mjs drowned, the bed of src/world/water-depth.mjs) is lost:
    E on the bank, or the next spawn, brings a new one from the garage. */
 const carGround = (x, z, y) => {
-  const g = wetGround(x, z, wheelGround(x, z, y), y), rail = Math.max(railTop(x, z, 8), railTop(x, z, 9));
+  const g = wetGround(x, z, wheelGround(x, z, y), y), rail = railAt(x, z, g);
   return rail > 0.02 ? Math.max(g, g + rail) : g;
 };
+const railAt = (x, z, level) => Math.max(railTop(x, z, 8, level), railTop(x, z, 9, level));   // the rails on this level only: a bridge over the tracks has none
 // how much of the body is under the water (0 dry, 1 under to the roof): sets c.sub and returns it
 function carSub(c) {
   const S = CAR_SPEC[c.kind];
@@ -1588,7 +1589,7 @@ const SEAT_KEYS = () => ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
 const overPole = (x, z, y) => carGround(x, z, y) + poleBump(x, z, y, 0.32);   // the wheels roll over the poles that lie there
-const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
+const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: railAt, bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carWear(m) { const c = carNamed(m.id); if (c) wearMsg(c, m, c === CAR.me, performance.now()); }   // 'wear': what the bullets and the blasts broke, the repair (breakdown.js)

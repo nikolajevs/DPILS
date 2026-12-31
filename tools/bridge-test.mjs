@@ -19,6 +19,13 @@ async function checkBridges() {
   }
   const points = l => Array.from({ length: l.pts.length / 2 }, (_, i) => [l.pts[i * 2], l.pts[i * 2 + 1]]);
   const spans = LINES.filter(l => l.bridge && l.cls <= 4);
+  // On a deck the wheels meet its asphalt alone: the rails 8 m under the overpass of 18. novembra iela stood on it as kerbs of 17 cm.
+  for (const l of spans) { const p = points(l);
+    for (let i = 1; i < p.length; i++) { const [x0, z0] = p[i - 1], dx = p[i][0] - x0, dz = p[i][1] - z0, len = Math.hypot(dx, dz);
+      for (let s = 0; s <= len; s += 0.4) for (const d of [-1.5, 0, 1.5]) {
+        const x = x0 + (dx * s - dz * d) / len, z = z0 + (dz * s + dx * d) / len, deck = walkLift(x, z);
+        if (deck - terrainH(x, z) > 2.5 && env.ground(x, z, deck) - deck > 0.12) throw Error('A bump on the deck at ' + [x, z, env.ground(x, z, deck) - deck]);
+      } } }
   const routes = spans.map(l => ['deck ' + points(l)[0], false, points(l)]);
   const crossings = new Map();
   // Intersect each mapped span (including footbridges and railway tracks) with lower streets.
