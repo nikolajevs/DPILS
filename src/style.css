@@ -202,8 +202,10 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .bigmap header { grid-area: head; display: flex; gap: 8px; padding: 13px 18px 13px 0; border-bottom: 1px solid var(--edge); align-items: center; }
 .bigmap h2 { display: flex; gap: 12px; align-items: center; margin: 0; width: var(--side); flex: none; padding-left: 21px; font: 700 20px/1.2 var(--f-display); }
 .bigmap h2 svg { color: var(--gold); width: 26px; height: 26px; }
-#mapInfo { min-width: 0; flex: 1; padding-inline: 8px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--dim); font-size: 13px; }
-#mapInfo b { color: white; margin-right: 10px; }
+#mapInfo { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; padding-inline: 8px; overflow: hidden; white-space: nowrap; color: var(--dim); font-size: 13px; }
+#mapSquare { color: #a7eaff; border: 1px solid #33586c; border-radius: 5px; background: #103042; padding: 3px 6px; }
+#mapReadout { color: white; text-overflow: ellipsis; overflow: hidden; }
+#mapCoords { font-weight: 400; }
 .bigmap header button { border-color: var(--edge); background: #122a3a; font-size: 13px; }
 #mapMe svg { color: #68e4ff; }
 #bMapClose { margin-left: 8px; background: transparent; padding-inline: 8px; border-color: transparent; }
@@ -232,6 +234,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 #mapResults em { color: #daebf6; }
 #mapResults p { margin: 8px 10px; color: var(--dim); font-weight: 400; }
 #mapTarget { grid-area: pin; display: flex; align-items: center; border-top: 1px solid var(--edge); padding: 12px; min-width: 0; gap: 4px; }
+#mapTarget:has(#mapGo:enabled) { background: #2a281f; border-color: #735633; }
 #mapGo { padding: 6px; text-align: left; min-width: 0; flex: 1; gap: 10px; color: var(--gold); }
 #mapGo svg { height: 25px; width: 25px; }
 #mapGo:disabled { cursor: default; color: white; }
@@ -264,6 +267,7 @@ body.pad .map-stage::after, .map-stage:has(#mapCanvas:focus-visible)::after { wi
   .bigmap button:not(:disabled):hover, #mapResults button:focus-visible, #bMapClose:hover { background: #214156; color: white; }
 }
 @media (max-width: 1100px), (pointer: coarse) { .bigmap kbd { display: none; } }
+@media (max-width: 1160px) { #mapCoords { display: none; } }
 @media (max-width: 880px), (max-height: 520px) {
   .bigmap { grid-template: "head" auto "city" minmax(0, 1fr) "pin" auto / minmax(0, 1fr); }
   .bigmap header { gap: 6px; padding: 6px 8px; }
@@ -286,8 +290,9 @@ body.pad .map-stage::after, .map-stage:has(#mapCanvas:focus-visible)::after { wi
 @media (max-width: 740px) {
   .bigmap header button, #bMapClose { padding: 0; min-width: 40px; margin: 0; height: 40px; }
   .bigmap header button span, .bigmap kbd { display: none; }
-  #mapInfo { padding: 0 3px; }
+  #mapInfo { padding: 0 3px; gap: 6px; }
 }
+@media (max-width: 350px) { #mapReadout { display: none; } }
 @media (max-height: 390px) {
   #mapTarget { padding-block: 0; }
   #mapGo:not(:disabled) span { display: flex; align-items: center; gap: 12px; }

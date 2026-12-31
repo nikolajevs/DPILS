@@ -8,7 +8,7 @@ import { $, C, HX, HY, NAMES, write } from '../core/env.js';
 import { beyond } from '../landmarks/border-plan.mjs';
 import { bearing, distance, sector } from './map-nav.mjs';
 import { carStops, initDirectory } from './map-directory.js';
-import { drawGrid, playerArrow, scaleBar, waypoint } from './map-art.js';
+import { drawGrid, pinLeft, pinText, playerArrow, scaleBar, waypoint } from './map-art.js';
 
 /* ---------- 2D map (minimap and full map) ----------
    Both are drawn from square tiles of the map (256 CSS pixels, at zoom levels half an octave apart) that are drawn
@@ -191,7 +191,14 @@ function placeLabels(ctx, V) {
   const reserve = ({ x, z }, r) => boxes.push([sx(x) - r, sy(z) - r, sx(x) + r, sy(z) + r]);
   if (layers.auto.checked) for (const stop of carStops()) reserve(stop, 8);
   reserve(P, 15);
-  if (target) boxes.push([sx(target.x) - 12, sy(target.z) - 29, sx(target.x) + 12, sy(target.z) + 3]);
+  if (target) {
+    const x = sx(target.x), y = sy(target.z);
+    boxes.push([x - 12, y - 29, x + 12, y + 3]);
+    if (target.label && x >= 16 && x <= w - 16 && y > 65 && y <= h - 16) {
+      const left = pinLeft(x, w, target.label.width);
+      boxes.push([left, y - 56, left + target.label.width, y - 31]);
+    }
+  }
   const near = (text, x, y, d) => { for (const [a, b] of seen.get(text) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
   const keep = (text, x, y) => { let l = seen.get(text); if (!l) seen.set(text, l = []); l.push([x, y]); };
   // a name along a line (screen points): its straightest long stretches, the longest first
@@ -266,7 +273,7 @@ function drawLabels(ctx, V) {
 }
 
 /* ---- the full map: moved by dragging, zoomed by the wheel, the buttons, the keys or two fingers ---- */
-const big = $('bigmap'), bigC = $('mapCanvas'), bctx = bigC.getContext('2d'), info = $('mapInfo');
+const big = $('bigmap'), bigC = $('mapCanvas'), bctx = bigC.getContext('2d');
 const V = { cx: 0, cz: 0, ppm: 0.05, fit: 0.05, w: 0, h: 0, dpr: 1, opened: false };
 const MAXPPM = 6;
 const layers = { auto: $('mapAuto'), names: $('mapNames'), grid: $('mapGrid'), transit: $('mapTransit') };
@@ -277,21 +284,21 @@ const worldAt = (x, y) => ({ x: V.cx + (x - V.w / 2) / V.ppm, z: V.cz + (y - V.h
 const square = p => sector(p.x, p.z, HX, HY);
 function sizeMap() {
   const overview = !V.opened || V.ppm <= V.fit;
-  V.w = bigC.clientWidth; V.h = bigC.clientHeight; V.dpr = Math.min(2, window.devicePixelRatio || 1);
+  V.w = Math.max(1, bigC.clientWidth); V.h = Math.max(1, bigC.clientHeight); V.dpr = Math.min(2, window.devicePixelRatio || 1);
   bigC.width = Math.round(V.w * V.dpr); bigC.height = Math.round(V.h * V.dpr);
+  if (target) target.label = pinText(bctx, target.name, V.w);
   const gap = Math.min(28, Math.min(V.w, V.h) * 0.08);
   V.fit = Math.min((V.w - 2 * gap) / (2 * HX), (V.h - 2 * gap) / (2 * HY)); LBL = null;
-  if (overview) showAll(); else clampView();
+  if (!V.opened && Math.min(V.w, V.h) < 500) centerOn(P);
+  else if (overview) showAll(); else clampView();
 }
 function clampView() {
   V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm));
-  // Do not lose the city by dragging its edge into the middle of an overview.
-  const limit = (half, size) => Math.min(half, Math.max(0, half - size / (2 * V.ppm) + 32 / V.ppm));
-  const dx = limit(HX, V.w), dz = limit(HY, V.h);
-  V.cx = Math.max(-dx, Math.min(dx, V.cx)); V.cz = Math.max(-dz, Math.min(dz, V.cz));
+  V.cx = Math.max(-HX, Math.min(HX, V.cx)); V.cz = Math.max(-HY, Math.min(HY, V.cz));
 }
 function zoomAt(f, x, y) {
   const p = worldAt(x, y);
+  if (V.ppm * f <= V.fit && f < 1) { showAll(); return; }
   V.ppm = Math.max(V.fit, Math.min(MAXPPM, V.ppm * f));
   V.cx = p.x - (x - V.w / 2) / V.ppm; V.cz = p.z - (y - V.h / 2) / V.ppm; clampView();
 }
@@ -320,9 +327,10 @@ function closeMap() {
   LBL = null; canvas.focus();
 }
 function mark(p) {
-  target = p; STATE.mapTimer = 0; LBL = null;
+  target = p && { x: p.x, z: p.z, name: p.name, label: pinText(bctx, p.name, V.w) };
+  STATE.mapTimer = 0; LBL = null;
   go.disabled = clear.hidden = !p;
-  $('mapPlace').textContent = p ? p.name || 'Личная метка' : 'Личная метка';
+  $('mapPlace').textContent = p?.name || 'Личная метка';
   if (!p) $('mapDistance').textContent = 'Выберите место или точку на карте';
   directory.selectRow(p);
   targetInfo(); hint();
@@ -333,10 +341,13 @@ function targetInfo() {
   const course = d < 3 ? 'Вы на месте' : distance(d) + ' · ' + bearing(dx, dz);
   write($('mapDistance'), square(target) + ' · ' + course + (beyond(target.x, target.z) > 0 ? ' · Карантин' : ''));
 }
-function hint() {
-  const cell = square(P);
-  info.textContent = (cell ? 'Вы в ' + cell + '  ·  ' : '') + (target ? 'Нажмите на карту, чтобы перенести метку' : 'Нажмите на карту, чтобы поставить метку');
+function readout(p, name) {
+  const lat = (C.lat0 - p.z / C.ky).toFixed(4), lon = (C.lon0 + p.x / C.kx).toFixed(4);
+  write($('mapSquare'), square(p) || '—');
+  write($('mapReadout'), name);
+  write($('mapCoords'), lat + '° с. ш., ' + lon + '° в. д.');
 }
+function hint() { readout(P, 'Вы здесь'); }
 // The map and the mini-map share all combat information. The filters only affect the big map.
 function mapFrame() {
   if (big.hidden) return;
@@ -344,11 +355,11 @@ function mapFrame() {
   drawTiles(ctx, BT, w, h, cx, cz, ppm, V.dpr); mapTick(30);
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   drawGrid(ctx, V, layers.grid.checked, STATE.night);
+  waypoint(ctx, target, P, V, false, true);
   if (layers.names.checked) {
     if (!LBL || LBL.ppm !== ppm || LBL.night !== STATE.night || (!drag && (Math.abs(LBL.cx - cx) * ppm > w * 0.3 || Math.abs(LBL.cz - cz) * ppm > h * 0.3))) LBL = placeLabels(ctx, V);
     drawLabels(ctx, V);
   }
-  waypoint(ctx, target, P, V, false, true);
   if (layers.transit.checked) {
     ctx.save(); ctx.beginPath(); ctx.rect(w / 2 - (cx + HX) * ppm, h / 2 - (cz + HY) * ppm, 2 * HX * ppm, 2 * HY * ppm); ctx.clip();
     drawVehicles(ctx, cx, cz, ppm, w, h, ppm > 0.5 ? 4 : 2.5);
@@ -386,8 +397,7 @@ function pointAt(x, y) {
 function describe(x, y) {
   const p = pointAt(x, y);
   if (!p) { hint(); return; }
-  const lat = (C.lat0 - p.z / C.ky).toFixed(4), lon = (C.lon0 + p.x / C.kx).toFixed(4);
-  info.textContent = square(p) + ' · ' + (p.name ? p.name + ' · ' : '') + lat + '° с. ш., ' + lon + '° в. д.';
+  readout(p, p.name || distance(Math.hypot(p.x - P.x, p.z - P.z)));
 }
 function markCenter() {
   const p = pointAt(V.w / 2, V.h / 2);
@@ -427,6 +437,7 @@ const endPtr = e => {
     if (p) mark(p);
   }
   drag = null; bigC.style.cursor = '';
+  if (e.pointerType === 'mouse') describe(e.offsetX, e.offsetY); else hint();
 };
 bigC.addEventListener('pointerup', endPtr); bigC.addEventListener('pointercancel', endPtr);
 bigC.addEventListener('lostpointercapture', endPtr);

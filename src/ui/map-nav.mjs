@@ -12,10 +12,11 @@ function sector(x, z, hx, hy) {
 }
 
 // Keep the direction even when the target is past a corner of the mini-map.
-function fitPoint(x, y, w, h, inset) {
-  const dx = x - w / 2, dy = y - h / 2;
-  const k = Math.max(1, Math.abs(dx) / (w / 2 - inset), Math.abs(dy) / (h / 2 - inset));
-  return { x: w / 2 + dx / k, y: h / 2 + dy / k, edge: k > 1, angle: Math.atan2(dy, dx) };
+function fitPoint(x, y, w, h, inset, ox, oy) {
+  if (!(ox > inset && ox < w - inset && oy > inset && oy < h - inset)) { ox = w / 2; oy = h / 2; }
+  const dx = x - ox, dy = y - oy;
+  const k = Math.max(1, dx / (w - inset - ox), -dx / (ox - inset), dy / (h - inset - oy), -dy / (oy - inset));
+  return { x: ox + dx / k, y: oy + dy / k, edge: k > 1, angle: Math.atan2(dy, dx) };
 }
 
 // Use a point on the actual road, even on a bend. A street split into several
