@@ -12,7 +12,7 @@ import { atWheel, carNow, driving } from './vehicles.js';
 import { siegeState } from './siege.js';
 import { showHints } from './help.js';
 import { voiceKey } from './voice-hud.js';
-import { BUTTONS, deadZone, kindOf, nameOf, pressed, readPad } from './pad-map.mjs';
+import { BUTTONS, deadZone, fitsPad, kindOf, nameOf, pressed, readPad } from './pad-map.mjs';
 import { PAD, padKey, padName, padNo, padOk } from './pad-hint.js';
 import { padState, padTake, padWaits } from './pad-panel.js';
 import { navAdjusts, navBack, navClear, navMove, navOn, navPress, navScroll, navStart, navTab } from './pad-nav.js';
@@ -243,8 +243,7 @@ function feel(gp) {
 }
 
 /* ---------- every frame while a pad is here ---------- */
-const fits = g => g && g.connected && g.buttons.length >= 8 && g.axes.length >= 2;
-function pads() { try { return [...navigator.getGamepads()].filter(fits); } catch (e) { return []; } }
+function pads() { try { return [...navigator.getGamepads()].filter(fitsPad); } catch (e) { return []; } }
 const busy = g => g.buttons.some(b => b.pressed);
 function pick() {   // the pad in the hands: another one takes over when it is pressed and this one is not
   const all = pads(), mine = all.find(g => g.index === index);

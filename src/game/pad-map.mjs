@@ -17,6 +17,9 @@ const PAD_ACTIONS = [
 ];
 const PAD_KEYS = Object.fromEntries(PAD_ACTIONS.map(a => [a[0], a[2]]));
 const BUTTONS = 17;
+// Chrome reports the ACME GS-03 (0079:0011) with its cross on standard buttons 12–15 and no axes.
+const dpadOnly = g => g.mapping === 'standard' && g.axes.length === 0 && g.buttons.length >= 16;
+const fitsPad = g => !!g && g.connected && g.buttons.length >= 8 && (g.axes.length >= 2 || dpadOnly(g));
 /* the bindings as they were saved, made whole: every action has a button of its own, a broken or doubled one goes back to
    the defaults (all of them: half a layout is no layout) */
 function cleanKeys(s) {
@@ -95,4 +98,4 @@ function deadZone(x, y, dead, outer = 0.95) {
 // a trigger as a button: pressed past a third, let go under a fifth, so it does not chatter in between
 const pressed = (v, was) => v > (was ? 0.2 : 0.35);
 
-export { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, hat, kindOf, nameOf, padLabel, pressed, readPad };
+export { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, dpadOnly, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad };

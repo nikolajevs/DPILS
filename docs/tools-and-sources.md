@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Chatbox | chatbox/acme-gs03-01a2cba3 | ACME GS-03 и геймпады без стиков в Chrome | src/game/{gamepad.js,pad-map.mjs,pad-panel.js,pad-hint.js,settings.js,help.js}, tools/gamepad-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

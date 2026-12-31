@@ -1,12 +1,24 @@
 #!/usr/bin/env node
 // The gamepad without a page (src/game/pad-map.mjs): the standard layout, the raw USB pads, the dead zone, the bindings.
 import assert from 'node:assert/strict';
-import { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, hat, kindOf, nameOf, padLabel, pressed, readPad } from '../src/game/pad-map.mjs';
+import { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, dpadOnly, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad } from '../src/game/pad-map.mjs';
 
 const out = () => ({ b: new Float32Array(BUTTONS), ax: [0, 0, 0, 0], raw: null });
 const btn = (n, on = [], v = 1) => Array.from({ length: n }, (_, i) => ({ pressed: on.includes(i), value: on.includes(i) ? v : 0 }));
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
+{   // ACME GS-03, as Chrome on Windows exposes it after the first press
+  const pad = { connected: true, mapping: 'standard', id: 'USB Gamepad  (STANDARD GAMEPAD Vendor: 0079 Product: 0011)', buttons: btn(16, [12, 14]), axes: [] };
+  assert.ok(fitsPad(pad) && dpadOnly(pad));
+  assert.equal(nameOf(pad.id), 'USB Gamepad');
+  const S = readPad(pad, out());
+  assert.equal(S.b[12], 1); assert.equal(S.b[14], 1); assert.deepEqual(S.ax, [0, 0, 0, 0]);
+  for (const bad of [null, { ...pad, connected: false }, { ...pad, mapping: '' }, { ...pad, buttons: btn(15) }]) assert.ok(!fitsPad(bad));
+  for (const mapping of ['standard', '']) {
+    const sticks = { ...pad, axes: [0, 0], buttons: btn(10), mapping };
+    assert.ok(fitsPad(sticks) && !dpadOnly(sticks));
+  }
+}
 {   // a pad the browser knows: as it is, the triggers by their value
   const S = readPad({ mapping: 'standard', id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', buttons: btn(17, [0, 12]), axes: [0.5, -1, 0.25, 0] }, out());
   assert.equal(S.raw, null); assert.equal(S.b[0], 1); assert.equal(S.b[12], 1); assert.equal(S.b[1], 0); assert.deepEqual(S.ax, [0.5, -1, 0.25, 0]);
