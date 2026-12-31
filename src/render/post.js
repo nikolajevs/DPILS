@@ -535,7 +535,7 @@ const drawList = [], casters = [];
 function forEye(o, keep) { if (!keep || !offer(o)) drawList.push(o); }
 function renderCity() {
   const all = scene.children, keep = KEPT.able && !KEPT.off;
-  drawList.length = casters.length = 0; look(); occFrame(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
+  drawList.length = casters.length = 0; look(); if (LITE) lookIn();   // what the houses hide from the eye is left out (src/render/occlusion.js, openings.mjs)
   if (keep) { syncBatches(); start(); }
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
@@ -555,7 +555,7 @@ function renderCity() {
 }
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;
-const CITY = { sky, terrainH, awake, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
+const CITY = { sky, terrainH, awake, occ: OCC, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
@@ -563,12 +563,13 @@ function renderFrame() {
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   waterDepthOn(!!(GFX.ssr || GFX.ao || GFX.bloom));   // the mirror, the shade in the corners and the glare of the sun read it
+  occFrame();   // what the houses hide from the eye: asked by renderCity and by the mirror of the street
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   ppTargets();
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
-  streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
+  streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it

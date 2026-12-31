@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { POST, U, camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
+import { macroTex } from './textures.js';
 
 /* ---------- the wet street as a mirror ----------
    By night the asphalt and the paving are wet, as after an evening's rain, and in them stand the lit windows, the signs,
@@ -14,8 +15,8 @@ import { LITE } from './device.js';
      the viewport), so its mipmaps, which make the streaks, know no border.
    - What is drawn: the city itself, without what a puddle would not miss: the ground (all of it is under renderOrder
      0), grass, wires, kerbs, rails, flowers. Up to FAR metres.
-   - When: at night and in the rain of the storm (src/game/storm-fx.js), on foot or not far over the street, with a hard ground ahead and in view; every
-     second frame (the lookup is by the matrix the picture was drawn with). By a dry day none of it runs.
+   - When: at night and in the rain of the storm (src/game/storm-fx.js) with a hard ground ahead, by day with a puddle ahead; on foot or not far over the
+     street, looking at it; every second frame (the lookup is by the matrix the picture was drawn with).
    Your own body (src/game/mirror-self.js) is in it when you look down at your feet. Only with the HDR pipeline and at the levels
    with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
@@ -26,7 +27,7 @@ U.tStreet = { value: BLANK };
 U.uStreetM = { value: new THREE.Matrix4() };   // the world → the picture, 0…1
 U.uStreetN = { value: new THREE.Vector3(0, 1, 0) };   // the normal of the plane
 U.uStreet = { value: new THREE.Vector3(0, 1, 1) };   // how much of the mirror there is (0: none drawn); its size in texels
-U.uDamp = { value: 0 };   // how wet the night has left the streets (0…1)
+U.uDamp = { value: new THREE.Vector2(0, 0) };   // what the rain of the night has left (0…1): the film on the stones, the water in the hollows
 const STAT = { on: 0, calls: 0, tris: 0, ms: 0, size: '', kept: 0, plane: null };   // for the tools: window.__city.street
 
 /* ---------- the plane ---------- */
@@ -44,6 +45,30 @@ function layPlane(ex, ez, fx, fz, terrainH, k) {
 }
 const hardAhead = (ex, ez, fx, fz, hard) => { for (const [u, v] of AT) for (let s = v ? -1 : 1; s <= 1; s += 2) if (hard(ex + fx * u - fz * v * s, ez + fz * u + fx * v * s)) return true; return hard(ex, ez); };
 
+/* ---------- is there a puddle to draw it for ----------
+   By a dry day the picture is wanted only for the few puddles that are left. Where they lie is the noise of the shader
+   (streetWater, src/render/wet.js), read here from the same picture. */
+const LEVEL = 0.72, DRY = 0.3;   // the share of the street that lies dry between the puddles of a wet night; how far that goes up as they dry
+let noise = null;
+function channel(u, v, c) {
+  const S = noise.width, d = noise.data, x = (u - Math.floor(u)) * S - 0.5, y = (v - Math.floor(v)) * S - 0.5, i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, at = (a, b) => d[4 * (((b + S) % S) * S + (a + S) % S) + c];
+  return ((at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g) / 255;
+}
+const W2 = 0.28, SPREAD = 1 / Math.hypot(W2, 1 - W2);
+function poolAt(x, z) {   // over the level: a puddle, if the ground is hard and flat
+  noise ||= macroTex().image;
+  const n = channel(x * 0.0147 + 0.37, z * 0.0147 + 0.37, 1) * (1 - W2) + channel((0.8 * x - 0.6 * z) * 0.0061, (0.6 * x + 0.8 * z) * 0.0061, 0) * W2;
+  return Math.max(0, Math.min(1, (n - 0.5) * SPREAD + 0.5)) + 0.1 * (channel(x * 0.11, z * 0.11, 2) - 0.5);
+}
+function poolAhead(ex, ez, fx, fz, half, level, hard) {   // within REACH, in the look and some way to its sides
+  const mid = Math.atan2(fz, fx);
+  for (let r = 1.5; r < REACH; r += 1 + 0.06 * r) for (let k = Math.ceil(half * r / (1 + 0.06 * r)), i = -k; i <= k; i++) {
+    const a = mid + half * i / k, x = ex + Math.cos(a) * r, z = ez + Math.sin(a) * r;
+    if (poolAt(x, z) > level && hard(x, z)) return true;
+  }
+  return false;
+}
+
 /* ---------- what is drawn ---------- */
 const NOT = /grass|wires|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
 function wanted(o) {
@@ -58,7 +83,7 @@ function wanted(o) {
 
 /* ---------- the pass ---------- */
 const vcam = new THREE.PerspectiveCamera(); let rt = null, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
-const E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
+const E0 = new THREE.Vector3(), Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const hooks = [], bodies = [], onPuddle = (f, body) => { (body ? bodies : hooks).push(f); };   // f(true) before the picture is drawn, f(false) after; body: only when your own body is wanted in it
 function target(w, h, samples) {   // → true: a new one, nothing in it yet
@@ -68,20 +93,24 @@ function target(w, h, samples) {   // → true: a new one, nothing in it yet
   return true;
 }
 function off(free) { U.uStreet.value.x = 0; STAT.on = 0; if (free && rt) { rt.dispose(); rt = null; U.tStreet.value = BLANK; } }
-/* q: the mirror settings of the quality level ({ scale } or 0: none); w, h: the size the scene is drawn at; live: the game is on; wet: of
-   the hour (`wet` of the keys, src/render/lighting.js); by: the city, from post.js (this module stays below its modules): sky (its dome stands round the eye), terrainH (the ground),
-   hard(x, z) (asphalt or paving there), awake (what of the scene may draw at all) */
-function streetMirror(q, w, h, live, wet, by) {
+/* q: the mirror settings of the quality level ({ scale } or 0: none); w, h: the size the scene is drawn at; live: the game is on; wet, pools: of
+   the hour (the keys of src/render/lighting.js); by: the city, from post.js (this module stays below its modules): sky (its dome stands round the eye), terrainH (the ground),
+   hard(x, z) (asphalt or paving there), awake (what of the scene may draw at all), occ (what the houses hide: src/render/occlusion.js) */
+function streetMirror(q, w, h, live, wet, pools, by) {
   if (!ON) return;
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; frame++;
-  U.uDamp.value = q ? wet : 0;
+  U.uDamp.value.set(q ? wet : 0, q ? pools : 0);
   if (!q || !live) { off(true); return; }
   camera.updateMatrixWorld(); E.setFromMatrixPosition(camera.matrixWorld); camera.matrixWorld.extractBasis(X, Y, Z);
   const s = U.uWet.value, storm = s.w > 0.05 && Math.hypot(E.x - s.x, E.z - s.y) > s.z - REACH;   // the wet ground beyond the wall of the storm
-  let go = wet > 0.01 || storm, top = -9;
+  let go = wet > 0.01 || pools > 0.01 || storm, top = -9;
   if (go) {
     const fl = Math.hypot(Z.x, Z.z), fx = fl > 0.05 ? -Z.x / fl : -Y.x, fz = fl > 0.05 ? -Z.z / fl : -Y.z;   // where it looks, on the ground
-    if (now > look) { look = now + 200; hardOn = hardAhead(E.x, E.z, fx, fz, by.hard); }
+    if (now > look) {
+      look = now + 100;
+      if (wet > 0.01 || storm) hardOn = hardAhead(E.x, E.z, fx, fz, by.hard);
+      else hardOn = poolAhead(E.x, E.z, fx, fz, Math.min(3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.7), LEVEL + DRY * (1 - pools), by.hard);
+    }
     layPlane(E.x, E.z, fx, fz, by.terrainH, 1 - Math.exp(-dt / 0.12));
     N.set(-PLANE.gx, 1, -PLANE.gz).normalize();
     // the horizon of the plane on the screen: over it none of the ground is seen
@@ -91,9 +120,9 @@ function streetMirror(q, w, h, live, wet, by) {
   } else PLANE.set = false;
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
-  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > 1) { drawn = frame; draw(w, h, top, by); }   // every second frame
+  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > 1 || E.distanceToSquared(E0) > 1 || Z.dot(Z0) < 0.985) { drawn = frame; E0.copy(E); Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn
 }
-function draw(w, h, top, { sky, awake }) {
+function draw(w, h, top, { sky, awake, occ }) {
   const t0 = performance.now(), d = N.y * PLANE.y + N.x * E.x + N.z * E.z;   // the plane goes through the ground under the eye
   // the eye mirrored under the plane (three's Reflector): its place, its look and its up
   Q.copy(E).addScaledVector(N, -2 * (N.dot(E) - d));
@@ -114,9 +143,9 @@ function draw(w, h, top, { sky, awake }) {
   list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) list.push(o);
   renderer.shadowMap.needsUpdate = false; U.tStreet.value = BLANK; sky.position.copy(Q);
   const c0 = renderer.info.render.calls, r0 = renderer.info.render.triangles;
-  try { scene.children = list; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vcam); }
+  try { scene.children = list; occ.under = true; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vcam); }
   finally {
-    scene.children = all; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
+    scene.children = all; occ.under = false; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
     for (const f of hooks) f(false); if (self) for (const f of bodies) f(false);
   }
   U.tStreet.value = rt.texture; U.uStreet.value.y = rt.width; U.uStreet.value.z = rt.height;
@@ -124,4 +153,4 @@ function draw(w, h, top, { sky, awake }) {
 }
 
 Object.defineProperty(STAT, 'cam', { value: vcam }); Object.defineProperty(STAT, 'list', { value: list });   // for the tools (not enumerable: the stats stay plain)
-export { ON as STREET_ON, REACH, STAT as STREET, onPuddle, streetMirror };
+export { DRY, LEVEL, ON as STREET_ON, REACH, STAT as STREET, onPuddle, streetMirror };

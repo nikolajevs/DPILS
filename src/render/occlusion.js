@@ -24,7 +24,9 @@ import { detAmp } from '../world/terrain.js';
 
    Only the picture of the eye itself leaves things out: a house hidden from the player still throws its shadow, stands
    in the glass and in the city cubes. OCC.main is on while the scene is drawn for the eye (renderCity,
-   src/render/post.js) and off in the shadow passes within, where OCC.shadow is.
+   src/render/post.js) and off in the shadow passes within, where OCC.shadow is. OCC.under is on while the wet street is
+   given its picture (src/render/street-mirror.js): the eye mirrored under the ground sees less over the houses than the eye itself, so what
+   is hidden from the one is hidden from the other.
 
    What hides: every house drawn from its outline (the roof record rf, src/buildings/roofs.js: not those the landmarks,
    the schools and the shops draw, nor one with a passage through it), closed all round (shut: not raised on posts, not
@@ -32,7 +34,7 @@ import { detAmp } from '../world/terrain.js';
    doors stand open (OPEN_R, src/render/materials.js), so a home hides only from farther than that.
    localStorage 'dpils-nohorizon' set to 1, or __city.OCC.off = true, draws all (to compare); OCC.whole = true all of the
    rooms (openings.mjs). */
-const OCC = { on: false, main: false, shadow: false, off: false, whole: false, hidden: null, stamp: 0, boxes: 0, houses: 0, asked: 0, ms: 0, open: 0, held: 0, frames: 0 };   // stamp: the number of the answer; held: the frames it held for
+const OCC = { on: false, main: false, under: false, shadow: false, off: false, whole: false, hidden: null, stamp: 0, boxes: 0, houses: 0, asked: 0, ms: 0, open: 0, held: 0, frames: 0 };   // stamp: the number of the answer; held: the frames it held for
 try { OCC.off = localStorage.getItem('dpils-nohorizon') === '1'; } catch (e) {}
 
 const lists = []; let count = 0, sealed = false;
@@ -97,7 +99,7 @@ function holds(x, y, z) {
   for (const h of cur.near) if (inside(h, x, y, z, reach)) return false;
   return true;
 }
-// before the scene is drawn for the eye
+// before anything of the frame is drawn for the eye
 function occFrame() {
   OCC.on = false; if (!ready || OCC.off) return;
   const { x, y, z } = camera.position, now = performance.now(), dt = (now - pt) / 1000;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U } from './renderer.js';
 import { COVER_GLSL } from './rain-cover.js';
-import { STREET_ON } from './street-mirror.js';
+import { DRY, LEVEL, REACH, STREET_ON } from './street-mirror.js';
 
 /* ---------- the wet ground of the storm ----------
    Beyond the wall of the storm it rains (src/game/storm-fx.js), and the ground there is wet: asphalt and paving go
@@ -51,19 +51,20 @@ float groundWet(vec2 p, float y) {
    city stands in both (the picture of src/render/street-mirror.js):
    - a puddle is a mirror: the picture as it is, a breath of ripples on it, as much of it as water throws back at that
      angle (Fresnel: little at your feet, the most of it farther on). Where the puddles lie is a noise in world metres, a few metres
-     across, more of them in some streets than in others, and none on a slope; as the street dries they shrink from their rims;
+     across, more of them in some streets than in others, and none on a slope; as the street dries they shrink from their rims, and
+     by day a few are left (`pools` of the hour, src/render/lighting.js);
    - the film follows the stones, each of which looks a little its own way: over the sum of them a light is drawn out into a
      streak towards the eye. TAPS looks along that streak, each from a small picture of the mirror (its mipmaps), and near the eye the
      stones of the asphalt themselves turn the look, so the streak breaks into sparks.
    From NEAR to END metres it goes back to the dry matte street, in which a far player is seen best. Only where there is a mirror to
    look into (`mirror` of the quality levels, src/render/lighting.js): without one the streets stay dry. */
-const TAPS = 8, NEAR = 36, END = 62, LEVEL = 0.72;   // LEVEL: the share of the street that lies dry between the puddles of a wet night
+const TAPS = 8, NEAR = 36, END = REACH;
 const STREET_PARS = `
-uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec3 uStreet; uniform float uDamp;
+uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec3 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
 float gPool = 0.0, gFilm = 0.0;   // the standing water and the film at the fragment, 0…1
-void streetWater(vec2 p, vec3 nw, float wet, float level) {   // nw: the normal of the ground there, in the world
-  float n = mStr(texture2D(uMacro, p * 0.0147 + 0.37).g, texture2D(uMacro, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0061).r, 0.28) + 0.1 * (texture2D(uMacro, p * 0.11).b - 0.5) - level - 0.3 * (1.0 - wet);
-  gPool = smoothstep(0.0, 0.025, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); gFilm = wet * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n));
+void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
+  float n = mStr(texture2D(uMacro, p * 0.0147 + 0.37).g, texture2D(uMacro, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0061).r, 0.28) + 0.1 * (texture2D(uMacro, p * 0.11).b - 0.5) - level - ${DRY.toFixed(2)} * (1.0 - water);   // the same sum in src/render/street-mirror.js (poolAt)
+  gPool = smoothstep(0.0, 0.025, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); gFilm = max(film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)), 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water));   // round a puddle the ground is damp by day too
 }
 vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 inside it, less at its edges
   vec2 uv = c.xy / max(c.w, 1e-3), e = smoothstep(vec2(0.0), vec2(0.035), min(uv, 1.0 - uv));
@@ -99,7 +100,7 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
 // the GLSL groundMaterial puts into its shader for the ground of this key: pars (before main), and the colour,
 // roughness and normal steps (each after the material's own; gWet is the wetness at the fragment)
 function wetGround(key, macro = false) {
-  const [dark, rough, ring] = kind(key), street = STREET_ON && ring && macro, level = /pave|esplanade/.test(key) ? LEVEL + 0.04 : LEVEL;
+  const [dark, rough, ring] = kind(key), street = STREET_ON && ring && macro, level = /pave|esplanade/.test(key) ? LEVEL + 0.04 : LEVEL;   // paving sheds its water better
   return {
     pars: WET_PARS + (street ? STREET_PARS : ''),
     color: `
@@ -110,7 +111,7 @@ function wetGround(key, macro = false) {
       #endif
 ${!street ? `
       diffuseColor.rgb *= 1.0 - ${(1 - dark).toFixed(3)} * gWet;` : `
-      { float w = max(uDamp, gWet); if (w > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w, ${level.toFixed(3)}); diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); } }`}`,
+      { vec2 w = max(uDamp, vec2(gWet)); if (w.y > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w.x, w.y, ${level.toFixed(3)}); diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); } }`}`,
     rough: `
       roughnessFactor = mix(roughnessFactor, ${rough.toFixed(3)}, gWet * (1.0 - smoothstep(30.0, 80.0, length(vViewPosition))));${street ? `
       roughnessFactor = mix(roughnessFactor, 0.9, gPool);` : ''}`,
