@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | chatbox/admin-settings-01a2c904 | Четыре вкладки настроек с сохранением | server/admin.*, server/settings.mjs, server/index.mjs, server/game.mjs, server/bots.mjs, server/combat.mjs, src/game/, тесты, docs/game.md |
 
 ## Автономный цикл улучшений
 
