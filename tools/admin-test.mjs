@@ -116,7 +116,7 @@ const PORT = await freePort();
 const BASE = 'http://127.0.0.1:' + PORT;
 let child = null, serverLog = '';
 function startServer() {
-  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', BOTS_MIN: '0', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json'), STASH: path.join(dir, 'stash.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', BOTS_MIN: '0', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), SETTINGS: path.join(dir, 'settings.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json'), STASH: path.join(dir, 'stash.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', d => { serverLog += d; }); child.stderr.on('data', d => { serverLog += d; });
   return child;
 }
@@ -161,7 +161,7 @@ try {
   const api = (p, o = {}) => req('/admin/api/' + p, { ...o, token: tok });
 
   const ov = await api('overview');
-  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 6 && ov.j.counts.bans === 0, 'the overview: the fight, the counts, the match, the files');
+  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 7 && ov.j.files.some(f => f.name === 'settings.json') && ov.j.counts.bans === 0, 'the overview: the fight, the counts, the match, the files');
   ok(ov.j.loop && typeof ov.j.loop.last === 'number' && ov.j.journal && typeof ov.j.journal.errors === 'number' && typeof ov.j.http.total === 'number', 'the overview carries the loop lag, the journal counters and the http counters');
   // the journal: the startup line of the console and the refused login are in it
   let lg = (await api('logs')).j;
@@ -192,7 +192,20 @@ try {
   ok(retry.j.repeated && retry.j.coins === sb.j.coins && retry.j.items.med === sb.j.items.med, 'order retries do not duplicate the purchase');
   const sk = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'kit', kit: { guns: [5, 5], attach: ['sight', null], pack: ['med', 'med', 'med', 'med'] } } });
   ok(sk.j.ok && sk.j.kit.guns.join() === '5,' && sk.j.kit.pack.length === 4, 'the kit is set and cleaned');
+  const readSettings = async (kind, srv = 1) => (await api('settings', { q: '?kind=' + kind + '&srv=' + srv })).j;
+  const saveSettings = (kind, revision, patch, srv = 1) => api('settings', { method: 'POST', q: '?srv=' + srv, body: { kind, revision, patch } });
+  ok((await req('/admin/api/settings?kind=bots')).status === 401, 'settings require an admin session');
+  ok((await readSettings('bots')).cfg.target === 1 && (await readSettings('bots', 2)).cfg.target === 2, 'overview changes only the chosen population');
+  ok((await saveSettings('bots', 0, { target: 4 }, 9)).status === 400, 'no fallback to server one when editing an invalid server');
+  ok((await saveSettings('bots', 0, { level: 'hard', accuracy: 120, target: 3 }, 2)).j.ok, 'save tuning and population on server two');
+  ok((await saveSettings('bots', 0, { target: 0 }, 2)).status === 409, 'an old form cannot overwrite another edit');
+  ok((await saveSettings('economy', 0, { coins: 5, 'price.med': -1 })).status === 400 && (await readSettings('economy')).cfg.coins === sv.j.coins, 'invalid settings rejected as a unit');
+  ok((await saveSettings('economy', 0, { 'price.unknown': 1 })).status === 400 && (await saveSettings('server', 0, { minutes: '15' })).status === 400, 'unknown keys and non-numbers refused');
   const ws = await join('Аня', reg.j.key);
+  const changedRules = waitFor(ws, m => m.t === 'tuning');
+  const bal = await saveSettings('balance', 0, { respawnMs: 4800, hp: 125, 'dmg.5': 33, 'mag.5': 35, reload: 90 }, 3);
+  const message = (await changedRules).tuning;
+  ok(bal.j.active.hp === 100 && message.hp === 100 && message.guns[5].dmg === 33 && message.respawnMs === 4800, 'live rules sent to a different server, HP staged until restart');
   ok((await req('/admin/api/dac')).status === 401, 'DAC is private');
   ok((await api('dac')).j.rows.some(r => r.account === 'Аня'), 'DAC shows the active player to admins');
   let pl = (await api('players')).j.rows;
@@ -225,7 +238,7 @@ try {
 
   // the list of servers: four games in one process, their matches 30 minutes apart (the two hours shared evenly), each on its own door /play/<n>
   const hl = (await req('/health')).j;
-  ok(hl.servers && hl.servers.length === 4 && hl.servers.map(v => v.name).join() === 'Тест 1,Тест 2,Тест 3,Тест 4' && hl.name === 'Тест 1' && hl.servers.every((v, i) => v.id === i + 1 && v.bots === (i ? 2 : v.storm ? 0 : 1) && v.match), 'the health lists four servers with their matches and bots (the first refills outside the storm), the first one on top');
+  ok(hl.servers && hl.servers.length === 4 && hl.servers.map(v => v.name).join() === 'Тест 1,Тест 2,Тест 3,Тест 4' && hl.name === 'Тест 1' && hl.servers.every((v, i) => v.id === i + 1 && v.bots === (i === 1 ? 3 : i ? 2 : v.storm ? 0 : 1) && v.match), 'the health lists four servers with their matches and bots (the first refills outside the storm), the first one on top');
   const L = hl.servers.map(v => v.match.left), mlen = hl.servers[0].match.len;
   ok(L.every((x, i) => !i || Math.abs((((x - L[i - 1]) % mlen) + mlen) % mlen - 1800000) < 3000), 'each next server ends its match 30 minutes after the one before: the match shared evenly', L.join());
   ok(hl.servers.every((v, i) => !i || Math.abs((((hl.servers[i - 1].day.f - v.day.f) % 1) + 1) % 1 - 0.25) < 0.001), 'and its day runs 30 minutes behind: the midnight comes with its match');
@@ -439,6 +452,13 @@ try {
   ok((await api('teams/delete', { method: 'POST', body: { id: team.id } })).j.ok && (await api('teams')).j.rows.length === 0, 'the admin disbands');
   soc.close(); soc2.close();
 
+  const econ = await saveSettings('economy', 0, { 'price.med': 77, coins: 1300, sell: 50, kill: 45 }, 2);
+  const stale = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', order: 'buy-med-stale', unitPrice: 60 } });
+  ok(econ.j.ok && stale.j.error === 'price-changed' && stale.j.price.med === 77, 'a stale shop quote cannot spend coins at a new price');
+  const fresh = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', order: 'buy-med-fresh', unitPrice: 77 } });
+  ok(fresh.j.cost === 77 && fresh.j.coins === stale.j.coins - 77 && fresh.j.sell === 0.5, 'new shop price in effect, existing balance preserved');
+  const savedServer = await saveSettings('server', 0, { name: 'Парк', minutes: 45, offset: 10, maxPlayers: 12, mode: 'score', win: 17, arena: 'park', access: 'closed' }, 3);
+  ok(savedServer.j.active.name === 'Тест 3' && (await req('/health')).j.servers[2].closed, 'access live, server identity staged');
   // the account removal takes the profile and the seat, and kicks whoever plays with the key
   const ws2 = await join('Аня', reg.j.key);
   const closed2 = new Promise(res => ws2.once('close', res));
@@ -471,7 +491,16 @@ try {
   ok(login2.status === 200 && login2.j.ok, 'the login tries cleared: a fresh login opens');
   tok = login2.j.token;
   const ov2 = await api('overview');
-  ok(ov2.j.boot > bootBefore && ov2.j.server.bots === 2 && ov2.j.counts.accounts === 1, 'a new process: fresh boot, the env bots back, the accounts kept');
+  ok(ov2.j.boot > bootBefore && ov2.j.server.bots === 1 && ov2.j.counts.accounts === 1, 'a new process: fresh boot, the saved bot target and accounts kept');
+  const restored = (await req('/health')).j.servers;
+  ok(restored[1].bots === 3 && (await readSettings('bots', 2)).active.level === 'hard' && (await readSettings('bots', 2)).cfg.accuracy === 120, 'server two bot settings survived restart');
+  ok(restored[2].name === 'Парк' && restored[2].closed && restored[2].max === 12 && restored[2].win === 17 && !restored[2].match && restored[2].day.len === 2700000, 'server three boot settings took effect');
+  const shop = (await api('accounts/stash', { q: '?name=' + encodeURIComponent('Боря') })).j;
+  ok(shop.catalog.find(x => x.key === 'med').price === 77 && (await readSettings('economy')).cfg.kill === 45, 'admin catalog and game rewards survive');
+  const after = await readSettings('balance', 4);
+  ok(after.active.hp === 125 && after.active['mag.5'] === 35 && after.cfg['dmg.5'] === 33 && after.cfg.respawnMs === 4800, 'global balance restored with staged fields');
+  const reset = (await api('settings', { method: 'POST', body: { kind: 'balance', revision: after.revision, reset: true } })).j;
+  ok(reset.cfg.hp === 100 && reset.active.hp === 125 && reset.active['dmg.5'] === 20 && (await readSettings('economy')).cfg.kill === 45, 'reset limited to the requested tab and respects deferred changes');
   ok(!(await api('board')).j.rows.some(r => r.name === 'Аня'), 'the leaderboard kept: the removed account stays removed');
   ok((await api('moderation')).j.history.some(h => h.act === 'unban'), 'the moderation history kept through the restart');
 

@@ -2,7 +2,7 @@
    the scatter by it (ac-aim.mjs) and counts the reload (game.mjs), the page draws the crosshair, kicks the view and
    times the reload by it (src/game/mp.js), so the two cannot drift apart. The damage and the flight of the bullet are in
    combat.mjs. The order of the lists is the order of WEAPONS. */
-import { WEAPONS, RELOAD_MS, RULES, REGEN, ITEMS, GL, isDot } from './combat.mjs';
+import { WEAPONS, RELOAD_MS, RULES, REGEN, ITEMS, GL, NADE, NAPALM, isDot } from './combat.mjs';
 
 /* ---- the sights ----
    What the right button brings to the eye: 'iron' — the notch and the post of the gun itself, 'dot' — a red dot (a
@@ -75,7 +75,7 @@ let spread = 1, recoil = 1;
 export function applyCombatRules(r) {
   RULES.hp = r.hp; RULES.respawnMs = r.respawnMs; RULES.protectMs = r.protectMs;
   REGEN.delayMs = r.delayMs; REGEN.slow = r.slow; REGEN.fast = r.fast;
-  ITEMS.med.heal = r.heal; GL.dmg = r.gl;
+  ITEMS.med.heal = r.heal; GL.dmg = r.gl; NADE.dmg = r.frag; NAPALM.dps = r.fire;
   spread = r.spread / 100; recoil = r.recoil / 100;
   for (const [i, w] of WEAPONS.entries()) {
     const g = r.guns[i];

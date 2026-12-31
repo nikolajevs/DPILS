@@ -115,7 +115,7 @@ const balance = [
     ...WEAPONS.map((w, i) => num('mag.' + i, w.name + ' · патроны', w.mag, 1, w.launcher ? 12 : 200)),
   ], true),
   section('Распределение добычи', [
-    num('itemCount', 'Базовое число предметов на улице', INV.itemCount, 0, 300),
+    num('itemCount', 'Предметы в центре (0 отключает весь лут)', INV.itemCount, 0, 300),
     ...Object.entries(buildings).flatMap(([k, label]) => [
       num('fill.' + k, label + ' · заполнение, %', pct(LOOT[k].fill), 0, 100),
       num('gun.' + k, label + ' · доля оружия, %', pct(LOOT[k].gun), 0, 100),
@@ -124,10 +124,9 @@ const balance = [
 ];
 function applyBalance(c) {
   const rules = { hp: c.hp, respawnMs: c.respawnMs, protectMs: c.protectMs, heal: c.heal, delayMs: c.delayMs, fast: c.fast, slow: c.slow,
-    spread: c.spread, recoil: c.recoil, reload: c.reload, gl: c.gl,
+    spread: c.spread, recoil: c.recoil, reload: c.reload, gl: c.gl, frag: c.frag, fire: c.fire,
     guns: WEAPONS.map((w, i) => ({ dmg: c['dmg.' + i], head: c['head.' + i], mag: c['mag.' + i], gapMs: c['gap.' + i] })) };
   applyCombatRules(rules);
-  NADE.dmg = c.frag; NAPALM.dps = c.fire;
   ECON.bagMs = c.bag * 1000; ECON.gunMs = c.gun * 1000; ECON.logoutMs = c.logout * 1000;
   ECON.botDrop = ECON.botDrop.map(([k]) => [k, c['drop.' + k] / 100]);
   for (const [k, item] of Object.entries(ITEMS)) item.respawnMs = c['spawn.' + k] * 1000;
