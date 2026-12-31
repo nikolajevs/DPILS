@@ -35,8 +35,8 @@ function floorsIn(x0, z0, x1, z1) {
   if (!L) return null; const ids = [...L].sort((a, b) => T[b + 7] - T[a + 7]);
   return (x, z) => {
     for (const i of ids) {
-      const a = (T[i + 2] - T[i]) * (z - T[i + 1]) - (x - T[i]) * (T[i + 3] - T[i + 1]), b = (T[i + 4] - T[i + 2]) * (z - T[i + 3]) - (x - T[i + 2]) * (T[i + 5] - T[i + 3]), c = (T[i] - T[i + 4]) * (z - T[i + 5]) - (x - T[i + 4]) * (T[i + 1] - T[i + 5]);
-      if (a >= 0 && b >= 0 && c >= 0 || a <= 0 && b <= 0 && c <= 0) return T[i + 6] + (T[i + 7] > ROADS ? 8 : 0);
+      const ax = T[i] - x, az = T[i + 1] - z, bx = T[i + 2] - x, bz = T[i + 3] - z, cx = T[i + 4] - x, cz = T[i + 5] - z, a = ax * bz - bx * az, b = bx * cz - cx * bz; if (a * b < 0) continue;
+      const c = cx * az - ax * cz; if (a * c >= 0 && b * c >= 0) return T[i + 6] + (T[i + 7] > ROADS ? 8 : 0);
     }
     return 0;
   };
