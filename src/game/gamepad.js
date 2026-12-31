@@ -12,8 +12,8 @@ import { atWheel, carNow, driving } from './vehicles.js';
 import { siegeState } from './siege.js';
 import { showHints } from './help.js';
 import { voiceKey } from './voice-hud.js';
-import { BUTTONS, deadZone, fitsPad, kindOf, nameOf, pressed, readPad } from './pad-map.mjs';
-import { PAD, padKey, padName, padNo, padOk } from './pad-hint.js';
+import { BUTTONS, deadZone, direction, dpadOnly, dpadSticks, fitsPad, kindOf, nameOf, pressed, readPad } from './pad-map.mjs';
+import { PAD, padKey, padKeys, padName, padNo, padOk } from './pad-hint.js';
 import { padState, padTake, padWaits } from './pad-panel.js';
 import { navAdjusts, navBack, navClear, navMove, navOn, navPress, navScroll, navStart, navTab } from './pad-nav.js';
 
@@ -108,7 +108,7 @@ function nextWeapon() {
 }
 // the buttons that do the same on foot and in a car
 function common(now, over) {
-  const K = SET.pad, act = a => hit[K[a]] && !over(K[a]);
+  const K = padKeys(), act = a => hit[K[a]] && !over(K[a]);
   if (act('med')) tap(SET.keys.med);
   holdKey('voice', on[K.voice] && !over(K.voice), SET.keys.voice);
   if (hit[K.board]) boardT = now;   // a short press — the map, held — the score
@@ -118,8 +118,9 @@ function common(now, over) {
   if (hit[K.menu]) menu(true);
 }
 function foot(dt, now, ride) {
-  const K = SET.pad, nade = grenade(), optic = MP.scope && MP.attach[MP.weapon] === 'optic' && !nade, aimed = MP.scope || MP.glAim;
+  const K = padKeys(), nade = grenade(), optic = MP.scope && MP.attach[MP.weapon] === 'optic' && !nade, aimed = MP.scope || MP.glAim;
   const over = b => (nade ? b === 14 || b === 15 : optic && (b === 12 || b === 13));   // the cross: the kind of the grenade in hand, the magnification of the 8× optic
+  if (PAD.dpad) dpadSticks(S.ax, on, ride || (SET.aimToggle ? aimed : on[K.aim]));
   look(dt);
   if (!ride) {
     const l = walk();
@@ -142,8 +143,8 @@ function foot(dt, now, ride) {
   if (hit[K.smoke]) tap(SET.keys.smoke);
   if (hit[K.grenade]) tap(SET.keys.grenade);
   if (hit[K.knife]) tap(ride ? SET.keys.carView : SET.keys.knife);
-  if (nade) { if (hit[14]) wheel(-1); if (hit[15]) wheel(1); }
-  else if (optic) { if (hit[12]) wheel(-1); if (hit[13]) wheel(1); }
+  if (!PAD.dpad && nade) { if (hit[14]) wheel(-1); if (hit[15]) wheel(1); }
+  else if (!PAD.dpad && optic) { if (hit[12]) wheel(-1); if (hit[13]) wheel(1); }
   if (hit[K.light] && !over(K.light)) tap(siegeState.phase === 'reg' && !siegeHud.hidden && !siegeState.mySide ? 'KeyF' : SET.keys.light);   // the storm of the fortress: the side that is lit (siege.js)
   common(now, over);
 }
@@ -153,7 +154,9 @@ function foot(dt, now, ride) {
 const pedal = v => Math.max(0, Math.min(1, (v - 0.06) / 0.9));
 const none = () => false;
 function wheelStep(dt, now) {
-  const K = SET.pad, [x] = deadZone(S.ax[0], 0, SET.padDead), gas = pedal(S.b[K.fire]), brake = pedal(S.b[K.aim]);
+  if (PAD.dpad) dpadSticks(S.ax, on, false);
+  const K = padKeys(), [x] = deadZone(S.ax[0], 0, SET.padDead);
+  const gas = PAD.dpad ? on[K.fire] || 0 : pedal(S.b[K.fire]), brake = PAD.dpad ? on[K.aim] || 0 : pedal(S.b[K.aim]);
   touch.pedals = true; touch.both = gas > 0.5 && brake > 0.5; walking = true;
   touch.mx = Math.sign(x) * Math.abs(x) ** 1.4; touch.mz = gas - brake;
   look(dt);
@@ -170,11 +173,12 @@ function wheelStep(dt, now) {
    The bumpers and Y as the arrows and F of the keyboard, A is «Возродиться». The cross goes to the controls of the card
    (the place of the new life, the lobby): then A presses the one that is lit. */
 function deadStep(dt, now) {
-  const K = SET.pad, free = MP.specMode === 2, card = CARDS.find(c => !c.hidden);
+  const K = padKeys(), free = MP.specMode === 2, card = CARDS.find(c => !c.hidden);
   if (free) { walk(); look(dt); }
   const fly = (name, b, code) => hold(name, free && on[b], () => keys.add(code), () => keys.delete(code));
   fly('up', K.fire, 'KeyE'); fly('sink', K.aim, 'KeyQ'); holdKey('run', free && on[K.run], SET.keys.run);
-  if (hit[4]) tap('ArrowLeft'); if (hit[5]) tap('ArrowRight'); if (hit[3]) tap('KeyF');
+  if (!PAD.dpad || !free) { if (hit[4]) tap('ArrowLeft'); if (hit[5]) tap('ArrowRight'); }
+  if (hit[3]) tap('KeyF');
   if (card) sides(now, (dx, dy) => navMove(card, dx, dy), true);
   if (hit[padOk()]) { if (card && navOn(card)) navPress(card); else tap('Enter'); }
   if (hit[padNo()]) navClear();
@@ -204,11 +208,13 @@ function strip(text, over = null) {
 }
 function mapStep(dt) {
   const [x, y] = deadZone(S.ax[0], S.ax[1], SET.padDead), [, z] = deadZone(S.ax[2], S.ax[3], SET.padDead);
-  const cx = x + on[15] - on[14], cy = y + on[13] - on[12], v = Math.min(window.innerWidth, 1400) * 0.75 * dt, f = Math.exp((S.b[7] - S.b[6] - z) * 1.8 * dt);
+  const zoom = PAD.dpad ? on[5] - on[4] : S.b[7] - S.b[6] - z;
+  const cx = x + on[15] - on[14], cy = y + on[13] - on[12], v = Math.min(window.innerWidth, 1400) * 0.75 * dt, f = Math.exp(zoom * 1.8 * dt);
   if (cx || cy || f !== 1) driveMap(cx * v, cy * v, f);
   if (hit[padOk()]) showMe();
-  if (hit[padNo()] || hit[SET.pad.board] || hit[SET.pad.menu]) closeMap();
-  strip(`Левый стик — сдвиг · ${padName(6)} ${padName(7)} — масштаб · ${padName(padOk())} — где я · ${padName(padNo())} — закрыть`, big);
+  if (hit[padNo()] || hit[padKeys().board] || hit[padKeys().menu]) closeMap();
+  const b = PAD.dpad ? 4 : 6;
+  strip(`${PAD.dpad ? 'Крестовина' : 'Левый стик'} — сдвиг · ${padName(b)} ${padName(b + 1)} — масштаб · ${padName(padOk())} — где я · ${padName(padNo())} — закрыть`, big);
 }
 function menuStep(root, dt, now) {
   if (root === big) { mapStep(dt); return; }
@@ -223,7 +229,7 @@ function menuStep(root, dt, now) {
   if (root.querySelector('[role="tablist"]')) words.push(`${padName(4)} ${padName(5)} — разделы`); else if (lobby) words.push(`${padName(4)} ${padName(5)} — боец`);
   if (root !== $('start') || !$('stepHome').hidden || lobby) strip(words.join(' · '), root);
   if (hit[padOk()]) { const el = navPress(root); if (el && el.id === 'bResume') menu(false); }
-  else if (hit[padNo()] || (root === BAR && hit[SET.pad.menu])) { if (root === BAR) menu(false); else navBack(root); }
+  else if (hit[padNo()] || (root === BAR && hit[padKeys().menu])) { if (root === BAR) menu(false); else navBack(root); }
 }
 
 /* ---------- the shake ----------
@@ -253,7 +259,7 @@ function pick() {   // the pad in the hands: another one takes over when it is p
 }
 function take(g) {
   letGo(); index = g.index; seen = new Set(); readPad(g, S, seen, SET.padAxes);
-  PAD.here = true; document.body.classList.add('pad-here'); PAD.kind = kindOf(g.id); PAD.raw = S.raw; PAD.name = nameOf(g.id);
+  PAD.here = true; document.body.classList.add('pad-here'); PAD.dpad = dpadOnly(g); PAD.kind = kindOf(g.id, PAD.dpad); PAD.raw = S.raw; PAD.name = nameOf(g.id);
   padState();
   toast('Геймпад подключён: ' + PAD.name + '. ' + padKey('menu') + ' — меню, кнопки — «Настройки» → «Геймпад»');
 }
@@ -273,7 +279,7 @@ function tick(now) {
   let touched = Math.max(...S.ax.map(Math.abs)) > 0.45;
   for (let i = 0; i < BUTTONS; i++) { const d = +pressed(S.b[i], down[i]); if (d && !down[i]) touched = true; down[i] = d; if (!d) stale[i] = 0; }
   if (padWaits() !== waited) { waited = !waited; stale.set(down); }   // the very press that asked for a new button is not the answer
-  if (waited) { const b = down.findIndex((d, i) => d && !stale[i]); if (b >= 0) { padTake(b); waited = false; stale.set(down); } return; }   // the settings wait for a button
+  if (waited) { const b = down.findIndex((d, i) => d && !stale[i] && !(PAD.dpad && direction(i))); if (b >= 0) { padTake(b); waited = false; stale.set(down); } return; }   // the settings wait for a button
   if (touched) hand(true);
   // a fight or a new life begun by the pad is the pad's; so is one the mouse holds, once the pad is touched
   const f = fight(), d = f && MP.dead;
@@ -301,7 +307,7 @@ window.addEventListener('gamepadconnected', wake); wake();
 window.addEventListener('gamepaddisconnected', e => {
   if (e.gamepad.index !== index && pads().length) return;
   letGo(); index = -1; if (pads().length) return;   // another one is here: pick() takes it
-  running = false; scene = ''; strip(''); PAD.here = false; document.body.classList.remove('pad-here'); padState();
+  running = false; scene = ''; strip(''); PAD.here = PAD.dpad = false; document.body.classList.remove('pad-here'); padState();
   toast('Геймпад отключён'); if (STATE.pad) engage(false); hand(false);   // the fight goes on without him: the menu, as Esc opens it
 });
 window.addEventListener('blur', letGo); onAway(letGo);

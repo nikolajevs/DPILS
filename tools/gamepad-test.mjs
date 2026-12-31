@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The gamepad without a page (src/game/pad-map.mjs): the standard layout, the raw USB pads, the dead zone, the bindings.
 import assert from 'node:assert/strict';
-import { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, dpadOnly, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad } from '../src/game/pad-map.mjs';
+import { BUTTONS, DPAD_KEYS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, dpadOnly, dpadSticks, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad } from '../src/game/pad-map.mjs';
 
 const out = () => ({ b: new Float32Array(BUTTONS), ax: [0, 0, 0, 0], raw: null });
 const btn = (n, on = [], v = 1) => Array.from({ length: n }, (_, i) => ({ pressed: on.includes(i), value: on.includes(i) ? v : 0 }));
@@ -13,11 +13,26 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   assert.equal(nameOf(pad.id), 'USB Gamepad');
   const S = readPad(pad, out());
   assert.equal(S.b[12], 1); assert.equal(S.b[14], 1); assert.deepEqual(S.ax, [0, 0, 0, 0]);
+  const kind = kindOf(pad.id, true);
+  assert.equal(padLabel(DPAD_KEYS.aim, kind), 'L1'); assert.equal(padLabel(DPAD_KEYS.fire, kind), 'R1');
+  assert.equal(padLabel(DPAD_KEYS.jump, kind), 'кн. 3'); assert.equal(padLabel(DPAD_KEYS.med, kind), '—');
+  dpadSticks(S.ax, S.b, false); assert.deepEqual(S.ax, [-1, -1, 0, 0]);
+  dpadSticks(S.ax, S.b, true); assert.deepEqual(S.ax, [0, 0, -1, -1]);
+  readPad({ ...pad, buttons: btn(16, [13, 15]) }, S);
+  dpadSticks(S.ax, S.b, false); assert.deepEqual(S.ax, [1, 1, 0, 0]);
+  dpadSticks(S.ax, new Uint8Array(BUTTONS), false); assert.deepEqual(S.ax, [0, 0, 0, 0]);
   for (const bad of [null, { ...pad, connected: false }, { ...pad, mapping: '' }, { ...pad, buttons: btn(15) }]) assert.ok(!fitsPad(bad));
   for (const mapping of ['standard', '']) {
     const sticks = { ...pad, axes: [0, 0], buttons: btn(10), mapping };
     assert.ok(fitsPad(sticks) && !dpadOnly(sticks));
   }
+}
+{   // The cross cannot fire another action. Rebinding a shoulder leaves the old action unbound on this layout only.
+  const K = cleanKeys(null, DPAD_KEYS);
+  assert.ok(Object.values(K).every(b => b < 12)); assert.equal(bindKey(K, 'grenade', 5), 'fire');
+  assert.equal(K.fire, -1); assert.deepEqual(cleanKeys(K, DPAD_KEYS), K); assert.equal(PAD_KEYS.fire, 7);
+  assert.deepEqual(cleanKeys({ ...K, fire: 12 }, DPAD_KEYS), DPAD_KEYS);
+  assert.deepEqual(cleanKeys({ ...K, fire: 5 }, DPAD_KEYS), DPAD_KEYS);
 }
 {   // a pad the browser knows: as it is, the triggers by their value
   const S = readPad({ mapping: 'standard', id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', buttons: btn(17, [0, 12]), axes: [0.5, -1, 0.25, 0] }, out());

@@ -1,7 +1,7 @@
 import { $ } from '../core/env.js';
 import { RULES, ITEMS } from '../../server/combat.mjs';
 import { TOUCH } from '../render/device.js';
-import { PAD_KEYS, cleanKeys } from './pad-map.mjs';
+import { DPAD_KEYS, PAD_KEYS, cleanKeys } from './pad-map.mjs';
 
 /* ---------- player settings ----------
    Mouse and touch look sensitivity, field of view, the volume of the sounds and of the voices, inverted look, the med kit used by
@@ -44,7 +44,7 @@ const RETICLES = [['black', 'Чёрная', '#111111'], ['red', 'Красная 
 const HEX = /^#[0-9a-f]{6}$/i;
 /* the numbers: [min, max] — a stored value is clamped to them, the code of the crosshair too */
 const RANGE = { crossAlpha: [0.2, 1], crossLen: [0.3, 2.5], crossTh: [0.5, 3], crossGap: [0, 3], crossDotSize: [1, 8], crossOutline: [0, 1], adsSens: [0.3, 2], redSize: [3, 12], opticMag: [4, 8], autoHealAt: [10, 90], autoHealDelay: [0, 5], padSens: [0.3, 3], padDead: [0.04, 0.4] };
-const SET = { ...DEFAULTS, v: 3, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])), pad: { ...PAD_KEYS } };
+const SET = { ...DEFAULTS, v: 3, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])), pad: { ...PAD_KEYS }, padDpad: { ...DPAD_KEYS } };
 const listeners = [], buildHooks = [], resetHooks = [];
 const onBuild = f => { buildHooks.push(f); };
 const onReset = f => { resetHooks.push(f); };
@@ -56,7 +56,7 @@ try {
   SET.opticMag = Math.round(SET.opticMag);
   for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc', 'padUse', 'padRumble']) SET[k] = s[k] !== false;   // on unless turned off
   for (const k of ['aimToggle', 'autoHeal', 'autoHealKeep']) SET[k] = s[k] === true;   // off unless turned on
-  SET.pad = cleanKeys(s.pad); SET.padAxes = ['2,3', '2,5', '3,4'].includes(s.padAxes) ? s.padAxes : '';
+  SET.pad = cleanKeys(s.pad); SET.padDpad = cleanKeys(s.padDpad, DPAD_KEYS); SET.padAxes = ['2,3', '2,5', '3,4'].includes(s.padAxes) ? s.padAxes : '';
   SET.crossStyle = STYLES.includes(s.crossStyle) ? s.crossStyle : 'cross';
   SET.crossCol = HEX.test(s.crossCol) ? s.crossCol.toLowerCase() : '#ffffff';
   SET.redCol = HEX.test(s.redCol) ? s.redCol.toLowerCase() : DEFAULTS.redCol;
@@ -495,7 +495,7 @@ $('mpSetReset').onclick = () => { cancelBinding(); promptBox.showModal(); };
 $('setCancel').onclick = () => promptBox.close();
 $('setConfirm').onclick = () => {
   promptBox.close();
-  Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); SET.pad = { ...PAD_KEYS };
+  Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); SET.pad = { ...PAD_KEYS }; SET.padDpad = { ...DPAD_KEYS };
   save(); for (const f of resetHooks) f();
   build(); tabEls[active].focus();
 };

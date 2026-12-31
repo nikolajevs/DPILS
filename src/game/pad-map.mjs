@@ -20,11 +20,24 @@ const BUTTONS = 17;
 // Chrome reports the ACME GS-03 (0079:0011) with its cross on standard buttons 12–15 and no axes.
 const dpadOnly = g => g.mapping === 'standard' && g.axes.length === 0 && g.buttons.length >= 16;
 const fitsPad = g => !!g && g.connected && g.buttons.length >= 8 && (g.axes.length >= 2 || dpadOnly(g));
+// The GS-03 has no LT/RT in Chrome. Reserve the cross for movement and use the shoulders for aim and fire.
+const DPAD_KEYS = { ...PAD_KEYS, aim: 4, fire: 5, smoke: -1, grenade: -1, run: -1, knife: -1, med: -1, light: -1, voice: -1, inv: -1 };
+const direction = b => b >= 12 && b <= 15;
+// In a fight, after filtering out presses held over from a menu. The map and menus read the cross directly.
+function dpadSticks(ax, on, looking) {
+  const i = looking ? 2 : 0;
+  ax.fill(0); ax[i] = on[15] - on[14]; ax[i + 1] = on[13] - on[12];
+}
 /* the bindings as they were saved, made whole: every action has a button of its own, a broken or doubled one goes back to
-   the defaults (all of them: half a layout is no layout) */
-function cleanKeys(s) {
+   the defaults. On a pad without sticks several actions can be unbound (−1). */
+function cleanKeys(s, defaults = PAD_KEYS) {
   const out = {}, seen = new Set();
-  for (const [a, , d] of PAD_ACTIONS) { const v = s && s[a], b = Number.isInteger(v) && v >= 0 && v < BUTTONS ? v : d; if (seen.has(b)) return { ...PAD_KEYS }; seen.add(b); out[a] = b; }
+  for (const [a, d] of Object.entries(defaults)) {
+    const v = s && s[a], b = Number.isInteger(v) && v >= 0 && v < BUTTONS ? v : d;
+    if (defaults === DPAD_KEYS && v === -1) { out[a] = -1; continue; }
+    if (b >= 0 && (seen.has(b) || (defaults === DPAD_KEYS && direction(b)))) return { ...defaults };
+    seen.add(b); out[a] = b;
+  }
   return out;
 }
 // the button b for the action a; whoever had it takes the old one. Gives that other action, or undefined
@@ -36,9 +49,13 @@ function bindKey(keys, a, b) {
 
 /* whose pad it is: by the vendor in its id («Xbox 360 Controller (XInput STANDARD GAMEPAD)», «DualSense Wireless
    Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)», Firefox: «054c-0ce6-…») */
-const kindOf = id => /054c|dualsense|dualshock|playstation|\bps[345]\b/i.test(id) ? 'ps' : /xbox (one|series|wireless|elite)/i.test(id) ? 'xbox' : 'x360';   // x360: any pad in the X mode calls itself an Xbox 360 one
+function kindOf(id, dpad = false) {
+  if (dpad && /0079(?: Product: |-)0011/i.test(id)) return 'dragonrise';
+  return /054c|dualsense|dualshock|playstation|\bps[345]\b/i.test(id) ? 'ps' : /xbox (one|series|wireless|elite)/i.test(id) ? 'xbox' : 'x360';
+}
 const nameOf = id => String(id || '').replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '').replace(/\s*\((?:XInput |STANDARD |Vendor:)[^)]*\)\s*/i, ' ').replace(/\s+/g, ' ').trim().slice(0, 48) || 'Геймпад';
 const LABEL = {
+  dragonrise: ['кн. 3', 'кн. 2', 'кн. 4', 'кн. 1', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', '↑', '↓', '←', '→'],
   x360: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '↑', '↓', '←', '→', 'Xbox'],
   xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→', 'Xbox'],
   ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
@@ -54,6 +71,7 @@ function rawButtons(id, nAxes, nButtons) {
 const rightAxes = (n, choice) => /^\d,\d$/.test(choice || '') ? choice.split(',').map(Number) : n === 8 ? [3, 4] : n >= 6 ? [2, 5] : [2, 3];
 // the name of a button of the standard layout on this pad: a raw one has numbers on it, as a rule, and its own order
 function padLabel(b, kind, raw) {
+  if (b < 0) return '—';
   if (raw && b < 12) { const i = raw[b]; return i >= 0 ? 'кн. ' + (i + 1) : LABEL.x360[b]; }
   return (LABEL[kind] || LABEL.x360)[b] || '?';
 }
@@ -98,4 +116,4 @@ function deadZone(x, y, dead, outer = 0.95) {
 // a trigger as a button: pressed past a third, let go under a fifth, so it does not chatter in between
 const pressed = (v, was) => v > (was ? 0.2 : 0.35);
 
-export { BUTTONS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, dpadOnly, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad };
+export { BUTTONS, DPAD_KEYS, PAD_ACTIONS, PAD_KEYS, bindKey, cleanKeys, deadZone, direction, dpadOnly, dpadSticks, fitsPad, hat, kindOf, nameOf, padLabel, pressed, readPad };
