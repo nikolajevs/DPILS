@@ -246,6 +246,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 #mapCanvas { width: 100%; height: 100%; position: absolute; inset: 0; display: block; cursor: crosshair; touch-action: none; outline: none; }
 body.pad .map-stage::before, body.pad .map-stage::after, .map-stage:has(#mapCanvas:focus-visible)::before, .map-stage:has(#mapCanvas:focus-visible)::after { content: ""; z-index: 1; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 22px; height: 2px; background: white; box-shadow: 0 0 2px 1px #0b2132c9; pointer-events: none; }
 body.pad .map-stage::after, .map-stage:has(#mapCanvas:focus-visible)::after { width: 2px; height: 22px; }
+@media (pointer: coarse) { body:not(.pad) .map-stage::before, body:not(.pad) .map-stage::after { display: none; } }
 .map-north, .map-zoom, #mapKey { position: absolute; right: 18px; border-radius: 10px; border: 1px solid #486478; background: #081b2bf5; box-shadow: 0 3px 12px #020e1a50; }
 .map-north { top: 18px; width: 42px; display: grid; place-items: center; gap: 3px; padding: 6px 0 8px; font: 600 12px/1 var(--f-body); pointer-events: none; }
 .map-north svg { stroke: none; width: 22px; height: 22px; }

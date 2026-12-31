@@ -199,8 +199,10 @@ function placeLabels(ctx, V) {
       boxes.push([left, y - 56, left + target.label.width, y - 31]);
     }
   }
-  const near = (text, x, y, d) => { for (const [a, b] of seen.get(text) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
-  const keep = (text, x, y) => { let l = seen.get(text); if (!l) seen.set(text, l = []); l.push([x, y]); };
+  // The curated list and the city data may capitalise the same name differently.
+  const near = (text, x, y, d) => { for (const [a, b] of seen.get(text.toLowerCase()) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
+  const keep = (text, x, y) => { const name = text.toLowerCase(); let l = seen.get(name); if (!l) seen.set(name, l = []); l.push([x, y]); };
+  boxes.push([0, h - 36, Math.min(185, w / 4 + 66), h], [w - 64, h - 107, w, h], [w - 64, 0, w, 75]);
   if (target?.name) keep(target.name, sx(target.x), sy(target.z));
   // a name along a line (screen points): its straightest long stretches, the longest first
   const along = (pts, text, font, fs, kind, gap) => {
