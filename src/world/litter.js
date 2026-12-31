@@ -80,13 +80,14 @@ function fill(i, j) {
     for (const t of T) { const e = ((x - t.x) ** 2 + (z - t.z) ** 2) / (t.R * t.R); if (e > 12 || !LEAFY[t.kind]) continue; const w = LEAFY[t.kind] * (Math.exp(-1.2 * e) + 0.18 * Math.exp(-0.22 * e)); a += w; if (w > best) { best = w; sort = t.sort; } }
     return a;
   };
-  const put = (k, x, z, size, curl, what, ok) => {
+  // up: how high over the drawn ground, in whole centimetres (the strip round a house, below): the shader finds that ground in the map of the grass
+  const put = (k, x, z, size, curl, what, ok, up = 0) => {
     if (inBuilding(x, z) || wetTree(x, z)) return;
     const y = shadeGround(x, z, null); if (ok && !ok(shadeKind, x, z)) return;
-    L[k].push(x, y, z, size, die() * TAU, die(), curl, what);
+    L[k].push(x, y + up / 100, z, size, die() * TAU, die() * 0.999 + up, curl, what);
   };
-  const fallen = (x, z, curl, ok) => put(LEAF, x, z, (sort === 0 ? 0.06 + 0.035 * die() : sort === 1 ? 0.036 + 0.024 * die() : 0.08 + 0.055 * die()), curl, sort, ok);
-  const lay = (x, z, ox, oz, size, much, ok) => { if (inBuilding(x + ox * 0.05, z + oz * 0.05) || wetTree(x, z)) return; const y = shadeGround(x + ox * 0.1, z + oz * 0.1, null); if (!ok || ok(shadeKind)) L[DUST].push(x, y + 0.004, z, size, Math.atan2(-ox, oz), die(), 0, much); };   // sand, out from the foot of a stone or a wall: ox, oz
+  const fallen = (x, z, curl, ok, up) => put(LEAF, x, z, (sort === 0 ? 0.06 + 0.035 * die() : sort === 1 ? 0.036 + 0.024 * die() : 0.08 + 0.055 * die()), curl, sort, ok, up);
+  const lay = (x, z, ox, oz, size, much, ok, up = 0) => { if (inBuilding(x + ox * 0.05, z + oz * 0.05) || wetTree(x, z)) return; const y = shadeGround(x + ox * 0.1, z + oz * 0.1, null); if (!ok || ok(shadeKind)) L[DUST].push(x, y + 0.004 + up / 100, z, size, Math.atan2(-ox, oz), die() * 0.999 + up, 0, much); };   // sand, out from the foot of a stone or a wall: ox, oz
   const swept = (kind, x, z) => kind !== 1 || die() < 0.3 || !onCarriage(x, z, -0.7);   // the wheels blow them off the carriageway
 
   // under the crowns, in drifts
@@ -111,6 +112,7 @@ function fill(i, j) {
   const gutter = (x, z, kind) => {   // kind: what lies on the lower side
     let gx = 0, gz = 0; for (let k = 0; k < 8; k++) { const c = Math.cos(k * TAU / 8), s = Math.sin(k * TAU / 8); if (kindAt(x + c * 0.35, z + s * 0.35) === kind) { gx += c; gz += s; } }
     const l = Math.hypot(gx, gz); if (l < 1) return; gx /= l; gz /= l;
+    if (kind && kindAt(x - gx * 0.25, z - gz * 0.25) === 0 && kindAt(x - gx, z - gz) === 1) return;   // a gap between the asphalt and the paving that meets it: no kerb there
     const foot = kind ? 0.02 : 0.17, at = (out, along) => [x + gx * out - gz * along, z + gz * out + gx * along], a = leafy(x, z), d = 0.3 + 1.4 * lump(x, z, 2.3), low = k => k === kind;   // past the edge of a slab stands the kerb stone, 0.16 m wide
     if (!a) sort = die() < 0.5 ? 0 : 1;
     for (let n = Math.min(16, Math.floor((2.6 * a + 2) * d + die())); n > 0; n--) { const [px, pz] = at(foot + 0.03 + 0.4 * die() ** 2.2, die() - 0.5); fallen(px, pz, 0.2 + 0.8 * die(), low); }
@@ -124,7 +126,8 @@ function fill(i, j) {
     gutter(x0 + a + da * (k0 === kind ? s : e), z0 + b + db * (k0 === kind ? s : e), kind);
   }
 
-  // the foot of the walls: weeds in the joint, leaves the wind has left there. apron: the strip of concrete round a house (src/buildings/plinths.js)
+  /* The foot of the walls: weeds in the joint, leaves the wind has left there. apron: the strip of concrete round a house, 8.5 cm over
+     the ground at the wall and 4.5 at its edge (src/buildings/plinths.js) */
   for (const id of BGRID.get((Math.floor(x0 / 60) + 2000) * 4096 + Math.floor(z0 / 60) + 2000) || []) {
     const b = BLD[id], bb = b.bb; if (b.base > 0 || bb[0] > x0 + CELL || bb[2] < x0 || bb[1] > z0 + CELL || bb[3] < z0) continue;
     const r = b.ring, n = r.length >> 1, w = side(b), o = b.apron || 0;
@@ -134,10 +137,11 @@ function fill(i, j) {
       for (let s = Math.max(0.5, Math.floor(mid) - 2.5); s < Math.min(l, mid + 3.5); s++) {
         const px = ax + dx * s, pz = az + dz * s; if (px < x0 || px >= x0 + CELL || pz < z0 || pz >= z0 + CELL) continue;
         const out = (d, along) => [px + dz * w * d + dx * along, pz - dx * w * d + dz * along], a = leafy(px, pz), d = lump(px, pz, 2.3);
+        const strip = o > 0 && !walkH(...out(o + 0.25, 0)) && !walkH(...out(o + 0.5, 0)) && !onCarriage(...out(1.1 * o, 0)) && !inBuilding(...out(1.1 * o, 0)), up = e => (strip && e < o ? Math.round(8.5 - 4 * e / o) : 0);
         if (!a) sort = die() < 0.5 ? 0 : 1;
-        for (let c = Math.min(8, Math.floor((1.3 * a + 0.5) * (0.2 + 1.4 * d) + die())); c > 0; c--) fallen(...out(0.06 + o * die() + 0.32 * die() ** 2, die() - 0.5), 0.2 + 0.8 * die());
-        for (let c = 0; c < 2; c++) if (die() < 0.8 * step(0.42, 0.7, lump(px, pz, 4.9))) put(WEED, ...out(o + 0.03, die() - 0.5), 0.06 + 0.18 * die() ** 1.5, 0, Math.floor(die() * 3), kind => kind !== 2 || die() < 0.55);   // the pavements are weeded
-        lay(...out(o + 0.01, 0), dz * w, -dx * w, 0.9 + 0.5 * die(), 0.2 + 0.6 * d * die());
+        for (let c = Math.min(8, Math.floor((1.3 * a + 0.5) * (0.2 + 1.4 * d) + die())); c > 0; c--) { const e = 0.06 + o * die() * 0.85 + 0.32 * die() ** 2; fallen(...out(e, die() - 0.5), 0.2 + 0.8 * die(), null, up(e)); }
+        for (let c = 0; c < 2; c++) if (die() < 0.8 * step(0.42, 0.7, lump(px, pz, 4.9))) put(WEED, ...out(0.03, die() - 0.5), 0.06 + 0.18 * die() ** 1.5, 0, Math.floor(die() * 3), kind => kind !== 2 || die() < 0.55, up(0));   // the pavements are weeded
+        lay(...out(0.01, 0), dz * w, -dx * w, 0.9 + 0.5 * die(), 0.2 + 0.6 * d * die(), null, up(0));
       }
     }
   }

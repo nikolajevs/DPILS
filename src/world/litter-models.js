@@ -8,7 +8,7 @@ import { U } from '../render/renderer.js';
    leaf (a lime, a birch, a maple: one mesh, three outlines), a twig, a pebble, a weed of the cracks (blades of grass, broad
    leaves, or both), a cone. No two look alike: the vertex shader gives each its own curl, dents, turn and colour, by its seed.
      iA  the place, from the origin of the set (metres), and the size; of a falling leaf the height it falls from
-     iB  the turn, the seed, the curl of a leaf (−1 a dome … 1 a cup), the sort
+     iB  the turn, the seed (0 … 1, and whole centimetres over the drawn ground: put, litter.js), the curl of a leaf (−1 a dome … 1 a cup), the sort
      aT  how light the place is (dark at the root of a weed), the part: 0 leaf, 1 its stalk, 2 twig, 3 stone, 4 blade, 5 broad leaf, 6 cone, 7 dust
      aAlt  the outline of the birch (x, z) and of the maple (z, w); position has that of the lime
    All of it goes through one program, and its shadow through a second: the same mesh laid flat on the ground along the light
@@ -111,7 +111,7 @@ attribute vec4 iA; attribute vec4 iB; attribute vec4 aAlt; attribute vec2 aT;
 uniform vec4 uLit; uniform float uLitPx; uniform float uTime; uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM;
 float lh(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 void litter(out vec3 at, out vec3 p, out vec3 nn, out float far, out float lawn, out float seed, out float sort) {
-  at = iA.xyz - uLit.xyz; p = position; nn = normal; lawn = 0.0; seed = iB.y; sort = iB.w;
+  at = iA.xyz - uLit.xyz; p = position; nn = normal; lawn = 0.0; float up = floor(iB.y); seed = iB.y - up; sort = iB.w;
   float size = iA.w, yaw = iB.x, curl = iB.z, part = floor(aT.y + 0.5), tilt = 0.0; vec2 way = vec2(1.0, 0.0); bool air = sort > ${(FALLING - 0.5).toFixed(1)};
   if (air) {   // out of the crown over there one leaf after another, each from its own place, swinging from side to side; it lies a while and is gone
     sort -= ${FALLING.toFixed(1)}; float v = 0.7 + 0.5 * seed, T = size / v + 6.0 + 20.0 * lh(seed * 7.3), c = uTime / T + iB.x, n = floor(c), t = (c - n) * T, a = lh(n * 0.37 + seed * 91.0), b = 6.2832 * lh(n * 0.71 + seed * 37.0);
@@ -121,7 +121,8 @@ void litter(out vec3 at, out vec3 p, out vec3 nn, out float far, out float lawn,
   }
   vec2 uv = 0.5 + (at.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
   if (!air && uGrassM.z > 0.0 && max(abs(uv.x - 0.5), abs(uv.y - 0.5)) < 0.495) {
-    lawn = textureLod(tGrassC, uv, 0.0).a * 0.6;
+    if (up > 0.5) at.y = textureLod(tGrassP, uv, 0.0).x + uGrassM.w + up * 0.01;   // on the strip of concrete round a house
+    else lawn = textureLod(tGrassC, uv, 0.0).a * 0.6;
     if (lawn > 0.015) {
       at.y = textureLod(tGrassP, uv, 0.0).x + uGrassM.w;
       if (part < 2.5) at.y += 0.55 * lawn; else if (part < 3.5 || part > 6.5) size = 0.0; else if (part < 5.5) { size = sort > ${(LAWN_ONLY - 0.5).toFixed(1)} ? max(size, 1.5 * lawn) : 0.0; at.y += 0.25 * lawn; }
