@@ -17,8 +17,8 @@ import { macroTex } from './textures.js';
      0), grass, wires, kerbs, rails, flowers. Up to FAR metres.
    - When: at night and in the rain of the storm (src/game/storm-fx.js) with a hard ground ahead, by day with a puddle ahead; on foot or not far over the
      street, looking at it; every second frame (the lookup is by the matrix the picture was drawn with).
-   Your own body (src/game/mirror-self.js) is in it when you look down at your feet. Only with the HDR pipeline and at the levels
-   with the mirror of the glass (src/render/mirror.js). */
+   Your own body is not in it: you would meet it only straight under the eye, where water mirrors a twentieth of the light.
+   Only with the HDR pipeline and at the levels with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
 const FAR = 120, REACH = 62, HIGH = 26;   // metres: how far the mirrored eye sees; the end of the mirror on the ground (wet.js fades it out before); the height over the street it is gone at
 const WIDE = 1.14, LOW = 1.4;   // how far past the edges of the screen the picture goes: sideways, down (of its half)
@@ -85,7 +85,7 @@ function wanted(o) {
 const vcam = new THREE.PerspectiveCamera(); let rt = null, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
 const E0 = new THREE.Vector3(), Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-const hooks = [], bodies = [], onPuddle = (f, body) => { (body ? bodies : hooks).push(f); };   // f(true) before the picture is drawn, f(false) after; body: only when your own body is wanted in it
+const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true) before the picture is drawn, f(false) after
 function target(w, h, samples) {   // → true: a new one, nothing in it yet
   if (rt && rt.width === w && rt.height === h && rt.samples === samples) return false;
   if (rt) rt.dispose();
@@ -138,15 +138,15 @@ function draw(w, h, top, { sky, awake, occ }) {
   QV.set((Math.sign(CL.x) + e[8]) / e[0], (Math.sign(CL.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); CL.multiplyScalar(2 / CL.dot(QV));
   e[2] = CL.x; e[6] = CL.y; e[10] = CL.z + 1; e[14] = CL.w; vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
   // the scene of the picture; all that it changes is put back before the frame
-  const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z, self = Z.y > 0.5;   // self: looking down by 30° and more
-  for (const f of hooks) f(true); if (self) for (const f of bodies) f(true);
+  const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z;
+  for (const f of hooks) f(true);
   list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) list.push(o);
   renderer.shadowMap.needsUpdate = false; U.tStreet.value = BLANK; sky.position.copy(Q);
   const c0 = renderer.info.render.calls, r0 = renderer.info.render.triangles;
   try { scene.children = list; occ.under = true; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vcam); }
   finally {
     scene.children = all; occ.under = false; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
-    for (const f of hooks) f(false); if (self) for (const f of bodies) f(false);
+    for (const f of hooks) f(false);
   }
   U.tStreet.value = rt.texture; U.uStreet.value.y = rt.width; U.uStreet.value.z = rt.height;
   STAT.kept = list.length; STAT.calls = renderer.info.render.calls - c0; STAT.tris = renderer.info.render.triangles - r0; STAT.ms = +(performance.now() - t0).toFixed(2); STAT.size = rt.width + '×' + rt.height; STAT.plane = [+PLANE.y.toFixed(2), +PLANE.gx.toFixed(3), +PLANE.gz.toFixed(3)];

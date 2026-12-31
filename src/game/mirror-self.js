@@ -7,7 +7,6 @@ import { knifeView } from './knife.js';
 import { carOutside, carSelf } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { mirrorShow, onMirror } from '../render/mirror.js';
-import { onPuddle } from '../render/street-mirror.js';
 import { scene } from '../render/renderer.js';
 import { STATE } from '../core/state.js';
 import { $ } from '../core/env.js';
@@ -48,7 +47,7 @@ function selfTick() {
   outside = !!at && at[0].g.visible && figure();
   if (outside) sit(at); else if (root) root.visible = false;
 }
-const show = on => {
+onMirror(on => {
   if (!on) { if (root) root.visible = outside; return; }
   if (outside) return;   // it stands there already
   if (!(STATE.started || STATE.warmView) || gone()) return;   // warmView: made behind the card before the fight (mp.js enterFight)
@@ -60,7 +59,6 @@ const show = on => {
     av.update(step(), { vx: P.vx, vz: P.vz, yaw: P.yaw, pitch: P.pitch, h: P.eye, air: P.up > 0.02, vy: P.vy, dead: false, knife: knifeView(MP.weapon, performance.now()), shotAt: MP.lastShot || 0, throwAt: MP.lastNade || 0 });
   }
   root.updateMatrixWorld(true);
-};
-onMirror(show); onPuddle(show, true);   // and in the puddles at your feet (src/render/street-mirror.js)
+});
 
 export { selfTick };
