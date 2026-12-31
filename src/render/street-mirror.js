@@ -70,7 +70,7 @@ function poolAhead(ex, ez, fx, fz, half, level, hard) {   // within REACH, in th
 }
 
 /* ---------- what is drawn ---------- */
-const NOT = /grass|wires|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
+const NOT = /grass|litter|wires|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
 function wanted(o) {
   let k = known.get(o);
   if (k === undefined) {

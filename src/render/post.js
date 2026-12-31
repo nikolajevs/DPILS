@@ -53,6 +53,7 @@ import { LITE, TOUCH } from './device.js';
 import { WATER_SKY, waterDepthOn, waterSkyU, waterSsr } from '../world/water.js';
 import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
+import { litterFrame } from '../world/litter.js';
 import { HAZE } from '../game/fire.js';
 import { TILE, reduceMotion } from '../core/env.js';
 
@@ -570,7 +571,7 @@ function renderFrame() {
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
-  part(PART.grass); grassFrame(q.grass);
+  part(PART.grass); grassFrame(q.grass); litterFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
