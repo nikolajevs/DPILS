@@ -201,6 +201,11 @@ try {
   ok((await saveSettings('bots', 0, { target: 0 }, 2)).status === 409, 'an old form cannot overwrite another edit');
   ok((await saveSettings('economy', 0, { coins: 5, 'price.med': -1 })).status === 400 && (await readSettings('economy')).cfg.coins === sv.j.coins, 'invalid settings rejected as a unit');
   ok((await saveSettings('economy', 0, { 'price.unknown': 1 })).status === 400 && (await saveSettings('server', 0, { minutes: '15' })).status === 400, 'unknown keys and non-numbers refused');
+  const blocked = path.join(dir, 'settings.json.tmp');
+  fs.mkdirSync(blocked);
+  const unsaved = await saveSettings('bots', 1, { target: 0 }, 2);
+  fs.rmdirSync(blocked);
+  ok(unsaved.j.error === 'save-failed' && (await readSettings('bots', 2)).cfg.target === 3 && (await api('overview', { q: '?srv=2' })).j.server.bots === 3, 'a failed write changes neither the settings nor the running game');
   const ws = await join('Аня', reg.j.key);
   const changedRules = waitFor(ws, m => m.t === 'tuning');
   const bal = await saveSettings('balance', 0, { respawnMs: 4800, hp: 125, 'dmg.5': 33, 'mag.5': 35, reload: 90 }, 3);
@@ -456,7 +461,7 @@ try {
   const stale = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', order: 'buy-med-stale', unitPrice: 60 } });
   ok(econ.j.ok && stale.j.error === 'price-changed' && stale.j.price.med === 77, 'a stale shop quote cannot spend coins at a new price');
   const fresh = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', order: 'buy-med-fresh', unitPrice: 77 } });
-  ok(fresh.j.cost === 77 && fresh.j.coins === stale.j.coins - 77 && fresh.j.sell === 0.5, 'new shop price in effect, existing balance preserved');
+  ok(fresh.j.cost === 77 && fresh.j.coins === stale.j.coins - 77 && fresh.j.sell === 0.5 && fresh.j.rewards.kill === 45, 'new shop price in effect, existing balance preserved');
   const savedServer = await saveSettings('server', 0, { name: 'Парк', minutes: 45, offset: 10, maxPlayers: 12, mode: 'score', win: 17, arena: 'park', access: 'closed' }, 3);
   ok(savedServer.j.active.name === 'Тест 3' && (await req('/health')).j.servers[2].closed, 'access live, server identity staged');
   // the account removal takes the profile and the seat, and kicks whoever plays with the key
@@ -497,6 +502,20 @@ try {
   ok(restored[2].name === 'Парк' && restored[2].closed && restored[2].max === 12 && restored[2].win === 17 && !restored[2].match && restored[2].day.len === 2700000, 'server three boot settings took effect');
   const shop = (await api('accounts/stash', { q: '?name=' + encodeURIComponent('Боря') })).j;
   ok(shop.catalog.find(x => x.key === 'med').price === 77 && (await readSettings('economy')).cfg.kill === 45, 'admin catalog and game rewards survive');
+  const newcomer = (await req('/auth/register', { method: 'POST', body: { name: 'Лена', pass: 'newcomer123' } })).j;
+  const firstStash = (await req('/stash', { method: 'POST', body: { key: newcomer.key, op: 'get' } })).j;
+  ok(firstStash.coins === 1300 && firstStash.price.med === 77 && firstStash.tuning.hp === 125, 'new accounts use the saved economy, the lobby gets current rules');
+  const enter = async srv => {
+    const socket = new WebSocket('ws://127.0.0.1:' + PORT + '/play/' + srv);
+    await new Promise((res, rej) => { socket.once('open', res); socket.once('error', rej); });
+    const answer = waitFor(socket, m => m.t === 'maintenance' || m.t === 'spawn');
+    socket.send(JSON.stringify({ t: 'join', dac: 1, name: newcomer.name, key: newcomer.key, char: 'soldier', x: -1487, z: 1263, yaw: 0 }));
+    const r = await answer;
+    socket.close(); return r;
+  };
+  ok((await enter(3)).t === 'maintenance', 'persisted access control closes new admissions');
+  const spawned = await enter(1);
+  ok(spawned.hp === 125 && spawned.mag[5] === 35, 'the live game spawns a player with the custom health and magazine');
   const after = await readSettings('balance', 4);
   ok(after.active.hp === 125 && after.active['mag.5'] === 35 && after.cfg['dmg.5'] === 33 && after.cfg.respawnMs === 4800, 'global balance restored with staged fields');
   const reset = (await api('settings', { method: 'POST', body: { kind: 'balance', revision: after.revision, reset: true } })).j;

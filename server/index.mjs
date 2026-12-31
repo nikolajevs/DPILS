@@ -26,6 +26,7 @@
      CITY_CARS (off = no cars standing about the city, only those of the players' garages; city-cars.mjs),
      STASH (file of the stashes of the accounts — the coins, the things won and bought, the kit put together in the lobby,
        stash.mjs; default server/data/stash.json; off = no stash: everybody fights with the full free kit as before; needs the accounts),
+     SETTINGS (persistent overrides of server, bot, combat and store defaults, settings.json next to accounts.json),
      ADMIN_PASS (the password of the admin panel /admin — admin.mjs, admin.html; without it the panel is off: players, accounts,
        the leaderboard, the teams, the chat and the moderation, the bots, the cargo, the events and the restart of the process from one page) */
 import http from 'node:http';
@@ -224,7 +225,8 @@ function stashRoute(req, res) {
     const who = ACC.byKey(m && m.key);
     if (!who) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
     const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : (op === 'buy' || op === 'sell') ? STASH.trade(who.name, op, m.item, m.n, m.order, m.unitPrice) : op === 'get' ? { ok: true } : { error: 'bad-request' };
-    const view = { ...STASH.view(who.name), price: ECON.price, sell: ECON.sell, tuning: settings.rules };
+    const { kill, botKill, head, cargo, win, logoutMs } = ECON;
+    const view = { ...STASH.view(who.name), price: ECON.price, sell: ECON.sell, rewards: { kill, botKill, head, cargo, win, logoutMs }, tuning: settings.rules };
     if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...view }); return; }
     authReply(res, 200, { ok: true, ...view, cost: r.cost, gain: r.gain, repeated: r.repeated });
   });

@@ -824,6 +824,8 @@ async function api(path, opts = {}) {
 function toast(text, kind) {
   const d = document.createElement('div');
   d.className = 'toast' + (kind === 'err' ? ' err' : ''); d.textContent = text;
+  // Keep the latest success message visible without covering the next form.
+  for (const old of document.querySelectorAll('#toasts .toast:not(.err)')) old.remove();
   $('#toasts').append(d);
   setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 350); }, 3800);
 }
@@ -1095,6 +1097,7 @@ $('#srvSel').addEventListener('change', async e => {
   if (!common && !await canLeaveTuning()) return;
   clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); state.srv = id; e.target.value = id;
   sessionStorage.setItem('dpils.admin.srv', String(id)); state.openDumps.clear();
+  $('#srvName').textContent = state.overview?.servers.find(s => s.id === id)?.name || 'Сервер ' + id;
   if (!common) refresh();
 });
 
@@ -1137,7 +1140,7 @@ function paintTuning(root, j) {
     const k = f.key, v = cfg[k], attr = ' data-setting="' + esc(k) + '" name="' + esc(k) + '" required';
     const control = f.options ? '<select' + attr + '>' + Object.entries(f.options).map(([id, name]) =>
       '<option value="' + esc(id) + '"' + (v === id ? ' selected' : '') + '>' + esc(name) + '</option>').join('') + '</select>'
-      : '<input' + attr + ' value="' + esc(v) + '" ' + (f.maxLength ? 'type="text" maxlength="' + f.maxLength + '"' :
+      : '<input' + attr + ' value="' + esc(v) + '" ' + (f.maxLength ? 'type="text" pattern="[^&lt;&gt;]*" maxlength="' + f.maxLength + '"' :
         'type="number" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" title="От ' + f.min + ' до ' + f.max + '"') + '>';
     const current = v === active[k] ? '' : '<small>Сейчас — ' + esc(f.options?.[active[k]] ?? active[k]) + '</small>';
     return '<label><span>' + esc(f.label) + current + '</span>' + control + '</label>';
@@ -1150,8 +1153,8 @@ function paintTuning(root, j) {
     + '<button type="button" class="btn btn-sm" data-defaults>По умолчанию</button>'
     + '<span role="status" class="hint"></span></div>'
     + (others.length ? '<div class="controls tune-copy"><select aria-label="Источник настроек">' + others.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('')
-      + '</select><button type="button" class="btn btn-sm" data-copy>Скопировать из выбранного</button>'
-      + '<span class="hint">В форму' + (kind === 'server' ? ' без названия и сдвига' : '') + ' · проверьте перед сохранением</span></div>' : '')
+      + '</select><button type="button" class="btn btn-sm" data-copy>Скопировать в форму</button>'
+      + '<span class="hint">' + (kind === 'server' ? 'Название и сдвиг останутся прежними. ' : '') + 'Проверьте значения перед сохранением.</span></div>' : '')
     + groups.map(g => '<div class="card ' + (g.restart ? '' : 'plate') + '"><h3>' + esc(g.title)
       + (g.restart ? ' <span class="tune-after">После перезапуска</span>' : '') + '</h3><div class="tune-group">'
       + g.fields.map(field).join('') + '</div></div>').join('') + '</form>';
@@ -1203,7 +1206,9 @@ function paintTuning(root, j) {
 
 /* ---- overview ---- */
 async function loadOverview() {
-  const j = await api('overview');
+  const requested = state.srv, j = await api('overview');
+  if (requested !== state.srv) return;
+  if (j.server.id !== state.srv) { state.srv = j.server.id; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); }
   state.overview = j;
   const s = j.server, c = j.counts;
   paintServers(j.servers || []);
@@ -1214,7 +1219,7 @@ async function loadOverview() {
   paintBadges(j);
   const many = (j.servers || []).length > 1;
   $('#sayAllWrap').hidden = !many; $('#playersScope').hidden = !many;
-  if (document.activeElement !== $('#botN')) $('#botN').value = j.botTarget;
+  if (document.activeElement !== $('#botN')) $('#botN').value = j.env.bots;
   const stats = [
     ['Игроки', s.players + ' / ' + s.max, ''], ['Боты', s.bots, 'blue'],
     ['Аккаунты', c.accounts == null ? 'выкл' : c.accounts, ''], ['Профили лидеров', c.board == null ? 'выкл' : c.board, 'blue'],

@@ -100,7 +100,7 @@ const balance = [
     num('fire', 'Огонь напалма, HP/с', NAPALM.dps, 1, 200),
   ]),
   section('Урон за пулю или дробину и интервал выстрелов', WEAPONS.flatMap((w, i) => [
-    ...w.launcher ? [] : [num('dmg.' + i, w.name + ' · тело', w.dmg, 1, 500), num('head.' + i, w.name + ' · голова', w.head, 1, 1000)],
+    ...(w.launcher ? [] : [num('dmg.' + i, w.name + ' · тело', w.dmg, 1, 500), num('head.' + i, w.name + ' · голова', w.head, 1, 1000)]),
     num('gap.' + i, w.name + ' · пауза, мс', w.gapMs, 50, 5000),
   ])),
   section('Сколько лежат трофеи', [
@@ -163,19 +163,22 @@ export function createSettings({ file, servers }) {
   function add(id, groups) { table.set(id, makeSection(groups, data[id])); }
   add('economy', economy); add('balance', balance);
   servers.forEach((s, i) => { add('bots.' + (i + 1), botFields(s)); add('server.' + (i + 1), serverFields(s)); });
-  const keyOf = (kind, srv) => kind === 'bots' || kind === 'server' ? kind + '.' + srv : kind;
+  const keyOf = (kind, srv) => {
+    if (kind === 'bots' || kind === 'server') return kind + '.' + srv;
+    if (kind === 'balance' || kind === 'economy') return kind;
+    return null;
+  };
   const get = (kind, srv) => table.get(keyOf(kind, srv)).active;
   applyEconomy(get('economy'));
   let rules = applyBalance(get('balance'));
   function view(kind, srv) {
-    if (!['bots', 'server', 'balance', 'economy'].includes(kind)) return { code: 400, error: 'bad-cfg' };
     const x = table.get(keyOf(kind, srv));
     if (!x) return { code: 400, error: 'bad-cfg' };
     return { kind, srv: kind === 'bots' || kind === 'server' ? srv : 0, groups: x.groups, cfg: x.cfg, active: x.active, revision: x.revision };
   }
   function update(kind, srv, { patch, reset, revision }) {
     const id = keyOf(kind, srv), x = table.get(id);
-    if (!x || !['bots', 'server', 'balance', 'economy'].includes(kind)) return { code: 400, error: 'bad-cfg' };
+    if (!x) return { code: 400, error: 'bad-cfg' };
     if (revision !== undefined && revision !== x.revision) return { code: 409, error: 'stale-settings' };
     if (reset === true && patch === undefined) patch = x.defaults;
     if (!record(patch) || !Object.keys(patch).length) return { code: 400, error: 'bad-cfg' };
