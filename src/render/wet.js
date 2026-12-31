@@ -101,7 +101,7 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
 // the GLSL groundMaterial puts into its shader for the ground of this key: pars (before main), and the colour,
 // roughness and normal steps (each after the material's own; gWet is the wetness at the fragment)
 function wetGround(key, macro = false) {
-  const [dark, rough, ring] = kind(key), street = STREET_ON && ring && macro, level = /pave|esplanade/.test(key) ? LEVEL + 0.04 : LEVEL;   // paving sheds its water better
+  const [dark, rough, ring] = kind(key), street = STREET_ON && ring && macro, level = /pave|esplanade/.test(key) ? `${(LEVEL + 0.04).toFixed(3)} + 0.06 * (1.0 - w.y)` : LEVEL.toFixed(3);   // paving sheds its water better, and dries sooner: a puddle a step across is a blue stain on it by day
   return {
     pars: WET_PARS + (street ? STREET_PARS : ''),
     color: `
@@ -112,7 +112,7 @@ function wetGround(key, macro = false) {
       #endif
 ${!street ? `
       diffuseColor.rgb *= 1.0 - ${(1 - dark).toFixed(3)} * gWet;` : `
-      { vec2 w = max(uDamp, vec2(gWet)); if (w.y > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w.x, w.y, ${level.toFixed(3)}); diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); } }`}`,
+      { vec2 w = max(uDamp, vec2(gWet)); if (w.y > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w.x, w.y, ${level}); diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); } }`}`,
     rough: `
       roughnessFactor = mix(roughnessFactor, ${rough.toFixed(3)}, gWet * (1.0 - smoothstep(30.0, 80.0, length(vViewPosition))));${street ? `
       roughnessFactor = mix(roughnessFactor, 0.9, gPool);` : ''}`,
