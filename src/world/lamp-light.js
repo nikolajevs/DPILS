@@ -288,6 +288,31 @@ const NEXT = LITE ? {
   kind: '', road: 'lk < 0.5', globe: 'lk < 1.5',
   arm: 'vec2( int( lt.w << 22u ) >> 24, int( lt.w << 14u ) >> 24 )', foot: 'float( ( lt.w >> 18u ) & 511u )', slot: 'int( lt.w >> 28u ) - 1', walled: `( lt.w & ${1 << 27}u ) == 0u`, li: 'li', head: 'uintBitsToFloat( lt.xyz )'
 };
+// The list of lamps of the cell containing lwP, shared by surfaces and the rain.
+const CELL = `
+    ivec2 lci = ivec2( lcg ); uint lcell = lampU( int( uLampSec.z ) * 4 + lci.y * int( uLampGrid.w ) + lci.x );
+    ${NEXT.list}, lcnt = min( int( lcell & 31u ), int( uLampOn.y ) );${NEXT.cell}`;
+
+// Warm glints in the short reach round a lamp, per drop (render/rain.js). Only a few entries of the
+// nearest-first list, the walls rather than the shadow atlas. A broken lamp is below the city in both tables.
+export const RAIN_LIGHT = `${LAMP_GLSL}
+float rainLight(vec3 lwP) {
+  vec2 lcg = (lwP.xz - uLampGrid.xy) * uLampGrid.z;
+  if (uLampOn.x <= 0.0 || lcg.x < 0.0 || lcg.y < 0.0 || lcg.x >= uLampGrid.w || lcg.y >= uLampOn.z) return 0.0;
+  ${CELL}
+  float sum = 0.0;
+  for (int i = 0; i < ${LITE ? 3 : 6}; i++) {
+    if (i >= lcnt) break;${NEXT.lamp}
+    if (lq >= 0.45) continue;
+    ${NEXT.kind}
+    float down = ld.y * inversesqrt(max(ld2, 0.01));
+    float beam = ${NEXT.globe} ? 0.55 + 0.45 * down : smoothstep(0.06, 0.55, down);
+    if (${NEXT.walled}) beam *= lampVis(${NEXT.li}, -ld.xz, -ld.y);
+    sum += beam * (1.0 - smoothstep(0.0, 0.45, lq)) / (1.0 + 0.05 * ld2);
+  }
+  return min(1.0, sum) * uLampOn.x;
+}`;
+
 /* The answer of the material to a lamp, as it was: three's RE_Direct for each, its light over all of the lit surface after the
    lights of three */
 const ANSWER = {
@@ -330,8 +355,7 @@ if ( uLampOn.x > 0.0 && RECEIVE_STREET_LAMPS ) {
   #endif
   vec2 lcg = ( lwP.xz - uLampGrid.xy ) * uLampGrid.z;
   if ( lcg.x >= 0.0 && lcg.y >= 0.0 && lcg.x < uLampGrid.w && lcg.y < uLampOn.z ) {
-    ivec2 lci = ivec2( lcg ); uint lcell = lampU( int( uLampSec.z ) * 4 + lci.y * int( uLampGrid.w ) + lci.x );
-    ${NEXT.list}, lcnt = min( int( lcell & 31u ), int( uLampOn.y ) );${NEXT.cell}${to.before}
+${CELL}${to.before}
     for ( int i = 0; i < ${MAXC}; i ++ ) {
       if ( i >= lcnt ) break;${NEXT.lamp}
       if ( lq >= 1.0 ) continue;
