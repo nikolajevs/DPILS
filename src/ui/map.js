@@ -4,7 +4,11 @@ import { PLACES } from './places.mjs';
 import { drawVehicles } from '../transit/transit.js';
 import { AREAS, BLD, LINES, ROAD, inWater } from '../world/data.js';
 import { canvas } from '../render/renderer.js';
-import { $, C, HX, HY, NAMES } from '../core/env.js';
+import { $, C, HX, HY, NAMES, write } from '../core/env.js';
+import { beyond } from '../landmarks/border-plan.mjs';
+import { bearing, distance, sector } from './map-nav.mjs';
+import { carStops, initDirectory } from './map-directory.js';
+import { drawGrid, playerArrow, scaleBar, waypoint } from './map-art.js';
 
 /* ---------- 2D map (minimap and full map) ----------
    Both are drawn from square tiles of the map (256 CSS pixels, at zoom levels half an octave apart) that are drawn
@@ -15,14 +19,14 @@ import { $, C, HX, HY, NAMES } from '../core/env.js';
 
 /* ---- colours: day and night ---- */
 const PAL = {
-  day: { bg: '#e6e4d8', area: { 0: '#9cc3d9', 1: '#b5d0a4', 2: '#c8d9b3', 3: '#d2e2be', 4: '#c3dcae', 5: '#c5d6b8', 6: '#efe4bd', 7: '#ebe6cb', 8: '#e0ddd1', 9: '#dbd4d1', 10: '#b2d6a3', 11: '#d3dfc0', 12: '#d9d4ca', 13: '#d2e4c2' },
-    bld: '#c9bfae', shed: '#d4ccbe', edge: '#a89d8a', water: '#9cc3d9', casing: '#bcb4a6', majorCase: '#d29d55', major: '#f3d08a', minor: '#ffffff',
-    path: '#cdc4b2', track: '#b39f7d', rail: '#8b8580', railDash: '#f4f2ea', tram: '#b3272d',
-    text: '#283033', halo: 'rgba(248, 246, 238, 0.92)', waterText: '#3a6a88', place: '#1d4f91', poi: '#5b6670' },
-  night: { bg: '#232b33', area: { 0: '#2c4f66', 1: '#2c4433', 2: '#2c4433', 3: '#2f4636', 4: '#31503a', 5: '#2f4636', 6: '#4c4a3c', 7: '#2b3329', 8: '#262e36', 9: '#2b2b32', 10: '#356043', 11: '#2d4234', 12: '#323940', 13: '#30483a' },
-    bld: '#4a535c', shed: '#414950', edge: '#5d6770', water: '#2c4f66', casing: '#1b2127', majorCase: '#7d6533', major: '#c4a36a', minor: '#6a737c',
-    path: '#59616a', track: '#6d6352', rail: '#8d8479', railDash: '#2a3138', tram: '#d0454a',
-    text: '#ebe7de', halo: 'rgba(22, 28, 34, 0.9)', waterText: '#8fbad3', place: '#7fb0ff', poi: '#a7b0b6' }
+  day: { bg: '#dce4e2', area: ['#78b8d5', '#93bda5', '#afcdb9', '#c4dcca', '#a8cfb4', '#bdd4be', '#eedcb5', '#e3e1cb', '#dde2df', '#c8cfd4', '#99c9a8', '#c4d7c3', '#d2d7d4', '#bdd9bd', '#c4cecf'],
+    bld: '#aabac2', shed: '#bfcbce', edge: '#8097a4', water: '#78b8d5', casing: '#abbcc1', majorCase: '#c48943', major: '#ffce80', minor: '#fffefa',
+    path: '#aebeb5', track: '#b39f7d', rail: '#7a868a', railDash: '#f4f2ea', tram: '#b3272d',
+    text: '#132c41', halo: '#f5f9f4f0', waterText: '#14587d', place: '#0a577f', poi: '#465c6a' },
+  night: { bg: '#182e40', area: ['#155373', '#1d453e', '#21483f', '#28473f', '#205248', '#26473e', '#50483c', '#283c3a', '#1d3343', '#273646', '#26614c', '#2a483e', '#2b3d4a', '#24453d', '#2e4250'],
+    bld: '#425e70', shed: '#364e5e', edge: '#5b7c8f', water: '#155373', casing: '#172c3a', majorCase: '#80592f', major: '#efb55e', minor: '#819ba9',
+    path: '#526772', track: '#736955', rail: '#928e86', railDash: '#273642', tram: '#df6763',
+    text: '#f5fcff', halo: '#0d2132f2', waterText: '#86d7f4', place: '#72d4ff', poi: '#b8ccda' }
 };
 const pal = () => (STATE.night ? PAL.night : PAL.day);
 
@@ -121,6 +125,7 @@ function drawTiles(ctx, T, w, h, cx, cz, ppm, dpr, early = 0) {
   const at = (c, half) => Math.floor((c + half / ppm) / size), a = w / 2 + early, b = h / 2 + early, i0 = at(cx, -a), i1 = at(cx, a), j0 = at(cz, -b), j1 = at(cz, b);
   T.max = Math.max(T.max, Math.ceil(1.5 * (i1 - i0 + 1) * (j1 - j0 + 1)));   // a big window shows up to 90 tiles: with fewer kept they would push one another out for ever
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    if (T === BT && (i * size >= HX || (i + 1) * size <= -HX || j * size >= HY || (j + 1) * size <= -HY)) continue;
     const x = w / 2 + (i * size - cx) * ppm, y = h / 2 + (j * size - cz) * ppm, L = size * ppm, seen = x < w && x + L > 0 && y < h && y + L > 0;
     let t = getTile(T, lv, i, j, dpr, night);
     if (!t) miss.push({ T, k: tileKey(lv, i, j, dpr, night), lv, i, j, dpr, night, seen, d: Math.hypot(x + L / 2 - w / 2, y + L / 2 - h / 2) + (seen ? 0 : 1e6) });
@@ -156,12 +161,11 @@ function drawMini() {
   const ppm = P.fly ? Math.max(0.03, css / (700 + P.y * 9)) : css / 380;
   drawTiles(mctx, MT, css, css, P.x, P.z, ppm, dpr, EARLY);
   drawVehicles(mctx, P.x, P.z, ppm, css, css, ppm > 0.1 ? 3.5 : 2.5);
+  const view = { cx: P.x, cz: P.z, w: css, h: css, ppm };
+  waypoint(mctx, target, P, view, true, true);
   if (STATE.mapOverlay) STATE.mapOverlay(mctx, P.x, P.z, ppm, css, css);
-  arrow(mctx, css / 2, css / 2, 1);
-}
-function arrow(ctx, x, y, k) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(-P.yaw); ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3.5 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath();
-  ctx.fillStyle = '#b3272d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.restore();
+  waypoint(mctx, target, P, view, true, false);
+  playerArrow(mctx, css / 2, css / 2, P.yaw, 1);
 }
 
 /* ---- names on the full map ----
@@ -182,7 +186,12 @@ function textW(ctx, font, text) { const k = font + '|' + text; let w = widths.ge
 function placeLabels(ctx, V) {
   const { w, h, ppm, cx, cz } = V, boxes = [], items = [], seen = new Map();
   const sx = x => w / 2 + (x - cx) * ppm, sy = z => h / 2 + (z - cz) * ppm;
-  const free = b => { if (b[0] < 2 || b[1] < 2 || b[2] > w - 2 || b[3] > h - 2) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
+  const xmin = Math.max(2, sx(-HX)), xmax = Math.min(w - 2, sx(HX)), ymin = Math.max(2, sy(-HY)), ymax = Math.min(h - 2, sy(HY));
+  const free = b => { if (b[0] < xmin || b[1] < ymin || b[2] > xmax || b[3] > ymax) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
+  const reserve = ({ x, z }, r) => boxes.push([sx(x) - r, sy(z) - r, sx(x) + r, sy(z) + r]);
+  if (layers.auto.checked) for (const stop of carStops()) reserve(stop, 8);
+  reserve(P, 15);
+  if (target) boxes.push([sx(target.x) - 12, sy(target.z) - 29, sx(target.x) + 12, sy(target.z) + 3]);
   const near = (text, x, y, d) => { for (const [a, b] of seen.get(text) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
   const keep = (text, x, y) => { let l = seen.get(text); if (!l) seen.set(text, l = []); l.push([x, y]); };
   // a name along a line (screen points): its straightest long stretches, the longest first
@@ -211,12 +220,14 @@ function placeLabels(ctx, V) {
   const toScreen = p => { const o = new Float32Array(p.length); for (let i = 0; i < p.length; i += 2) { o[i] = sx(p[i]); o[i + 1] = sy(p[i + 1]); } return o; };
   const x0 = cx - w / 2 / ppm, x1 = cx + w / 2 / ppm, z0 = cz - h / 2 / ppm, z1 = cz + h / 2 / ppm;
   // 1. the places of the list: a dot and the name beside it
-  const placeFont = '600 12px ' + FONT;
+  const placeFont = '600 13px ' + FONT;
   for (const p of PLACES) {
     const x = sx(p[2]), y = sy(p[3]); if (x < -50 || y < -20 || x > w + 50 || y > h + 20) continue;
-    const tw = textW(ctx, placeFont, p[0]), left = x > w - tw - 20, b = left ? [x - tw - 12, y - 9, x + 5, y + 9] : [x - 5, y - 9, x + tw + 12, y + 9];
-    if (!free(b)) { const d = [x - 5, y - 5, x + 5, y + 5]; if (free(d)) { boxes.push(d); items.push({ x: p[2], z: p[3], dot: true, kind: 'place' }); } continue; }
-    boxes.push(b); items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left, kind: 'place' });
+    const tw = textW(ctx, placeFont, p[0]);
+    const right = [x - 5, y - 10, x + tw + 13, y + 10], left = [x - tw - 13, y - 10, x + 5, y + 10];
+    const b = free(right) ? right : free(left) ? left : null;
+    if (!b) { const d = [x - 5, y - 5, x + 5, y + 5]; if (free(d)) { boxes.push(d); items.push({ x: p[2], z: p[3], dot: true, kind: 'place', name: p[0] }); } continue; }
+    boxes.push(b); items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left: b === left, kind: 'place', tw });
   }
   // 2–4. streets by class (the main ones first), the river between the main and the smaller streets
   const [, , lines] = query(x0, z0, x1, z1);
@@ -232,7 +243,7 @@ function placeLabels(ctx, V) {
     for (const p of C.p) {
       const x = sx(p[1]), y = sy(p[2]); if (x < 0 || y < 0 || x > w || y > h) continue;
       const text = NAMES[p[0]], tw = textW(ctx, font, text), b = [x - 4, y - 8, x + tw + 10, y + 8];
-      if (!free(b)) continue; boxes.push(b); items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi' });
+      if (!free(b)) continue; boxes.push(b); items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi', tw });
     }
   }
   return { ppm, cx, cz, w, h, night: STATE.night, items };
@@ -244,7 +255,7 @@ function drawLabels(ctx, V) {
     if (it.dot) {
       ctx.beginPath(); ctx.arc(x, y, it.kind === 'place' ? 3.5 : 2.5, 0, 6.3); ctx.fillStyle = it.kind === 'place' ? K.place : K.poi; ctx.fill(); ctx.strokeStyle = STATE.night ? '#141a1f' : '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
       if (!it.text) continue;
-      ctx.font = it.font; ctx.textAlign = it.left ? 'right' : 'left'; const tx = x + (it.left ? -7 : 7);
+      ctx.font = it.font; ctx.textAlign = it.left ? 'right' : 'left'; const tx = x + (it.left ? -8 : 8);
       ctx.lineWidth = 3; ctx.strokeStyle = K.halo; ctx.strokeText(it.text, tx, y); ctx.fillStyle = it.kind === 'place' ? K.text : K.poi; ctx.fillText(it.text, tx, y);
       continue;
     }
