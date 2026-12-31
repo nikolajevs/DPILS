@@ -877,7 +877,7 @@ export function driveStep(c, inp, dt, env) {
   const surf = env.road ? contacts.map(([x, z], i) => +env.road(x, z, c.wy[i]) || 0) : [1, 1, 1, 1];
   const paved = surf.map(k => Number(k > 0));
   const wet = env.wet ? contacts.map(([x, z]) => env.wet(x, z)) : null;
-  c.rail = env.rail ? contacts.map(([x, z]) => env.rail(x, z) > 0.02) : null;
+  c.rail = env.rail ? contacts.map(([x, z], i) => env.rail(x, z, c.wy[i]) > 0.02) : null;
   const film = 1 + SURF.film * clamp((Math.abs(c.v) - 14) / 20, 0, 1);   // the faster, the less water gets out from under the tyre
   const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) * film : 1) * bent * (W.grip ? W.grip[i] : 1) * (c.rail?.[i] ? 0.82 : 1));
   if (!c.tumble && Math.abs(c.roll) > 1.2) startTumble(c, S, 0);   // taken over on its side (put back there by the server)
