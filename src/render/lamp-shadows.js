@@ -300,6 +300,8 @@ float lampMap( int s, vec3 lamp, vec3 p, vec3 n, float foot, out float m ) {
   vec3 l = normalize( lamp - p ); float off = 1.0;   // off the surface by a texel of the map there
   #ifdef SELF_SHADE
   off = 0.8 + 3.0 * sinTo( n, l );   // the taps are 1.5 texels here: with 0.4 + 2.2 a white door still had thin streaks
+  #else
+  off = 1.0 + 1.8 * sinTo( n, l ) * ( 1.0 - abs( n.y ) );   // a board, a poster or a sill on a wall is thinner than a texel: its far face, which is in the map, streaked its front
   #endif
   vec3 q = p + n * ( ( lamp.y - p.y ) * uShCam.x * ${PX} * off ) + l * 0.03;
   vec3 d = q - lamp; float dq = - d.y;

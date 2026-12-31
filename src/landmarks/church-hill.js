@@ -17,6 +17,7 @@ import { scene } from '../render/renderer.js';
 import { standBaked } from '../world/bake.js';
 import { nearOnly } from '../render/near.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
+import { glassFill } from './glass-paint.js';
 
 /* ---------- Church Hill (Baznīcu kalns) ----------
    Four churches of four confessions within 300 m of each other in Jaunbūve, modelled from the Wikimedia Commons
@@ -68,8 +69,7 @@ function chAtlas() {
   const R = (x, y, w, h, col, k = 'matte', glow = '#000') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = glow; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, c = ['#2f3a43', '#55656f', '#28313a'], glow = '#ffcf94') => {
     paneMark(x, y, w, h);
-    const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX); gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.55, c[2]); gr.addColorStop(1, c[0]);
-    g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
+    const a = X + x * PX, b = Y + y * PX; g.fillStyle = glassFill(g, b, h * PX, c); g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   const line = (x1, y1, x2, y2, w, col) => { for (const [c, s] of [[g, col], [o, ORM.matte], [e, '#000']]) { c.strokeStyle = s; c.lineWidth = w * PX; c.beginPath(); c.moveTo(X + x1 * PX, Y + y1 * PX); c.lineTo(X + x2 * PX, Y + y2 * PX); c.stroke(); } };
   const grid = (w, h, f, cols, rows, col) => { for (let i = 0; i <= cols; i++) line(i * w / cols, 0, i * w / cols, h, f, col); for (let j = 0; j <= rows; j++) line(0, j * h / rows, w, j * h / rows, f, col); };

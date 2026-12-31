@@ -9,6 +9,7 @@ import { ANISO, camera, scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { walkH } from '../world/walkgrid.js';
 import { GB, box, lathe } from '../core/geometry.js';
+import { STUFF } from '../core/stuff.mjs';
 import { hb } from '../core/util.js';
 import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
@@ -123,7 +124,7 @@ const hash = i => { let h = (i + 1) * 2654435761 >>> 0; h ^= h >>> 15; h = Math.
 /* ctx: { TR, TX, glow (the list the vehicles' glow meshes go in), departures (si, extra) } */
 function buildStops(ctx) {
   const { TR, TX } = ctx; SB.ctx = ctx;
-  const b = new GB(false), bp = new GB(false), gl = new GB(false), gw = new GB(false), ink = new InkB(), inkP = new InkB(), poles = [];
+  const b = new GB(false), bp = new GB(false), gl = new GB(false), gw = new GB(false), ink = new InkB(), inkP = new InkB(), poles = []; b.base = bp.base = STUFF.paint;   // steel, but for the slats of the benches (src/core/stuff.mjs)
   const POSTC = hb('#4b5054'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d'), WHITE = hb('#eef0ee');
   const ANTH = hb('#33383c'), ANTH_U = hb('#7c8389'), WOOD = hb('#b98a5a'), STEEL = hb('#55595c'), GLASS = hb('#b9cfd6'), SMOKE = hb('#5d6a70');
   const MAROON = hb('#6e2a2c'), MAROON_U = hb('#8c7f78'), SLAT = hb('#8d9396'), BIN = hb('#3d4245');
@@ -209,13 +210,14 @@ function buildStops(ctx) {
         B(1.75, 0, rx, rz, 0.62, 0.07, 0.22, 2.06, MAROON);
         // one of four posters: the picture (a block and a spot on it), the band under it with lines of white text; by
         // night the same colours, dimmed (TX.glow reads far brighter than its bytes)
-        const PP = POSTERS[Math.floor(hash(si + 7) * POSTERS.length)];
+        const PP = POSTERS[Math.floor(hash(si + 7) * POSTERS.length)]; b.stuff = STUFF.gloss;   // behind glass
         for (const s of [1, -1]) {
           const lay = (d, v, hv, y0, y1, c, w = b) => { const [x, z] = at(1.75 + s * d, v); box(w, x, z, rx, rz, hv, 0.002, y0, y1, c); };
           lay(0.072, 0, 0.54, 0.32, 1.96, PP[0]); lay(0.075, 0, 0.54, 0.32, 0.78, PP[1]); lay(0.075, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[2]);
           for (const [v, hv, y] of [[-0.1, 0.4, 0.62], [-0.18, 0.32, 0.5], [0.3, 0.16, 0.4]]) { lay(0.078, v, hv, y, y + 0.05, WHITE); lay(0.088, v, hv, y, y + 0.05, LIT_T, gw); }
           lay(0.082, 0, 0.54, 0.78, 1.96, PP[4], gw); lay(0.082, 0, 0.54, 0.32, 0.78, PP[5], gw); lay(0.085, PP[3] * 0.2, 0.2, 1.08, 1.6, PP[6], gw);
         }
+        b.stuff = STUFF.stone;
         // the bench of metal slats on two legs
         for (const u of [-1.0, 0.6]) B(u, 0.42, tx, tz, 0.03, 0.18, 0, 0.42, MAROON);
         for (let k = 0; k < 3; k++) B(-0.2, 0.28 + k * 0.12, tx, tz, 1.1, 0.045, 0.42, 0.45, SLAT);

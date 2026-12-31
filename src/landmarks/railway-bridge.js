@@ -1,6 +1,7 @@
 import { STATE } from '../core/state.js';
 import { lmBar, lmBoxL } from './helpers.js';
 import { polyA } from '../core/geometry.js';
+import { STUFF } from '../core/stuff.mjs';
 import { terrainH } from '../world/terrain.js';
 import { RB, rbLocal } from '../world/bridge-railway.js';
 import { RP } from '../world/underpass-rail.js';
@@ -30,8 +31,9 @@ function lmRailBridge(K) {
   const P = (s, d, y) => [A[0] + T[0] * s + N[0] * d, y, A[1] + T[1] * s + N[1] * d];
   const gnd = (s, d) => { const q = P(s, d, 0); return terrainH(q[0], q[2]) - H; };   // the ground in the frame of the deck
   const f = [A[0], A[1], T[0], T[1]];
-  const box = (s0, s1, d0, d1, y0, y1, col, bottom = true) => lmBoxL(G, f, s0, s1, d0, d1, y0, y1, col, bottom);
-  const bar = (s0, d0, y0, s1, d1, y1, w, col) => lmBar(G, P(s0, d0, y0), P(s1, d1, y1), w, col);
+  const steel = (col, draw) => { G.stuff = col === CAP || col === PLANK || col === STONE ? STUFF.stone : STUFF.paint; draw(); G.stuff = STUFF.stone; };
+  const box = (s0, s1, d0, d1, y0, y1, col, bottom = true) => steel(col, () => lmBoxL(G, f, s0, s1, d0, d1, y0, y1, col, bottom));
+  const bar = (s0, d0, y0, s1, d1, y1, w, col) => steel(col, () => lmBar(G, P(s0, d0, y0), P(s1, d1, y1), w, col));
   const nrm = (ns, nd) => [T[0] * ns + N[0] * nd, 0, T[1] * ns + N[1] * nd];
   /* a face of rough blocks from (s0, d0) to (s1, d1), outward normal (ns, nd) in the frame, from 2 m under the ground
      up to y1; cut every 2 m so that its foot follows the ground. Blocks of 1.25 × 0.62 m (the ashlar texture scaled). */
