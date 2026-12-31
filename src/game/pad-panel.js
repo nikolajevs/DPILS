@@ -13,8 +13,7 @@ let timer = 0;
 function padWaits() { return !!waiting && waiting.isConnected; }
 function padTake(button) {
   if (!padWaits()) return;
-  const b = waiting;
-  bindKey(padKeys(), b.dataset.action, button);
+  bindKey(padKeys(), waiting.dataset.action, button);
   cancel(); save(); padState();
 }
 // the line of the state and the names of the buttons, again when a pad comes, goes or is changed for another
@@ -22,10 +21,10 @@ function padState() {
   if (!state || !state.isConnected) return;
   state.textContent = PAD.here ? 'Подключён: ' + PAD.name : 'Геймпад не найден. Подключите его по USB и нажмите на нём любую кнопку: до этого браузер его не показывает.';
   state.classList.toggle('on', PAD.here);
-  axes.hidden = !PAD.raw; dead.hidden = PAD.dpad;
-  guide.textContent = PAD.dpad
-    ? 'Крестовина — ходьба и руль. В прицеле она поворачивает камеру. Прочерк означает, что действие свободно. Назначьте ему любую кнопку, кроме крестовины.'
-    : 'Левый стик — ходьба и руль, правый — обзор. Если вид плывёт сам, увеличьте мёртвую зону. Скорость в прицеле и ось Y — общие с мышью.';
+  axes.hidden = !PAD.raw; dead.hidden = PAD.dpad; guide.hidden = !PAD.dpad;
+  if (PAD.dpad) guide.textContent = 'Крестовина управляет ходьбой и рулём. В прицеле она поворачивает камеру. ' +
+    (PAD.kind === 'dragonrise' ? 'Браузер не передаёт L2 и R2. ' : '') +
+    'Чтобы назначить действие с прочерком, нажмите на него и выберите кнопку. Крестовина всегда отвечает за движение.';
   for (const b of Object.values(rows)) if (b !== waiting) text(b);
 }
 function fill(p) {
@@ -40,7 +39,7 @@ function fill(p) {
     group(check('Использовать геймпад', 'padUse'),
       slider('Скорость обзора', 'padSens', 0.3, 3, 0.05, mult),
       dead, check('Вибрация', 'padRumble')),
-    axes, guide, reset);
+    guide, axes, hint('Левый стик — ходьба и руль, правый — обзор. Если вид плывёт сам, увеличьте мёртвую зону. Скорость в прицеле и ось Y — общие с мышью: «Оптика» и «Игра».'), reset);
   const keys = document.createElement('div'); keys.className = 'set-keys';
   for (const [a, name, , car] of PAD_ACTIONS) {
     const row = document.createElement('div'), n = document.createElement('span'), b = document.createElement('button');

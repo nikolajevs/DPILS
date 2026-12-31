@@ -307,7 +307,7 @@ window.addEventListener('gamepadconnected', wake); wake();
 window.addEventListener('gamepaddisconnected', e => {
   if (e.gamepad.index !== index && pads().length) return;
   letGo(); index = -1; if (pads().length) return;   // another one is here: pick() takes it
-  running = false; scene = ''; strip(''); PAD.here = PAD.dpad = false; document.body.classList.remove('pad-here'); padState();
+  running = false; scene = ''; strip(''); PAD.here = PAD.dpad = false; PAD.raw = null; PAD.kind = 'x360'; document.body.classList.remove('pad-here'); padState();
   toast('Геймпад отключён'); if (STATE.pad) engage(false); hand(false);   // the fight goes on without him: the menu, as Esc opens it
 });
 window.addEventListener('blur', letGo); onAway(letGo);

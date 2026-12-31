@@ -31,12 +31,14 @@ function dpadSticks(ax, on, looking) {
 /* the bindings as they were saved, made whole: every action has a button of its own, a broken or doubled one goes back to
    the defaults. On a pad without sticks several actions can be unbound (−1). */
 function cleanKeys(s, defaults = PAD_KEYS) {
-  const out = {}, seen = new Set();
+  const out = {}, seen = new Set(), dpad = defaults === DPAD_KEYS;
   for (const [a, d] of Object.entries(defaults)) {
-    const v = s && s[a], b = Number.isInteger(v) && v >= 0 && v < BUTTONS ? v : d;
-    if (defaults === DPAD_KEYS && v === -1) { out[a] = -1; continue; }
-    if (b >= 0 && (seen.has(b) || (defaults === DPAD_KEYS && direction(b)))) return { ...defaults };
-    seen.add(b); out[a] = b;
+    const v = s && s[a], b = Number.isInteger(v) && v >= (dpad ? -1 : 0) && v < BUTTONS ? v : d;
+    if (b >= 0) {
+      if (seen.has(b) || (dpad && direction(b))) return { ...defaults };
+      seen.add(b);
+    }
+    out[a] = b;
   }
   return out;
 }
