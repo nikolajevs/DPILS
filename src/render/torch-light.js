@@ -13,7 +13,7 @@ import { wallBottom, wallTop } from '../buildings/roofs.js';
    another throws a fan of level rays at the walls that stop the body, as a car does, and lights no farther. */
 const MAX = LITE ? 1 : 3, RAYS = 16, WIDE = 0.55, FAR = 48;
 const spots = Array.from({ length: MAX * 2 }, () => new THREE.Vector4()), walls = new Float32Array(MAX * RAYS).fill(FAR * 2);
-U.uLampTorch = { value: spots };   // two for each: the place and the power; the way it looks
+U.uLampTorch = { value: spots };   // two for each: the place and the power; the way it looks, 1 for the own one
 U.uLampTorchCount = { value: 0 };
 U.uLampTorchWalls = { value: walls };
 
@@ -38,11 +38,11 @@ function fan(slot, T) {
 /* list: { x, y, z — the lamp; dx, dy, dz — its look, a unit vector; power; own }, the most important first */
 export function setTorches(list) {
   const n = Math.min(MAX, list.length);
-  for (let i = 0; i < n; i++) { const T = list[i]; spots[2 * i].set(T.x, T.y, T.z, T.power); spots[2 * i + 1].set(T.dx, T.dy, T.dz, 0); fan(i, T); }
+  for (let i = 0; i < n; i++) { const T = list[i]; spots[2 * i].set(T.x, T.y, T.z, T.power); spots[2 * i + 1].set(T.dx, T.dy, T.dz, T.own ? 1 : 0); fan(i, T); }
   U.uLampTorchCount.value = n;
 }
 
-export const MAX_TORCH = MAX;
+export const MAX_TORCH = MAX, TORCH_FAN = { RAYS, WIDE };
 export const TORCH_PARS = `
 uniform vec4 uLampTorch[ ${MAX * 2} ];
 uniform int uLampTorchCount;

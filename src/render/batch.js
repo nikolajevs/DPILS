@@ -181,7 +181,7 @@ function byRuns(B) {
   bm.still = { ways: null, seen: look, fits: () => up && !bm.matrixAutoUpdate && bm.material === m && m.visible && !m.transparent && !(m.transmission > 0) };   // src/render/kept.js
   bm._updateDrawParameters = cam => {
     if (OCC.main && cam === camera) { use(S, C, n); return; }
-    if (!OCC.shadow) { planes(frustumOf(cam)); use(starts, counts, fill(B, null, starts, counts)); }
+    if (!OCC.shadow) { planes(frustumOf(cam)); use(starts, counts, fill(B, OCC.under && OCC.on && B.occ >= 0 ? OCC.hidden : null, starts, counts)); }
   };
 }
 

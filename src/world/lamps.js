@@ -12,7 +12,7 @@ import { railOffset } from './karklu-profile.mjs';
 import { upNoLamp } from './underpass.js';
 import { walkH } from './walkgrid.js';
 import { addLight, buildLampLight, lampDark, lampLight } from './lamp-light.js';
-import { scene } from '../render/renderer.js';
+import { U, scene } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
 import { FORT_LAMP, lampFar, lampFort, lampNear, lampThin } from './lamp-models.js';
@@ -21,6 +21,7 @@ import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from './bake.js';
 import { wireMoved, wirePost } from './wires.js';
 import { ADD } from '../render/add-blend.js';
+import { onPuddle } from '../render/street-mirror.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
@@ -64,15 +65,15 @@ function kindOf(x, z) {
    from above the halo dims; far away it keeps a few pixels on the screen and dims as it grows. */
 function haloMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { tGlow: { value: glowTex() } },
+    uniforms: { tGlow: { value: glowTex() }, uAir: U.air },
     vertexShader: `#include <common>
-      varying vec2 vUv; varying float vA;
+      varying vec2 vUv; varying float vA; uniform float uAir;
       void main() {
         vec4 c = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
         ${BAKED ? '' : 'c.y += terrainH( c.xz );'}
         vec3 e = cameraPosition - c.xyz; float d = length( e );
         float s = max( 1.0, d * 0.0025 );
-        vA = ( 0.2 + 0.8 * smoothstep( -0.05, 0.35, - e.y / d ) ) * smoothstep( 1.5, 4.0, d ) / ( s * s );
+        vA = ( 0.2 + 0.8 * smoothstep( -0.05, 0.35, - e.y / d ) ) * smoothstep( 1.5, 4.0, d ) / ( s * s ) * ( 1.0 - 0.7 * uAir * smoothstep( 125.0, 85.0, d ) );   // near the eye the lit air draws it (src/render/air.js)
         vec4 mv = viewMatrix * c; mv.xy += position.xy * 1.7 * s; mv.z += min( 1.2, d * 0.3 );   // towards the eye, off its own head
         vUv = uv; gl_Position = projectionMatrix * mv;
       }`,
@@ -223,5 +224,9 @@ function lampsOn(k) {
   matLamp.emissiveIntensity = k > 0 ? 6 : 0;   // the glass: as bright as the plain colour (1, 0.8, 0.55) × 6 it was
   for (const m of lampHalos) m.visible = k > 0;
 }
+// a lamp is some hundred times brighter than the street it lights, the glass above only as bright as the picture can bear: what the wet street
+// makes of it, a streak spread over metres (src/render/street-mirror.js), needs more of it
+let lampWas = 0;
+onPuddle(on => { if (!matLamp) return; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = lampWas * 5; } else matLamp.emissiveIntensity = lampWas; });
 
 export { buildLamps, lampsNear, lampsOn };

@@ -14,6 +14,7 @@ import { mkCanvas, toTex } from '../render/textures.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
+import { glassFill, roomUp, roomsIn } from './glass-paint.js';
 
 /* ---------- schools ----------
    The school and college buildings of the city (schools.js, from OpenStreetMap through tools/schools.js) are taken
@@ -134,8 +135,8 @@ function schAtlas() {
   const R = (x, y, w, h, col, k = 'matte') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = '#000'; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, tone = 0, glow = '#ffcf94') => {
     paneMark(x, y, w, h);
-    const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX), c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
-    gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.52, c[2]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX);
+    const a = X + x * PX, b = Y + y * PX, c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
+    g.fillStyle = glassFill(g, b, h * PX, c, [0.45, 0.52]); g.fillRect(a, b, w * PX, h * PX);
     o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   // a frame with panes: columns of widths (fractions), each column split at the given heights (fractions from the top)
@@ -163,12 +164,12 @@ function schAtlas() {
   for (const [name, w, h, draw] of defs) {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX);
     if (x0 + pw > AW) { x0 = 2; rowY += rowH + 4; rowH = 0; }
-    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore(); roomUp(o, X, Y, pw, ph, h, AH);
     SCHT[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     x0 += pw + 4; rowH = Math.max(rowH, ph);
   }
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  return [mk(cv, true), mk(om, false), mk(gm, true)];
+  return [mk(cv, true), roomsIn(mk(om, false)), mk(gm, true)];
 }
 // the names in letters on a transparent canvas, red, white, steel or dark, sans-serif or serif; packed in rows
 function schSigns(list) {
@@ -612,7 +613,7 @@ function lmSchools(K, litPatch) {
   if (!SB.length) { schGrounds(K.plain); return; }
   const signs = []; for (const b of SB) { const sg = schSignOf(b); if (sg) { signs.push(sg); if (!b.spec.signCol) signs.push(Object.assign({}, sg, { col: 'white' })); } }
   const [dc, dorm, dglow] = schAtlas(), [sc, sglow] = schSigns(signs);
-  LMM.schDet = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sch-det', litPatch);
+  LMM.schDet = lmStd({ room: [512, 48], vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sch-det', litPatch);
   LMM.schTxt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.4, metalness: 0.35, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-sch-txt', litPatch);
   KS.det = new LMB(); KS.txt = new LMB();
   for (const b of SB) {

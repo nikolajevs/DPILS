@@ -4,6 +4,7 @@ import { bridgeY, sky, terrainH } from '../world/terrain.js';
 import { GPU, POST, U, renderer, scene } from './renderer.js';
 import { mixCube } from './cubemix.js';
 import { combos, compileSome, whenReady } from './programs.js';
+import { domeOff } from './cloud-dome.js';
 
 /* ---------- the city in reflections ----------
    The city is static, so a full-screen SSR every frame would only noise along the Daugava, break at a look along the
@@ -64,7 +65,7 @@ function asShot(i, at, fn) {
   const skyPos = sky.position.clone();
   const beams = U.uLampCarCount.value, torches = U.uLampTorchCount.value;
   U.uLampCarCount.value = U.uLampTorchCount.value = 0;
-  try { sky.position.copy(at); lightFor(i, fn); }   // the light of time i, lent by lighting.js for the moment (a running day is between the times)
+  try { sky.position.copy(at); domeOff(() => lightFor(i, fn)); }   // the light of time i, lent by lighting.js for the moment (a running day is between the times); the clouds of that hour are the flat ones
   finally {
     U.uLampCarCount.value = beams; U.uLampTorchCount.value = torches;
     sky.position.copy(skyPos);

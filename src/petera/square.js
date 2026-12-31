@@ -1,5 +1,6 @@
 import { STATE } from '../core/state.js';
 import { GB } from '../core/geometry.js';
+import { STUFF } from '../core/stuff.mjs';
 import { LAY } from '../core/paving.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { LM_TREES } from '../landmarks/core.js';
@@ -64,9 +65,10 @@ function heart(G) {
 }
 function kiosk(G) {
   const { x, z, a, hu, hv } = KIOSK, f = [x, z, Math.cos(a), Math.sin(a)], WALL = hb('#a4483c'), ROOF = hb('#9c2f2b'), DARK = hb('#2b3338'), WHITE = hb('#e6e2da');
-  lmBoxL(G, f, -hu, hu, -hv, hv, 0, 2.42, WALL); lmBoxL(G, f, -hu - 0.25, hu + 0.25, -hv - 0.25, hv + 0.25, 2.42, 2.68, ROOF); lmBoxL(G, f, -hu - 0.02, hu + 0.02, -hv - 0.02, hv + 0.02, 0, 0.18, DARK);
-  lmBoxL(G, f, -hu + 0.2, hu - 0.2, hv, hv + 0.03, 0.95, 2.1, DARK); lmBoxL(G, f, -hu + 0.12, hu - 0.12, hv, hv + 0.32, 0.9, 0.95, WHITE); for (const u of [-0.45, 0.45]) lmBoxL(G, f, u - 0.03, u + 0.03, hv, hv + 0.05, 0.95, 2.1, WHITE); lmBoxL(G, f, -hu + 0.2, hu - 0.2, hv, hv + 0.05, 2.14, 2.36, WHITE);
-  lmBoxL(G, f, -hu - 0.03, -hu, -0.5, 0.4, 0.18, 2.15, sh(WALL, 0.7)); let k = 0; for (let u = -hu + 0.3; u < hu - 0.3; u += 0.32) for (const y of [1.02, 1.36]) lmBoxL(G, f, u, u + 0.24, hv + 0.03, hv + 0.045, y, y + 0.28, hb(['#d8c37a', '#7a9cc4', '#c96f5a', '#e4e0d4', '#6f9a6a'][k++ % 5]));   // the papers in its window
+  G.stuff = STUFF.paint; lmBoxL(G, f, -hu, hu, -hv, hv, 0, 2.42, WALL); lmBoxL(G, f, -hu - 0.25, hu + 0.25, -hv - 0.25, hv + 0.25, 2.42, 2.68, ROOF); lmBoxL(G, f, -hu - 0.02, hu + 0.02, -hv - 0.02, hv + 0.02, 0, 0.18, DARK);
+  G.stuff = STUFF.gloss; lmBoxL(G, f, -hu + 0.2, hu - 0.2, hv, hv + 0.03, 0.95, 2.1, DARK); G.stuff = STUFF.paint; lmBoxL(G, f, -hu + 0.12, hu - 0.12, hv, hv + 0.32, 0.9, 0.95, WHITE); for (const u of [-0.45, 0.45]) lmBoxL(G, f, u - 0.03, u + 0.03, hv, hv + 0.05, 0.95, 2.1, WHITE); lmBoxL(G, f, -hu + 0.2, hu - 0.2, hv, hv + 0.05, 2.14, 2.36, WHITE);
+  lmBoxL(G, f, -hu - 0.03, -hu, -0.5, 0.4, 0.18, 2.15, sh(WALL, 0.7)); let k = 0; for (let u = -hu + 0.3; u < hu - 0.3; u += 0.32) for (const y of [1.02, 1.36]) { G.stuff = STUFF.gloss; lmBoxL(G, f, u, u + 0.24, hv + 0.03, hv + 0.045, y, y + 0.28, hb(['#d8c37a', '#7a9cc4', '#c96f5a', '#e4e0d4', '#6f9a6a'][k++ % 5])); }   // the papers in its window
+  G.stuff = STUFF.stone;
 }
 function stall(G) {
   const { x, z, a, h } = STALL, f = [x, z, Math.cos(a), Math.sin(a)], RED = hb('#c62c28'), P = (u, v, y) => [x + u * f[2] - v * f[3], y, z + u * f[3] + v * f[2]], WOOD = hb('#a57c4f');
@@ -90,7 +92,7 @@ function lmPeteraSquare(K) {
   }
   kerb(G, smooth(RIM, false, 4), 0.14, 0.12, STONE);
   for (const [x, z, a] of BENCHES) stand(x, z, () => bench(x, z, a - Math.PI / 2, { wood: '#873e33' }));
-  stand(HEART.x, HEART.z, () => heart(G)); stand(KIOSK.x, KIOSK.z, () => kiosk(G)); stand(STALL.x, STALL.z, () => stall(G)); stand(...SCULPTURE, () => sculpture(G));
+  stand(HEART.x, HEART.z, () => { G.stuff = STUFF.paint; heart(G); G.stuff = STUFF.stone; }); stand(KIOSK.x, KIOSK.z, () => kiosk(G)); stand(STALL.x, STALL.z, () => stall(G)); stand(...SCULPTURE, () => sculpture(G));
   for (const [x, z, r] of BOWLS) { stand(x, z, () => { lmLathe(G, x, z, 0, [[r * 0.62, 0], [r * 0.62, 0.1], [r * 0.34, 0.18], [r * 0.34, 0.3], [r * 0.9, 0.52], [r, 0.66], [r - 0.07, 0.66], [r - 0.09, 0.56], [0, 0.58]], 16, hb('#b7b1a5')); }); for (let k = 0; k < 14; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * (r - 0.14); flowers.push([k % 3 ? 5 : 4, x + Math.cos(a) * d, 0.56, z + Math.sin(a) * d, 0.9]); } }
   plantFlowers(flowers, rnd); STATE.GBC = was;
 }

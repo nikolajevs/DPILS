@@ -30,6 +30,7 @@ import { PP, askShaders, renderFrame, updateLod, warmUp } from './render/post.js
 import { captureProbes, probeState } from './render/cityprobe.js';
 import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
+import { STREET } from './render/street-mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
 import { finishFirstDraw, inBatches, shortLine } from './render/programs.js';
@@ -54,6 +55,7 @@ import './ui/places.mjs';
 import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees, treeShapes } from './world/trees.js';
 import { GRASS, askGrass, buildGrass, firstMap } from './world/grass.js';
+import { LITTER, buildLitter } from './world/litter.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
 import { GUB_STAT } from './landmarks/gubisce.js';
@@ -220,7 +222,7 @@ const step = (key, text, share = 1, reported = false) => {
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry && o.layers.mask && !Object.hasOwn(o, 'intersectsFrustum')) ms.push(o); });
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
-    buildGrass();   // the blades around the eye (src/world/grass.js)
+    buildGrass(); buildLitter();   // the blades around the eye (src/world/grass.js); what lies on the ground (src/world/litter.js)
     if (TOUCH) askPack();   // the programs of packCity below
     openOcclusion(); shaders();   // from now on the houses hide what is behind them (src/render/occlusion.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
@@ -253,6 +255,6 @@ const step = (key, text, share = 1, reported = false) => {
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); if (!TOOL.lean) { if (!TOUCH) { soundsSoon(); carSoon(); } wearSoon(); }
-    window.__city = { glass: glassState, GRASS, WIRES, OCC, ORDER, KEPT, PACE, UNITS, UPLOADS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    window.__city = { glass: glassState, GRASS, litter: LITTER, WIRES, OCC, ORDER, KEPT, PACE, UNITS, UPLOADS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, street: STREET, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

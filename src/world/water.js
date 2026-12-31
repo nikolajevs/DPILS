@@ -8,6 +8,7 @@ import { U, hook } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { WAVES_GLSL, WAVE_TEX } from './waves.js';
 import { CLOUD_GLSL, CLOUD_U } from '../render/clouds.js';
+import { DOME, DOME_GLSL, DOME_U } from '../render/cloud-dome.js';
 import { LITE } from '../render/device.js';
 import { poolAt } from '../landmarks/dubrovin-plan.mjs';
 
@@ -55,16 +56,17 @@ vec3 surface(vec2 p, vec3 V, float shore, float calm, out vec3 n, out float F, o
   F = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * rough * sqrt(rough));
   return w;
 }
+${DOME_GLSL}
 vec3 waterSky(vec3 R, float rough) {
   float ry = max(R.y, 0.0), sd = max(dot(R, uSunDir), 0.0);
   vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
-  // the clouds of the sky, mirrored: as soft as the water is rough
+${DOME ? '  if (uDome.y > 0.5) return domeOver(skyc, normalize(vec3(R.x, ry, R.z)), sd, vec3(0.0));\n' : ''}  // the clouds of the sky, mirrored: as soft as the water is rough
   vec2 cp = R.xz / (ry + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
   float cn = ${LITE && CLOUD_GLSL ? 'cloudSumAt(cp)' : 'wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3)'}, soft = 0.15 + 2.0 * rough;
   float dn = smoothstep(0.95 - uCover * 0.4 - soft, 0.95 - uCover * 0.4 + soft, cn) * smoothstep(0.0, 0.26, ry);
   return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
 }`;
-const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover, ...CLOUD_U }; };
+const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover, ...CLOUD_U, ...DOME_U }; };
 const SMALL_WATER = 6;   // metres from the bank, for a water without the field: the ditches of the fortress, the tiniest ponds
 const FRAG = `uniform float uTime; uniform sampler2D uShore; uniform vec4 uShoreA;
 uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;

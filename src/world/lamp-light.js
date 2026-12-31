@@ -200,6 +200,15 @@ function lampMost(most) { U.uLampOn.value.y = most; }
    its head in the world at F[4j…4j+2] and its kind, arm and foot in T[4j+3]; null until the city is built. */
 let TAB = null;
 const lampTable = () => TAB;
+/* The street lamps and the globes (kinds 0, 1) near a point: f(j, dx, dz) for each within r metres of it, by cells of 40 m */
+const NEAR_CELL = 40, cellKey = (i, j) => (i + 2048) * 4096 + j + 2048;
+let byCell = null;
+function lampsRound(x, z, r, f) {
+  const { T, F, n } = TAB;
+  if (!byCell) { byCell = new Map(); for (let j = 0; j < n; j++) { if ((T[4 * j + 3] & 3) > 1) continue; const k = cellKey(Math.floor(F[4 * j] / NEAR_CELL), Math.floor(F[4 * j + 2] / NEAR_CELL)), l = byCell.get(k); if (l) l.push(j); else byCell.set(k, [j]); } }
+  const ci = Math.floor(x / NEAR_CELL), cj = Math.floor(z / NEAR_CELL), m = Math.ceil(r / NEAR_CELL);
+  for (let i = ci - m; i <= ci + m; i++) for (let j = cj - m; j <= cj + m; j++) { const l = byCell.get(cellKey(i, j)); if (l) for (const k of l) { const dx = F[4 * k] - x, dz = F[4 * k + 2] - z; if (dx * dx + dz * dz <= r * r) f(k, dx, dz); } }
+}
 // number k of the table is v from now on
 function put(k, v) { TAB.T[k] = v; if (TAB.tex.userData.sent) TAB.tex.addUpdateRange(k, 1); TAB.tex.needsUpdate = true; }
 // the light page: f(where lamp j lies) for every list that holds it
@@ -228,7 +237,8 @@ U.uLampGrid = { value: new THREE.Vector4(0, 0, 1 / CS, 0) };   // x0, z0 of the 
 U.uLampOn = { value: new THREE.Vector4(0, 16, 0, 0) };   // strength, the most lamps a point takes, cells down
 U.uLampSec = { value: new THREE.Vector4(0, 0, 0, 0) };   // where the walls, the lists and the cells start
 
-THREE.ShaderChunk.lights_pars_begin += `
+// how a shader reads the table; the lit air has it too (src/render/air.js)
+const LAMP_GLSL = `
 uniform highp usampler2D tLamp; uniform vec4 uLampGrid; uniform vec4 uLampOn; uniform vec4 uLampSec;
 uvec4 lampT( int t ) { return texelFetch( tLamp, ivec2( t & 4095, t >> 12 ), 0 ); }
 uint lampU( int e ) { uvec4 v = lampT( e >> 2 ); int c = e & 3; return c == 0 ? v.x : c == 1 ? v.y : c == 2 ? v.z : v.w; }
@@ -255,6 +265,7 @@ float lampVis( int li, vec2 dxz, float dy ) {   // dxz, dy: from the lamp to the
   return mix( 1.0, lampSide( o, length( dxz ), dy ), na ? f : nb ? 1.0 - f : 1.0 );
 }
 `;
+THREE.ShaderChunk.lights_pars_begin += LAMP_GLSL;
 /* The next lamp of the list: ld the way to it from the point, lq how far that is of its reach (squared, 1: out of it), lk its
    kind, larm its arm, lfoot its foot, lopen no wall round it, lslot its depth map */
 const NEXT = LITE ? {
@@ -398,4 +409,4 @@ function lampsAt(x, y, z) {
   return sum * U.uLampOn.value.x;
 }
 
-export { STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable, lampsAt };
+export { LAMP_GLSL, STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable, lampsAt, lampsRound };

@@ -1,4 +1,5 @@
 import { GB, Sink } from '../core/geometry.js';
+import { METAL, ROUGH } from '../core/stuff.mjs';
 
 /* ---------- the small parts of the houses ----------
    The balconies (balconies.js), the chimneys (chimneys.js), the gates of the garages and the doors of the sheds
@@ -15,11 +16,11 @@ const PLAIN = 255;
 // the flags of a piece: its glass open near the eye (a home whose inside is drawn), a lamp behind it at night
 const OPEN = 1, LAMP = 2;
 
-/* A builder of these parts. A vertex given without a piece of the atlas is PLAIN with the roughness of matPlain: what draws
+/* A builder of these parts. A vertex given without a piece of the atlas is PLAIN with the gloss of what it is made of (stuff): what draws
    plain faces (box, polyA of core/geometry.js) draws into it as well, and both go in one mesh. */
 class KitGB extends GB {
   constructor() { super(true); }
-  vert(x, y, z, nx, ny, nz, c, u = 0, v = 0, i0 = PLAIN, i1 = 217, i2 = 0) { return super.vert(x, y, z, nx, ny, nz, c, u, v, i0, i1, i2); }
+  vert(x, y, z, nx, ny, nz, c, u = 0, v = 0, i0 = PLAIN, i1 = ROUGH[this.stuff], i2 = METAL[this.stuff]) { return super.vert(x, y, z, nx, ny, nz, c, u, v, i0, i1, i2); }
 }
 
 /* ---------- the pen ----------

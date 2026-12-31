@@ -7,6 +7,7 @@ import { dubrovinJets, lmDubrovin, skips } from './dubrovin.js';
 import { FLOORS, PLAZA, rectM } from './dubrovin-plan.mjs';
 import { bandAlong, fillPoly, groundMesh, groundsOf } from './school-grounds.js';
 import { GB, box, polyA } from '../core/geometry.js';
+import { STUFF } from '../core/stuff.mjs';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { bareScale, groundMaterial } from '../render/materials.js';
 import { RIM, TURF_EDGE, TURF_PHOTO } from '../render/turf.js';
@@ -136,7 +137,7 @@ function picnic(G, x, z, a) {
   STATE.GBC = null;
 }
 function bbq(G, x, z) { STATE.GBC = levelAt(x, z); for (const [u, v] of [[-0.3, -0.2], [0.3, -0.2], [0.3, 0.2], [-0.3, 0.2]]) lmBar(G, [x + u, 0, z + v], [x + u, 0.7, z + v], 0.05, IRON); box(G, x, z, 1, 0, 0.4, 0.25, 0.7, 0.95, IRON); STATE.GBC = null; }
-function toilet(G, x, z, a) { STATE.GBC = levelAt(x, z); box(G, x, z, Math.cos(a), Math.sin(a), 0.6, 0.6, 0, 2.3, hb('#2f6db3')); box(G, x, z, Math.cos(a), Math.sin(a), 0.65, 0.65, 2.3, 2.42, hb('#e8e8e4')); STATE.GBC = null; }
+function toilet(G, x, z, a) { STATE.GBC = levelAt(x, z); G.stuff = STUFF.plastic; box(G, x, z, Math.cos(a), Math.sin(a), 0.6, 0.6, 0, 2.3, hb('#2f6db3')); box(G, x, z, Math.cos(a), Math.sin(a), 0.65, 0.65, 2.3, 2.42, hb('#e8e8e4')); G.stuff = STUFF.stone; STATE.GBC = null; }
 function tap(G, x, z) { STATE.GBC = levelAt(x, z); lmLathe(G, x, z, 0, [[0.16, 0], [0.13, 0.15], [0.11, 0.95], [0.14, 1.0], [0.02, 1.05]], 10, hb('#5d6366')); STATE.GBC = null; }
 
 // ---- fountains

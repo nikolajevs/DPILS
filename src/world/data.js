@@ -63,7 +63,7 @@ async function makeMaterials() {
   await facadeAtlas(STATE); await rest(); await roofAtlas(STATE); await rest();
   const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3), dEarth = detailTex(4); await rest();
   matFac = facadeMaterial(); matRoof = roofMaterial(); seriesAtlas(STATE); await rest(); STATE.matSer = seriesMaterial();
-  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain', s => skinned(s));
+  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain', s => skinned(s, undefined, undefined, undefined, true));   // the other plain things: concrete, or what their vertices say (src/core/stuff.mjs)
   matGold = hook(new THREE.MeshStandardMaterial({ color: lin('#e0b048'), metalness: 1, roughness: 0.25 }));
   // the bank writes depth and is drawn before the ground layers (src/world/ground.js): a hill drawn over it then hides
   // the bank behind it, instead of the bank showing through the slope (it used to be a decal tested only against the

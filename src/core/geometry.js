@@ -3,11 +3,12 @@ import { letGo } from './let-go.mjs';
 import { layOut } from './paving.js';
 import { SegGrid } from './seg-grid.mjs';
 import { STATE } from './state.js';
+import { stuffOf } from './stuff.mjs';
 import { sh } from './util.js';
 
 /* ---------- geometry builder on growable typed arrays ---------- */
 // tex builders (facade/roof) carry aUv + aInfo and a tint in aTint; plain builders carry vertex colours.
-// All colours are sRGB bytes; shaders convert them to linear.
+// All colours are sRGB bytes; shaders convert them to linear. The lowest bits of a vertex colour say what the thing is made of (stuff, src/core/stuff.mjs).
 // ext: the builder of the insides of the homes (src/buildings/house-draw.js) carries besides the light and the surface of
 // each vertex: aLamp (the lamp of its room: x, the floor of its storey, z) and aRm, aRm2 (bytes: the surface, its seed,
 // the room's occupancy and lamp tone; the wall of its windows, the lamp's height, flags). Every vertex takes the values of
@@ -15,7 +16,7 @@ import { sh } from './util.js';
 const EDGE_MAX = 200;   // the byte of a vertex on the outer side of a soft edge (GB.soft)
 class GB {
   constructor(tex, ext = false) {
-    this.tex = tex; this.ext = ext; this.v = 0; this.cap = 0; this.ni = 0; this.idx = new Uint32Array(6144);
+    this.tex = tex; this.ext = ext; this.stuff = this.base = 0; this.v = 0; this.cap = 0; this.ni = 0; this.idx = new Uint32Array(6144);
     if (ext) { this.L = new Float32Array(3); this.A = new Uint8Array(8); }
     this.ensure(2048);
   }
@@ -38,8 +39,10 @@ class GB {
     const k = this.v, k3 = k * 3;
     this.pos[k3] = x; this.pos[k3 + 1] = y; this.pos[k3 + 2] = z;
     this.nrm[k3] = Math.round(nx * 127); this.nrm[k3 + 1] = Math.round(ny * 127); this.nrm[k3 + 2] = Math.round(nz * 127);
-    this.col[k3] = c[0]; this.col[k3 + 1] = c[1]; this.col[k3 + 2] = c[2];
-    if (this.tex) { this.uv[2 * k] = u; this.uv[2 * k + 1] = v; this.inf[k3] = i0; this.inf[k3 + 1] = i1; this.inf[k3 + 2] = i2; }
+    if (this.tex) {
+      this.col[k3] = c[0]; this.col[k3 + 1] = c[1]; this.col[k3 + 2] = c[2];
+      this.uv[2 * k] = u; this.uv[2 * k + 1] = v; this.inf[k3] = i0; this.inf[k3 + 1] = i1; this.inf[k3 + 2] = i2;
+    } else { const m = this.stuff || this.base; this.col[k3] = c[0] & 254 | m & 1; this.col[k3 + 1] = c[1] & 254 | m >> 1 & 1; this.col[k3 + 2] = c[2] & 254 | m >> 2; }
     if (this.ext) {   // one by one: a set() of three or eight elements costs more than all the rest here
       const L = this.L, A = this.A, lp = this.lp, rm = this.rm, k8 = k * 8;
       lp[k3] = L[0]; lp[k3 + 1] = L[1]; lp[k3 + 2] = L[2];
@@ -118,15 +121,19 @@ function polyA(b, P, col, dx, dy, dz) {
 // axis-aligned-in-plan box given centre, along-axis (ux,uz), half sizes
 function box(b, cx, cz, ux, uz, ha, hb2, y0, y1, col, top = true) {
   if (b.sink) return;
+  const was = b.stuff; b.stuff = was || stuffOf(col, 2 * ha, 2 * hb2, y1 - y0);
   const vx = -uz, vz = ux, P = (su, sv, y) => [cx + ux * su * ha + vx * sv * hb2, y, cz + uz * su * ha + vz * sv * hb2];
   polyA(b, [P(-1, -1, y0), P(1, -1, y0), P(1, -1, y1), P(-1, -1, y1)], col, -vx, 0, -vz);
   polyA(b, [P(-1, 1, y0), P(1, 1, y0), P(1, 1, y1), P(-1, 1, y1)], col, vx, 0, vz);
   polyA(b, [P(-1, -1, y0), P(-1, 1, y0), P(-1, 1, y1), P(-1, -1, y1)], sh(col, 0.92), -ux, 0, -uz);
   polyA(b, [P(1, -1, y0), P(1, 1, y0), P(1, 1, y1), P(1, -1, y1)], sh(col, 0.92), ux, 0, uz);
   if (top) polyA(b, [P(-1, -1, y1), P(1, -1, y1), P(1, 1, y1), P(-1, 1, y1)], sh(col, 1.06), 0, 1, 0);
+  b.stuff = was;
 }
+const round = (b, prof, col) => { let r = 0, lo = Infinity, hi = -Infinity; for (const [a, h] of prof) { r = Math.max(r, a); lo = Math.min(lo, h); hi = Math.max(hi, h); } return b.stuff || stuffOf(col, 2 * r, 2 * r, hi - lo); };   // what a turned thing is made of
 function lathe(b, cx, cz, y0, prof, seg, rot, col) {
   if (b.sink) return;
+  const was = b.stuff; b.stuff = round(b, prof, col);
   for (let k = 0; k < prof.length - 1; k++) {
     const [r0, h0] = prof[k], [r1, h1] = prof[k + 1];
     for (let s = 0; s < seg; s++) {
@@ -138,6 +145,7 @@ function lathe(b, cx, cz, y0, prof, seg, rot, col) {
       if (P.length >= 3) polyA(b, P, col, Math.cos(am), (r0 - r1) * 0.5, Math.sin(am));
     }
   }
+  b.stuff = was;
 }
 
-export { EDGE_MAX, GB, SegGrid, Sink, box, lathe, polyA };
+export { EDGE_MAX, GB, SegGrid, Sink, box, lathe, polyA, round };

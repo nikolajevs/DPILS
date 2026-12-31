@@ -23,6 +23,7 @@ import { shopBase } from '../buildings/shops-plan.mjs';
 import { floorLevel, hallWalls } from '../buildings/warehouses.mjs';
 import { hallCollision } from '../buildings/warehouse-draw.js';
 import { roofSet } from '../buildings/roofs.js';
+import { glassFill } from './glass-paint.js';
 
 /* ---------- supermarkets: Rimi, Maxima, Mego, Lidl and Beta; the Ditton nams and Solo shopping centres ----------
    Every store of the five chains in Daugavpils that OpenStreetMap knows (shop=supermarket|convenience with their
@@ -187,8 +188,7 @@ function shAtlas() {
   const RR = (x, y, w, h, r, col, glow = '#000') => { for (const [c, s] of [[g, col], [o, ORM.gloss], [e, glow]]) { c.fillStyle = s; c.beginPath(); c.roundRect(X + x * PX, Y + y * PX, w * PX, h * PX, r * PX); c.fill(); } };
   const glass = (x, y, w, h, c = ['#3a454d', '#64737d', '#30393f'], glow = '#ffe6bd') => {
     paneMark(x, y, w, h);
-    const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX); gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.55, c[2]); gr.addColorStop(1, c[0]);
-    g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
+    const a = X + x * PX, b = Y + y * PX; g.fillStyle = glassFill(g, b, h * PX, c); g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   const betaName = (x, y, w, h, bcol = '#f2a020') => {   // an orange (or cream) b and a blue eta set together, in white outlines
     let sz = h * PX * 1.25; const f = () => `900 ${sz}px Arial, "Golos Text", sans-serif`; g.font = f(); const W = g.measureText('beta').width; if (W > w * PX) { sz *= w * PX / W; g.font = f(); }

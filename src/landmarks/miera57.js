@@ -12,6 +12,7 @@ import { scene } from '../render/renderer.js';
 import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
+import { glassFill, roomUp } from './glass-paint.js';
 
 /* ---------- Miera iela 57: Daugavpils Tirdzniecības profesionālā vidusskola ----------
    The college of 1962 (OSM way 130274810, one cadastre part of four storeys) is really three volumes, measured on
@@ -42,13 +43,13 @@ function mAtlas() {
   const R = (x, y, w, h, col, k = 'matte') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = { matte: 'rgb(0,225,0)', metal: 'rgb(0,110,110)', glass: 'rgb(0,26,0)' }[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = '#000'; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, tone = 0, glow = '#ffcf94') => {
     paneMark(x, y, w, h);
-    const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX), c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
-    gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.52, c[2]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX);
+    const a = X + x * PX, b = Y + y * PX, c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
+    g.fillStyle = glassFill(g, b, h * PX, c, [0.45, 0.52]); g.fillRect(a, b, w * PX, h * PX);
     o.fillStyle = 'rgb(0,26,0)'; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   const put = (name, w, h, draw) => {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX);
-    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore(); roomUp(o, X, Y, pw, ph, h, AH);
     T[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     X += pw + 4;
   };
@@ -101,7 +102,7 @@ function lmMiera57(K, b, litPatch) {
   const e = b.parts[0], h = e.h, G = K.plain;
   const [dc, dorm, dglow, T] = mAtlas();
   const det = new LMB(), txt = new LMB();
-  const DM = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-m57-det', litPatch);
+  const DM = lmStd({ room: [256, 48], vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-m57-det', litPatch);
   const fascia = mFascia(), plates = mPlates();
   const FM = lmStd({ vertexColors: true, map: fascia, roughness: 0.6, metalness: 0.25, emissive: new THREE.Color(1, 1, 1), emissiveMap: fascia, emissiveIntensity: 0 }, 'lm-m57-fascia');
   const PM = lmStd({ vertexColors: true, map: plates.t, roughness: 0.7, metalness: 0 }, 'lm-m57-plates');

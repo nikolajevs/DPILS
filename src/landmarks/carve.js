@@ -21,7 +21,8 @@ function read(b, k, lift) {
 function write(b, v, lift) {
   const y = v[1] - lift(v[0], v[2]);
   if (b.i) { b.p.push(v[0], y, v[2]); b.n.push(v[3], v[4], v[5]); b.t.push(v[6], v[7]); b.c.push(v[8], v[9], v[10]); b.l.push(v[11]); return b.p.length / 3 - 1; }
-  const gbc = STATE.GBC; STATE.GBC = null; const k = b.vert(v[0], y, v[2], v[3] / 127, v[4] / 127, v[5] / 127, [v[6], v[7], v[8]], v[9], v[10], v[11], v[12], v[13]); STATE.GBC = gbc; return k;
+  const gbc = STATE.GBC, was = b.stuff; STATE.GBC = null; if (!b.tex) b.stuff = v[6] & 1 | (v[7] & 1) << 1 | (v[8] & 1) << 2;   // what it is made of stays (src/core/stuff.mjs)
+  const k = b.vert(v[0], y, v[2], v[3] / 127, v[4] / 127, v[5] / 127, [v[6], v[7], v[8]], v[9], v[10], v[11], v[12], v[13]); STATE.GBC = gbc; b.stuff = was; return k;
 }
 const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t);
 // the polygon P parted by a plane (side(v) > 0: the outer part): [the part outside, the part inside]

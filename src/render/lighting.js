@@ -11,6 +11,7 @@ import { allMats } from './materials.js';
 import { probeQuality, probeTime } from './cityprobe.js';
 import { mixCube, pmremLike } from './cubemix.js';
 import { cloudsReady } from './clouds.js';
+import { domeLeap } from './cloud-dome.js';
 import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
 import { LIGHTDIR, MAXTEX, POST, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
@@ -26,13 +27,14 @@ import { IGPU, MEM, TOUCH } from './device.js';
    the saturation, leaf = how far the greens are held back from it, shade and light = the tints of the dark and of the
    bright parts of the picture. By day so much is in full light that the contrast is the strongest and the exposure the
    lowest of all: without them the sunlit pavement and the sky went pale and the shade grey. thresh is compared with the
-   exposed light, it goes with exp. The tools can also select a fixed time. */
+   exposed light, it goes with exp. mist: how much of it lies over the water (src/render/mist.js); wet: how wet the streets are after the rain of the night; pools: how much of it stands in their hollows (src/render/wet.js). The tools can also select a
+   fixed time. */
 const TIMES = [
-  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.3, exp: 0.78, con: 1.8, sat: 1.5, leaf: 0.15, shade: [0.985, 1, 1.02], light: [1, 1, 0.99],
+  { name: 'день', mist: 0, wet: 0, pools: 0.45, dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.3, exp: 0.78, con: 1.8, sat: 1.5, leaf: 0.15, shade: [0.985, 1, 1.02], light: [1, 1, 0.99],
     lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.5, bloom: 0.5, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
-  { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.18, exp: 1.12, con: 1.4, sat: 1.14, leaf: 0, shade: [0.95, 0.985, 1.07], light: [1.035, 1, 0.94],
-    lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.4, bloom: 0.62, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
-  { name: 'ночь', dir: [0.45, 0.7, -0.4], top: '#03060d', hor: '#111927', glow: [0.1, 0.12, 0.18], gnd: '#0b0f17', sun: '#8ea6f2', sunI: 0.34, disc: 3, hemi: 0.05, exp: 1.4, con: 1.42, sat: 1.07, leaf: 0, shade: [0.92, 1, 1.1], light: [1.035, 1, 0.94],
+  { name: 'вечер', mist: 0, wet: 0, pools: 0.3, dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.18, exp: 1.06, con: 1.7, sat: 1.38, leaf: 0.1, shade: [0.87, 0.99, 1.16], light: [1.05, 1, 0.9],
+    lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.3, bloom: 0.62, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
+  { name: 'ночь', mist: 0.35, wet: 1, pools: 1, dir: [0.45, 0.7, -0.4], top: '#03060d', hor: '#111927', glow: [0.1, 0.12, 0.18], gnd: '#0b0f17', sun: '#8ea6f2', sunI: 0.34, disc: 3, hemi: 0.05, exp: 1.48, con: 1.62, sat: 1.28, leaf: 0.08, shade: [0.86, 1, 1.16], light: [1.05, 1, 0.9],
     lit: 0.5, cover: 0.38, cloudLit: [0.1, 0.115, 0.15], cloudDark: [0.02, 0.025, 0.035], stars: 1, haze: 1 / 5000, thresh: 1.3, bloom: 0.9, rays: 0.1, lamps: 1, nt: 1, probe: 2 }
 ];
 
@@ -45,13 +47,13 @@ const TIMES = [
    and every parameter goes smoothly from one key to the next. The morning keys differ from the evening ones (a cooler,
    pinker dawn, the lamps going out). The direct light is the sun while it is up; below the horizon it fades out, and
    in the blue dusk, where it is nothing, the light passes to the moon. */
-const SET = { name: 'закат', top: '#243a70', hor: '#e8946a', glow: [2.2, 0.7, 0.22], gnd: '#544538', sun: '#ff7a38', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.25, con: 1.4, sat: 1.14, leaf: 0, shade: [0.95, 0.975, 1.08], light: [1.045, 1, 0.92],
+const SET = { name: 'закат', mist: 0.1, wet: 0, pools: 0.3, top: '#243a70', hor: '#e8946a', glow: [2.2, 0.7, 0.22], gnd: '#544538', sun: '#ff7a38', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.21, con: 1.7, sat: 1.35, leaf: 0.08, shade: [0.8, 0.99, 1.25], light: [1.05, 1, 0.9],
   lit: 0.4, cover: 0.5, cloudLit: [1.6, 0.62, 0.35], cloudDark: [0.26, 0.2, 0.3], stars: 0, haze: 1 / 5000, thresh: 2.1, bloom: 0.72, rays: 0.75, lamps: 0.8, nt: 0.9, probe: 1.3 };
-const BLUE = { name: 'сумерки', top: '#0a1530', hor: '#2e3b58', glow: [0, 0, 0], gnd: '#171a22', sun: '#8ea6f2', sunI: 0, disc: 0, hemi: 0.07, exp: 1.4, con: 1.4, sat: 1.12, leaf: 0, shade: [0.93, 0.99, 1.1], light: [1.03, 1, 0.95],
+const BLUE = { name: 'сумерки', mist: 0.45, wet: 0.9, pools: 1, top: '#0a1530', hor: '#2e3b58', glow: [0, 0, 0], gnd: '#171a22', sun: '#8ea6f2', sunI: 0, disc: 0, hemi: 0.07, exp: 1.43, con: 1.66, sat: 1.3, leaf: 0.08, shade: [0.76, 0.99, 1.31], light: [1.04, 1, 0.93],
   lit: 0.48, cover: 0.42, cloudLit: [0.14, 0.12, 0.16], cloudDark: [0.045, 0.05, 0.075], stars: 0.2, haze: 1 / 5000, thresh: 1.6, bloom: 0.85, rays: 0, lamps: 1, nt: 1, probe: 1.75 };
-const DAWN = { name: 'рассвет', top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.25, con: 1.4, sat: 1.14, leaf: 0, shade: [0.95, 0.98, 1.08], light: [1.035, 1, 0.945],
+const DAWN = { name: 'рассвет', mist: 1, wet: 0.8, pools: 1, top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.18, con: 1.66, sat: 1.35, leaf: 0.08, shade: [0.84, 0.99, 1.2], light: [1.04, 1, 0.91],
   lit: 0.3, cover: 0.45, cloudLit: [1.55, 0.85, 0.75], cloudDark: [0.27, 0.25, 0.36], stars: 0, haze: 1 / 4200, thresh: 2.2, bloom: 0.72, rays: 0.65, lamps: 0.8, nt: 0.85, probe: 1.3 };
-const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.2, exp: 0.95, con: 1.58, sat: 1.32, leaf: 0.07, shade: [0.97, 0.995, 1.04], light: [1.015, 1, 0.97],
+const MORN = { name: 'утро', mist: 0.7, wet: 0.35, pools: 0.75, top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.2, exp: 0.95, con: 1.58, sat: 1.32, leaf: 0.07, shade: [0.97, 0.995, 1.04], light: [1.015, 1, 0.97],
   lit: 0.05, cover: 0.42, cloudLit: [1.45, 1.15, 0.95], cloudDark: [0.33, 0.36, 0.48], stars: 0, haze: 1 / 6000, thresh: 2.5, bloom: 0.55, rays: 0.4, lamps: 0, nt: 0.25, probe: 0.5 };
 const DEG = Math.PI / 180, LAT = 55.87 * DEG, DECL = 10 * DEG, MOON_DECL = 8 * DEG, BLUE_E = -7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -74,7 +76,7 @@ const KEYS = [...TIMES, SET, BLUE, DAWN, MORN];
 for (const K of KEYS) K.c = { top: lin(K.top), hor: lin(K.hor), gnd: lin(K.gnd), sun: lin(K.sun) };
 // the light of this moment: a key, or a mix of two (post.js takes the exposure, the bloom and the rays from it)
 const TOD = { c: { top: new THREE.Color(), hor: new THREE.Color(), gnd: new THREE.Color(), sun: new THREE.Color() }, glow: [0, 0, 0], cloudLit: [0, 0, 0], cloudDark: [0, 0, 0], shade: [1, 1, 1], light: [1, 1, 1] };
-const SC = ['sunI', 'disc', 'hemi', 'exp', 'con', 'sat', 'leaf', 'lit', 'cover', 'stars', 'thresh', 'bloom', 'rays', 'lamps', 'nt', 'probe'], SC3 = ['glow', 'cloudLit', 'cloudDark', 'shade', 'light'];
+const SC = ['sunI', 'disc', 'hemi', 'exp', 'con', 'sat', 'leaf', 'lit', 'cover', 'stars', 'thresh', 'bloom', 'rays', 'lamps', 'nt', 'probe', 'mist', 'wet', 'pools'], SC3 = ['glow', 'cloudLit', 'cloudDark', 'shade', 'light'];
 function mixKeys(A, B, t) {   // every frame of a running day: no allocations
   for (const k in TOD.c) TOD.c[k].copy(A.c[k]).lerp(B.c[k], t);
   for (const k of SC3) for (let j = 0; j < 3; j++) TOD[k][j] = A[k][j] + (B[k][j] - A[k][j]) * t;
@@ -146,7 +148,7 @@ function mixEnv(A, B, k) {
 let timeI = 0, fixed = 0, cyc = null;   // timeI: the nearest of the three times (the shadow key, the birds); cyc: the running day, or null — a fixed time
 function setTime(i) {
   cyc = null; fixed = timeI = i; const T = TIMES[i];
-  show(T); useEnv(envOf(T));
+  show(T); useEnv(envOf(T)); domeLeap();
   STATE.night = i === 2;
   probeTime(T.probe, false, lightForShot);   // the city cubes of this time of day, shot once the city stands (src/render/cityprobe.js)
   STATE.shadowDirty = true; STATE.mapTimer = 0;
@@ -154,6 +156,7 @@ function setTime(i) {
 /* The day from the share f of it gone (0 midnight, 0.5 noon), `len` ms long; len = Infinity stops the clock there
    (the tools: a view at a chosen hour). The environments of all the keys are filtered now, not in the middle of a fight. */
 function setCycle(f = dayPhase(Date.now()), len = DAY_MS) {
+  if (!cyc || Math.abs(((f - dayShare() + 1.5) % 1) - 0.5) > 0.01) domeLeap();   // another hour, not the clock set right by a second
   cyc = { f0: f, t0: performance.now(), len, f, e: 0 };
   for (const K of KEYS) envOf(K);
   dayTick(true);

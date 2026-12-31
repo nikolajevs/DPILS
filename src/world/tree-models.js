@@ -342,4 +342,4 @@ function leafAtlas() {
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = LITE ? 1 : 4; t.needsUpdate = true; return t;   // the boughs of the spruce are seen aslant
 }
 
-export { LOD, THICK, leafAtlas, treeGeo };
+export { LOD, SIZE as TREE_SIZE, THICK, leafAtlas, treeGeo };

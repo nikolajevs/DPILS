@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GRAIN, GRAIN_GLSL, HASH_GLSL, LAYER, loadGrain } from './grain.js';
+import { STUFF } from '../core/stuff.mjs';
 
 /* ---------- the walls near the eye ----------
    What a wall is made of at its true size, and the depth of its windows: for the shaders of the bays (facadeMaterial,
@@ -121,13 +122,43 @@ vec2 fibres(vec2 q, vec2 dx, vec2 dy, float relief, bool upright) {
    the landmarks — was one flat colour near the eye, as if of plastic. skin() gives it the unevenness of a cast or painted
    thing: the grey ones that of concrete (or of the layer of the grain named), the coloured ones a third of it, and over it
    stains a hand wide. The grain lies on the object (vSkin: its own axes, so it stays on a tram that moves), seen along the
-   axis the face looks to. */
-const SKIN_GLSL = (layer, size, k) => GRAIN_GLSL + `
-varying vec3 vSkin; vec3 skinN = vec3(0.0);
+   axis the face looks to.
+   stuffs: the vertices say what the thing is made of (src/core/stuff.mjs), and so it shines, or does not:
+   paint    smooth, a little uneven as a brush or a spray leaves it, duller where the weather got at it; scuffed through to the
+            rust in places
+   zinc     bare galvanised steel: a metal in dull and bright flakes
+   wood     the fibres along the board, varnished where they stand out
+   granite  polished: its speckles without relief
+   Far off only the gloss of it stays. */
+const STUFF_GLSL = `
+#define IS(m) (abs(vStuff - m) < 0.5)
+void stuff(inout vec3 c, vec2 q, vec2 qx, vec2 qy, float near, out vec2 s) {
+  s = vec2(0.0); skinR = IS(${STUFF.paint}.0) ? 0.40 : IS(${STUFF.zinc}.0) ? 0.50 : IS(${STUFF.plastic}.0) ? 0.46 : IS(${STUFF.granite}.0) ? 0.36 : IS(${STUFF.gloss}.0) ? 0.16 : 0.70; if (IS(${STUFF.zinc}.0)) skinM = 0.55;
+  if (near <= 0.0) return;
+  float b = grainOf(textureLod(uGrain, vec3(q * 0.31 + 0.37, ${LAYER.concrete}.0), 4.0)).z, old = clamp((b - 0.75) * 1.3, 0.0, 1.0);   // where it is weathered, a hand wide
+  if (IS(${STUFF.paint}.0) || IS(${STUFF.plastic}.0) || IS(${STUFF.gloss}.0)) {
+    bool paint = IS(${STUFF.paint}.0); vec4 a = grainOf(textureGrad(uGrain, vec3(q * 2.3, ${LAYER.plaster}.0), qx * 2.3, qy * 2.3)), w = textureGrad(uGrain, vec3(q.yx * 1.1 + 0.2, ${LAYER.wear}.0), qx.yx * 1.1, qy.yx * 1.1);
+    float chip = paint ? near * smoothstep(0.80, 0.60, w.w) * smoothstep(0.95, 1.25, b) : 0.0;
+    c *= mix(1.0, mix(1.0, b, 0.22) * mix(1.0, a.z, 0.12), near); c = mix(c, vec3(0.075, 0.042, 0.026), 0.8 * chip);
+    skinR = mix(skinR + (paint ? 0.24 : 0.10) * (old - 0.3) * near, 0.92, chip); s = a.xy * near * (paint ? 0.11 : 0.05);
+  } else if (IS(${STUFF.zinc}.0)) {
+    vec2 g = q * 55.0; float f = h12(floor(g + 0.9 * sin(g.yx * 1.7))), far = clamp(pixelOf(qx, qy) * 90.0, 0.0, 1.0); f = mix(f, 0.5, far);
+    c *= (0.88 + 0.24 * f) * mix(1.0, b, 0.25 * near); skinR = 0.36 + 0.2 * f + 0.2 * old;
+  } else if (IS(${STUFF.granite}.0)) {
+    vec4 a = grainOf(textureGrad(uGrain, vec3(q * 2.2, ${LAYER.asphalt}.0), qx * 2.2, qy * 2.2)); c *= mix(1.0, a.z, 0.55 * near) * mix(1.0, b, 0.2 * near); skinR = 0.32 + 0.22 * old;
+  } else {   // a board
+    bool up = IS(${STUFF.wood}.0); vec2 m = vec2(0.8, 1.6); vec4 a = grainOf(textureGrad(uGrain, vec3((up ? q.yx : q) * m + floor(q.x * 0.7) * 0.31, ${LAYER.wood}.0), (up ? qx.yx : qx) * m, (up ? qy.yx : qy) * m));
+    c *= mix(1.0, a.z, 0.85 * near) * mix(1.0, b, 0.25 * near); s = (up ? a.yx : a.xy) * near * 0.6; skinR = 0.62 + 0.25 * old;
+  }
+}`;
+const SKIN_GLSL = (layer, size, k, stuffs) => (stuffs ? HASH_GLSL : '') + GRAIN_GLSL + `
+varying vec3 vSkin; ${stuffs ? 'varying float vStuff; ' : ''}vec3 skinN = vec3(0.0); float skinR = -1.0, skinM = 0.0;${stuffs ? STUFF_GLSL : ''}
 void skin(inout vec3 c) {
   vec3 dx = dFdx(vSkin), dy = dFdy(vSkin), n = abs(cross(dx, dy)); bool lv = n.y > max(n.x, n.z), ex = n.x > n.z;
   vec2 q = lv ? vSkin.xz : ex ? vSkin.zy : vSkin.xy, qx = lv ? dx.xz : ex ? dx.zy : dx.xy, qy = lv ? dy.xz : ex ? dy.zy : dy.xy;
-  float near = 1.0 - smoothstep(0.012, 0.045, pixelOf(qx, qy)); if (near <= 0.0) return;
+  float near = 1.0 - smoothstep(0.012, 0.045, pixelOf(qx, qy));${stuffs ? `
+  if (vStuff > 0.5) { vec2 s; stuff(c, q, qx, qy, near, s); skinN = lv ? vec3(s.x, 0.0, s.y) : ex ? vec3(0.0, s.y, s.x) : vec3(s, 0.0); return; }` : ''}
+  if (near <= 0.0) return;
   float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), k = near * mix(1.0, 0.33, smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.01))) * smoothstep(0.02, 0.1, hi);
   const float S = ${(1 / size).toFixed(4)}, S2 = 0.23;
   vec4 a = grainOf(textureGrad(uGrain, vec3(q * S, ${layer}.0), qx * S, qy * S)); float b = grainOf(textureLod(uGrain, vec3(q * S2 + 0.37, ${layer}.0), 4.5)).z;
@@ -135,11 +166,14 @@ void skin(inout vec3 c) {
   skinN = lv ? vec3(s.x, 0.0, s.y) : ex ? vec3(0.0, s.y, s.x) : vec3(s, 0.0);
 }
 `;
-/* into the shader s of a material without a grain of its own; layer: whose grain, size: the metres its tile covers, k: how strong */
-function skinned(s, layer = LAYER.concrete, size = 1.1, k = 0.6) {
+/* into the shader s of a material without a grain of its own; layer: whose grain, size: the metres its tile covers, k: how strong;
+   stuffs: its meshes come from the builders GB(false) alone, whose colours say what a thing is made of */
+function skinned(s, layer = LAYER.concrete, size = 1.1, k = 0.6, stuffs = false) {
   loadGrain(); Object.assign(s.uniforms, GRAIN);
   s.vertexShader = 'varying vec3 vSkin;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = position;');
-  s.fragmentShader = SKIN_GLSL(layer, size, k) + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nskin(diffuseColor.rgb);')
+  if (stuffs) s.vertexShader = 'varying float vStuff;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStuff = dot(mod(floor(color.rgb * 255.0 + 0.5), 2.0), vec3(1.0, 2.0, 4.0));');
+  if (stuffs) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (skinR >= 0.0) roughnessFactor = skinR;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = skinM;');
+  s.fragmentShader = SKIN_GLSL(layer, size, k, stuffs) + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nskin(diffuseColor.rgb);')
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(skinN, 0.0)).xyz);');
 }
 /* into the shader s of a landmark's wall of bricks, in place of its map (its uv runs along the wall and up it, size metres
