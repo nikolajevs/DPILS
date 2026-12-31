@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | chatbox/map-01a2cbb3 | Карта города, поиск и личная метка | src/ui/map*, index.html, src/style.css, src/game/{mp,gamepad,petrol,breakdown}.js, tools/map-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

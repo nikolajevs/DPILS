@@ -45,7 +45,7 @@ export function gaugeTick(hud, c, now) {
   if (!low) { F.warn = 0; return null; }
   F.warn ||= now; return (now - F.warn) % 45000 < 7000 ? 'Бензин на исходе · ' + wayTo(c) : null;   // said when the lamp comes on and again now and then
 }
-/* the filling stations on the maps (STATE.mapOverlay of mp.js): on the full map always, on the minimap at the wheel; the
+/* the filling stations on the maps (STATE.mapOverlay of mp.js): on the full map by default, on the minimap at the wheel; the
    nearest one of a car that runs low stays at the edge */
 export function fuelMap(ctx, cx, cz, ppm, w, h, c, full) {
   if (!full && !c) return;

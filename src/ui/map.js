@@ -201,6 +201,7 @@ function placeLabels(ctx, V) {
   }
   const near = (text, x, y, d) => { for (const [a, b] of seen.get(text) || []) if ((a - x) ** 2 + (b - y) ** 2 < d * d) return true; return false; };
   const keep = (text, x, y) => { let l = seen.get(text); if (!l) seen.set(text, l = []); l.push([x, y]); };
+  if (target?.name) keep(target.name, sx(target.x), sy(target.z));
   // a name along a line (screen points): its straightest long stretches, the longest first
   const along = (pts, text, font, fs, kind, gap) => {
     const tw = textW(ctx, font, text), n = pts.length >> 1, runs = [];
@@ -234,7 +235,8 @@ function placeLabels(ctx, V) {
     const right = [x - 5, y - 10, x + tw + 13, y + 10], left = [x - tw - 13, y - 10, x + 5, y + 10];
     const b = free(right) ? right : free(left) ? left : null;
     if (!b) { const d = [x - 5, y - 5, x + 5, y + 5]; if (free(d)) { boxes.push(d); items.push({ x: p[2], z: p[3], dot: true, kind: 'place', name: p[0] }); } continue; }
-    boxes.push(b); items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left: b === left, kind: 'place', tw });
+    boxes.push(b); keep(p[0], x, y);
+    items.push({ x: p[2], z: p[3], dot: true, text: p[0], font: placeFont, left: b === left, kind: 'place', tw });
   }
   // 2–4. streets by class (the main ones first), the river between the main and the smaller streets
   const [, , lines] = query(x0, z0, x1, z1);
@@ -250,7 +252,9 @@ function placeLabels(ctx, V) {
     for (const p of C.p) {
       const x = sx(p[1]), y = sy(p[2]); if (x < 0 || y < 0 || x > w || y > h) continue;
       const text = NAMES[p[0]], tw = textW(ctx, font, text), b = [x - 4, y - 8, x + tw + 10, y + 8];
-      if (!free(b)) continue; boxes.push(b); items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi', tw });
+      if (!free(b) || near(text, x, y, 150)) continue;
+      boxes.push(b); keep(text, x, y);
+      items.push({ x: p[1], z: p[2], dot: true, text, font, kind: 'poi', tw });
     }
   }
   return { ppm, cx, cz, w, h, night: STATE.night, items };
@@ -400,8 +404,10 @@ function describe(x, y) {
   readout(p, p.name || distance(Math.hypot(p.x - P.x, p.z - P.z)));
 }
 function markCenter() {
+  if (target && Math.hypot(target.x - V.cx, target.z - V.cz) * V.ppm < 10) { mark(null); return; }
+  // The reticle picks the ground under it even when a long name runs across it.
   const p = pointAt(V.w / 2, V.h / 2);
-  if (p) mark(target && Math.hypot(p.x - target.x, p.z - target.z) * V.ppm < 10 ? null : p);
+  if (p) mark({ x: V.cx, z: V.cz, name: Math.hypot(p.x - V.cx, p.z - V.cz) * V.ppm < 10 ? p.name : '' });
 }
 let drag = null; const ptrs = new Map();
 bigC.addEventListener('pointerdown', e => {
@@ -453,7 +459,7 @@ go.onclick = () => { dismiss(); showTarget(); };
 clear.onclick = () => { mark(null); bigC.focus(); };
 big.addEventListener('keydown', e => {
   e.stopPropagation();   // the keys of the map do not also fire the actions of the fight
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     if (!key.hidden || directory.panel.classList.contains('open')) { dismiss(); bigC.focus(); }

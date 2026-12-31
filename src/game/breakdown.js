@@ -179,7 +179,7 @@ function bayFx(c, now) {
   }
 }
 
-/* the services on the maps (STATE.mapOverlay of mp.js): on the full map always, on the minimap at the wheel; the nearest
+/* the services on the maps (STATE.mapOverlay of mp.js): on the full map by default, on the minimap at the wheel; the nearest
    one of a broken car stays at the edge */
 export function serviceMap(ctx, cx, cz, ppm, w, h, c, full) {
   if (!full && !c) return;

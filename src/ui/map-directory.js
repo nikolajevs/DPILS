@@ -66,7 +66,8 @@ function initDirectory(choose, target, dismiss) {
   input.oninput = update;
   for (const tab of tabs) tab.onclick = () => { input.value = ''; kind = tab.dataset.kind; update(); };
   list.onclick = e => {
-    const row = rows.find(r => r.button === e.target.closest('button'));
+    const button = e.target.closest('button');
+    const row = rows.find(r => r.button === button);
     if (row) pick(row.it);
   };
   panel.addEventListener('keydown', e => {
