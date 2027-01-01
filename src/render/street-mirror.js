@@ -14,7 +14,7 @@ import { macroTex } from './textures.js';
      look past its edges and the picture may be a frame old. All of the target is always used (the frustum changes, not
      the viewport), so its mipmaps, which make the streaks, know no border.
    - What is drawn: the city itself, without what a puddle would not miss: the ground (all of it is under renderOrder
-     0), grass, wires, kerbs, rails, flowers. Up to FAR metres.
+     0), grass, kerbs, rails, flowers. Up to FAR metres.
    - When: at night and in the rain of the storm (src/game/storm-fx.js) with a hard ground ahead, by day with a puddle ahead; on foot or not far over the
      street, looking at it; every second frame (the lookup is by the matrix the picture was drawn with).
    Your own body is not in it: you would meet it only straight under the eye, where water mirrors a twentieth of the light.
@@ -70,7 +70,7 @@ function poolAhead(ex, ez, fx, fz, half, level, hard) {   // within REACH, in th
 }
 
 /* ---------- what is drawn ---------- */
-const NOT = /grass|litter|wires|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
+const NOT = /grass|litter|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
 function wanted(o) {
   let k = known.get(o);
   if (k === undefined) {
