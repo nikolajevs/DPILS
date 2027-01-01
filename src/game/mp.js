@@ -481,6 +481,21 @@ function ownFlash() {
 const flashLight = new THREE.PointLight(0xffb868, 0, 22, 2); scene.add(flashLight);
 const near = { x: 0, y: 0, z: 0, t: 9, pow: 0 };   // the last flash of another player within 60 m
 const MV = new THREE.Vector3();
+// Use the visible barrel for cases, smoke, the light and the launcher's round.
+// The arms on the camera are several metres behind the player in the outside view.
+function avatarMuzzle(g, v) {
+  if (g.userData.both) v.copy(g.userData.flashAt); else v.set(0, 0.04, g.userData.muzzle || 0.5);
+  return g.localToWorld(v);
+}
+function ownMuzzle(v, w = MP.weapon) {
+  if (MP.footCam?.gun) return avatarMuzzle(MP.footCam.gun, v);
+  return vm && vm.has(w) ? vm.muzzle(v) : ownFlash().group.getWorldPosition(v);
+}
+function fireFlash() {
+  if (vm && vm.has(MP.weapon)) vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push);
+  else ownFlash().fire(1, FLASH_SIZE[MP.weapon]);
+  ownMuzzle(MV);
+}
 const EV = new THREE.Vector3(), EQ = new THREE.Quaternion(), ER = new THREE.Vector3(), EU = new THREE.Vector3(), EB = new THREE.Vector3();   // the muzzle and the axes of another player's gun, for its spent case
 let actx = null;
 function ac() {   // the audio context of the game sounds, with one volume knob (the settings)
@@ -691,9 +706,7 @@ function otherShot(m, rs) {
   if (m.mus) { const d = m.rays && m.rays[0]; if (d && s.d < 220) powderSmoke(from[0] + d[0] * 1.1, from[1] - 0.12 + d[1] * 1.1, from[2] + d[2] * 1.1, d); }   // a flintlock throws no case out
   else if (rs && !rs.fallT) {
     if (rs.av) {
-      const g = rs.av.gun; g.updateWorldMatrix(true, false);
-      if (g.userData.both) EV.copy(g.userData.flashAt); else EV.set(0, 0.04, g.userData.muzzle || 0.5);
-      g.localToWorld(EV); g.getWorldQuaternion(EQ);
+      const g = rs.av.gun; avatarMuzzle(g, EV); g.getWorldQuaternion(EQ);
       ER.set(-1, 0, 0).applyQuaternion(EQ); EU.set(0, 1, 0).applyQuaternion(EQ); EB.set(0, 0, -1).applyQuaternion(EQ);
       ejectShell(m.w, [EV.x, EV.y, EV.z], [ER.x, ER.y, ER.z], [EU.x, EU.y, EU.z], [EB.x, EB.y, EB.z]);
     } else if (m.rays && m.rays[0]) {
@@ -726,7 +739,7 @@ function nearMiss(d, at, w) {
 // duller with distance, the flash lighting the street, the recoil of the figure
 function glShot(m) {
   const own = m.by === MP.id;
-  if (own) { if (vm && vm.has(8)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV); }
+  if (own) ownMuzzle(MV, 8);
   const from = own ? null : rideHand(m);
   addNade(m, own ? (MP.weapon === 8 ? MV : null) : from);
   if (own) return;
@@ -802,8 +815,7 @@ function fire(now) {
     return aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   });   // compatibility for servers running with DAC=off
   kickRecoil(now);
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
-  else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
+  fireFlash();
   camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements;   // the case leaves the port on the right of the receiver: back from the muzzle, out to the right of the view
   ejectShell(MP.weapon, [MV.x, MV.y, MV.z], [ce[0], ce[1], ce[2]], [ce[4], ce[5], ce[6]], [ce[8], ce[9], ce[10]]);
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
@@ -821,8 +833,7 @@ function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   MP.ws.send(gamePacket({ t: 'shoot', at: NET.drawn, aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
   kickRecoil(now);
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
-  else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
+  fireFlash();
   muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
   ambReport();
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
@@ -1389,7 +1400,7 @@ function glAimTick() {
   const on = MP.glAim && W().launcher && !MP.dead && !NAIM.on && (STATE.locked || STATE.touch || STATE.pad);
   if (!on) { if (glArc) { glArc = false; hideNadePreview(); el('nadeUi').hidden = true; } return; }
   const d = aim(P.yaw + punch.y, P.pitch + punch.p);
-  if (vm && vm.has(MP.weapon)) vm.muzzle(NADE_FROM); else ownFlash().group.getWorldPosition(NADE_FROM);
+  ownMuzzle(NADE_FROM);
   const r = showNadePreview(nadeStart([P.x, P.y, P.z], [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE]), [d[0] * GL.speed, d[1] * GL.speed, d[2] * GL.speed], 0.5, NADE_FROM, 'gl');
   if (!glArc) { const u = el('nadeUi'); u.hidden = false; u.dataset.full = '0'; u.dataset.kind = 'gl'; nadeGauge(0); el('nadeHint').textContent = 'РГ-6: ' + FIRE() + ' — огонь · граната взводится через ' + GL.arm + ' м · отпустить ' + AIM() + ' — убрать дугу'; }
   glArc = true;
@@ -2249,7 +2260,7 @@ let heatT = 0;
 function heatTick(dt, now) {
   MP.heat = Math.max(0, MP.heat - dt * 0.22);
   if (MP.heat < 0.45 || now - MP.lastShot < 120 || !gun.visible || knifeOn() || (heatT -= dt) > 0) return;
-  heatT = 0.09; if (vm && vm.has(MP.weapon)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV);
+  heatT = 0.09; ownMuzzle(MV);
   muzzleSmoke(MV.x, MV.y, MV.z, null, Math.min(1, MP.heat));
 }
 /* ---------- the BDC ladder of the long scope ----------
@@ -2282,7 +2293,7 @@ function flashLit(dt) {
   if (boom > 4.5 * Math.max(own, other)) { flashLight.position.copy(BLAST_AT); flashLight.color.copy(BLAST_COL); flashLight.distance = 45; flashLight.intensity = boom; return; }
   flashLight.color.setHex(0xffb868); flashLight.distance = 22;
   gun.updateWorldMatrix(true, false);
-  if (own >= other) { if (own > 0) { if (vm && vm.has(MP.weapon)) vm.muzzle(MV); else fpFlash.group.getWorldPosition(MV); const L = gun.worldToLocal(flashLight.position.copy(MV)); L.z -= 0.8; gun.localToWorld(L); } }   // a little ahead of the muzzle (along the gun): it lights the street and tints the hands, it does not burn them white
+  if (own >= other) { if (own > 0) { ownMuzzle(MV); const L = gun.worldToLocal(flashLight.position.copy(MV)); L.z -= 0.8; gun.localToWorld(L); } }   // a little ahead of the muzzle (along the gun): it lights the street and tints the hands, it does not burn them white
   else flashLight.position.set(near.x, near.y, near.z);
   flashLight.intensity = 4.5 * Math.max(own, other);
 }
