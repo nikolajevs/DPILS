@@ -17,7 +17,7 @@ function stripText() {
       `${p('grenade')} — граната (${p('fire')} — замах, отпустить — бросок)`, `${p('smoke')} — дым`, `${p('knife')} — нож`, `${p('med')} — аптечка`, `${p('light')} — фонарик`, `${p('voice')} — рация`, `${p('inv')} — инвентарь`, `${p('board')} — карта, держать — счёт`, `${p('menu')} — меню`];
   }
   return [`${k('forward')} ${k('left')} ${k('back')} ${k('right')} — идти`, `${k('run')} — бег`, `${k('jump')} — прыжок, у преграды — перелезть`, `${k('crouch')} — присесть`, 'ЛКМ — огонь', 'ПКМ — прицелиться', `${k('run')} в прицеле — задержать дыхание`, `${k('reload')} — перезарядка`,
-    `${k('grenade')} — гранаты (колесо — тип, зажми ЛКМ — сила)`, `${k('inv')} — инвентарь`, `${k('med')} — аптечка`, `${k('w1')}…${k('w9')} — оружие`, `${k('voice')} — рация`, `${k('chat')} ${k('teamChat')} — чат`, `${k('board')} — счёт`, 'O — настройки', 'F1 — все клавиши'];
+    `${k('carView')} — сменить вид`, `${k('grenade')} — гранаты (колесо — тип, зажми ЛКМ — сила)`, `${k('inv')} — инвентарь`, `${k('med')} — аптечка`, `${k('w1')}…${k('w9')} — оружие`, `${k('voice')} — рация`, `${k('chat')} ${k('teamChat')} — чат`, `${k('board')} — счёт`, 'O — настройки', 'F1 — все клавиши'];
 }
 function renderStrip() { strip.textContent = ''; for (const t of stripText()) { const s = document.createElement('span'); s.textContent = t; strip.append(s); } }
 function showHints(ms = 25000) { renderStrip(); strip.hidden = false; clearTimeout(timer); timer = setTimeout(() => { strip.hidden = true; }, ms); }

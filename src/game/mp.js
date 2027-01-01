@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { FALL, P, SWIM, flyStep, keys } from './player.js';
+import { followFoot } from './foot-camera.mjs';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
 import { floorSurface } from './acoustics.mjs';
-import { headroom } from '../buildings/roofs.js';
-import { buildingAt, waterAt } from '../world/data.js';
+import { headroom, wallBottom, wallTop } from '../buildings/roofs.js';
+import { COL, POLE_DOWN, buildingAt, waterAt } from '../world/data.js';
+import { walkLift } from '../world/terrain.js';
 import { netSample } from './perf.js';
 import { NET } from './net-clock.mjs';
 import { tableAfter } from '../../server/wire.mjs';
@@ -78,7 +80,7 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, RULES, RELOAD_MS, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, RULES, RELOAD_MS, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife, rayHit } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { applyCombatRules, DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -479,6 +481,21 @@ function ownFlash() {
 const flashLight = new THREE.PointLight(0xffb868, 0, 22, 2); scene.add(flashLight);
 const near = { x: 0, y: 0, z: 0, t: 9, pow: 0 };   // the last flash of another player within 60 m
 const MV = new THREE.Vector3();
+// Use the visible barrel for cases, smoke, the light and the launcher's round.
+// The arms on the camera are several metres behind the player in the outside view.
+function avatarMuzzle(g, v) {
+  if (g.userData.both) v.copy(g.userData.flashAt); else v.set(0, 0.04, g.userData.muzzle || 0.5);
+  return g.localToWorld(v);
+}
+function ownMuzzle(v, w = MP.weapon) {
+  if (MP.footCam?.gun) return avatarMuzzle(MP.footCam.gun, v);
+  return vm && vm.has(w) ? vm.muzzle(v) : ownFlash().group.getWorldPosition(v);
+}
+function fireFlash() {
+  if (vm && vm.has(MP.weapon)) vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push);
+  else ownFlash().fire(1, FLASH_SIZE[MP.weapon]);
+  ownMuzzle(MV);
+}
 const EV = new THREE.Vector3(), EQ = new THREE.Quaternion(), ER = new THREE.Vector3(), EU = new THREE.Vector3(), EB = new THREE.Vector3();   // the muzzle and the axes of another player's gun, for its spent case
 let actx = null;
 function ac() {   // the audio context of the game sounds, with one volume knob (the settings)
@@ -689,9 +706,7 @@ function otherShot(m, rs) {
   if (m.mus) { const d = m.rays && m.rays[0]; if (d && s.d < 220) powderSmoke(from[0] + d[0] * 1.1, from[1] - 0.12 + d[1] * 1.1, from[2] + d[2] * 1.1, d); }   // a flintlock throws no case out
   else if (rs && !rs.fallT) {
     if (rs.av) {
-      const g = rs.av.gun; g.updateWorldMatrix(true, false);
-      if (g.userData.both) EV.copy(g.userData.flashAt); else EV.set(0, 0.04, g.userData.muzzle || 0.5);
-      g.localToWorld(EV); g.getWorldQuaternion(EQ);
+      const g = rs.av.gun; avatarMuzzle(g, EV); g.getWorldQuaternion(EQ);
       ER.set(-1, 0, 0).applyQuaternion(EQ); EU.set(0, 1, 0).applyQuaternion(EQ); EB.set(0, 0, -1).applyQuaternion(EQ);
       ejectShell(m.w, [EV.x, EV.y, EV.z], [ER.x, ER.y, ER.z], [EU.x, EU.y, EU.z], [EB.x, EB.y, EB.z]);
     } else if (m.rays && m.rays[0]) {
@@ -724,7 +739,7 @@ function nearMiss(d, at, w) {
 // duller with distance, the flash lighting the street, the recoil of the figure
 function glShot(m) {
   const own = m.by === MP.id;
-  if (own) { if (vm && vm.has(8)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV); }
+  if (own) ownMuzzle(MV, 8);
   const from = own ? null : rideHand(m);
   addNade(m, own ? (MP.weapon === 8 ? MV : null) : from);
   if (own) return;
@@ -800,8 +815,7 @@ function fire(now) {
     return aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   });   // compatibility for servers running with DAC=off
   kickRecoil(now);
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
-  else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
+  fireFlash();
   camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements;   // the case leaves the port on the right of the receiver: back from the muzzle, out to the right of the view
   ejectShell(MP.weapon, [MV.x, MV.y, MV.z], [ce[0], ce[1], ce[2]], [ce[4], ce[5], ce[6]], [ce[8], ce[9], ce[10]]);
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
@@ -819,8 +833,7 @@ function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   MP.ws.send(gamePacket({ t: 'shoot', at: NET.drawn, aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
   kickRecoil(now);
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
-  else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
+  fireFlash();
   muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
   ambReport();
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
@@ -1184,6 +1197,7 @@ function leaveGame(again) {
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', side: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
+  MP.footCam = null;
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -1386,7 +1400,7 @@ function glAimTick() {
   const on = MP.glAim && W().launcher && !MP.dead && !NAIM.on && (STATE.locked || STATE.touch || STATE.pad);
   if (!on) { if (glArc) { glArc = false; hideNadePreview(); el('nadeUi').hidden = true; } return; }
   const d = aim(P.yaw + punch.y, P.pitch + punch.p);
-  if (vm && vm.has(MP.weapon)) vm.muzzle(NADE_FROM); else ownFlash().group.getWorldPosition(NADE_FROM);
+  ownMuzzle(NADE_FROM);
   const r = showNadePreview(nadeStart([P.x, P.y, P.z], [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE]), [d[0] * GL.speed, d[1] * GL.speed, d[2] * GL.speed], 0.5, NADE_FROM, 'gl');
   if (!glArc) { const u = el('nadeUi'); u.hidden = false; u.dataset.full = '0'; u.dataset.kind = 'gl'; nadeGauge(0); el('nadeHint').textContent = 'РГ-6: ' + FIRE() + ' — огонь · граната взводится через ' + GL.arm + ' м · отпустить ' + AIM() + ' — убрать дугу'; }
   glArc = true;
@@ -1923,7 +1937,10 @@ window.addEventListener('keydown', e => {
   if (e.code === SET.keys.voice && voice) voice.press();
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
   else if (!MP.dead && e.code === SET.keys.use) carUse();   // a car of the garage, anybody's: in at its door, out of it (vehicles.js)
-  else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
+  else if (!MP.dead && e.code === SET.keys.carView) {
+    if (driving()) carView();
+    else { SET.thirdPerson = !SET.thirdPerson; save(); }
+  }
   else if (!MP.dead && driving() && e.code === SET.keys.carSeat) carSeat();
   else if (!MP.dead && atWheel() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // at the wheel the keys of the guns choose the seat; a passenger has his guns on them
   else if (!MP.dead && atWheel() && e.code === SET.keys.dsc) carDsc();
@@ -2095,6 +2112,29 @@ const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT
 const handsTold = () => (driving() ? 0 : torchFlag()) || undefined;   // f of the 'state': what is in the hands beside the weapon (server/combat.mjs handFlags)
 const slowed = { at: 0, leg: false };
 function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380); return !slowed.at || t >= 1 ? 1 : 1 - (slowed.leg ? 0.5 : 0.3) * (1 - t * t); }
+// Leave space for the corners of the near plane (loop.js). Thin fences and
+// interior partitions can fall between two samples of the building footprint.
+const foot = {}, CLEARANCE = 0.26;
+function cameraBlocked(x, y, z) {
+  const floor = groundH(x, z, y), deck = walkLift(x, z);
+  if (y < floor + CLEARANCE || (deck > floor + 2.5 && deck > P.y + 0.6 && y > deck - 1.85)) return true;
+  if (y > P.y && y + CLEARANCE > headroom(x, z, P.y - 0.35)) return true;
+  const b = buildingAt(x, z, y);
+  if (b && y < (b.y ?? floor + (b.top || 12))) return true;
+  let wall = false;
+  COL.near(x, z, CLEARANCE, id => {
+    if (COL.s[id * 6 + 5] !== POLE_DOWN && y - CLEARANCE < wallTop(id) && y + CLEARANCE > wallBottom(id)) wall = true;
+  });
+  return wall;
+}
+function footView(dt, grenade) {
+  if (!SET.thirdPerson || !STATE.started || MP.dead || P.fly || driving() || P.swim || MP.zoom || MP.scope || MP.glAim || grenade || !hasChar('soldier')) {
+    foot.distance = undefined; foot.outside = false; foot.gun = null;
+    return null;
+  }
+  return followFoot(foot, P, dt, SET, cameraBlocked, carPath);
+}
+
 /* ---------- every frame ---------- */
 function mpTick(dt) {
   if (!MP.on) return;
@@ -2203,11 +2243,13 @@ function mpTick(dt) {
   torchEnd();
   BODIES.length = nb; burnBodies(BODIES, dt, sparedBy); transitSelf(now);
   tickFx(dt);
+  MP.footCam = footView(dt, nv);
+  if (MP.footCam) gun.visible = false;
   MP.kick = Math.max(0, MP.kick - dt * 9); gun.position.z = -0.45 + MP.kick * 0.05; gun.rotation.x = MP.kick * 0.06; gun.rotation.z = punch.r * 1.6;   // the gun tilts with the flinch of the view
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
     vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
-    vm.update(dt, { show: gun.visible && (knifeOn() ? !!kv : vm.has(MP.weapon)), nade: nv, knife: kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
+    vm.update(dt, { show: gun.visible && (knifeOn() ? !!kv : vm.has(MP.weapon)), nade: nv, knife: MP.footCam ? null : kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
   }
   flashLit(dt);
   if (hitT && now - hitT > hitDur) { hitT = 0; el('mpHit').hidden = true; }
@@ -2218,7 +2260,7 @@ let heatT = 0;
 function heatTick(dt, now) {
   MP.heat = Math.max(0, MP.heat - dt * 0.22);
   if (MP.heat < 0.45 || now - MP.lastShot < 120 || !gun.visible || knifeOn() || (heatT -= dt) > 0) return;
-  heatT = 0.09; if (vm && vm.has(MP.weapon)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV);
+  heatT = 0.09; ownMuzzle(MV);
   muzzleSmoke(MV.x, MV.y, MV.z, null, Math.min(1, MP.heat));
 }
 /* ---------- the BDC ladder of the long scope ----------
@@ -2251,7 +2293,7 @@ function flashLit(dt) {
   if (boom > 4.5 * Math.max(own, other)) { flashLight.position.copy(BLAST_AT); flashLight.color.copy(BLAST_COL); flashLight.distance = 45; flashLight.intensity = boom; return; }
   flashLight.color.setHex(0xffb868); flashLight.distance = 22;
   gun.updateWorldMatrix(true, false);
-  if (own >= other) { if (own > 0) { if (vm && vm.has(MP.weapon)) vm.muzzle(MV); else fpFlash.group.getWorldPosition(MV); const L = gun.worldToLocal(flashLight.position.copy(MV)); L.z -= 0.8; gun.localToWorld(L); } }   // a little ahead of the muzzle (along the gun): it lights the street and tints the hands, it does not burn them white
+  if (own >= other) { if (own > 0) { ownMuzzle(MV); const L = gun.worldToLocal(flashLight.position.copy(MV)); L.z -= 0.8; gun.localToWorld(L); } }   // a little ahead of the muzzle (along the gun): it lights the street and tints the hands, it does not burn them white
   else flashLight.position.set(near.x, near.y, near.z);
   flashLight.intensity = 4.5 * Math.max(own, other);
 }
@@ -2369,9 +2411,26 @@ function inSight(g, cores) {
   const o = [P.x, P.y, P.z], dx = g.position.x - P.x, dy = g.position.y + 1.6 - P.y, dz = g.position.z - P.z, l = Math.hypot(dx, dy, dz) || 1, dir = [dx / l, dy / l, dz / l], m = l - SIGHT_GAP;
   return !(freePath(o, dir, l) < m || cityPhys.freePath(o, dir, l) < m || fenceSight(o, dir, m) < m || (cores.length && smokeHides(o, [g.position.x, g.position.y + 1.3, g.position.z], cores)));
 }
+// A shot still starts at the player's eyes. Project that line onto the picture
+// from above, up to the nearest surface or visible body. Never steer the weapon.
+function footCross(cores) {
+  const o = [P.x, P.y, P.z], d = aim(P.yaw + punch.y + hold.y, P.pitch + punch.p + hold.p);
+  let range = carPath(o, d, fenceSight(o, d, cityPhys.freePath(o, d, 60)));
+  for (const b of BODIES) {
+    const dx = b.x - P.x, dz = b.z - P.z;
+    if (dx * dx + dz * dz > (range + 1) ** 2 || Math.abs(dx * d[2] - dz * d[0]) > 0.7) continue;
+    const g = remotes.get(b.id).group;
+    const hit = rayHit(o, d, range, { x: b.x, y: b.y + b.h, z: b.z, eye: b.h, yaw: g.rotation.y, pitch: g.userData.head.rotation.x });
+    if (hit && !(cores.length && smokeHides(o, [b.x, b.y + b.h, b.z], cores))) range = hit.t;
+  }
+  return V.set(P.x + range * d[0], P.y + range * d[1], P.z + range * d[2]).project(camera);
+}
 function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
+  const mark = MP.footCam && footCross(cores);
+  const cx = mark ? Math.round((1 + mark.x) * w / 2) : w / 2, cy = mark ? Math.round((1 - mark.y) * h / 2) : h / 2;
+  if (mark || crossEl.style.translate) crossEl.style.translate = el('mpHit').style.translate = mark ? `${cx - w / 2}px ${cy - h / 2}px` : '';
   for (const r of remotes.values()) {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
@@ -2383,7 +2442,7 @@ function mpLabels() {
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
     FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;
-    if (Math.abs(x - w / 2) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && h / 2 > y - 4 && h / 2 < feet + 4) r.aimT = now;   // the crosshair on the body
+    if (Math.abs(x - cx) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && cy > y - 4 && cy < feet + 4) r.aimT = now;   // the crosshair on the body
     const named = now - r.aimT < AIM_LINGER || (team && d < 30) || marked;
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
