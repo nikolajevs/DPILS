@@ -63,7 +63,7 @@ things.forEach(([what, X, s, d, r], i) => {
 });
 // the lamps are in the city as they stand in the plan, and no tree where the lidar took a lamp for one
 for (const { X, lamps } of STREETS) for (const [s, d] of lamps) if (free(X, s, d)) bad.push(`no lamp at ${say(X, s, d)}`);
-for (const [x, z] of SI_BARE) if (!world.walkable(x + 0.3, z) && !world.walkable(x - 0.3, z) && !world.buildingAt(x, z)) bad.push(`a tree at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+for (const [x, z] of SI_BARE) if (![[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => world.walkable(x + a, z + b)) && !world.buildingAt(x, z)) bad.push(`a tree at ${x.toFixed(1)}, ${z.toFixed(1)}`);
 for (const [ax, az, bx, bz] of smSolids()) if (world.walkable((ax + bx) / 2, (az + bz) / 2)) bad.push(`one walks through a thing at ${ax.toFixed(1)}, ${az.toFixed(1)}`);
 assert.equal(SCREENS.length, 2);
 
@@ -81,6 +81,12 @@ for (const [kind, , p] of smFences()) {
       else if (world.walkable(x, z)) bad.push(`one walks through a fence (${kind}) at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
+}
+// and none across a street or a drive of the map: but Andreja Pumpura iela, which the barrier of the overpass closes
+const turn = (p, q, x, z) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]);
+for (const { cls, pts } of lines) if (cls <= 4) for (const [kind, , p] of smFences()) for (let i = 0; i + 3 < pts.length; i += 2) for (let j = 0; j + 3 < p.length; j += 2) {
+  const a = pts.slice(i, i + 2), b = pts.slice(i + 2, i + 4), c = p.slice(j, j + 2), d = p.slice(j + 2, j + 4);
+  if (turn(a, b, ...c) * turn(a, b, ...d) < 0 && turn(c, d, ...a) * turn(c, d, ...b) < 0 && Math.hypot(c[0] + 253, c[1] - 449) > 12) bad.push(`a fence (${kind}) across a street at ${c}`);
 }
 assert.deepEqual(bad, []);
 console.log(`Smilšu iela: ${n} steps along its carriageways, walks, footways and fences, ${things.length} things clear, ${Math.round(metres)} m of fences`);

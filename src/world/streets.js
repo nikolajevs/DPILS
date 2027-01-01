@@ -1280,7 +1280,8 @@ async function buildLines() {
       else for (let i = 0; i < count - 1; i++) addZone(archPath[2 * i], archPath[2 * i + 1], archPath[2 * i + 2], archPath[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === count - 2 ? 2 : 0)); }
     if (cls === 8 || cls === 9) tracks.push({ li, id: l.id, cls, pts, dp, je, gbc: STATE.GBC });   // drawn once all the roads are known
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); }
-    if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
+    if (road?.zones) for (const [x1, z1, x2, z2, h] of road.zones(dp)) CARROAD.add(x1, z1, x2, z2, h, cls);   // from kerb to kerb, piece by piece
+    else if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? tags?.kerb || tags?.plan || road ? 1.2 : tags?.walls === true ? 4.4 : 2.6 : 0), cls <= 7 ? l.name : -1);   // kerb: grass behind it, and trees may stand there; walls: the walk is wide
     if (railSpan) railUnderpass(extra, railSpan, l);
     STATE.GBC = null;

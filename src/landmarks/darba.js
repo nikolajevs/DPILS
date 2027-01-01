@@ -110,8 +110,8 @@ function lmDarba(K) {
   const HS = houses();
   // right: the raised sidewalk spans 3.1..5.7, sand between its outer edge and the fence; left: grass verge with dirt at the fence base
   // the shoulders stop at the bend node: lmDarbaCorner wraps them around it
-  shoulder(G, -4, L, 5.7, 6.3, SAND);
-  shoulder(G, -4, L, -6.3, -5.7, SAND2);
+  shoulder(G, 11.6, L, 5.7, 6.3, SAND);   // from the walk of Smilšu iela
+  shoulder(G, 11.6, L, -6.3, -5.7, SAND2);
   // per plot: fence with a drive gate, a sandy apron to the road, number plate; porch / chimney on the house
   HS.forEach((h, i) => {
     h.kind = i % 4; h.col = hb(FENCE_COL[i % FENCE_COL.length]);
