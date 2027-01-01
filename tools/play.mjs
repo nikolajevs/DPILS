@@ -43,7 +43,7 @@ const busy = await new Promise(r => { const s = net.connect(PORT, '127.0.0.1', (
 const warns = [], win = process.platform === 'win32', card = async () => (await out('nvidia-smi', ['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'])).split('\n').map(Number)[0] || 0;
 const [plug, load] = await Promise.all([win ? out('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Battery).BatteryStatus; (powercfg /getactivescheme)']) : '', card()]);
 if (/^\s*1\b/.test(plug)) warns.push('ноутбук работает от батареи: частоты ниже, числа хуже настоящих');
-if (load > 25) warns.push(`видеокарта занята ещё до запуска (${load} %): рядом работает другая игра или программа`);
+if (load > 40) warns.push(`видеокарта занята ещё до запуска (${load} %): рядом работает другая игра или программа`);
 
 /* ---------- the page as on the site ---------- */
 const DIST = !opt.src, page = path.join(ROOT, 'dist/index.html');
@@ -60,6 +60,7 @@ if (DIST) {
 const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-'), sha = git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain', '--untracked-files=no') ? '+' : ''), branch = git('branch', '--show-current') || 'HEAD';
 const note = typeof opt.note === 'string' ? opt.note : '', dir = path.join(RUNS, [stamp, sha.replace('+', 'x'), note.toLowerCase().replace(/[^\p{L}\d]+/gu, '-').slice(0, 40)].filter(Boolean).join('-')); mkdirSync(dir, { recursive: true });
 const env = { ...process.env, ROOT, BENCH_PORT: String(PORT), CHROME: PROFILE, GFX }; for (const k of ['DIST', 'HIDDEN', 'COLD', 'CAP', 'ENTRY', 'FIRSTS', 'LITE', 'HEADED']) delete env[k]; if (DIST) env.DIST = '1'; if (opt.hidden) env.HIDDEN = '1'; if (opt.cold) env.COLD = '1';
+if (opt.trace) for (const d of readdirSync(RUNS)) for (const f of readdirSync(path.join(RUNS, d))) if (f.endsWith('.trace.json')) rmSync(path.join(RUNS, d, f));   // a hundred megabytes each: only those of the last traced run are kept
 if (opt.cold) rmSync(PROFILE, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 console.log(`Chrome открывается${opt.hidden ? ' без окна' : ' в окне'}, город грузится…`); const t0 = Date.now(), bench = spawn(process.execPath, [path.join(HERE, 'tools/bench.mjs')], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '', ended = false;
 for (const s of [bench.stdout, bench.stderr]) s.on('data', d => { said += d; appendFileSync(path.join(dir, 'bench.log'), d); }); bench.on('exit', () => { ended = true; });
@@ -90,10 +91,10 @@ await quit();
 /* ---------- the report ---------- */
 function line({ title, sum: s }) { return `${title}: ${s.fps} FPS (худший процент ${s.low1}), кадр ${s.frame.mid}/${s.frame.p99} мс, процессор ${s.cpu.mid}, видеокарта ${s.gpu.mid}, дольше 50 мс: ${s.over50}, самый долгий ${s.longest} мс, держит ${s.held}`; }
 function moment(m) { return `${m.name}: ${m.fps} FPS, самый долгий кадр ${m.longest} мс (в первые 3 с ${m.first}), дольше 50 мс: ${m.over50}${m.dark ? `, под тёмным экраном до ${m.dark} мс` : ''}`; }
-const kind = r => JSON.stringify([r.page, r.hidden, r.cold, !!r.trace, r.gfx, r.scenes.find(s => s.size)?.size]);
+const kind = r => JSON.stringify([r.sec, r.page, r.hidden, r.cold, !!r.trace, r.gfx, r.scenes.find(s => s.size)?.size]);
 function before() {   // the run to hold this one against
   if (opt.against === 'no') return null; const list = readdirSync(RUNS).filter(d => existsSync(path.join(RUNS, d, 'run.json')) && path.join(RUNS, d) !== dir).sort().reverse();
-  for (const d of list) { if (typeof opt.against === 'string' && !d.includes(path.basename(opt.against))) continue; const r = JSON.parse(readFileSync(path.join(RUNS, d, 'run.json'), 'utf8')); if (typeof opt.against === 'string' || kind(r) === kind(run) && r.scenes.some(s => s.sum && scenes.includes(s.scene))) return { ...r, dir: d }; }
+  for (const d of list) { if (typeof opt.against === 'string' && !d.includes(path.basename(opt.against))) continue; const r = JSON.parse(readFileSync(path.join(RUNS, d, 'run.json'), 'utf8')); if (typeof opt.against === 'string' || kind(r) === kind(run) && r.scenes.some(s => s.sum && scenes.includes(s.scene) && !SCENES[s.scene]?.fight)) return { ...r, dir: d }; }
   return null;
 }
 const was = before(), md = [`# Прогон ${stamp}${note ? ': ' + note : ''}`, '', `Ветка ${branch}, ${sha}, ${run.page}. Chrome ${run.chrome}${run.hidden ? ' без окна' : ''}, ${run.card}, ${run.machine}. Город загрузился за ${run.loaded} с${DIST ? ' (на сайте быстрее: землю и улицы он отдаёт готовыми)' : ''}.`, '', 'Загрузка, самое долгое: ' + run.steps.map(([w, t], i) => [w.replace(/(:.*)?…$/, ''), +((run.steps[i + 1]?.[1] ?? run.loaded) - t).toFixed(1)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w, t]) => `${w} ${t} с`).join(', ') + '.', ...warns.map(w => `\n**Внимание:** ${w}.`), ''], ok = run.scenes.filter(s => s.sum);
@@ -109,9 +110,9 @@ for (const s of ok) {
   if (s.dark.frames) md.push(`Под тёмным экраном возрождения: ${s.dark.frames} кадров, самый долгий ${s.dark.longest} мс (в счёт не идут).`, ''); if (s.errs.length) md.push('Консоль:', '', '```', ...s.errs.slice(0, 10), '```', '');
 }
 if (was) {
-  md.push(`## Против прогона ${was.at} (${was.branch}, ${was.sha}${was.note ? ', ' + was.note : ''})`, ''); for (const s of ok) { const o = was.scenes.find(q => q.scene === s.scene && q.sum); if (!o) continue;
+  md.push(`## Против прогона ${was.at} (${was.branch}, ${was.sha}${was.note ? ', ' + was.note : ''})`, ''); for (const s of ok) { const o = was.scenes.find(q => q.scene === s.scene && q.sum); if (!o || SCENES[s.scene].fight) continue;   // no two fights are alike: only the scenes of one and the same way are compared
     const rows = against(o.sum, s.sum); md.push(`**${s.title}.** ` + rows.map(([n, a, b, pct, w]) => `${n} ${a} → ${b}${w ? ` (${w > 0 ? 'лучше' : 'ХУЖЕ'}, ${pct > 0 ? '+' : ''}${pct} %)` : ''}`).join('; ') + '.', ''); const big = rows.filter(r => r[4]); console.log(`${s.title} против ${was.at}: ` + (big.length ? big.map(([n, a, b, , w]) => `${n} ${a} → ${b} ${w > 0 ? 'лучше' : 'ХУЖЕ'}`).join('; ') : 'без перемен')); }
-  md.push('Разница меньше 8 % — шум: ноутбук сам меняет частоты.', '');
+  md.push('Разница меньше 8 % — шум: ноутбук сам меняет частоты. Бои не сравниваются: каждый раз они другие.', '');
 }
 writeFileSync(path.join(dir, 'run.json'), JSON.stringify(run)); writeFileSync(path.join(dir, 'report.md'), md.join('\n')); for (const w of warns) console.log('Внимание: ' + w); const errs = ok.flatMap(s => s.errs); if (errs.length) console.log(`Ошибок и предупреждений в консоли: ${errs.length}, первая: ${errs[0]}`);
 console.log('Отчёт: ' + path.join(dir, 'report.md')); process.exit(run.scenes.some(s => s.failed) ? 1 : 0);
