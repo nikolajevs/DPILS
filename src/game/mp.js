@@ -80,7 +80,7 @@ import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
-import { WEAPONS as WSRV, RULES, RELOAD_MS, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, RULES, RELOAD_MS, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife, rayHit } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { applyCombatRules, DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -2411,9 +2411,26 @@ function inSight(g, cores) {
   const o = [P.x, P.y, P.z], dx = g.position.x - P.x, dy = g.position.y + 1.6 - P.y, dz = g.position.z - P.z, l = Math.hypot(dx, dy, dz) || 1, dir = [dx / l, dy / l, dz / l], m = l - SIGHT_GAP;
   return !(freePath(o, dir, l) < m || cityPhys.freePath(o, dir, l) < m || fenceSight(o, dir, m) < m || (cores.length && smokeHides(o, [g.position.x, g.position.y + 1.3, g.position.z], cores)));
 }
+// A shot still starts at the player's eyes. Project that line onto the picture
+// from above, up to the nearest surface or visible body. Never steer the weapon.
+function footCross(cores) {
+  const o = [P.x, P.y, P.z], d = aim(P.yaw + punch.y + hold.y, P.pitch + punch.p + hold.p);
+  let range = carPath(o, d, fenceSight(o, d, cityPhys.freePath(o, d, 60)));
+  for (const b of BODIES) {
+    const dx = b.x - P.x, dz = b.z - P.z;
+    if (dx * dx + dz * dz > (range + 1) ** 2 || Math.abs(dx * d[2] - dz * d[0]) > 0.7) continue;
+    const g = remotes.get(b.id).group;
+    const hit = rayHit(o, d, range, { x: b.x, y: b.y + b.h, z: b.z, eye: b.h, yaw: g.rotation.y, pitch: g.userData.head.rotation.x });
+    if (hit && !(cores.length && smokeHides(o, [b.x, b.y + b.h, b.z], cores))) range = hit.t;
+  }
+  return V.set(P.x + range * d[0], P.y + range * d[1], P.z + range * d[2]).project(camera);
+}
 function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
+  const mark = MP.footCam && footCross(cores);
+  const cx = mark ? Math.round((1 + mark.x) * w / 2) : w / 2, cy = mark ? Math.round((1 - mark.y) * h / 2) : h / 2;
+  if (mark || crossEl.style.translate) crossEl.style.translate = el('mpHit').style.translate = mark ? `${cx - w / 2}px ${cy - h / 2}px` : '';
   for (const r of remotes.values()) {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
@@ -2425,7 +2442,7 @@ function mpLabels() {
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
     FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;
-    if (Math.abs(x - w / 2) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && h / 2 > y - 4 && h / 2 < feet + 4) r.aimT = now;   // the crosshair on the body
+    if (Math.abs(x - cx) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && cy > y - 4 && cy < feet + 4) r.aimT = now;   // the crosshair on the body
     const named = now - r.aimT < AIM_LINGER || (team && d < 30) || marked;
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
