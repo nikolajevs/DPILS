@@ -70,12 +70,12 @@ void main() {
   float px = max(0.01, 0.58*fwidth(gem));
   float edge = line(gem - 4.2, 0.23, px);
   float inside = 1.0 - smoothstep(4.0 - px, 4.0 + px, gem);
-  float sun = glow(length(q)*1.5)*4.0 + glow(q.x*4.2)*glow(q.y*0.46)*2.0;
+  float sun = glow(length(q)*2.2)*4.1 + glow(q.x*4.2)*glow(q.y*0.56)*2.0;
   float flare = glow(q.y*5.2)*exp(-q.x*0.29) + 0.25*glow(q.y*1.8)*exp(-q.x*0.17);
-  col = mix(col, amber * (0.20 + 0.21*step(q.y, 1.36*q.x)) + hot*sun, inside);
+  col = mix(col, amber * (0.08 + 0.24*step(q.y, 1.36*q.x)) + hot*sun, inside);
   col += gold * (2.7*edge + 0.52*glow((gem-4.2)*1.5)) + hot*flare*1.7;
   cover = max(cover, inside + edge);
-  float foot = mix(0.10 + 0.90*smoothstep(1.2, 4.4, h), 1.0, uFar);
+  float foot = mix(0.08 + 0.92*smoothstep(1.5, 4.4, h) + 0.45*glow(h*3.0), 1.0, uFar);
   float fade = (1.0 - fan) * (1.0 - smoothstep(11.0, 15.9, r));
   light(col, cover, fade * foot * uStrength);
 }`;
@@ -83,36 +83,39 @@ void main() {
 // Four streamers gather at the star. Two tilted arcs cross around it, each with a bright moving tip.
 const THREAD_VS = GUIDE + `
 uniform float uTime;
-varying vec3 vLine;
+varying vec2 vLine;
 const float TAU = 6.2831853;
-vec3 path(float i, float s) {
-  float t = uTime;
-  if (i < 4.0) {
-    float a = i*2.40 + (s*10.0 - t*0.91)*(i < 2.0 ? 1.0 : -0.75) + 0.38*sin(17.0*s - t + i);
-    float r = (2.1 + 1.3*sin(7.0*s + i*2.5 - t*0.56) + i*0.48) * smoothstep(0.0, 0.20, s);
-    r *= 1.0 - 0.94*smoothstep(0.76, 1.0, s);
-    return vec3(r*cos(a)*uWide, s*uStar, r*sin(a)*uWide);
-  }
-  float a = s*TAU + (i == 4.0 ? t : -0.74*t);
-  float r = (i == 4.0 ? 9.2 : 7.3)*uWide;
-  float tilt = (i == 4.0 ? 0.28 : -0.33) * sin(a + 0.23*t);
-  return vec3(r*cos(a), uStar + tilt*r, r*sin(a));
-}
 void main() {
-  float i = position.z, s = position.y;
-  vec4 p = modelViewMatrix * vec4(path(i, s), 1.0);
-  vec4 b = modelViewMatrix * vec4(path(i, s+0.001), 1.0);
-  vec2 d = b.xy*p.z - p.xy*b.z;
-  vec2 side = vec2(d.y, -d.x) / max(length(d), 0.00001);
-  float lit = i < 4.0 ? (0.25 + pow(0.5 + 0.5*cos(s*16.0 - 2.6*uTime + i), 3.0)) *
-     smoothstep(0.03,0.27,s) * (1.0 - smoothstep(0.69,0.93,s)) : (0.22 + 1.8*s*s*s)*smoothstep(0.0,0.05,1.0-s);
-  vLine = vec3(position.x, lit, i);
-  p.xy += side * position.x * uWide * (i < 4.0 ? 0.84 : 0.58);
-  gl_Position = projectGuide(p);
+  float i = position.z, s = position.y, t = uTime, x = position.x;
+  vec3 p = modelMatrix[3].xyz, eye = cameraPosition - p;
+  vec3 right = vec3(eye.z, 0.0, -eye.x) / max(length(eye.xz), 0.001);
+  float lit;
+  if (i < 4.0) {
+    // Offset across the shaft, so a tight bend never folds a ribbon back over itself.
+    float a = i*2.40 + (s*9.2 - t*0.91)*(i < 2.0 ? 1.0 : -0.75) + 0.32*sin(17.0*s - t + i);
+    float r = (2.1 + 1.3*sin(7.0*s + i*2.5 - t*0.56) + i*0.48) * smoothstep(0.0, 0.25, s);
+    r *= 1.0 - 0.94*smoothstep(0.76, 1.0, s);
+    float h = s*uStar;
+    p += vec3(r*cos(a)*uWide, h, r*sin(a)*uWide) + right * (x*uWide);
+    lit = (0.25 + pow(0.5 + 0.5*cos(s*16.0 - 2.6*t + i), 3.0)) *
+      mix(smoothstep(1.65, 3.7, h), smoothstep(0.03,0.27,s), uFar) * (1.0 - smoothstep(0.69,0.93,s));
+  } else {
+    // Bank in opposite directions around the sight line. Neither orbit turns edge-on.
+    float side = i == 4.0 ? 1.0 : -1.0;
+    float a = s*TAU + side*t, bank = side*(0.29 + 0.12*sin(0.53*t));
+    p.y += uStar;
+    vec3 n = normalize(cameraPosition - p), up = cross(n, right);
+    vec3 major = right*cos(bank) + up*sin(bank);
+    vec3 minor = n*0.937 + cross(n, major)*0.35;
+    p += (cos(a)*major + sin(a)*minor) * uWide * ((i == 4.0 ? 9.2 : 7.3) + 0.86*x);
+    lit = (0.25 + 2.1*s*s*s)*smoothstep(0.0,0.05,1.0-s);
+  }
+  vLine = vec2(x, lit);
+  gl_Position = projectGuide(viewMatrix * vec4(p,1.0));
 }`;
 const THREAD_FS = GOLD + `
 uniform float uStrength;
-varying vec3 vLine;
+varying vec2 vLine;
 void main() {
   float x = vLine.x;
   float strand = glow(6.5*x), haze = glow(2.4*x);
@@ -135,10 +138,11 @@ void main() {
   vec2 p = vP / max(0.01, uRadius);
   float r = length(p);
   float px = max(0.0001, 0.60*fwidth(r));
+  if (r >= 1.13) discard;
   float a = atan(p.y, p.x + 0.00001);
   float t = uTime;
   float fine = 1.0 - smoothstep(0.014, 0.08, px);
-  // A fixed hairline at the limit of the bonus, twin chasers and inward-pointing notches.
+  // A fixed hairline at the limit of the bonus, moving highlights and inward-pointing notches.
   float rim = line(r - 1.0, 0.014, px);
   float chase = pow(0.5 + 0.5*cos(3.0*a - t*1.65), 5.0);
   float track = line(r - 0.955, 0.0045, px) + line(r - 0.74, 0.005, px);
@@ -155,9 +159,10 @@ void main() {
   float wave = fract(0.37*t);
   float ripple = glow((r - wave)*22.0) * sin(wave*3.14159);
   float bed = (1.0 - smoothstep(0.95, 1.0, r)) * (0.052 + 0.08*uBoost + 0.13*ripple);
-  float detail = fine*(0.62*track + 0.63*tick + badge + 0.8*chevron + seal + band*(0.46 + 1.8*chase));
+  float rays = pow(abs(cos(a*4.0)), 18.0) * glow((r-0.26)*7.0);
+  float detail = fine*(0.62*track + 0.63*tick*smoothstep(0.06,0.11,notch) + badge + 0.8*chevron + seal + band*(0.46 + 1.8*chase));
   float goldLight = (0.65 + 1.1*chase)*glow((r-1.0)*24.0) + glow(r*8.0)*1.6;
-  vec3 col = amber*(bed + goldLight) + gold*(detail + rim*1.6) + hot*(2.3*cross*fine + rim*chase);
+  vec3 col = amber*(bed + goldLight) + gold*(detail + rim*1.6 + rays*0.55) + hot*(2.3*cross*fine + rim*chase);
   float fade = 1.0 - smoothstep(1.02, 1.13, r);
   light(col, 1.5*bed + 0.42*goldLight + 0.8*detail + rim + cross*fine, fade*uRingFade);
 }`;
@@ -189,7 +194,7 @@ export function makeStormBeacon() {
   const group = new THREE.Group();
   group.name = 'stormBeacon'; group.visible = false; group.userData.noProbe = true;
   const u = {
-    uTime: { value: 0 }, uNight: U.night, tNoise: { value: macroTex() },
+    uTime: { value: 0 }, uNight: U.night, tNoise: { value: macroTex() }, uPower: { value: 1 },
     uColor: { value: new THREE.Color(1, 0.62, 0.12) }, uThread: { value: new THREE.Color(1, 0.65, 0.13) },
     uRadius: { value: STORM.healR }, uBoost: { value: 0 }, uRingFade: { value: 0 },
     uWide: { value: 1 }, uStar: { value: 10 }, uStrength: { value: 0 }, uFar: { value: 0 },
@@ -201,8 +206,8 @@ export function makeStormBeacon() {
     group.add(mesh);
     return mesh;
   }
-  const span = STORM.healR*2.3;
-  const disk = new THREE.PlaneGeometry(span, span, 32, 32).rotateX(-Math.PI/2);
+  const span = STORM.healR * 2.3;
+  const disk = new THREE.PlaneGeometry(span, span, 32, 32).rotateX(-Math.PI / 2);
   const ring = layer(disk, RING_VS, RING_FS, 18);
   const sparks = layer(strips(WEAK_GPU ? 145 : 270, 1), SPARK_VS, STAR_FS, 19);
   const shaft = layer(new THREE.PlaneGeometry(2, 1, 1, 16), SHAFT_VS, SHAFT_FS, 21, true);
@@ -215,7 +220,7 @@ export function makeStormBeacon() {
     for (let i = 0; i < pos.count; i++) {
       const px = x + pos.getX(i), pz = z + pos.getZ(i), g = groundH(px, pz);
       const floor = walkLift(px, pz, g);
-      pos.setY(i, (Math.abs(floor-g) < 0.5 ? floor : g) + 0.10 - base);
+      pos.setY(i, (Math.abs(floor - g) < 0.5 ? floor : g) + 0.10 - base);
     }
     pos.needsUpdate = true;
   }
@@ -225,14 +230,16 @@ export function makeStormBeacon() {
     const zoom = smooth(camera.fov, 16, 54);
     if (!reduceMotion) u.uTime.value += dt;
     u.uRadius.value = radius;
-    u.uBoost.value += ((inside ? 1 : 0) - u.uBoost.value) * Math.min(1, dt*5);
+    u.uBoost.value += ((inside ? 1 : 0) - u.uBoost.value) * Math.min(1, dt * 5);
     u.uRingFade.value = (1 - smooth(d, 65, 120)) * smooth(radius, 0, 0.65);
-    u.uFar.value = smooth(d, 36, 155);
-    u.uWide.value = (0.62 + 0.0065*d) * (0.26 + 0.74*zoom);
-    u.uStar.value = 4.3 + 0.145*d/(1 + d/6800);
-    u.uStrength.value = smooth(d, 1.5, 24) * (0.025 + 0.975*zoom);
+    u.uFar.value = smooth(d, 80, 260);
+    // Keep the entire crown above a standing player and cap its angular size up close.
+    u.uWide.value = (0.62 * (1 - Math.exp(-d / 37)) + 0.0065 * d) * (0.26 + 0.74 * zoom);
+    u.uStar.value = 4.3 + 0.145 * d / (1 + d / 6800);
+    u.uStrength.value = smooth(d, 5, 24) * (0.025 + 0.975 * zoom);
+    u.uPower.value = (1 - smooth(d, 290, 550)) * zoom;
     ring.visible = u.uRingFade.value > 0;
-    sparks.visible = d < 550 && radius > 0;
+    sparks.visible = u.uPower.value > 0 && radius > 0;
     shaft.visible = threads.visible = u.uStrength.value > 0.002;
   }
   return { group, place, tick };
