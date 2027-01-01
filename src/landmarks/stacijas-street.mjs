@@ -147,10 +147,10 @@ const CABINETS = [[239.4, -7.3, 0.4, 1.2], [505.5, 6.4, 0.4, 1.2], [543, 7.3, 0.
 /* Where the shelters of the stops stand, in place of what the rule of src/transit/stops.js gives: the stop of the feed (x, z), the places */
 const STOPS = [{ stop: [-817.9, 838.4], at: [834.6, 839.8].map(s => A.at(s, 8.2)) }, { stop: [-801.3, 892.2], at: [A.at(753, -5.6)] }, { stop: [-914.7, 684.5], at: [A.at(995, 8.7)] }, { stop: [-1740, -356.1], at: [A.at(2361, 9.3)] }, { stop: [-1888.8, -372.8], at: [A.at(2512, -9.1)] }, { stop: [-1189.5, 352.4], at: [A.at(1483.4, 12)] }, { stop: [-1096.8, 499], at: [A.at(1243, -7.9)] }];
 /* The islands of round cobbles on the crossings, raised to the height of a walk: [s0, s1, from d, to d at s0, the same at s1]; the red
-   pavers on either side of the one before the station; the islands of grass where the directions part, their outlines */
+   pavers on either side of the one before the station; the islands of grass where the directions part, [s, the west edge, the east one] along each */
 const ISLANDS = [[784.2, 785.2, -0.35, 0.35, -0.9, 0.9], [785.2, 787.4, -0.9, 0.9, -0.9, 0.9], [792, 794.2, -0.9, 0.9, -0.9, 0.9], [794.2, 795.2, -0.9, 0.9, -0.35, 0.35], [1397, 1400, -0.75, 0.75, -0.75, 0.75], [1405.2, 1408.2, -0.75, 0.75, -0.75, 0.75]];
 const PINK = [[787.6, 791.8, 5.3, 8]];
-const ISLETS = [[[2410.6, 2], [2413, 1.7], [2425, 1], [2440, 0.6], [2455, 0.5], [2468, 1], [2470.4, 1.5], [2468, 1.9], [2455, 2.6], [2440, 2.9], [2425, 2.7], [2413, 2.4]], [[2611.6, 1.2], [2620, 1], [2630, 1], [2637, 1.5], [2639.6, 2.3], [2637, 2.9], [2630, 3.5], [2620, 2.9], [2613, 1.8]]];
+const ISLETS = [[[2410.6, 1.9, 2.1], [2413, 1.7, 2.4], [2425, 1, 2.7], [2440, 0.6, 2.9], [2455, 0.5, 2.6], [2468, 1, 1.9], [2470.4, 1.4, 1.6]], [[2611.6, 1.1, 1.3], [2613, 1.1, 1.8], [2620, 1, 2.9], [2630, 1, 3.5], [2637, 1.5, 2.9], [2639.6, 2.2, 2.4]]];
 
 /* The pipes of the city's heating, two beside each other, along the railway side from the yard of house 10 to the sheds of house 16, on
    supports of concrete; before the garages over the edge of their roofs; where a gate lets cars in they rise over it (GATE), and past

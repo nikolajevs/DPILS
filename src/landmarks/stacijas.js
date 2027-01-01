@@ -1,9 +1,11 @@
-import { polyA } from '../core/geometry.js';
+import { GB, polyA } from '../core/geometry.js';
 import { LAY } from '../core/paving.js';
 import { hb, sh } from '../core/util.js';
+import { scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { WH } from '../world/walkgrid.js';
 import { lmBar } from './helpers.js';
+import { LMM } from './index.js';
 import { solidThings, streetThings } from './street-things.js';
 import { streetPatches } from './street-patches.js';
 import { A, BINS, CABINETS, ISLANDS, ISLETS, PINK, PIPE, POSTS, RED, SIGNS, STONE, stSolids } from './stacijas-street.mjs';
@@ -29,21 +31,21 @@ function tube(G, P, r, col) {
     for (let q = 0; q < n; q++) for (let k = 0; k < SIDES; k++) { const j = (k + 1) % SIDES, m = unit([0, 1, 2].map(c => N[k][c] + N[j][c])); polyA(G, [at(k, q / n), at(j, q / n), at(j, (q + 1) / n), at(k, (q + 1) / n)], sh(col, 0.94 + 0.1 * ((k * 7 + q * 3) % 5) / 5), ...m); }
   });
 }
-// a plate with the outline P, [x, z] in their order round it, h over the ground
-function plate(G, P, h, col) {
-  const n = P.length;
-  // in strips across it, each half of the outline against the other: it bends with the ground
-  for (let i = 0; i < (n >> 1); i++) { const q = k => { const p = P[(k + n) % n]; return [p[0], h, p[1]]; }, a = q(i), b = q(i + 1), c = q(n - 2 - i), d = q(n - 1 - i); polyA(G, i + 1 < n - 2 - i ? [a, b, c, d] : [a, b, d], col, 0, 1, 0); }
+/* The islands of grass, [s, the west edge, the east one] along each, their kerbs RIM wide, in pieces that bend with the street. A mesh of
+   their own that throws no shadow: on a flat plate so low over the asphalt its own shadow lies in ripples */
+const RIM = 0.16;
+function islets() {
+  const G = new GB(false), flat = (Q, col) => polyA(G, Q.map(([s, d]) => { const [x, z] = A.at(s, d); return [x, WH, z]; }), col, 0, 1, 0);
+  for (const L of ISLETS) for (let i = 1; i < L.length; i++) {
+    const a = L[i - 1], b = L[i], n = Math.max(1, Math.round((b[0] - a[0]) / 1.5)), cut = k => { const [s, w, e] = a.map((v, q) => v + (b[q] - v) * k / n), r = Math.min(RIM, (e - w) / 2); return [s, w, w + r, e - r, e]; };
+    for (let k = 0; k < n; k++) {
+      const p = cut(k), q = cut(k + 1), strip = (u, v, col) => flat([[p[0], p[u]], [q[0], q[u]], [q[0], q[v]], [p[0], p[v]]], col);
+      strip(1, 2, CURB); strip(3, 4, CURB); strip(2, 3, sh(LAWN, 0.94 + 0.12 * ((k * 7 + i * 3) % 5) / 5));
+      for (const [u, g] of [[1, -1], [4, 1]]) { const P = A.at(p[0], p[u]), Q = A.at(q[0], q[u]), o = A.at(p[0], p[u] + g); polyA(G, [[P[0], 0, P[1]], [Q[0], 0, Q[1]], [Q[0], WH, Q[1]], [P[0], WH, P[1]]], sh(CURB, 0.92), o[0] - P[0], 0, o[1] - P[1]); }
+    }
+  }
+  const m = G.mesh(LMM.plain); if (m) { m.receiveShadow = true; scene.add(m); }
 }
-// the kerb round the plate, between the outlines P and Q inside it: its outer side and its top
-function kerb(G, P, Q, h, col) {
-  const mx = P.reduce((a, p) => a + p[0], 0) / P.length, mz = P.reduce((a, p) => a + p[1], 0) / P.length, side = sh(col, 0.92);
-  P.forEach((a, i) => {
-    const j = (i + 1) % P.length, b = P[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l; if ((a[0] - mx) * nx + (a[1] - mz) * nz < 0) { nx = -nx; nz = -nz; }
-    polyA(G, [[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]]], side, nx, 0, nz); polyA(G, [[a[0], h, a[1]], [b[0], h, b[1]], [Q[j][0], h, Q[j][1]], [Q[i][0], h, Q[i][1]]], col, 0, 1, 0);
-  });
-}
-const shrink = (L, w) => { const ms = L.reduce((a, p) => a + p[0], 0) / L.length, md = L.reduce((a, p) => a + p[1], 0) / L.length, half = Math.max(...L.map(p => Math.abs(p[0] - ms))), wide = Math.max(...L.map(p => Math.abs(p[1] - md))); return L.map(([s, d]) => [ms + (s - ms) * (1 - 2 * w / half), md + (d - md) * (1 - w / wide)]); };
 function pipes(G) {
   const P = [], put = (s, d, h) => { const [x, z] = A.at(s, d), p = [x, terrainH(x, z) + h, z], q = P[P.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.3) P.push(p); };
   for (let i = 0; i < PIPE.length; i++) { const a = PIPE[i], b = PIPE[i + 1]; put(...a); if (!b) break; const n = Math.round((b[0] - a[0]) / 9); for (let k = 1; k < n; k++) put(...a.map((v, j) => v + (b[j] - v) * k / n)); }
@@ -60,11 +62,10 @@ function lmStacijasIela(K) {
     const by = d + (s > 286 ? 0.8 : 0); box(s, d, 0.17, 0.17, 0, h, CONCRETE); box(s, by, 0.13, 0.95, h - 0.16, h + 0.06, CONCRETE);
     if (by > d) { const P = (v, y) => { const [x, z] = A.at(s, d + v); return [x, y, z]; }; lmBar(G, P(0.1, h - 0.9), P(1.1, h - 0.14), 0.1, STEEL); }
   }
-  for (const L of ISLETS) { const P = L.map(q => A.at(...q)), Q = shrink(L, 0.16).map(q => A.at(...q)); kerb(G, P, Q, 0.13, CURB); plate(G, Q, 0.14, LAWN); }
   const { patch, done } = streetPatches();
   for (const [s0, s1, d0, d1] of PINK) patch(A.at, s0, s1, d0, d1, RED, LAY.BRICK);
   for (const [s0, s1, d0, d1, e0, e1] of ISLANDS) patch(A.at, s0, s1, d0, d1, STONE, LAY.FIELD, WH, undefined, false, e0, e1);
-  done(); solidThings(stSolids());
+  done(); islets(); solidThings(stSolids());
 }
 
 export { lmStacijasIela };

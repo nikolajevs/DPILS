@@ -24,7 +24,7 @@ for (const [x0, z0, x1, z1, M] of FEET) {
 for (const pts of roads) for (let i = 0; i < pts.length; i += 2) { const [s, d] = A.along(pts[i], pts[i + 1]); assert.ok(d > ST.kerbAt(-1, s) + 0.7 && d < ST.kerbAt(1, s) - 0.7, `the line leaves the carriageway at ${say(s, d)}`); }
 
 // the islands between the lanes: cobbles and grass, a sign stands on them
-const island = (s, d) => ISLANDS.some(([a, b, , , e, f]) => s > a && s < b && d > e && d < f) || ISLETS.some(L => s > Math.min(...L.map(q => q[0])) && s < Math.max(...L.map(q => q[0])) && d > Math.min(...L.map(q => q[1])) && d < Math.max(...L.map(q => q[1])));
+const island = (s, d) => ISLANDS.some(([a, b, , , e, f]) => s > a && s < b && d > e && d < f) || ISLETS.some(L => L.some(([b, c1, d1], k) => { if (!k || s < L[k - 1][0] || s > b) return false; const [a, c0, d0] = L[k - 1], t = (s - a) / (b - a); return d > c0 + (c1 - c0) * t && d < d0 + (d1 - d0) * t; }));
 let n = 0; const LENGTH = 2645;
 for (let s = 2; s <= LENGTH; s += 1) {
   const k0 = ST.kerbAt(-1, s), k1 = ST.kerbAt(1, s); assert.ok(k1 - k0 > 6.2 && k1 - k0 < 17, `the carriageway is ${(k1 - k0).toFixed(1)} m wide at ${say(s, 0)}`);
