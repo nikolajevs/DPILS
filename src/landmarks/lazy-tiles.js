@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
+import { TURNS, taken, turn } from '../core/turns.mjs';
 import { cover } from '../render/culling.js';
 import { forget, hold, sendSome, waiting } from '../render/first-draw.js';
 import { releaseOnUpload } from '../render/release.js';
@@ -30,7 +31,8 @@ import { LMB } from './core.js';
 
    How much of a frame: AHEAD while all that should be seen stands and the tiles ahead of the eye are being built (a drive
    of 40 m/s through the city asks for 0.6 ms a frame on average); LATE while something nearer than its r is missing;
-   RUSH while something is missing nearer than soon. While the place of a spawn is covered (STATE.warmView, src/game/mp.js)
+   RUSH while something is missing nearer than soon, at the eye (CLOSE) or after a
+   jump; WALK while it is farther: at a sprint there are ten seconds till it is near. In a frame that has a large work already (src/core/turns.mjs) no more than BESIDE. While the place of a spawn is covered (STATE.warmView, src/game/mp.js)
    nobody sees the frames wait: HIDDEN; so it is while the check of the video card waits for the houses (hurry,
    src/game/gpu-test.js). No frame gives more: what stood right at the eye used to be built at once, for up to
    25 ms, with every LOD — and beside a big house (Vienības nams, 1–2 s of work) the picture jerked three times a second
@@ -40,7 +42,7 @@ import { LMB } from './core.js';
    are built then, from the same queue, unseen, and are there when he comes; without it a respawn began with seconds of
    building at RUSH a frame. lookAhead() forgets it. */
 const MARGIN = 300, SOON = 150, PIECE = 24000;   // metres, metres, vertices
-const AHEAD = 2, LATE = 4, RUSH = 8, NEXT = 6, HIDDEN = 20;   // milliseconds; NEXT: for the place looked ahead to
+const AHEAD = 2, LATE = 4, WALK = 5, RUSH = 8, BESIDE = 2, NEXT = 6, HIDDEN = 20, CLOSE = 45;   // milliseconds; NEXT: for the place looked ahead to
 let QUEUE = [], next = null, asked = false, haste = false;   // the place looked ahead to, [x, z]; asked: no LOD has seen it yet
 const lookAhead = (x, z) => { next = x === undefined ? null : [x, z]; asked = !!next; STATE.lodTimer = 0; };
 
@@ -86,7 +88,9 @@ function add(t, m, d, r, reach) {
 }
 const hurry = on => { haste = on; };   // every frame gives HIDDEN until hurry(false)
 function lazyTick() {
-  const ms = STATE.warmView || haste ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
+  const close = !TURNS.off && !QUEUE.some(q => q.d < Math.min(q.soon, CLOSE)); let ms = STATE.warmView || haste ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? close ? WALK : RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD;
+  if (ms < HIDDEN && QUEUE.length) { if (taken()) ms = Math.min(ms, close ? BESIDE : LATE); else if (ms > BESIDE) turn('build'); }
+  const until = performance.now() + ms;
   asked = false;
   while (QUEUE.length && performance.now() < until && work(QUEUE[0], until)) QUEUE.shift();
   if (!STATE.cityHidden) sendSome();

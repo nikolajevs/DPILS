@@ -114,7 +114,7 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/at') return json(res, await serial(() => at(Object.fromEntries(u.searchParams))));
       if (what === '/__bench/eval') { const code = await body(req); return json(res, { result: await serial(() => page.evaluate(code)) }); }
       if (what === '/__bench/profile') { const code = await body(req); return json(res, await serial(() => profile(+u.searchParams.get('ms') || 5000, code))); }
-      if (what === '/__bench/spikes') { const code = await body(req); return json(res, await serial(() => spikes(code, +u.searchParams.get('ms') || 16))); }
+      if (what === '/__bench/spikes') { const code = await body(req); return json(res, await serial(() => spikes(() => page.evaluate(code), +u.searchParams.get('ms') || 16))); }
       if (what === '/__bench/lasttrace') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(lastTrace || '{}'); }
       if (what === '/__bench/trace') { const code = await body(req), b = await serial(() => trace(+u.searchParams.get('ms') || 3000, code, u.searchParams.has('reload'), (u.searchParams.get('hops') || '').split(';').filter(Boolean))); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
       if (what === '/__bench/reload') return json(res, await serial(enter));
@@ -223,9 +223,9 @@ async function profile(ms, code) {
   const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).map(([a, t]) => [a, +(t / n).toFixed(3)]);
   return { frames: n, self: top(self, 60), whole: top(whole, 90) };
 }
-async function spikes(code, least) {
+async function spikes(run, least) {
   const cdp = await cx.newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
-  const result = await page.evaluate(code), { profile: p } = await cdp.send('Profiler.stop'); await cdp.detach();
+  const result = await run(), { profile: p } = await cdp.send('Profiler.stop'); await cdp.detach();
   const by = new Map(p.nodes.map(q => [q.id, q])), up = new Map(); for (const q of p.nodes) for (const c of q.children || []) up.set(c, q.id);
   const name = q => `${q.callFrame.functionName || '(anonymous)'} ${q.callFrame.url.split('/').slice(-2).join('/')}:${q.callFrame.lineNumber + 1}`;
   const path = id => { const a = []; for (let q = id; q; q = up.get(q)) a.push(q); return a.reverse(); };   // [root, the outermost, …]
@@ -264,7 +264,7 @@ async function pilot(o) {
   const before = errs.length, never = 1e9, TRACE = ['gpu', 'gpu.angle', 'gpu.dawn', 'viz', 'toplevel', 'blink.user_timing', 'devtools.timeline']; near = 0; game.holyNext(never); game.siegeNext(never); game.dronesNext(never); game.cargoNext(never);   // no event but that of the scene
   try {
     if (o.trace) await browser.startTracing(page, { categories: TRACE }); lastTrace = null;
-    const out = await fly({ root: ROOT, page, game: () => game, world, me, at, car, event, hands, procs, traced: async () => { if (o.trace) lastTrace = await browser.stopTracing(); }, life: m => { life = m; const p = me(); if (m && p) p.protectUntil = 0; } }, o);
+    const play = () => fly({ root: ROOT, page, game: () => game, world, me, at, car, event, hands, procs, traced: async () => { if (o.trace) lastTrace = await browser.stopTracing(); }, life: m => { life = m; const p = me(); if (m && p) p.protectUntil = 0; } }, o), held = o.spikes ? await spikes(play, o.spikes) : null, out = held ? held.result : await play(); if (held) { delete held.result; out.spikes = held; }   // spikes: what the page's processor was busy with in its stretches longer than so many ms
     return { ...out, errs: errs.slice(before).filter(e => !/^warning: (THREE\.WebGLProgram|house |shops: )/.test(e)) };
   } finally { life = ''; safe = true; await cdp.detach().catch(() => {}); await page.evaluate(() => { window.__pilot?.stop(); window.__rec?.take(); }).catch(() => {}); }
 }
