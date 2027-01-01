@@ -231,6 +231,16 @@ const FIRE_TEX = paint(2, (i, x, y, out) => {
   const e = clamp((R - r) / 0.45), I = clamp(e * e * (0.35 + 0.65 * lump) + Math.max(0, 1 - r / 0.3) * 0.5);
   out[0] = 0.55 + 0.45 * I; out[1] = I;
 });
+// the water off a wheel: two sheets of it, thick at the foot (−x), torn into threads and then into lumps at the edge that flies ahead (+x); a mist; a scatter of drops
+const BEADS = (() => { let q = 7; const r = () => { q = q * 16807 % 2147483647; return q / 2147483647; }; return Array.from({ length: 150 }, () => { const a = r() * 6.283, d = 0.9 * r() ** 0.8; return [Math.cos(a) * d, Math.sin(a) * d * 0.8, 0.01 + 0.026 * r() ** 4, 0.5 + 0.5 * r()]; }); })();
+const WATER_TEX = paint(2, (i, x, y, out) => {
+  const r = Math.hypot(x, y), s = i * 29 + 5; out[0] = 1;
+  if (i === 2) { const e = clamp(1 - r); out[0] = 0.9 + 0.1 * fbm(x * 3, y * 3, 17); out[1] = e * e * (0.35 + 0.65 * fbm(x * 2.6 + 9, y * 2.6 - 4, 23)) * (0.6 + 0.4 * fbm(x * 9, y * 9, 31)); return; }
+  if (i === 3) { let a = 0; for (const [bx, by, br, o] of BEADS) { const d = Math.hypot(x - bx, y - by); if (d < br + 0.02) a = Math.max(a, o * clamp((br - d) / 0.018 + 0.5)); } out[1] = a; return; }
+  const u = (x + 1) / 2, v = (y + 0.25 * (fbm(x * 1.3 + s, 4, s) - 0.5)) / (0.3 + 0.62 * u), side = clamp((1 - Math.abs(v)) * 1.8), k = clamp((u - 0.35) / 0.5);
+  const thread = fbm(x * 1.6 - s, v * 6.5 + s, s + 3), lump = fbm(x * 13 + s, y * 13 - s, s + 7), sheet = 0.34 * fbm(x * 1.5 + s, v * 2.2 - s, s + 1) + 0.5 * clamp((thread - 0.42) * 3.2);
+  out[0] = 0.9 + 0.1 * thread; out[1] = side * clamp(u * 6) * clamp((1.02 - u) * 4) * (1.2 * sheet * (1 - k) + 0.75 * k * clamp((lump * 0.8 + thread * 0.4 - 0.66) * 6));
+});
 // the scorch: black soot at the heart, grey ash towards a ragged rim, rays of soot thrown out past it
 const SCORCH_TEX = paint(1, (i, x, y, out) => {
   const r = Math.hypot(x, y), ca = r ? x / r : 1, sa = r ? y / r : 0;
@@ -278,7 +288,7 @@ const WHITE = [1, 1, 1];
 // a particle: where it is and flies, how long it lives, its size from s0 to s1 (grow: how soon it gets there), its turn and spin,
 // drag towards the air around (rise: the speed it climbs at, wind: how much of the wind takes it), gravity, colour from
 // c0 to c1 (sy: its height over its width — a flame tongue stands tall), opacity (fin: the fade-in, fout: the share of its life before it fades out), the glow of the fire for heatT
-// seconds, the atlas cell; len and w make a streak along the flight; a clod falls to the ground and may trail dust
+// seconds, the atlas cell; len and w make a streak along the flight (s0 and s1: times what, as it comes apart); a clod falls to the ground and may trail dust
 const PD = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, sy: 1, grow: 2, roll: 0, spin: 0, drag: 0, rise: 0, wind: 0, grav: 0, c0: WHITE, c1: WHITE, op: 1, fin: 0, fout: 0.5, heat: 0, heatT: 0.25, frame: 0, len: 0, w: 0, floor: -1e9, clod: false, roof: 0, trail: 0, tt: 0, dust: WHITE, d: 0, zone: null, body: false, drop: false };
 // zone: the smoke screen a puff belongs to (it thins with it, see drawCloud); body: it is one of the screen's own count;
 // drop: a drop of water, gone when it falls back through the surface (floor)
@@ -293,10 +303,11 @@ function cloud(geo, mat, max, order) {
 }
 // The alpha of the picture tells the passes after it whose shades to lay on (post.js: 1 a common thing, −1 the grass, which
 // takes next to none). They read the depth of what stands behind the smoke, so a puff brings it down to −1 by as much as it covers.
-const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 'nade-smoke', true);
+const puffMat = map => particleMat(new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 'nade-smoke', true), smokeMat = puffMat(SMOKE_TEX);
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, ...ADD, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
+const SPRAY = cloud(bentQuad(), puffMat(WATER_TEX), 760, 1);   // the water thrown up by the wheels (src/game/car-splash.mjs): lit as the smoke is, by the same program
 function emit(sys, o) {
   const p = sys.free.pop() || sys.list.shift();
   if (p.body && p.zone) p.zone.n--;   // the oldest taken from a screen: the screen makes it up
@@ -877,9 +888,10 @@ function drawCloud(sys, sort) {
     if (p.len) {   // a streak: along its flight as the camera sees it, its head at the particle
       const sp = Math.hypot(p.vx, p.vy, p.vz) || 1;
       PV.set(p.vx, p.vy, p.vz).applyQuaternion(QI);
-      const fs = Math.hypot(PV.x, PV.y) / sp, l = p.len * fs + p.w;
+      const fs = Math.hypot(PV.x, PV.y) / sp, g = p.s0 + (p.s1 - p.s0) * k, w = p.w * g, l = p.len * g * fs + w;
+      if (sort) { const dd = Math.sqrt(p.d); if (dd < 0.4 + l) ap[i * 4] *= clamp((dd - 0.4) / l); }
       QR.setFromAxisAngle(ZA, Math.atan2(PV.y, PV.x)); Q.copy(camera.quaternion).multiply(QR);
-      PS.set(l, p.w, 1); PV.set(p.x - p.vx / sp * l * 0.5, p.y - p.vy / sp * l * 0.5, p.z - p.vz / sp * l * 0.5);
+      PS.set(l, w, 1); PV.set(p.x - p.vx / sp * l * 0.5, p.y - p.vy / sp * l * 0.5, p.z - p.vz / sp * l * 0.5);
     } else {
       let s = p.s0 + (p.s1 - p.s0) * (1 - (1 - k) ** p.grow), y = p.y;
       if (y < p.floor + s * p.sy * 0.28) y = p.floor + s * p.sy * 0.28;   // a puff does not sink into the ground it rolls on
@@ -939,7 +951,7 @@ function tickNades(dt) {
   tickSpoons(dt);
   smokeLight(); tickZones(dt);
   glow.t += dt; shake.t += dt;
-  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); fireTick(dt);
+  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(TYRE, dt); stepCloud(SPRAY, dt); drawCloud(TYRE, true); drawCloud(SPRAY, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); fireTick(dt);
   for (let i = SCORCHES.list.length - 1; i >= 0; i--) {
     const d = SCORCHES.list[i], op = d.op; d.t += dt;
     if (d.t >= SCORCH_LIFE) { SCORCHES.drop(i); continue; }
@@ -966,7 +978,7 @@ function camShake(cam) {
 function clearNades() { for (const n of list.values()) { scene.remove(n.mesh); freeTrail(n.trail); } list.clear(); for (const s of spoons) { s.on = false; s.g.visible = false; } }
 // a new game: no smoke, fire or scorch of the last one
 function clearBlasts() {
-  for (const s of [SMOKE, FIRE, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
+  for (const s of [SMOKE, FIRE, TYRE, SPRAY]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
   SCORCHES.clear(); SCORCHES.flush();
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
@@ -1131,5 +1143,5 @@ function quake(x, y, z, a) {
   const d = camera.position.distanceTo(V.set(x, y, z));
   if (a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -Math.min(1.2, d / 340); for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
 }
-const tyrePuff = o => emit(TYRE, o);
-export { splash as waterSplash, tyrePuff, nadeSamples, nadeStart, addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
+const tyrePuff = o => emit(TYRE, o), wheelSpray = o => emit(SPRAY, o);
+export { splash as waterSplash, tyrePuff, wheelSpray, nadeSamples, nadeStart, addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };

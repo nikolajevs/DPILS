@@ -85,7 +85,8 @@ function wanted(o) {
 const vcam = new THREE.PerspectiveCamera(), WAS = new THREE.Vector3(); let rt = null, speed = 0, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
 const E0 = new THREE.Vector3(), Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel) before the picture is drawn, f(false) after
+const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel, the picture) before the picture is drawn, f(false) after
+const extra = [], inPicture = o => { extra.push(o); };   // drawn into the picture alone, over all of it (src/render/puddles.js: the waves, in its alpha)
 function target(w, h, samples) {   // → true: a new one, nothing in it yet
   if (rt && rt.width === w && rt.height === h && rt.samples === samples) return false;
   if (rt) rt.dispose();
@@ -143,8 +144,9 @@ function draw(w, h, top, { sky, awake, occ }) {
   // the scene of the picture; all that it changes is put back before the frame
   const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z;
   const ty = Math.tan(camera.fov * Math.PI / 360), texel = Math.max(ty * (top + LOW) / rt.height, 2 * ty * camera.aspect * WIDE / rt.width);
-  for (const f of hooks) f(true, texel);
+  for (const f of hooks) f(true, texel, rt);
   list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) list.push(o);
+  for (const o of extra) if (o.visible) list.push(o);
   renderer.shadowMap.needsUpdate = false; U.tStreet.value = BLANK; sky.position.copy(Q);
   const c0 = renderer.info.render.calls, r0 = renderer.info.render.triangles;
   try { scene.children = list; occ.under = true; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vcam); }
@@ -157,4 +159,4 @@ function draw(w, h, top, { sky, awake, occ }) {
 }
 
 Object.defineProperty(STAT, 'cam', { value: vcam }); Object.defineProperty(STAT, 'list', { value: list });   // for the tools (not enumerable: the stats stay plain)
-export { DRY, LEVEL, ON as STREET_ON, REACH, STAT as STREET, onPuddle, streetMirror };
+export { DRY, LEVEL, ON as STREET_ON, REACH, STAT as STREET, inPicture, onPuddle, poolAt, streetMirror };

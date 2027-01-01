@@ -1,10 +1,12 @@
+import * as THREE from 'three';
 import { inStormHeal, stormHealRadius } from '../../server/storm.mjs';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
-import { camera, scene } from '../render/renderer.js';
+import { POST, camera, renderer, scene } from '../render/renderer.js';
+import { askCover } from '../render/rain-cover.js';
 import { groundH } from '../fortress/ground-height.js';
 import { $, hide, write } from '../core/env.js';
-import { fxClear, fxTick, fxWall } from './storm-fx.js';
+import { fxBuild, fxClear, fxTick, fxWall, stormRoot } from './storm-fx.js';
 import { makeStormBeacon } from './storm-beacon.js';
 import { makeStormWall, moveStormWall } from './storm-wall.js';
 import { NET } from './net-clock.mjs';
@@ -22,15 +24,33 @@ const S = { on: false, phase: 'play', pi: -1, stages: 9, kind: 'hold', from: nul
 export const stormState = S;
 export { stormAudio } from './storm-fx.js';   // mp.js hooks the game's own audio context in (one context, one volume knob)
 
-let wall = null, beacon = null;
+let wall = null, beacon = null, shadows = false, probe = null;   // shadows: whether the programs are made for a city with shadows
 let outK = 0, radarT = 0;
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 
-/* ---------- the wall and the beacon ---------- */
+/* ---------- the wall, the beacon and the weather: made while the city loads ----------
+   Nothing of the storm was known to the video card before its first frame: seven programs, the clouds of the wall among them, were
+   compiled in that one frame with the whole game waiting, and three more at the first rain and the first lightning (2027-01-01).
+   Now they are asked for with the shaders of the city and drawn once in the hidden first frame (mp.js modelSamples, warmSamples),
+   the very objects of the fight and not copies, so a storm only joins them to the scene. */
 function build() {
   if (wall) return;
-  wall = makeStormWall(); scene.add(wall);
-  beacon = makeStormBeacon(); scene.add(beacon.group);
+  wall = makeStormWall(); beacon = makeStormBeacon(); fxBuild();
+  stormRoot.add(wall, beacon.group); shadows = renderer.shadowMap.enabled;
+}
+export function stormSample() { build(); return stormRoot; }
+function join() {
+  build(); if (stormRoot.parent !== scene) scene.add(stormRoot);
+  askCover();
+  if (shadows === renderer.shadowMap.enabled) return;
+  // the player has turned the shadows on or off since: other programs, compiled beside the page while the far wall is not shown yet
+  shadows = !shadows; stormRoot.visible = false;
+  const prev = renderer.getRenderTarget(); let done;
+  try {
+    if (POST) probe ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    renderer.setRenderTarget(probe); done = renderer.compileAsync(stormRoot, camera, scene);
+  } catch (e) { done = Promise.resolve(); } finally { renderer.setRenderTarget(prev); }
+  done.catch(() => {}).then(() => { stormRoot.visible = true; });
 }
 
 /* ---------- the state from the server ---------- */
@@ -39,8 +59,7 @@ export function setStorm(m) {
   const first = !S.on || S.cycle !== m.cycle;
   Object.assign(S, { on: true, phase: m.phase, pi: m.pi, stages: m.stages || 9, kind: m.kind, from: m.from, to: m.to, dps: m.dps, final: m.final, alive: m.alive, total: m.total, left: m.left, t1: m.t1, roundLeft: m.roundLeft || 0, cycle: m.cycle, recvAt: performance.now() });
   if (m.cur) S.cur = { x: m.cur.x, z: m.cur.z, r: m.cur.r };
-  if (first) { Object.assign(S.disp, S.cur); outK = radarT = 0; }
-  build();
+  if (first) { Object.assign(S.disp, S.cur); outK = radarT = 0; join(); }
   const fight = S.phase === 'play' || S.phase === 'sudden';
   wall.visible = fight && S.cur.r > 0;
   beacon.group.visible = wall.visible && !!S.final;
@@ -102,8 +121,8 @@ export function stormTick(dt, now) {
 }
 
 // The same gold diamond on the radar and both maps. At close zoom trace the real healing radius.
-function markBeacon(ctx, x, y, ppm) {
-  const radius = stormHealRadius(S.disp, S.final) * ppm;
+function markBeacon(ctx, x, y, ppm, s = S) {
+  const radius = stormHealRadius(s.disp, s.final) * ppm;
   ctx.save();
   ctx.translate(x, y);
   if (radius > 8) {
@@ -118,8 +137,8 @@ function markBeacon(ctx, x, y, ppm) {
   ctx.restore();
 }
 
-function drawRadar(c, outside) {
-  const cv = $('stormRadar'); if (!cv) return;
+function drawRadar(c, outside, cv = $('stormRadar'), s = S) {
+  if (!cv) return;
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, mx = W / 2, my = H / 2;
   g.clearRect(0, 0, W, H);
   const sc = 52 / Math.max(20, c.r);
@@ -132,11 +151,11 @@ function drawRadar(c, outside) {
     g.beginPath(); g.arc(mx, my, c.r * sc, 0, 6.2832);
     g.lineWidth = 1.6; g.strokeStyle = 'rgba(87, 200, 255, .95)'; g.stroke();
   }
-  if (S.phase === 'play' && S.to) {   // the next circle
-    g.beginPath(); g.arc(mx + (S.to.x - c.x) * sc, my + (S.to.z - c.z) * sc, Math.max(1.5, S.to.r * sc), 0, 6.2832);
+  if (s.phase === 'play' && s.to) {   // the next circle
+    g.beginPath(); g.arc(mx + (s.to.x - c.x) * sc, my + (s.to.z - c.z) * sc, Math.max(1.5, s.to.r * sc), 0, 6.2832);
     g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.8)'; g.stroke(); g.setLineDash([]);
   }
-  if (c.r > 0 && S.final) markBeacon(g, mx + (S.final.x - c.x) * sc, my + (S.final.z - c.z) * sc, sc);
+  if (c.r > 0 && s.final) markBeacon(g, mx + (s.final.x - c.x) * sc, my + (s.final.z - c.z) * sc, sc, s);
   // you: the dot inside, or pressed to the rim with the true bearing
   let px = (P.x - c.x) * sc, pz = (P.z - c.z) * sc; const pl = Math.hypot(px, pz);
   if (pl > 56) { px *= 56 / pl; pz *= 56 / pl; }
@@ -146,9 +165,9 @@ function drawRadar(c, outside) {
 }
 
 /* ---------- the circles on the city maps (the minimap and the full map, STATE.mapOverlay of mp.js) ---------- */
-export function stormMapOverlay(ctx, cx, cz, ppm, w, h) {
-  if (!S.on || S.phase === 'end') return;
-  const c = S.disp, x = w / 2 + (c.x - cx) * ppm, y = h / 2 + (c.z - cz) * ppm, r = Math.max(1, c.r * ppm);
+export function stormMapOverlay(ctx, cx, cz, ppm, w, h, s = S) {
+  if (!s.on || s.phase === 'end') return;
+  const c = s.disp, x = w / 2 + (c.x - cx) * ppm, y = h / 2 + (c.z - cz) * ppm, r = Math.max(1, c.r * ppm);
   ctx.save();
   if (c.r <= 0) {
     ctx.fillStyle = 'rgba(38, 52, 128, .20)'; ctx.fillRect(0, 0, w, h);
@@ -158,11 +177,24 @@ export function stormMapOverlay(ctx, cx, cz, ppm, w, h) {
   ctx.fillStyle = 'rgba(38, 52, 128, .20)'; ctx.fill('evenodd');   // the storm beyond the edge
   ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
   ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(87, 200, 255, .95)'; ctx.stroke();
-  if (S.phase === 'play' && S.to) {   // the next circle: where the run goes
-    const nx = w / 2 + (S.to.x - cx) * ppm, ny = h / 2 + (S.to.z - cz) * ppm, nr = Math.max(1, S.to.r * ppm);
+  if (s.phase === 'play' && s.to) {   // the next circle: where the run goes
+    const nx = w / 2 + (s.to.x - cx) * ppm, ny = h / 2 + (s.to.z - cz) * ppm, nr = Math.max(1, s.to.r * ppm);
     ctx.beginPath(); ctx.arc(nx, ny, nr, 0, 6.2832);
     ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke(); ctx.setLineDash([]);
   }
-  if (S.final) markBeacon(ctx, w / 2 + (S.final.x - cx) * ppm, h / 2 + (S.final.z - cz) * ppm, ppm);
+  if (s.final) markBeacon(ctx, w / 2 + (s.final.x - cx) * ppm, h / 2 + (s.final.z - cz) * ppm, ppm, s);
   ctx.restore();
+}
+/* The radar and a map with the storm on them, in the copy of the event panels that is painted while the city loads
+   (src/ui/warm-hud.js): the browser builds programs of its own for these circles and for the round picture, and it built them in
+   the first second of the storm. Far and near, and after the last circle has closed; on the points of a dense screen the cross of
+   the beacon is another program too. */
+export function stormMapSample(panels) {
+  const at = { x: 0, z: 0 }, s = { on: true, phase: 'play', disp: { ...at, r: 0 }, to: { ...at, r: 0 }, final: at };
+  const radar = panels.querySelector('#stormRadar'), map = document.createElement('canvas'), g = map.getContext('2d');
+  map.width = map.height = 380; map.style.width = '120px'; panels.append(map); g.fillStyle = '#26303a'; g.fillRect(0, 0, 380, 380);
+  for (const dpr of [1, 2]) for (const [r, ppm] of [[0, 0.5], [60, 3], [300, 0.5], [5000, 0.5]]) {
+    s.disp.r = r; s.to.r = r * 0.6; drawRadar(s.disp, r < 100, radar, s);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); stormMapOverlay(g, 0, 0, ppm, 380 / dpr, 380 / dpr, s);
+  }
 }
