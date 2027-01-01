@@ -26,7 +26,7 @@ const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate 
 U.tStreet = { value: BLANK };
 U.uStreetM = { value: new THREE.Matrix4() };   // the world → the picture, 0…1
 U.uStreetN = { value: new THREE.Vector3(0, 1, 0) };   // the normal of the plane
-U.uStreet = { value: new THREE.Vector3(0, 1, 1) };   // how much of the mirror there is (0: none drawn); its size in texels
+U.uStreet = { value: new THREE.Vector4(0, 1, 1, 1) };   // how much of the mirror there is (0: none drawn); its size in texels; how much the water ripples
 U.uDamp = { value: new THREE.Vector2(0, 0) };   // what the rain of the night has left (0…1): the film on the stones, the water in the hollows
 const STAT = { on: 0, calls: 0, tris: 0, ms: 0, size: '', kept: 0, plane: null };   // for the tools: window.__city.street
 
@@ -82,10 +82,10 @@ function wanted(o) {
 }
 
 /* ---------- the pass ---------- */
-const vcam = new THREE.PerspectiveCamera(); let rt = null, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
+const vcam = new THREE.PerspectiveCamera(), WAS = new THREE.Vector3(); let rt = null, speed = 0, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
 const E0 = new THREE.Vector3(), Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true) before the picture is drawn, f(false) after
+const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel) before the picture is drawn, f(false) after
 function target(w, h, samples) {   // → true: a new one, nothing in it yet
   if (rt && rt.width === w && rt.height === h && rt.samples === samples) return false;
   if (rt) rt.dispose();
@@ -102,6 +102,9 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   U.uDamp.value.set(q ? wet : 0, q ? pools : 0);
   if (!q || !live) { off(true); return; }
   camera.updateMatrixWorld(); E.setFromMatrixPosition(camera.matrixWorld); camera.matrixWorld.extractBasis(X, Y, Z);
+  // at the wheel a ripple of half a metre passes under the look within two or three frames: the lights in the puddles shook instead of swaying, so the water lies still then
+  if (dt > 0) speed += (Math.min(40, E.distanceTo(WAS) / dt) - speed) * (1 - Math.exp(-dt / 0.3)); WAS.copy(E);
+  U.uStreet.value.w = 1 - THREE.MathUtils.smoothstep(speed, 4, 10);
   const s = U.uWet.value, storm = s.w > 0.05 && Math.hypot(E.x - s.x, E.z - s.y) > s.z - REACH;   // the wet ground beyond the wall of the storm
   let go = wet > 0.01 || pools > 0.01 || storm, top = -9;
   if (go) {
@@ -139,7 +142,8 @@ function draw(w, h, top, { sky, awake, occ }) {
   e[2] = CL.x; e[6] = CL.y; e[10] = CL.z + 1; e[14] = CL.w; vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
   // the scene of the picture; all that it changes is put back before the frame
   const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z;
-  for (const f of hooks) f(true);
+  const ty = Math.tan(camera.fov * Math.PI / 360), texel = Math.max(ty * (top + LOW) / rt.height, 2 * ty * camera.aspect * WIDE / rt.width);
+  for (const f of hooks) f(true, texel);
   list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) list.push(o);
   renderer.shadowMap.needsUpdate = false; U.tStreet.value = BLANK; sky.position.copy(Q);
   const c0 = renderer.info.render.calls, r0 = renderer.info.render.triangles;
