@@ -178,7 +178,7 @@ export const handFlags = f => f & F_LIGHT;   // what of a number from the page i
 export const TRANSIT_HIT = { minV: 1.5, k: 30, max: 200, vMax: 35, near: 6, gapMs: 900 };
 // a fall hurts above the safe height: k hp per metre over safe (10 m costs 56, above 15 m kills); g is the player's jump
 // gravity (JUMP in src/game/player.js) so the bots fall at the same rate; maxH caps the client's landing report
-export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };
+export const FALL = { safe: 3, k: 8, g: 21, maxH: 250 };   // maxH: over the top of the TV tower
 // push: the knockback — the blast throws the living with a velocity (m/s) that fades from `push` at the centre to 0 at
 // the radius, like the damage, plus a `pushUp` kick up so even a blast at chest height lifts one off the ground. The
 // server sends it to the player ('push'), the client adds it to the jump and a decaying slide; a bot slides on the server.

@@ -42,6 +42,7 @@ import { lmStationBridge } from './station-bridge.js';
 import { lmStationYard } from './station-yard.js';
 import { lmAutoosta } from './autoosta.js';
 import { lmTVTower } from './tv-tower.js';
+import { redLightsNight } from './red-lights.js';
 import { lmVesma } from './vesma.js';
 import { lmOlympic, ocLedTick } from './olympic-center.js';
 import { lmParades } from './parades.js';
@@ -96,6 +97,7 @@ function lmNight(n) {
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
   if (LMM.shDet) LMM.shDet.emissiveIntensity = LMM.shFar.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
   parksNight(n);   // the parks: the light under the lamps, the lit fountains
+  redLightsNight(n);   // the TV tower: the glow of its obstruction lights
   if (SS_POOLS) SS_POOLS.visible = n > 0.5;   // the 330 kV switchyard: floodlight spill on the gravel
 }
 function lmTick() {
