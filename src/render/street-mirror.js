@@ -83,7 +83,7 @@ function wanted(o) {
 
 /* ---------- the pass ---------- */
 const vcam = new THREE.PerspectiveCamera(), WAS = new THREE.Vector3(); let rt = null, speed = 0, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
-const E0 = new THREE.Vector3(), Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
+const Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel, the picture) before the picture is drawn, f(false) after
 const extra = [], inPicture = o => { extra.push(o); };   // drawn into the picture alone, over all of it (src/render/puddles.js: the waves, in its alpha)
@@ -104,7 +104,8 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (!q || !live) { off(true); return; }
   camera.updateMatrixWorld(); E.setFromMatrixPosition(camera.matrixWorld); camera.matrixWorld.extractBasis(X, Y, Z);
   // at the wheel a ripple of half a metre passes under the look within two or three frames: the lights in the puddles shook instead of swaying, so the water lies still then
-  if (dt > 0) speed += (Math.min(40, E.distanceTo(WAS) / dt) - speed) * (1 - Math.exp(-dt / 0.3)); WAS.copy(E);
+  const way = E.distanceTo(WAS), jump = way > 40 * dt + 3;   // jump: farther than a car goes within a frame (as in occlusion.js)
+  if (dt > 0) speed += (Math.min(40, way / dt) - speed) * (1 - Math.exp(-dt / 0.3)); WAS.copy(E);
   U.uStreet.value.w = 1 - THREE.MathUtils.smoothstep(speed, 4, 10);
   const s = U.uWet.value, storm = s.w > 0.05 && Math.hypot(E.x - s.x, E.z - s.y) > s.z - REACH;   // the wet ground beyond the wall of the storm
   let go = wet > 0.01 || pools > 0.01 || storm, top = -9;
@@ -124,7 +125,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   } else PLANE.set = false;
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
-  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > 1 || E.distanceToSquared(E0) > 1 || Z.dot(Z0) < 0.985) { drawn = frame; E0.copy(E); Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn
+  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > 1 || jump || Z.dot(Z0) < 0.985) { drawn = frame; Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn. Not by the metres since the last picture: one metre was the bound, a car at 200 km/h goes two within a frame of 30 a second, so the slower the frame, the oftener the city was drawn twice in it
 }
 function draw(w, h, top, { sky, awake, occ }) {
   const t0 = performance.now(), d = N.y * PLANE.y + N.x * E.x + N.z * E.z;   // the plane goes through the ground under the eye
