@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import { P } from './player.js';
-import { camera, renderer, scene } from '../render/renderer.js';
+import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
 import { $, hide, write } from '../core/env.js';
 import { fxClear, fxTick, fxWall } from './storm-fx.js';
+import { makeStormWall, moveStormWall } from './storm-wall.js';
 import { NET } from './net-clock.mjs';
 import { advanceStorm } from './storm-motion.mjs';
 import { ADD } from '../render/add-blend.js';
 
 /* ---------- the «Шторм»: the shrinking zone of the last twenty minutes of a match, drawn over the city ----------
    The server owns the circle (server/storm.mjs: it begins beyond the whole field and shrinks in nine stages towards a
-   random point of open ground, the burn outside, the last survivor wins the match). This module draws it: a wall of storm on the edge of the safe circle — a curtain
-   of electric filaments rising out of a glowing hem, crackling with veins of current and lit from within by its
-   lightning — and a gold beacon column on the final point, visible across the whole city. The weather of the storm
+   random point of open ground, the burn outside, the last survivor wins the match). This module draws it: a wall of storm on the edge of the safe circle — a bank of cloud over
+   slanting rain, lit from within by its lightning — and a gold beacon column on the final point, visible across the whole city. The weather of the storm
    (the bolts, the arcs, the motes and the rain, the light of the flashes on the city, the thunder and the hum) lives
    in storm-fx.js. The HUD keeps the phase, the countdown, the living and the way
    in (an arrow and the distance when you stand outside); the maps (STATE.mapOverlay of mp.js) draw the current circle,
@@ -31,92 +31,11 @@ const V = new THREE.Vector3();
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 
 /* ---------- the wall and the beacon ---------- */
-const WALL_VS = `
-varying vec2 vUv; varying vec3 vW; varying vec3 vN;
+const BEACON_VS = `
+varying vec2 vUv;
 void main() {
   vUv = uv;
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vW = w.xyz;
-  vN = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-const WALL_FS = `
-uniform float uTime, uOutside, uCx, uCz, uPer12, uPer5, uPer9, uCirc, uLum;
-uniform vec4 uS1, uS2;
-varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 2; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }   // two octaves: the wall is a full-screen overdraw, keep it cheap
-// value noise periodic in x (the lattice wraps at the period): the filaments are measured in metres of the ring's
-// arc, so they keep their true size at every distance — 45 m from the wall the view still crosses several of them
-float pnoise(vec2 p, float per) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  float x0 = mod(i.x, per), x1 = mod(i.x + 1.0, per);
-  float a = hash2(vec2(x0, i.y)), b = hash2(vec2(x1, i.y)), c = hash2(vec2(x0, i.y + 1.0)), d = hash2(vec2(x1, i.y + 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-float pfbm(vec2 p, float per) { float v = 0.0, a = 0.5; for (int i = 0; i < 2; i++) { v += a * pnoise(p, per); p *= 2.0; per *= 2.0; a *= 0.5; } return v; }
-// the light of a bolt (storm-fx.js) inside the cloud: round its angle on the ring (S.x) and its height (S.z), as far
-// as its reach (S.w, metres of the arc), as bright as the stroke (S.y)
-float boltGlow(vec4 S, float ang, float h) {
-  float sd = abs(fract(ang - S.x + 0.5) - 0.5) * uCirc;
-  return S.y * exp(-sd / S.w) * exp(-abs(h - S.z) / 170.0);
-}
-void main() {
-  // the angle around the circle from the world position, NOT uv.x: the cylinder's seam quad interpolates uv.x
-  // backwards across the whole wrap, and the camera meets exactly that quad — the noise would alias into a flat wash
-  float ang = atan(vW.z - uCz, vW.x - uCx) * 0.15915494 + 0.5;
-  float h = vW.y;
-  // the energy curtain: streaks ~12 m and ~5 m wide on the ring's arc, drawn out upwards and rising at two speeds;
-  // the periodic noise wraps seamlessly around the circle (no seam at the atan branch cut) and keeps its size at
-  // every distance
-  float f1 = pfbm(vec2(ang * uPer12, h * 0.024 - uTime * 0.3), uPer12);
-  float f2 = pfbm(vec2(ang * uPer5 + 7.0, h * 0.065 - uTime * 0.8), uPer5);
-  float fil = smoothstep(0.34, 0.62, f1) * 0.7 + smoothstep(0.40, 0.70, f2) * 0.5;   // thresholds for the two-octave range (0…0.75)
-  float ca = cos(ang * 6.2831853), sa = sin(ang * 6.2831853);
-  float swirl = fbm(vec2(ca * 8.0, sa * 8.0) + vec2(uTime * 0.02, h * 0.004 + uTime * 0.01));   // the slow weather around the ring
-  // the height profile: a dense wall from the street to ~120 m, gone by ~360 m
-  float hf = pow(1.0 - smoothstep(90.0, 360.0, h), 1.4);
-  // the crackle: in some of the ~9 m columns of the arc a jagged thread of current runs up the wall — a polyline
-  // kinking every ~7 m at random, over a random stretch of height — and the threads are drawn anew eleven times a
-  // second, so the wall fizzes instead of flowing. Its width is held to a pixel or so at any distance (the metres per
-  // pixel from the derivatives of the world position: the angle jumps at the atan seam, the position does not)
-  float tq = floor(uTime * 11.0), cx = ang * uPer9, ci = mod(floor(cx), uPer9);
-  float hy = h / 7.0 + hash2(vec2(ci, tq + 3.0)) * 10.0, k0 = floor(hy);
-  float xl = 0.25 + 0.5 * mix(hash2(vec2(ci * 1.7 + k0, tq)), hash2(vec2(ci * 1.7 + k0 + 1.0, tq)), fract(hy));
-  float h0 = hash2(vec2(ci, tq + 7.0)) * 130.0, h1 = h0 + 25.0 + hash2(vec2(ci, tq + 9.0)) * 110.0;
-  float mpp = max(fwidth(vW.x), fwidth(vW.z)) + 1e-3, dxm = abs(fract(cx) - xl) * uCirc / uPer9;
-  float edge = min(fract(cx), 1.0 - fract(cx));   // the glow dies before the column's border: no box round the thread
-  float vein = step(0.8, hash2(vec2(ci, tq + 1.0))) * smoothstep(h0, h0 + 5.0, h) * (1.0 - smoothstep(h1 - 5.0, h1, h))
-             * (1.0 - smoothstep(0.0, max(0.3, mpp * 1.3), dxm) + 0.3 * exp(-dxm / (0.6 + mpp)) * smoothstep(0.0, 0.2, edge))
-             * (1.0 - smoothstep(1.5, 4.0, mpp));   // a column narrower than a few pixels far away: the threads would only shimmer
-  // the glowing hem: an electric band hugging the ground, ~30 m tall, flickering with the fine streaks
-  float hem = exp(-max(0.0, h + 6.0) * 0.075) * (0.6 + 0.8 * f2);
-  // the grazing fire: seen edge-on the wall burns bright (the view along the ring from inside)
-  vec3 vd = normalize(cameraPosition - vW);
-  float fres = pow(1.0 - abs(dot(normalize(vN), vd)), 2.0);
-  float bolt = boltGlow(uS1, ang, h) + boltGlow(uS2, ang, h);
-  // the palette in LINEAR light (the HDR pipeline blends before the tone map and the sRGB encode): a near-black
-  // indigo body, electric cyan filaments, white-hot veins and the cloud lit from within by its bolts — the bloom of
-  // the page takes what goes over white
-  vec3 deep = vec3(0.004, 0.007, 0.045);
-  vec3 mid = vec3(0.012, 0.035, 0.16);
-  vec3 glow = vec3(0.07, 0.55, 1.0);
-  vec3 col = mix(deep, mid, swirl);
-  col = mix(col, glow, clamp(fil, 0.0, 1.0) * 0.8);
-  col += glow * hem * 1.6;
-  col += glow * fres * (0.12 + 0.5 * fil);   // along the filaments: seen edge-on near by, a flat glow would wash the wall out
-  col += vec3(0.75, 0.92, 1.0) * vein * 2.8;
-  col += vec3(0.5, 0.7, 1.0) * bolt * (0.45 + 1.4 * fil);
-  col = mix(col, vec3(0.12, 0.006, 0.20) + glow * fil * 0.6, uOutside * 0.45);   // the storm angers when you stand outside
-  col *= uLum;   // the wall shines by itself: as bright at night as by day, not lifted by the night's exposure into one flat bloom
-  float a = (0.74 + 0.18 * fil + 0.04 * swirl) * hf + hem * 0.85 + fres * 0.2 * hf + vein * 0.5 + bolt * 0.2;
-  gl_FragColor = vec4(col, clamp(a, 0.0, 0.96));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const BEACON_FS = `
 uniform float uTime;
@@ -131,19 +50,10 @@ void main() {
 
 function build() {
   if (built) return; built = true;
-  const wm = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOutside: { value: 0 }, uCx: { value: -1000 }, uCz: { value: 500 }, uPer12: { value: 1676 }, uPer5: { value: 4021 }, uPer9: { value: 2234 }, uCirc: { value: 20106 }, uLum: { value: 1 }, uS1: { value: new THREE.Vector4(0, 0, 0, 1) }, uS2: { value: new THREE.Vector4(0, 0, 0, 1) } },
-    vertexShader: WALL_VS, fragmentShader: WALL_FS,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,   // depth-tested like the city: drawn over everything, the wall covered the houses in front of it and showed its hem through the ground
-  });
-  worldSpace(wm);
-  wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 128, 1, true), wm);
-  wall.scale.set(3200, 520, 3200); wall.position.set(-1000, 220, 500);   // the hem at −40 m, the top at 480 m
-  wall.renderOrder = 20; wall.frustumCulled = false; wall.visible = false;
-  scene.add(wall);
+  wall = makeStormWall(); scene.add(wall);
   const bm = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
-    vertexShader: WALL_VS, fragmentShader: BEACON_FS,
+    vertexShader: BEACON_VS, fragmentShader: BEACON_FS,
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, ...ADD,   // the guide column stands over the roofs: visible across the whole city
   });
   worldSpace(bm);
@@ -185,14 +95,8 @@ export function stormTick(dt, now) {
   outK += ((outside ? 1 : 0) - outK) * Math.min(1, dt * 3);
   // the wall follows the circle
   wall.visible = fight && c.r > 0;
-  wall.scale.set(c.r, 520, c.r); wall.position.set(c.x, 220, c.z);
-  const u = wall.material.uniforms;
-  u.uTime.value = now / 1000; u.uOutside.value = outK; u.uCx.value = c.x; u.uCz.value = c.z;
-  u.uLum.value = Math.min(1.35, Math.max(0.7, 1.05 / (renderer.toneMappingExposure || 1)));   // the exposure of the day (lighting.js) taken back
-  const circ = 6.2831853 * c.r;
-  u.uPer12.value = Math.max(8, Math.round(circ / 12)); u.uPer5.value = Math.max(16, Math.round(circ / 5)); u.uPer9.value = Math.max(12, Math.round(circ / 9)); u.uCirc.value = Math.max(1, circ);
-  // the weather of the storm: the bolts, the arcs, the air, the hum (storm-fx.js); the wall glows round its bolts
-  fxTick(dt, now, c, S.phase); fxWall(u);
+  moveStormWall(wall, c, dt, outK, S.kind === 'shrink');
+  fxTick(dt, now, c, S.phase); fxWall(wall.material.uniforms);
   if (beacon.visible) beacon.material.uniforms.uTime.value = now / 1000;
   // the HUD: the phase, the countdown, the living
   const left = Math.max(0, S.left - age), roundLeft = Math.max(0, S.roundLeft - age);

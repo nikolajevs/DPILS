@@ -201,7 +201,7 @@ function build() {
     const R = ribbon(560, 23, [5.5, 6.5, 9.0], [0.22, 0.48, 1.7]);
     const glow = new THREE.Sprite(worldSpace(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, transparent: true, depthWrite: false, ...ADD, fog: false })));
     glow.visible = false; glow.renderOrder = 23; glow.frustumCulled = false; glow.userData.noProbe = true; scene.add(glow);
-    bolts.push({ R, glow, t: 9, end: 0, grow: 0.06, pt: [], pa: [], I: 0, br: 1, d: 1e4, ground: true, ang: 0, hy: 0, reach: 1, x: 0, z: 0 });
+    bolts.push({ R, glow, t: 9, end: 0, grow: 0.06, pt: [], pa: [], I: 0, br: 1, d: 1e4, ground: true, hy: 0, x: 0, z: 0 });
   }
   for (let i = 0; i < ARC_N; i++) arcs.push({ R: ribbon(48, 23, [2.6, 3.4, 5.6], [0.4, 0.32, 1.5]), t: 9, life: 0, regen: 0, x: 0, z: 0, tx: 1, tz: 0, len: 10, hgt: 1 });
   motes = moteCloud(WEAK_GPU ? 260 : 560);
@@ -228,7 +228,7 @@ function groundBolt(B, x, z, top) {
   const n = p.length / 3, nf = 3 + Math.floor(Math.random() * 5);
   for (let f = 0; f < nf; f++) { const at = Math.floor(n * (0.05 + Math.random() * 0.6)); fork(R, p, at, H, H * (0.12 + Math.random() * 0.28), 0.75, 0.4 + Math.random() * 0.3, at / (n - 1), gy + 6, 1); }
   commit(R);
-  B.glow.position.set(x, gy + 3, z); B.ground = true; B.hy = gy + H * 0.55; B.reach = 150;
+  B.glow.position.set(x, gy + 3, z); B.ground = true; B.hy = gy + H * 0.55;
 }
 // a spider: a channel crawling sideways along the ring (tx, tz) through the top of the wall, with its forks hanging down
 function cloudBolt(B, x, z, tx, tz, y) {
@@ -239,15 +239,15 @@ function cloudBolt(B, x, z, tx, tz, y) {
   const n = p.length / 3, nf = 4 + Math.floor(Math.random() * 5), floor = terrainH(x, z) + 60;
   for (let f = 0; f < nf; f++) { const at = Math.floor(n * (0.05 + Math.random() * 0.85)); fork(R, p, at, len, len * (0.12 + Math.random() * 0.25), 0.7, 0.35 + Math.random() * 0.3, at / (n - 1), floor, 1); }
   commit(R);
-  B.ground = false; B.hy = y; B.reach = len * 0.5;
+  B.ground = false; B.hy = y;
 }
 // the strike itself: the bolt, its sound and, near, the white of the screen
-function strike(x, z, cx, cz, kind, d, tx, tz) {
+function strike(x, z, kind, d, tx, tz) {
   const B = freeBolt(), ground = kind !== 'cloud';
   if (ground) groundBolt(B, x, z, groundH(x, z) + 300 + Math.random() * 160);
   else cloudBolt(B, x, z, tx, tz, terrainH(x, z) + 230 + Math.random() * 160);
   life(B, ground);
-  B.x = x; B.z = z; B.d = d; B.ang = Math.atan2(z - cz, x - cx) / 6.2831853 + 0.5;
+  B.x = x; B.z = z; B.d = d;
   B.R.mesh.visible = true; B.glow.visible = ground;
   if (stormAudio.thunder) {
     V.set(x, camera.position.y + 80, z).applyMatrix4(camera.matrixWorldInverse);
@@ -322,7 +322,7 @@ export function fxTick(dt, now, c, phase) {
         if (d > 2600 || d < 30) continue;
         if (wantFront && (ex * FWD.x + ez * FWD.z) / d < 0.4 && k < 7) continue;
         const cloud = d > 250 && Math.random() < 0.3;
-        strike(x, z, c.x, c.z, cloud ? 'cloud' : 'ground', d, -Math.sin(a), Math.cos(a));
+        strike(x, z, cloud ? 'cloud' : 'ground', d, -Math.sin(a), Math.cos(a));
         break;
       }
     }
@@ -332,7 +332,7 @@ export function fxTick(dt, now, c, phase) {
       for (let k = 0; k < 6; k++) {
         const a = Math.random() * 6.2832, rho = 45 + Math.random() * 230, x = cam.x + Math.cos(a) * rho, z = cam.z + Math.sin(a) * rho;
         if (Math.hypot(x - c.x, z - c.z) < c.r + 10) continue;
-        strike(x, z, c.x, c.z, 'ground', rho, 0, 0); break;
+        strike(x, z, 'ground', rho, 0, 0); break;
       }
     }
     // the arcs: along the foot of the wall while you are near it, over the ground round you while you are out
@@ -380,13 +380,16 @@ export function fxTick(dt, now, c, phase) {
 export function fxStrike(x, z, c, kind = 'ground') {
   build();
   const a = Math.atan2(z - c.z, x - c.x);
-  strike(x, z, c.x, c.z, kind, Math.hypot(x - camera.position.x, z - camera.position.z), -Math.sin(a), Math.cos(a));
+  strike(x, z, kind, Math.hypot(x - camera.position.x, z - camera.position.z), -Math.sin(a), Math.cos(a));
 }
-// the two brightest bolts for the wall's own glow (storm.js): the angle round the ring, the brightness, the height, the reach
+// The two brightest channels light the cloud at their actual positions while the wall moves past them.
 export function fxWall(u) {
   let a = null, b = null;
   for (const B of bolts) { if (B.I <= 0.01) continue; if (!a || B.I > a.I) { b = a; a = B; } else if (!b || B.I > b.I) b = B; }
-  for (const [k, B] of [['uS1', a], ['uS2', b]]) { if (B) u[k].value.set(B.ang, B.I * (B.ground ? 1 : 0.8), B.hy, B.reach); else u[k].value.y = 0; }
+  for (const [k, B] of [['uS1', a], ['uS2', b]]) {
+    if (B) u[k].value.set(B.x, B.hy, B.z, B.I * (B.ground ? 1 : 0.8) * (reduceMotion ? 0.3 : 1));
+    else u[k].value.w = 0;
+  }
 }
 export function fxClear() {
   FX.on = false; FX.light = 0; FX.outK = 0; FX.wet = 0;
