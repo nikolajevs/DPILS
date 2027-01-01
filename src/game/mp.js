@@ -276,7 +276,7 @@ function loadModels(onPart) {
     samples = new THREE.Group(); samples.visible = false;
     samples.userData.chars = ALL_CHARS.filter(hasChar);   // the bots' figures too: their shaders and textures warm with the rest
     for (const key of samples.userData.chars) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), dronesSample(), ringSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), new THREE.Mesh(MARK_GEO, MARK_MAT), dronesSample(), ringSample()]) if (o) samples.add(o);
     farP = loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -352,12 +352,17 @@ function upgradeAK() {
   models[0].clear(); MP.vm = vm; vm.setWeapon(MP.weapon); syncVm(); if (vm.has(MP.weapon) && !MP.dead) vm.equip();
 }
 function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.group); r.tag.remove(); remotes.delete(id); marks.delete(id); }
-// the cargo mark over a carrier: a red pillar seen through walls (the mark is for everyone) and 🎯 before the nick
-const MARK_GEO = new THREE.CylinderGeometry(0.16, 0.34, 30, 8, 1, true);
-const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.3, ...ADD, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+// The cargo beam starts above the head and fades upwards. The tag and crate stay legible through walls (mpLabels).
+const MARK_GEO = new THREE.CylinderGeometry(0.05, 0.18, 30, 8, 1, true).translate(0, 17.4, 0);
+const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, vertexColors: true, transparent: true, opacity: 0.3, ...ADD, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+{
+  const uv = MARK_GEO.attributes.uv, colors = [];
+  for (let i = 0; i < uv.count; i++) { const k = 1 - uv.getY(i); colors.push(k, k, k); }
+  MARK_GEO.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+}
 function markRemote(id, on) {
   const r = remotes.get(id); if (!r) return;
-  if (on && !r.markBeam) { r.markBeam = new THREE.Mesh(MARK_GEO, MARK_MAT); r.markBeam.position.y = 16; r.markBeam.renderOrder = 6; r.markBeam.userData.noProbe = true; r.group.add(r.markBeam); }
+  if (on && !r.markBeam) { r.markBeam = new THREE.Mesh(MARK_GEO, MARK_MAT); r.markBeam.renderOrder = 6; r.markBeam.userData.noProbe = true; r.group.add(r.markBeam); }
   else if (!on && r.markBeam) { r.group.remove(r.markBeam); r.markBeam = null; }
 }
 // the nick as the fight shows it: the tag of the player's team before it (server/teams.mjs) — [DVN] Nick
@@ -1082,7 +1087,7 @@ function drawBoard() {
     if (e.tag) { const tg = document.createElement('em'); tg.className = 'bd-tag'; tg.textContent = e.tag; tg.title = 'Команда игрока'; n.append(st, tg, nm); } else n.append(st, nm);
     if (e.id === MP.id) { const you = document.createElement('em'); you.className = 'bd-you'; you.textContent = 'вы'; n.append(you); }
     if (e.id !== MP.id && !e.bot) n.append(hushButton(e.name));   // his voice on the radio, off and on (hush.js)
-    if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = '🎯 груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
+    if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = 'груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
     r.append(n);
     r.append(cell('c-k', e.kills), cell('c-d', e.deaths));
     const dmg = cell('c-dmg', e.dmg || 0); dmg.title = 'урон за раунд'; r.append(dmg);
@@ -1628,9 +1633,9 @@ function onMsg(m) {
     }
     case 'cargo': cargoDrop(m); tone(520, 780, 0.22, 0.28, 'triangle'); tone(780, 1040, 0.28, 0.22, 'triangle', 0.16); break;   // the event's own chime, over the chat line
     case 'cargoLand': cargoLand(m); tone(75, 34, 0.4, 0.35, 'sine'); break;   // the thud of the landing, heard across the city
-    case 'cargoTook': cargoTook(m, m.to === MP.id); if (m.to === MP.id) { tone(660, 990, 0.12, 0.3, 'triangle'); tone(990, 1320, 0.2, 0.28, 'triangle', 0.1); } break;
+    case 'cargoTook': cargoTook(m, m.to === MP.id, marks.get(m.to)); if (m.to === MP.id) { tone(660, 990, 0.12, 0.3, 'triangle'); tone(990, 1320, 0.2, 0.28, 'triangle', 0.1); } break;
     case 'cargoEnd': cargoEnd(m); break;
-    case 'marked': marks.set(m.id, m.until); if (m.id === MP.id) { cargoSelf(m.until); tone(320, 150, 0.45, 0.4, 'sawtooth'); feed('Вы помечены для всех — 60 секунд', 'dead'); } else markRemote(m.id, true); break;
+    case 'marked': marks.set(m.id, m.until); if (m.id === MP.id) { cargoSelf(m.until); tone(320, 150, 0.45, 0.4, 'sawtooth'); } else markRemote(m.id, true); break;
     case 'unmark': marks.delete(m.id); if (m.id === MP.id) cargoSelf(0); else markRemote(m.id, false); break;
     case 'holy': { const was = holyState.on; holyMe(holyUnit()); setHoly(m); if (m.arena) { MP.arena = m.arena; arenaChoices(); } P.speedMul = holySpeedMul(); if (!was) { banner('ЦАРЬ ГОРЫ', 'holy'); tone(523, 523, 0.3, 0.25, 'triangle'); tone(659, 659, 0.35, 0.22, 'triangle', 0.12); tone(784, 784, 0.5, 0.2, 'triangle', 0.24); } break; }   // the call to Church Hill: a rising chord
     case 'bell': holyBell(m); break;
@@ -2362,6 +2367,7 @@ function mpLabels() {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
+    if (r.markBeam) { const s = Math.min(1, 14 * d / fpx); r.markBeam.scale.set(s, 1, s); }   // at most 5 px wide even through a scope
     if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { hide(r.tag); continue; }   // the cargo mark is for everyone
     if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
       if (now > (r.sightAt || 0)) {   // ten times a second: a look along the way there takes longer than all the rest of a marker
@@ -2376,7 +2382,7 @@ function mpLabels() {
     const named = now - r.aimT < AIM_LINGER || (mate && d < 30) || marked;
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
-    const k = Math.max(0.6, 1 - Math.max(0, d - 15) / 200);   // the marker shrinks with the distance
+    const k = Math.max(marked ? 0.8 : 0.6, 1 - Math.max(0, d - 15) / 200);   // keep the carrier's crate legible at range
     hide(r.tag, false); r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
   }
 }
