@@ -21,7 +21,7 @@ const ACTIONS = [
   ['inv', 'Инвентарь', 'KeyI'], ['med', 'Аптечка (использовать)', 'KeyH'],
   ['voice', 'Рация (удерживать)', 'KeyV'], ['chat', 'Чат всем', 'KeyY'], ['teamChat', 'Чат команде', 'KeyU'], ['board', 'Таблица очков', 'Tab'],
   ['team', 'Команда: состав, приглашения, чат', 'KeyP'],
-  ['use', 'Машина: сесть / выйти', 'KeyE'], ['carView', 'Машина: вид сзади / из салона', 'KeyT'],
+  ['carView', 'Сменить вид пешком или в машине', 'KeyT'], ['use', 'Машина: сесть / выйти', 'KeyE'],
   ['dsc', 'Машина: DSC (выключить — режим дрифта)', 'KeyX'], ['carSeat', 'Машина: пересесть на свободное место', 'KeyQ'],
 ];
 /* the crosshair (the Прицел tab): its shape, the colour and how see-through it is, the scale of its lines and of the
@@ -36,7 +36,7 @@ const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKe
 /* the gamepad (its tab: src/game/pad-panel.js): used at all, the speed of the look, the dead zone of the sticks, the
    shake, the axes of the right stick of a pad the browser does not know; its buttons are SET.pad (pad-map.mjs) */
 const PAD_DEF = { padUse: true, padSens: 1, padDead: 0.12, padRumble: true, padAxes: '' };
-const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, ...PAD_DEF, perfHud: 1 };
+const DEFAULTS = { sens: 1, touchSens: 1, touchStick: 1, fov: 66, thirdPerson: false, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, ...PAD_DEF, perfHud: 1 };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
@@ -55,7 +55,7 @@ try {
   for (const [k, [lo, hi]] of Object.entries(RANGE)) SET[k] = num(s[k], lo, hi, DEFAULTS[k]);
   SET.opticMag = Math.round(SET.opticMag);
   for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc', 'padUse', 'padRumble']) SET[k] = s[k] !== false;   // on unless turned off
-  for (const k of ['aimToggle', 'autoHeal', 'autoHealKeep']) SET[k] = s[k] === true;   // off unless turned on
+  for (const k of ['thirdPerson', 'aimToggle', 'autoHeal', 'autoHealKeep']) SET[k] = s[k] === true;   // off unless turned on
   SET.pad = cleanKeys(s.pad); SET.padDpad = cleanKeys(s.padDpad, DPAD_KEYS); SET.padAxes = ['2,3', '2,5', '3,4'].includes(s.padAxes) ? s.padAxes : '';
   SET.crossStyle = STYLES.includes(s.crossStyle) ? s.crossStyle : 'cross';
   SET.crossCol = HEX.test(s.crossCol) ? s.crossCol.toLowerCase() : '#ffffff';
@@ -187,11 +187,11 @@ const TABS = [
   ['pad', 'Геймпад', ICON + '<path d="M7.5 7h9a5 5 0 0 1 4.9 4.1l.9 4.6a2.6 2.6 0 0 1-4.6 2.1L15.5 15h-7l-2.2 2.8a2.6 2.6 0 0 1-4.6-2.1l.9-4.6A5 5 0 0 1 7.5 7z"/><circle cx="8.5" cy="11" r="1.6"/><path d="M15.5 9.7h.01M17.4 11.5h.01M15.5 13.2h.01"/></svg>'],
 ];
 const KEY_GROUPS = [
-  ['Движение', ['forward', 'back', 'left', 'right', 'run', 'jump', 'crouch']],
+  ['Движение', ['forward', 'back', 'left', 'right', 'run', 'jump', 'crouch', 'carView']],
   ['Бой', ['reload', 'grenade', 'smoke', 'napalm', 'inv', 'med', 'light']],
   ['Оружие', ['knife', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9']],
   ['Общение', ['voice', 'chat', 'teamChat', 'board', 'team']],
-  ['Машина', ['use', 'carView', 'dsc', 'carSeat']],
+  ['Машина', ['use', 'dsc', 'carSeat']],
 ];
 /* the shapes of the crosshair, each with its own small picture */
 const SI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">';
@@ -339,7 +339,8 @@ function fillGame(p) {
   tip.append(link, '.');
   const view = column(
     head('Камера', '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
-    group(slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, mult),
+    group(choices('Вид пешком', 'thirdPerson', [[false, 'От первого лица'], [true, 'Сверху за спиной']]),
+      slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, mult),
       ...(TOUCH ? [slider('Джойстик обзора: скорость', 'touchStick', 0.4, 2.5, 0.05, mult)] : []),
       slider('Чувствительность касания', 'touchSens', 0.4, 2.5, 0.05, mult),
       slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),

@@ -1921,7 +1921,10 @@ window.addEventListener('keydown', e => {
   if (e.code === SET.keys.voice && voice) voice.press();
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
   else if (!MP.dead && e.code === SET.keys.use) carUse();   // a car of the garage, anybody's: in at its door, out of it (vehicles.js)
-  else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
+  else if (!MP.dead && e.code === SET.keys.carView) {
+    if (driving()) carView();
+    else { SET.thirdPerson = !SET.thirdPerson; save(); }
+  }
   else if (!MP.dead && driving() && e.code === SET.keys.carSeat) carSeat();
   else if (!MP.dead && atWheel() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // at the wheel the keys of the guns choose the seat; a passenger has his guns on them
   else if (!MP.dead && atWheel() && e.code === SET.keys.dsc) carDsc();
