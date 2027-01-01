@@ -60,7 +60,7 @@ float groundWet(vec2 p, float y) {
    look into (`mirror` of the quality levels, src/render/lighting.js): without one the streets stay dry. */
 const TAPS = 8, NEAR = 36, END = REACH;
 const STREET_PARS = `
-uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec3 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
+uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec4 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
 float gPool = 0.0, gFilm = 0.0, gSheen = 0.0;   // the standing water and the film at the fragment, 0…1; how much the film shines
 void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
   float n = mStr(texture2D(uMacro, p * 0.0147 + 0.37).g, texture2D(uMacro, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0061).r, 0.28) + 0.1 * (texture2D(uMacro, p * 0.11).b - 0.5) - level - ${DRY.toFixed(2)} * (1.0 - water);   // the same sum in src/render/street-mirror.js (poolAt)
@@ -89,7 +89,7 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
     col += got / max(sum, 1e-3) * take * 1.25;
   }
   if (gPool > 0.0) {
-    vec2 rip = 0.0016 * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
+    vec2 rip = 0.0016 * uStreet.w * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
     vec3 n = normalize(up - vec3(rip.x + rings.x, 0.0, rip.y + rings.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
     col = mix(col, col * (1.0 - f) + mix(sky, q.rgb, q.a * uStreet.x) * f, k);

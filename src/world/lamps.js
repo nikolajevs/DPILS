@@ -62,25 +62,33 @@ function kindOf(x, z) {
 
 /* The halo: a soft glow round the glass, facing the camera — the haze of the night air round a bright lamp. It shows
    on every quality level (the bloom of the post-processing is off on the lower ones). The glass faces down, so seen
-   from above the halo dims; far away it keeps a few pixels on the screen and dims as it grows. */
+   from above the halo dims; far away it keeps a few pixels on the screen and dims as it grows.
+   In the picture of the wet street (src/render/street-mirror.js) it is the lamp as well. Seen from under the street the glass is a
+   strip lower than a texel of that picture: as the eye moved it met one sample of them, or two, or none, and at the wheel
+   the streaks and the spots of the lamps on the asphalt flared up and went out from frame to frame. So the glass is dark there, and its light
+   comes from a soft spot in the middle of the halo, never less than SPOT texels in radius: as much light as the glass throws
+   that way (GLASS_L · GLASS_A · the sine of the angle it is seen at), however it falls on the texels. */
+const SPOT = 2.5, GLASS_L = 30, GLASS_A = 0.1, TEXEL = { value: 0 };   // GLASS_L: five times the glass of the scene — a lamp is some hundred times brighter than the street it lights, the glass there only as bright as the picture can bear; GLASS_A: m²; TEXEL: the angle of a texel, 0 in every other pass
 function haloMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { tGlow: { value: glowTex() }, uAir: U.air },
+    uniforms: { tGlow: { value: glowTex() }, uAir: U.air, uTexel: TEXEL },
     vertexShader: `#include <common>
-      varying vec2 vUv; varying float vA; uniform float uAir;
+      varying vec2 vUv; varying float vA; varying vec3 vSpot; uniform float uAir; uniform float uTexel;
       void main() {
         vec4 c = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
         ${BAKED ? '' : 'c.y += terrainH( c.xz );'}
         vec3 e = cameraPosition - c.xyz; float d = length( e );
         float s = max( 1.0, d * 0.0025 );
         vA = ( 0.2 + 0.8 * smoothstep( -0.05, 0.35, - e.y / d ) ) * smoothstep( 1.5, 4.0, d ) / ( s * s ) * ( 1.0 - 0.7 * uAir * smoothstep( 125.0, 85.0, d ) );   // near the eye the lit air draws it (src/render/air.js)
-        vec4 mv = viewMatrix * c; mv.xy += position.xy * 1.7 * s; mv.z += min( 1.2, d * 0.3 );   // towards the eye, off its own head
-        vUv = uv; gl_Position = projectionMatrix * mv;
+        float size = 1.7 * s, r = max( 0.28, ${SPOT.toFixed(1)} * uTexel * d ), full = uTexel > 0.0 ? max( size, 2.0 * r ) : size;
+        vSpot = vec3( position.xy * full / r, uTexel > 0.0 ? ${(GLASS_L * GLASS_A).toFixed(2)} * ( 0.1 + 0.9 * max( - e.y / d, 0.0 ) ) * 3.0 / ( PI * r * r ) : 0.0 );   // 3 / π r²: one over the sum of (1 − x²)² over the disc
+        vec4 mv = viewMatrix * c; mv.xy += position.xy * full; mv.xyz *= 1.0 - min( 1.2 / d, 0.3 );   // towards the eye, off its own head, and in the same place of the picture
+        vUv = 0.5 + position.xy * full / size; gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform sampler2D tGlow; varying vec2 vUv; varying float vA;
+    fragmentShader: `uniform sampler2D tGlow; varying vec2 vUv; varying float vA; varying vec3 vSpot;
       void main() {
-        float g = texture2D( tGlow, vUv ).a;
-        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.42 ) * ( g * g * 0.5 * vA ), 1.0 );
+        float g = texture2D( tGlow, vUv ).a, k = max( 0.0, 1.0 - dot( vSpot.xy, vSpot.xy ) );
+        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.42 ) * ( g * g * 0.5 * vA ) + vec3( 1.0, 0.8, 0.55 ) * ( k * k * vSpot.z ), 1.0 );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -224,9 +232,8 @@ function lampsOn(k) {
   matLamp.emissiveIntensity = k > 0 ? 6 : 0;   // the glass: as bright as the plain colour (1, 0.8, 0.55) × 6 it was
   for (const m of lampHalos) m.visible = k > 0;
 }
-// a lamp is some hundred times brighter than the street it lights, the glass above only as bright as the picture can bear: what the wet street
-// makes of it, a streak spread over metres (src/render/street-mirror.js), needs more of it
+// the wet street draws its picture: the glass gives its light to the halo (haloMaterial)
 let lampWas = 0;
-onPuddle(on => { if (!matLamp) return; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = lampWas * 5; } else matLamp.emissiveIntensity = lampWas; });
+onPuddle((on, texel) => { if (!matLamp) return; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = 0; TEXEL.value = texel; } else { matLamp.emissiveIntensity = lampWas; TEXEL.value = 0; } });
 
 export { buildLamps, lampsNear, lampsOn };
