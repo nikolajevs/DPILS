@@ -9,7 +9,8 @@ import { KIND, SHUT } from './town-material.js';
 
    roof     { k: gable, hip, half, gam (a mansard: two pitches), flat; front: 1 the gable looks at the first side of the
               description, 0 the slope does; m, c the material and the colour; top the ridge; at, m2, c2: left of at (metres
-              from the left end of the first side) another covering }
+              from the left end of the first side) another covering; strip: [from, to, m, c] a strip of another
+              covering across the roof }
    gab      { c, k the colour and the kind of the gables, w: [from the middle of the gable to the right, bottom, top, width,
               colour] their windows, belt: the colour of a small roof along their foot } */
 const MAT = { slate: 1, seam: 2, tile: 3, felt: 5 }, OUT = 0.42, END = 0.32, BREAK = [1.05, 1.75], LEAN = 0.3;   // the eaves, the overhang of a gable, the break of a mansard: in from the wall and up, the fall of a lean-to
@@ -29,8 +30,10 @@ function cotRoof(b, T, ring, seed, w) {
   // the profile across the ridge: [how far from it, height] from the eaves up
   const prof = gam ? [[h + 0.3, H - 0.12], [h - BREAK[0], H + BREAK[1]], [0, Math.max(r.top, H + BREAK[1] + 0.5)]] : [[h + OUT, H - OUT * tan], [0, r.top]], yOf = d => { for (let i = 0; i + 1 < prof.length; i++) if (d >= prof[i + 1][0] || i + 2 === prof.length) { const [d0, y0] = prof[i], [d1, y1] = prof[i + 1]; return y0 + (d0 - d) * (y1 - y0) / (d0 - d1); } };
   const rh = Math.max(0, a - h), cut = half ? H + 0.52 * (r.top - H) : 0, ch = half ? (r.top - cut) / tan : 0;   // the ridge of a hip; where the gable of a half-hip is cut off, its half width there
-  // two coverings: the ridge runs along the first side, its left part has the second
-  const dir = sx * ax + sz * az, cutP = r.at === undefined ? null : ((xl + sx * r.at) - cx) * ax + ((zl + sz * r.at) - cz) * az, parts = cutP === null ? [[-1, 1, c, mat]] : [[-1, cutP, dir > 0 ? hb(r.c2) : c, dir > 0 ? MAT[r.m2] : mat], [cutP, 1, dir > 0 ? c : hb(r.c2), dir > 0 ? mat : MAT[r.m2]]];
+  // several coverings: the ridge runs along the first side, its left part has the second one, a strip across it another
+  const dir = sx * ax + sz * az, on = u => (Math.abs(u) === Infinity ? (u * dir > 0 ? 1 : -1) : ((xl + sx * u) - cx) * ax + ((zl + sz * u) - cz) * az), I = Infinity;
+  const parts = (r.strip ? [[-I, r.strip[0], c, mat], [r.strip[0], r.strip[1], hb(r.strip[3]), MAT[r.strip[2]]], [r.strip[1], I, c, mat]] : r.at === undefined ? [[-I, I, c, mat]] : [[-I, r.at, hb(r.c2), MAT[r.m2]], [r.at, I, c, mat]])
+    .map(([p, q, k, m]) => (dir > 0 ? [on(p), on(q), k, m] : [on(q), on(p), k, m]));
   for (const t of [-1, 1]) {
     const S = p => P(p[0], t * p[1], p[2] + L);
     if (hip) roofFace(b, [[-A, h + OUT, prof[0][1]], [A, h + OUT, prof[0][1]], [rh, 0, r.top], [-rh, 0, r.top]].map(S), ax, az, c, mat, seed);
