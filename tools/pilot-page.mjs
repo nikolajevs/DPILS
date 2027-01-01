@@ -107,7 +107,7 @@ export function recorder(limit) {
     if (d > limit) late.push({ at: +((now - t0) / 1000).toFixed(2), ms: Math.round(d), cpu: Math.round(F.last), built: n - progs, x: Math.round(C.P.x), z: Math.round(C.P.z), doing: [mark, o || (before && 'после: ' + before), doing].filter(Boolean).join(' · ') });
     progs = n; before = o; if (!(gap.length % 60)) heap = Math.max(heap, performance.memory?.usedJSHeapSize || 0);
   }; requestAnimationFrame(step);
-  window.__rec = { mark(m) { mark = m; marks.push([m, gap.length, +((performance.now() - t0) / 1000).toFixed(1)]); }, take() { on = false; watch?.disconnect(); return { sec: +((performance.now() - t0) / 1000).toFixed(1), gap, cpu, gpu, calls, tris, late, long, marks, dark, programs: [p0, C.renderer.info.programs.length], heap: [heap0, heap], vram: C.vram?.() || null, level: C.GFX.name, clock: C.dayInfo().clock, size: [C.renderer.domElement.width, C.renderer.domElement.height], dpr: devicePixelRatio, hidden: document.hidden }; } };
+  window.__rec = { mark(m) { mark = m; marks.push([m, gap.length, +((performance.now() - t0) / 1000).toFixed(1)]); }, take() { on = false; watch?.disconnect(); return { began: Math.round(performance.timeOrigin + t0), sec: +((performance.now() - t0) / 1000).toFixed(1), gap, cpu, gpu, calls, tris, late, long, marks, dark, programs: [p0, C.renderer.info.programs.length], heap: [heap0, heap], vram: C.vram?.() || null, level: C.GFX.name, clock: C.dayInfo().clock, size: [C.renderer.domElement.width, C.renderer.domElement.height], dpr: devicePixelRatio, hidden: document.hidden }; } };
 }
 
 /* The time between two ticks of the screen with nothing drawn: what the frames are held against */

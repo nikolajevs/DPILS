@@ -37,6 +37,7 @@ import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
 import { look, offScreen, unseen } from './out-of-view.js';
+import { goNow, sent } from './first-draw.js';
 import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
@@ -552,8 +553,9 @@ function renderCity() {
   }
   if (keep) settle();
   orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null);   // what covers the most is drawn first (src/render/order.js)
+  goNow(drawList);   // what has been built unseen, to the video card (src/render/first-draw.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
-  finally { scene.children = all; OCC.main = false; }
+  finally { scene.children = all; OCC.main = false; sent(); }
 }
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;

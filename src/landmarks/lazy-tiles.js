@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { cover } from '../render/culling.js';
+import { forget, hold, sendSome, waiting } from '../render/first-draw.js';
 import { releaseOnUpload } from '../render/release.js';
 import { scene } from '../render/renderer.js';
 import { shadowsChanged } from '../render/sun-cascades.js';
@@ -59,7 +60,7 @@ function lazyLod(tiles, x, z, h, r, build, { soon = SOON, margin = MARGIN, keep 
 // metres from (x, z) to the square of a tile
 const off = (t, x, z) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x0 - t.s), Math.max(t.z0 - z, 0, z - t.z0 - t.s));
 function free(t) {
-  if (t.m) { scene.remove(t.m); t.m.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+  if (t.m) { scene.remove(t.m); for (const m of t.m.children) forget(m); t.m.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
   t.m = t.it = null; t.whole = false;
 }
 // goes on with a tile until performance.now() passes until; → whether it is done (t.whole)
@@ -79,18 +80,20 @@ function add(t, m, d, r, reach) {
   if (!t.m) { t.m = new THREE.Group(); t.m.name = 'lazy tile'; t.m.matrixAutoUpdate = false; t.m.userData.spread = true;   // its meshes are drawn as if they stood in the scene themselves (renderCity, src/render/post.js)
     t.m.visible = d < r; scene.add(t.m); }
   t.m.add(m); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; cover(m);   // it stands still: its matrix once (as src/render/static-world.js), and the boxes of its parts (src/render/culling.js)
+  if (!t.m.visible || STATE.warmView) hold(m, t.m, () => shadowsChanged(0, reach));   // nobody sees it yet: to the video card in its turn (src/render/first-draw.js)
   if (!m.userData.edited) for (const o of m.isMesh ? [m] : m.children) if (o.isMesh) releaseOnUpload(o.geometry);   // its arrays go once the video card has them (src/render/release.js)
-  if (t.m.visible) shadowsChanged(d, reach);
+  if (t.m.visible && m.visible) shadowsChanged(d, reach);
 }
 const hurry = on => { haste = on; };   // every frame gives HIDDEN until hurry(false)
 function lazyTick() {
   const ms = STATE.warmView || haste ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
   asked = false;
   while (QUEUE.length && performance.now() < until && work(QUEUE[0], until)) QUEUE.shift();
+  if (!STATE.cityHidden) sendSome();
 }
 
-// how many tiles wait to be built round the eye: all of them (tools/quick.mjs), or those that should be seen near it by now
-const lazyLeft = (near = false) => (near ? QUEUE.filter(q => q.d < Math.min(q.r, q.soon)).length : QUEUE.length);
+// how many tiles wait to be built round the eye: all of them (tools/quick.mjs), or those that should be seen near it by now; and the built ones that have not gone to the video card
+const lazyLeft = (near = false) => waiting() + (near ? QUEUE.filter(q => q.d < Math.min(q.r, q.soon)).length : QUEUE.length);
 // whether the place looked ahead to still waits for some of its tiles
 const aheadLeft = () => !!next && (asked || QUEUE.some(q => q.e < q.r));
 

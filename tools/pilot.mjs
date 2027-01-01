@@ -15,6 +15,7 @@ export const SCENES = {
   drive: { title: 'Машина', hour: 13, car: 'car_e60', via: [[-1400, 1160], [-800, 800], [-420, 1230], [-900, 1500], [-1500, 1480]] },
   night: { title: 'Ночной бой', hour: 0.5, from: [-1479, 1296], fight: true },
   events: { title: 'Начало ивентов', hour: 13, from: [-1479, 1296], fight: true, events: ['cargo', 'holy', 'siege', 'drones', 'storm'] },
+  death: { title: 'Смерть и возрождение', hour: 13, from: [-1479, 1296], fight: true, events: ['death'] },
 };
 for (const [k, title] of [['cargo', 'Груз'], ['holy', 'Царь горы'], ['siege', 'Штурм Динабурга'], ['drones', 'Дроны'], ['storm', 'Шторм']]) SCENES[k] = { ...SCENES.events, title, events: [k] };
 const HIT = 3000;
@@ -27,6 +28,8 @@ const EVENTS = {
   siege: [{ mark: 'Штурм: регистрация', sec: 6, go: async B => { const said = B.event('siege'); await sleep(600); await B.page.evaluate(() => document.getElementById('siegeJoinA').click()); return said; }, is: g => g.siege?.phase === 'reg' },
     { mark: 'Штурм: купол над крепостью', sec: 9, go: (B, g) => { if (g.siege) g.siege.until = Date.now(); }, is: g => g.siege?.phase === 'prep' }, { mark: 'Штурм: купол пал', sec: 10, go: (B, g) => { if (g.siege) g.siege.until = Date.now(); }, is: g => g.siege?.phase === 'assault' }],
   drones: [{ mark: 'Дроны: сирена', sec: 5, go: B => B.event('drones'), is: g => g.raid?.raid?.phase === 'warn' }, { mark: 'Дроны: налёт', sec: 12, go: (B, g) => { if (g.raid?.raid) g.raid.raid.t0 = Date.now(); }, is: g => g.raid?.raid?.phase === 'raid' }],
+  death: [1, 2, 3].flatMap(i => [{ mark: `Смерть ${i}`, sec: 3.4, go: (B, g) => { const p = B.me(), b = nearest(g, p); p.protectUntil = 0; g.hurt(b || p, p, 1000, 1, 0, b ? [b.x, b.y, b.z] : [p.x, p.y, p.z], [1, 0, 0], 1); }, is: (g, B) => !B.me().alive },
+    { mark: `Возрождение ${i}`, sec: 6, go: async B => { for (let k = 0; k < 40 && !B.me()?.alive; k++) await sleep(100); }, is: (g, B) => B.me().alive }]),   // the nearest bot kills him; he comes back where the game puts him, in another district as a rule
   storm: [{ mark: 'Шторм: начало', sec: 12, go: B => B.event('storm'), is: g => g.storm }],
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -112,14 +115,14 @@ export async function fly(B, o) {
     await sleep(plan.length ? 2000 : 0);
     for (const m of plan) {
       if (off) return; await page.evaluate(n => window.__rec.mark(n), m.mark); let said = ''; for (let i = 0; i < 25 && !off; i++) { said = await m.go(B, game); if (typeof said !== 'string' || said === 'ok') break; await sleep(400); }   // the drones of the last one are still flying home
-      await sleep(900); if (!m.is(game)) missed.push(m.mark + (typeof said === 'string' && said !== 'ok' ? ' (' + said + ')' : '')); await sleep(m.sec * 1000 - 900);
+      await sleep(900); if (!m.is(game, B)) missed.push(m.mark + (typeof said === 'string' && said !== 'ok' ? ' (' + said + ')' : '')); await sleep(m.sec * 1000 - 900);
     }
   })().catch(e => missed.push(String(e.message || e).split('\n')[0]));
   if (!S.fight) { await tell({ path: left, car: !!S.car, fight: false }); told = Date.now(); }
   while (Date.now() - t0 < sec * 1000) {
     const p = me(), t = Date.now(); if (!p) { await sleep(200); continue; } count(p);
     if (!p.alive) { died ||= t; goal = null; planned = 0; if (t - died > 3200) { await page.keyboard.press('Enter'); sum.respawns++; died = t - 2000; } await sleep(200); continue; } died = 0;
-    if (t - Math.max(struck, p.woundAt || 0) > HIT) { struck = t; const b = foesOf(p).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (b) { const d = Math.hypot(p.x - b.x, p.z - b.z) || 1; game.hurt(b, p, 18, 0, 0, [b.x, b.y, b.z], [(p.x - b.x) / d, 0, (p.z - b.z) / d], 1); } }
+    if (t - Math.max(struck, p.woundAt || 0) > HIT) { struck = t; const b = nearest(game, p); if (b) { const d = Math.hypot(p.x - b.x, p.z - b.z) || 1; game.hurt(b, p, 18, 0, 0, [b.x, b.y, b.z], [(p.x - b.x) / d, 0, (p.z - b.z) / d], 1); } }
     if (!S.fight) {   // round and round: the way is given again when its end is near
       const n = await page.evaluate(([x, z]) => Math.hypot(window.__city.P.x - x, window.__city.P.z - z), way.at(-1)); if (n < 40 && t - told > 8000) { told = t; await tell({ path: [...way.slice(-4), ...way] }); } await sleep(250); continue;
     }
@@ -140,6 +143,7 @@ function busy(was, now, sec) {
   const old = new Map(was.map(p => [p.id, p.cpuTime])), out = {}; for (const p of now) { const k = { browser: 'chrome', renderer: 'page', GPU: 'card' }[p.type] || 'other'; out[k] = (out[k] || 0) + (p.cpuTime - (old.get(p.id) || 0)) / sec; }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, +v.toFixed(2)]));
 }
+const nearest = (game, p) => [...game.players.values()].filter(b => b !== p && b.alive).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
 const clear = (world, p, b) => { const dx = b.x - p.x, dy = b.y - 0.35 - p.y, dz = b.z - p.z, d = Math.hypot(dx, dy, dz) || 1; return (world.sightPath || world.freePath)([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) >= d - 1; };
 // out of the car, back from the dead: the next scene begins on his feet
 async function onFeet({ page, game, me }) {
