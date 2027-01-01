@@ -9,17 +9,22 @@ import { ASPH, BRICK, FIELD, FLAT, SETT, axis, street } from './street-plan.mjs'
 
    A place on the street is (s, d) on one of two axes: s metres along it, d metres off it.
    - A: from the roundabout of 18. novembra and Ventspils iela north-eastwards to Jātnieku iela, + to the east (the even houses);
-   - B: from the east end of the overpass eastwards to the same roundabout, + to the south (the even houses). */
+   - B: from the east end of the overpass eastwards to the same roundabout, + to the south (the even houses);
+   - C and D: the ways from A into the roundabout, one lane, and out of it, two; both measured from A, + to the north-west. */
 const A = axis([[59.7, 352.9], [116.1, 293.4], [194.4, 208.8], [353.9, 39.4], [404.1, -15.3], [431.8, -44.6], [673.8, -303.8], [680.5, -311.3], [773.2, -408.8], [808.8, -445.5], [816.4, -453.9], [820.9, -461.4], [822.6, -466.7], [823.0, -472.8], [822.1, -489.1], [789.4, -778.1]]);
 const B = axis([[-267.6, 440.4], [-127, 428.2], [-12.8, 419], [-8.1, 418.3]]);
+const C = axis([[59.7, 352.9], [52.7, 356.5], [44.6, 364.5], [39.1, 368.9], [33.7, 371.8], [28.2, 372.1], [21.6, 371.9]]), D = axis([[59.7, 352.9], [58.8, 361.1], [36.9, 384.5], [29.9, 390.8]]);
 const LEFT = -1, RIGHT = 1;   // west and east on A, north and south on B
 
 /* ---- the kerbs ---- [s, the left one, the right one]. A: four lanes, past Valkas iela (899) the trams in the middle two; from
    Aizpilsētas iela (1044) it is wider, and before Enerģētiķu šķērsiela the kerb on the right goes back behind a row of parked cars */
-const EDGES_A = [[0, -6.9, 6.3], [10, -7, 6.5], [140, -6.9, 6.5], [300, -7.1, 6.4], [455, -7.4, 6.2], [560, -7.4, 6.2], [700, -7.3, 6.4], [900, -7, 6.6], [1043, -7, 6.6], [1091, -7, 6.7], [1100, -7.4, 6.9], [1115, -8.3, 7.4], [1127, -8.8, 7.6], [1130, -8.8, 18],
+const EDGES_A = [[0, -6.9, 5.1], [2, -6.9, 5.7], [5, -6.9, 6.2], [10, -7, 6.5], [140, -6.9, 6.5], [300, -7.1, 6.4], [455, -7.4, 6.2], [560, -7.4, 6.2], [700, -7.3, 6.4], [900, -7, 6.6], [1043, -7, 6.6], [1091, -7, 6.7], [1100, -7.4, 6.9], [1115, -8.3, 7.4], [1127, -8.8, 7.6], [1130, -8.8, 18],
   [1184, -8.9, 18], [1189, -8.9, 12], [1191, -8.9, 9], [1376, -9, 9], [1405, -8.9, 9], [1414, -9, 9.2], [1422, -8.6, 9], [1434.4, -7, 7]];
 // B: four lanes to Kauņas iela (141), three past it; beside them the bays of the stops, paved with setts
 const EDGES_B = [[0, -6.5, 6.5], [20, -6.8, 6.2], [45, -7.2, 6], [172, -7.2, 6], [177.5, -7.2, 8.8], [202, -7.2, 8.8], [206.5, -7.2, 6], [232, -7.2, 6], [237, -4.5, 6], [256, -4.5, 6], [261, -5, 6.4]];
+// C: its kerb goes on from that of A and only then draws in to the width of one lane; on the left the island
+const EDGES_C = [[0, -2.6, 6.6], [2.3, -2.5, 6.5], [5, -2.3, 5.5], [7.9, -2, 4.6], [14.8, -1.4, 3.9], [21.6, -1.6, 3.4], [27.7, -2.1, 3.14], [44.5, -2.4, 3.14]];
+const EDGES_D = [[0, -4.06, 3.75], [3.1, -4.06, 3.75], [8.3, -3.75, 3.75], [49.6, -3.75, 3.75]];
 const BAYS = [[RIGHT, 176.5, 203, 2.8], [LEFT, 199, 232.5, 2.8]];
 
 /* ---- the walks ---- how far off the axis each ends: at the walls and the fences. grass: behind the kerb, from s, to s, how wide */
@@ -31,11 +36,11 @@ const EAST = [[10, 33], [36, 45], [49, 62.5], [94, 109], [140, 155], [158, 183],
 const SHARP = [[1207.5, 1223], [1262, 1329], [1337, 1374]].map(wide(2.1));
 const CROSS = [[124.3, 11.5], [307, 9], [504.3, 9], [704, 10], [899.3, 10.5], [1003, 4, LEFT], [971, 5.5, RIGHT], [1043.9, 10]], CROSS_B = [[19, 8, LEFT], [141, 11]];
 const WALKS_A = [
-  { side: LEFT, look: ASPH, from: 0.3, to: 117, edge: [[0, 11.5], [117, 11.7]], grass: WEST }, { side: LEFT, look: ASPH, from: 131, to: 302.5, edge: [[131, 11.3], [160, 10.9], [262, 11], [265, 11.8], [303, 11.8]], grass: WEST },
+  { side: LEFT, look: ASPH, from: 0.3, to: 117, edge: [[0, 9.6], [5, 11.5], [117, 11.7]], grass: WEST }, { side: LEFT, look: ASPH, from: 131, to: 302.5, edge: [[131, 11.3], [160, 10.9], [262, 11], [265, 11.8], [303, 11.8]], grass: WEST },
   { side: LEFT, look: ASPH, from: 311, to: 499.5, edge: [[311, 11.8], [500, 11.9]], grass: WEST }, { side: LEFT, look: ASPH, from: 509, to: 699, edge: [[509, 12], [690, 12], [699, 12]], grass: WEST }, { side: LEFT, look: ASPH, from: 714, to: 894, edge: [[709, 11.8], [748, 11.7], [752, 11.2], [894, 11.2]], grass: WEST },
   { side: LEFT, look: ASPH, from: 904, to: 1038.5, edge: [[904, 11.3], [945, 11.4], [1038, 11.9]], grass: [...WEST, ...WEST_FAR] }, { side: LEFT, look: ASPH, from: 1049.5, to: 1134, edge: [[1049.5, 11.4], [1100, 11.5], [1120, 14.8], [1134, 14.9]], grass: WEST_FAR },
   { side: LEFT, look: ASPH, from: 1134, to: 1415, edge: [[1134, 14.9], [1329, 14.8], [1415, 14.5]], grass: [...LAWN, ...PINES] },
-  { side: RIGHT, look: ASPH, from: 0.3, to: 81.5, edge: [[0, 10.5], [82, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 91, to: 117, edge: [[91, 10.3], [117, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 131, to: 302.5, edge: [[131, 10.9], [220, 10.7], [303, 10.4]], grass: EAST },
+  { side: RIGHT, look: ASPH, from: 0.3, to: 81.5, edge: [[0, 7.9], [5, 10.5], [82, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 91, to: 117, edge: [[91, 10.3], [117, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 131, to: 302.5, edge: [[131, 10.9], [220, 10.7], [303, 10.4]], grass: EAST },
   { side: RIGHT, look: ASPH, from: 311, to: 499.5, edge: [[311, 10.5], [400, 10.5], [500, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 509, to: 699, edge: [[509, 10.4], [699, 10.9]], grass: EAST }, { side: RIGHT, look: ASPH, from: 709, to: 894, edge: [[709, 10.9], [894, 10.9]], grass: EAST },
   { side: RIGHT, look: ASPH, from: 904, to: 1040, edge: [[904, 11.3], [1040, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 1048, to: 1092.5, edge: [[1048, 11.3], [1092.5, 11.4]] },
   { side: RIGHT, look: ASPH, from: 1204, to: 1417, edge: [[1204, 13.9], [1417, 13.9]], grass: SHARP },
@@ -45,7 +50,9 @@ const WALKS_B = [
   { side: RIGHT, look: BRICK, from: 0.3, to: 133.5, edge: [[0, 9.9], [28, 10], [30, 11.5], [133.5, 11.4]], grass: [[45, 51.5], [56, 64.5], [69, 79], [84, 97.5], [101, 113.5], [117.5, 127]].map(wide(1.9)) },
   { side: RIGHT, look: BRICK, from: 148.5, to: 257.5, edge: [[148.5, 11.3], [257.5, 11.2]], grass: [[154, 169], [209, 226], [242, 251.5]].map(wide(1.9)) },
 ];
-const SM_A = street(A, { edges: EDGES_A, walks: WALKS_A, cross: CROSS }), SM_B = street(B, { edges: EDGES_B, walks: WALKS_B, strips: BAYS, cross: CROSS_B });
+const WALKS_C = [{ side: RIGHT, look: BRICK, from: 0.3, to: 44.5, edge: EDGES_C.map(([s, , d]) => [s, d + 2.7]) }];
+const WALKS_D = [{ side: LEFT, look: BRICK, from: 2.9, to: 49.6, edge: [[0, 6.8], [49.6, 6.5]] }, { side: RIGHT, look: BRICK, from: 8, to: 49.6, edge: [[0, 6.5], [49.6, 6.5]] }];
+const SM_A = street(A, { edges: EDGES_A, walks: WALKS_A, cross: CROSS }), SM_B = street(B, { edges: EDGES_B, walks: WALKS_B, strips: BAYS, cross: CROSS_B }), SM_C = street(C, { edges: EDGES_C, walks: WALKS_C }), SM_D = street(D, { edges: EDGES_D, walks: WALKS_D });
 SM_A.exact = SM_B.exact = true;   // the lamps, the poles of the tram and the cars go by its own kerbs (src/world/streets.js), not by half a width along the line
 
 /* The lamps of 2018, at both kerbs: [s, d, which way the arm reaches: 1 to +d] */
@@ -54,7 +61,7 @@ const LAMPS_E = [10.7, 48.9, 75.9, 107.7, 138, 169.5, 201.6, 231, 260.6, 291.1, 
 const LAMPS_S = [38.8, 62.3, 93.1, 123.9, 157.5, 179.6, 202, 226.3, 249.8], off = (T, g, s) => T.kerbAt(g, s) + g * 0.62;
 const LAMPS_A = [...LAMPS_W.map(s => [s, off(SM_A, LEFT, s), 1]), ...LAMPS_E.map(s => [s, off(SM_A, RIGHT, s), -1])], LAMPS_B = LAMPS_S.map(s => [s, off(SM_B, RIGHT, s), -1]);
 const lampsOf = (X, L) => () => L.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; });
-SM_A.lamps = lampsOf(A, LAMPS_A); SM_B.lamps = lampsOf(B, LAMPS_B);
+SM_A.lamps = lampsOf(A, LAMPS_A); SM_B.lamps = lampsOf(B, LAMPS_B); SM_D.lamps = lampsOf(D, [[35.4, 4.35, -1]]);
 
 /* The mapped footways beside the street, by their two ends: the walks of the plan take their place (null), or what is left of them goes
    along [x, z] of their own points off the walks (KEEP: as far as s lo of the axis) and the points [axis, s, d] */
@@ -67,7 +74,7 @@ const FEET = [
   [-133.3, 419.7, -241.5, 430, null], [-122, 418.6, -13.6, 409.5, null], [-121.1, 439.3, -8.6, 428.5, null], [-267.1, 448, -131.2, 440.5, null], [-258.2, 431.8, -241.5, 430, null],
 ];
 // a footway that comes from beyond the street and goes on along it: what is left lies before s = 0
-const TAILS = [[58.7, 189.4, 133.3, 260.2, A, [0.6, -9.4]], [147.8, 273.9, 113.8, 469.7, A, [0.6, 9.3]], [-365.4, 480.7, -218.7, 444.3, B, [0.6, 8.9]], [-258.2, 431.8, -378.6, 441.5, B, [0.6, -8.4]]];
+const TAILS = [[58.7, 189.4, 133.3, 260.2, A, [0.6, -9.4]], [147.8, 273.9, 113.8, 469.7, A, [2.6, 9.2]], [-365.4, 480.7, -218.7, 444.3, B, [0.6, 8.9]], [-258.2, 431.8, -378.6, 441.5, B, [0.6, -8.4]]];
 const near = (x, z) => x > -430 && x < 870 && z > -860 && z < 620;
 const same = (p, x0, z0, x1, z1) => { const n = p.length, e = (i, x, z) => Math.hypot(p[i] - x, p[i + 1] - z) < 0.3; return e(0, x0, z0) && e(n - 2, x1, z1) ? 1 : e(0, x1, z1) && e(n - 2, x0, z0) ? -1 : 0; };
 // a mapped line l (pts: flat x, z pairs) takes its place here; false: it is not laid
@@ -98,7 +105,8 @@ const DASH = [3, 6], MID = -0.45, twice = (X, a, b, d) => [-0.13, 0.13].map(o =>
 const wedge = (a, b, l, r) => [[A, [[a, MID - 0.13], [b, l]], 0.06], [A, [[a, MID + 0.13], [b, r]], 0.06], ...Array.from({ length: Math.floor(Math.abs(b - a) / 2.6) - 1 }, (_, i) => { const t = (i + 1.6) * 2.6 / Math.abs(b - a), s = a + (b - a) * t, g = Math.sign(b - a); return [A, [[s + 0.7 * g, MID + (l - MID) * t], [s - 0.7 * g, MID + (r - MID) * t]], 0.12]; })];
 const STROKES = [...[[1, 108], [138, 297], [316.5, 452], [556, 692], [716, 883]].flatMap(([a, b]) => twice(A, a, b, MID)), ...wedge(452, 474.6, -1.75, 0.85), ...wedge(556, 533, -1.75, 0.85),
   ...[[11, 88], [156, 297], [316.5, 440], [575, 692], [716, 866]].map(([a, b]) => [A, [[a, 3.05], [b, 3.05]], 0.06, DASH]), ...[[11, 110], [158, 297], [316.5, 440], [575, 692], [716, 884]].map(([a, b]) => [A, [[a, -3.85], [b, -3.85]], 0.06, DASH]),
-  ...twice(B, 1, 124, -0.6), ...twice(B, 158, 249, -0.6), [B, [[1, 2.7], [106, 2.7]], 0.06, DASH], [B, [[178, 2.7], [231, 2.7]], 0.06, DASH], [B, [[1, -3.9], [128, -3.9]], 0.06, DASH], [B, [[176, -3.9], [194, -3.9]], 0.06, DASH]];
+  ...twice(B, 1, 124, -0.6), ...twice(B, 158, 249, -0.6), [B, [[1, 2.7], [106, 2.7]], 0.06, DASH], [B, [[178, 2.7], [231, 2.7]], 0.06, DASH], [B, [[1, -3.9], [128, -3.9]], 0.06, DASH], [B, [[176, -3.9], [194, -3.9]], 0.06, DASH],
+  [D, [[9, 0], [24, 0]], 0.06, DASH], [D, [[36, 0], [45, 0]], 0.06, DASH]];
 const smStrokes = () => STROKES.map(([X, pts, hw, dash]) => ({ p: X.way(pts).flatMap(([s, d]) => X.at(s, d)), hw, dash }));
 
 /* The trees: [s, d, the radius of the crown, height], in the grass behind the kerbs: the young maples set about 2018 and the old trees between
@@ -143,4 +151,4 @@ const smSolids = () => [...CABINETS.map(([X, s, d, w, h]) => [X, s, d, w, 0.24, 
 // the lamps of the streets that cross it do not stand on its carriageway
 const smNoLamp = (x, z) => near(x, z) && [[A, SM_A, 1, 1432], [B, SM_B, 1, 258]].some(([X, T, a, b]) => { const [s, d] = X.along(x, z); return s > a && s < b && d > T.kerbAt(LEFT, s) - 0.4 && d < T.kerbAt(RIGHT, s) + 0.4; });
 
-export { A, B, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES_A, EDGES_B, FEET, FIELD, ISLANDS, LAMPS_A, LAMPS_B, LEFT, PATHS, RIGHT, SCREEN, SCREENS, SIGNS, SI_BARE, SI_TREES, SM_A, SM_B, STOPS, STROKES, TAILS, TREES, WALKS_A, WALKS_B, smNoLamp, smPaths, smSolids, smStrokes, smWalk };
+export { A, B, C, D, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES_A, EDGES_B, FEET, FIELD, ISLANDS, LAMPS_A, LAMPS_B, LEFT, PATHS, RIGHT, SCREEN, SCREENS, SIGNS, SI_BARE, SI_TREES, SM_A, SM_B, SM_C, SM_D, STOPS, STROKES, TAILS, TREES, WALKS_A, WALKS_B, smNoLamp, smPaths, smSolids, smStrokes, smWalk };

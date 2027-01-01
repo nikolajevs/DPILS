@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | `claude/project-thread-hou2mt` | Smilšu iela: вся улица по фото, дома, план, знаки | `src/landmarks/smilsu*`, `citydata.js`, `lidar.js`, `poles.js`, `trunks.js`, `yards.js` |
 
 ## Автономный цикл улучшений
 

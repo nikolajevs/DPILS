@@ -4,7 +4,7 @@ import { KA_EAST, KA_POND, KA_RAIL, KA_WEST } from '../landmarks/kandavas-street
 import { VI_NORTH, VI_SOUTH } from '../landmarks/viestura-street.mjs';
 import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vienibas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
-import { SM_A, SM_B } from '../landmarks/smilsu-street.mjs';
+import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -307,6 +307,11 @@ const TAGS = [
   [806910172, -8.1, 418.3, -127, 428.2, { hw: 6, noWalk: true, noCentre: true, road: SM_B, front: [10.7, 11.3] }],
   [1416802711, 116.1, 293.4, 59.7, 352.9, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
   [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
+  [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
+  [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
+  // where it ends among the three streets of Jātnieku iela their kerbs left corners of grass in the middle of the asphalt
+  [0, 789.4, -778.1, 1002.1, -1009.1, { apron: [[793.9, -778.4], [796.1, -782], [797, -780.6], [796.7, -778.7]] }],
+  [0, 783.2, -804.5, 789.4, -778.1, { apron: [[781.3, -776.9], [785.3, -778.2], [784.1, -782.7], [781.7, -780]] }],
   /* Sporta iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from Cietokšņa iela to the fork before the
      roundabout of Kandavas iela a single carriageway of 11–12 m after a plan of its own (src/landmarks/sporta-street.mjs), the walk
      apart from it behind grass; past the fork two one-way lanes with a kerb and no walk */
