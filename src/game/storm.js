@@ -77,7 +77,7 @@ export function setStorm(m) {
   build();
   const fight = S.phase === 'play' || S.phase === 'sudden';
   wall.visible = fight && S.cur.r > 0;
-  beacon.visible = fight && !!S.final;
+  beacon.visible = wall.visible && !!S.final;
   if (beacon.visible) beacon.position.set(S.final.x, terrainH(S.final.x, S.final.z) + 340, S.final.z);
   $('stormHud').hidden = S.phase === 'end';   // the match is decided: the score chip counts down to the next one (mp.js matchLim), the storm HUD steps aside
   if (S.phase === 'end') { $('stormDist').hidden = true; $('stormHurt').hidden = true; $('stormTint').hidden = true; document.body.classList.remove('storm-out'); }
@@ -100,13 +100,14 @@ export function stormTick(dt, now) {
   outK += ((outside ? 1 : 0) - outK) * Math.min(1, dt * 3);
   // the wall follows the circle
   wall.visible = fight && c.r > 0;
+  beacon.visible = wall.visible && !!S.final;
   moveStormWall(wall, c, dt, outK, S.kind === 'shrink');
   fxTick(dt, now, c, S.phase); fxWall(wall.material.uniforms);
   if (beacon.visible) beacon.material.uniforms.uTime.value = wall.material.uniforms.uTime.value;
   // the HUD: the phase, the countdown, the living
   const left = Math.max(0, S.left - age), roundLeft = Math.max(0, S.roundLeft - age);
   const ph = $('stormPhase');
-  const label = S.phase === 'end' ? 'РАУНД ЗАВЕРШЁН' : S.phase === 'sudden' ? 'ФИНАЛ · ЗОНА ИСЧЕЗАЕТ' : S.kind === 'shrink' ? 'ЗОНА СУЖАЕТСЯ' : 'ЗОНА СТАБИЛЬНА';
+  const label = S.phase === 'end' ? 'РАУНД ЗАВЕРШЁН' : S.phase === 'sudden' ? (c.r > 0 ? 'ФИНАЛ · ЗОНА ИСЧЕЗАЕТ' : 'ФИНАЛ · ЗОНА ИСЧЕЗЛА') : S.kind === 'shrink' ? 'ЗОНА СУЖАЕТСЯ' : 'ЗОНА СТАБИЛЬНА';
   if (ph.textContent !== label) { ph.textContent = label; ph.dataset.kind = S.phase === 'sudden' ? 'sudden' : S.kind; }
   write($('stormTimer'), fmt(left));
   const sub = S.phase === 'play' ? 'этап ' + (S.pi + 1) + '/' + S.stages + ' · до конца ' + fmt(roundLeft) : S.phase === 'sudden' ? 'последний выживший побеждает' : 'до следующего раунда';
@@ -126,26 +127,28 @@ export function stormTick(dt, now) {
   hide($('stormTint'), !outside);
   document.body.classList.toggle('storm-out', outside);
   // the radar: the whole circle at a glance, the next one, the final point and you
-  if ((radarT -= dt) <= 0) { radarT = 0.2; drawRadar(c, fight); }
+  if ((radarT -= dt) <= 0) { radarT = 0.2; drawRadar(c, outside); }
 }
 
-function drawRadar(c, fight) {
+function drawRadar(c, outside) {
   const cv = $('stormRadar'); if (!cv) return;
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, mx = W / 2, my = H / 2;
   g.clearRect(0, 0, W, H);
   const sc = 52 / Math.max(20, c.r);
   // the danger beyond the edge
   g.save();
-  g.beginPath(); g.rect(0, 0, W, H); g.arc(mx, my, Math.max(2, c.r * sc), 0, 6.2832, true);
+  g.beginPath(); g.rect(0, 0, W, H); if (c.r > 0) g.arc(mx, my, c.r * sc, 0, 6.2832, true);
   g.fillStyle = 'rgba(40, 54, 130, .30)'; g.fill('evenodd');
   g.restore();
-  g.beginPath(); g.arc(mx, my, Math.max(2, c.r * sc), 0, 6.2832);
-  g.lineWidth = 1.6; g.strokeStyle = 'rgba(87, 200, 255, .95)'; g.stroke();
-  if (fight && S.to) {   // the next circle
+  if (c.r > 0) {
+    g.beginPath(); g.arc(mx, my, c.r * sc, 0, 6.2832);
+    g.lineWidth = 1.6; g.strokeStyle = 'rgba(87, 200, 255, .95)'; g.stroke();
+  }
+  if (S.phase === 'play' && S.to) {   // the next circle
     g.beginPath(); g.arc(mx + (S.to.x - c.x) * sc, my + (S.to.z - c.z) * sc, Math.max(1.5, S.to.r * sc), 0, 6.2832);
     g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.8)'; g.stroke(); g.setLineDash([]);
   }
-  if (S.final) {   // the final point
+  if (c.r > 0 && S.final) {   // the final point
     const fx = mx + (S.final.x - c.x) * sc, fy = my + (S.final.z - c.z) * sc;
     g.beginPath(); g.moveTo(fx, fy - 3.5); g.lineTo(fx + 3.5, fy); g.lineTo(fx, fy + 3.5); g.lineTo(fx - 3.5, fy); g.closePath();
     g.fillStyle = 'rgba(255, 210, 77, .95)'; g.fill();
@@ -154,7 +157,7 @@ function drawRadar(c, fight) {
   let px = (P.x - c.x) * sc, pz = (P.z - c.z) * sc; const pl = Math.hypot(px, pz);
   if (pl > 56) { px *= 56 / pl; pz *= 56 / pl; }
   g.beginPath(); g.arc(mx + px, my + pz, 3, 0, 6.2832);
-  g.fillStyle = pl > 52 ? '#ff5a4d' : '#ffd24d'; g.fill();
+  g.fillStyle = outside ? '#ff5a4d' : '#ffd24d'; g.fill();
   g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke();
 }
 
@@ -163,6 +166,10 @@ export function stormMapOverlay(ctx, cx, cz, ppm, w, h) {
   if (!S.on || S.phase === 'end') return;
   const c = S.disp, x = w / 2 + (c.x - cx) * ppm, y = h / 2 + (c.z - cz) * ppm, r = Math.max(1, c.r * ppm);
   ctx.save();
+  if (c.r <= 0) {
+    ctx.fillStyle = 'rgba(38, 52, 128, .20)'; ctx.fillRect(0, 0, w, h);
+    ctx.restore(); return;
+  }
   ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.arc(x, y, r, 0, 6.2832, true);
   ctx.fillStyle = 'rgba(38, 52, 128, .20)'; ctx.fill('evenodd');   // the storm beyond the edge
   ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
