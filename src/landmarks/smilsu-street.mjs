@@ -36,11 +36,11 @@ const EAST = [[10, 33], [36, 45], [49, 62.5], [94, 109], [140, 155], [158, 183],
 const SHARP = [[1207.5, 1223], [1262, 1329], [1337, 1374]].map(wide(2.1));
 const CROSS = [[124.3, 11.5], [307, 9], [504.3, 9], [704, 10], [899.3, 10.5], [1003, 4, LEFT], [971, 5.5, RIGHT], [1043.9, 10]], CROSS_B = [[19, 8, LEFT], [141, 11]];
 const WALKS_A = [
-  { side: LEFT, look: ASPH, from: 0.3, to: 117, edge: [[0, 9.6], [5, 11.5], [117, 11.7]], grass: WEST }, { side: LEFT, look: ASPH, from: 131, to: 302.5, edge: [[131, 11.3], [160, 10.9], [262, 11], [265, 11.8], [303, 11.8]], grass: WEST },
+  { side: LEFT, look: ASPH, from: 0.3, to: 117, edge: [[0, 9.6], [5, 11.51], [117, 11.7]], grass: WEST }, { side: LEFT, look: ASPH, from: 131, to: 302.5, edge: [[131, 11.3], [160, 10.9], [262, 11], [265, 11.8], [303, 11.8]], grass: WEST },
   { side: LEFT, look: ASPH, from: 311, to: 499.5, edge: [[311, 11.8], [500, 11.9]], grass: WEST }, { side: LEFT, look: ASPH, from: 509, to: 699, edge: [[509, 12], [690, 12], [699, 12]], grass: WEST }, { side: LEFT, look: ASPH, from: 714, to: 894, edge: [[709, 11.8], [748, 11.7], [752, 11.2], [894, 11.2]], grass: WEST },
   { side: LEFT, look: ASPH, from: 904, to: 1038.5, edge: [[904, 11.3], [945, 11.4], [1038, 11.9]], grass: [...WEST, ...WEST_FAR] }, { side: LEFT, look: ASPH, from: 1049.5, to: 1134, edge: [[1049.5, 11.4], [1100, 11.5], [1120, 14.8], [1134, 14.9]], grass: WEST_FAR },
   { side: LEFT, look: ASPH, from: 1134, to: 1415, edge: [[1134, 14.9], [1329, 14.8], [1415, 14.5]], grass: [...LAWN, ...PINES] },
-  { side: RIGHT, look: ASPH, from: 0.3, to: 81.5, edge: [[0, 7.9], [5, 10.5], [82, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 91, to: 117, edge: [[91, 10.3], [117, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 131, to: 302.5, edge: [[131, 10.9], [220, 10.7], [303, 10.4]], grass: EAST },
+  { side: RIGHT, look: ASPH, from: 0.3, to: 81.5, edge: [[0, 7.9], [5, 10.506], [82, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 91, to: 117, edge: [[91, 10.3], [117, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 131, to: 302.5, edge: [[131, 10.9], [220, 10.7], [303, 10.4]], grass: EAST },
   { side: RIGHT, look: ASPH, from: 311, to: 499.5, edge: [[311, 10.5], [400, 10.5], [500, 10.3]], grass: EAST }, { side: RIGHT, look: ASPH, from: 509, to: 699, edge: [[509, 10.4], [699, 10.9]], grass: EAST }, { side: RIGHT, look: ASPH, from: 709, to: 894, edge: [[709, 10.9], [894, 10.9]], grass: EAST },
   { side: RIGHT, look: ASPH, from: 904, to: 1040, edge: [[904, 11.3], [1040, 10.6]], grass: EAST }, { side: RIGHT, look: ASPH, from: 1048, to: 1092.5, edge: [[1048, 11.3], [1092.5, 11.4]] },
   { side: RIGHT, look: ASPH, from: 1204, to: 1417, edge: [[1204, 13.9], [1417, 13.9]], grass: SHARP },
@@ -60,8 +60,9 @@ const LAMPS_W = [10.3, 48.3, 76, 108.1, 138.6, 169.2, 201.3, 232, 261.1, 292.1, 
 const LAMPS_E = [10.7, 48.9, 75.9, 107.7, 138, 169.5, 201.6, 231, 260.6, 291.1, 322.9, 351.7, 388, 425.5, 455.6, 488.2, 521.8, 555.9, 589.8, 617.1, 652.9, 684.2, 716.3, 748.2, 781.3, 817.5, 854.3, 888.9, 921.3, 955.7, 989.6, 1023, 1057, 1087.1, 1119, 1150, 1177.6, 1211.2, 1233.7, 1255, 1285.4, 1310.1, 1339.3, 1360.9, 1387.1, 1411.5];
 const LAMPS_S = [38.8, 62.3, 93.1, 123.9, 157.5, 179.6, 202, 226.3, 249.8], off = (T, g, s) => T.kerbAt(g, s) + g * 0.62;
 const LAMPS_A = [...LAMPS_W.map(s => [s, off(SM_A, LEFT, s), 1]), ...LAMPS_E.map(s => [s, off(SM_A, RIGHT, s), -1])], LAMPS_B = LAMPS_S.map(s => [s, off(SM_B, RIGHT, s), -1]);
+const LAMPS_D = [[35.4, 4.35, -1]];   // on the island of the roundabout
 const lampsOf = (X, L) => () => L.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; });
-SM_A.lamps = lampsOf(A, LAMPS_A); SM_B.lamps = lampsOf(B, LAMPS_B); SM_D.lamps = lampsOf(D, [[35.4, 4.35, -1]]);
+SM_A.lamps = lampsOf(A, LAMPS_A); SM_B.lamps = lampsOf(B, LAMPS_B); SM_D.lamps = lampsOf(D, LAMPS_D);
 
 /* The mapped footways beside the street, by their two ends: the walks of the plan take their place (null), or what is left of them goes
    along [x, z] of their own points off the walks (KEEP: as far as s lo of the axis) and the points [axis, s, d] */
@@ -151,4 +152,4 @@ const smSolids = () => [...CABINETS.map(([X, s, d, w, h]) => [X, s, d, w, 0.24, 
 // the lamps of the streets that cross it do not stand on its carriageway
 const smNoLamp = (x, z) => near(x, z) && [[A, SM_A, 1, 1432], [B, SM_B, 1, 258]].some(([X, T, a, b]) => { const [s, d] = X.along(x, z); return s > a && s < b && d > T.kerbAt(LEFT, s) - 0.4 && d < T.kerbAt(RIGHT, s) + 0.4; });
 
-export { A, B, C, D, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES_A, EDGES_B, FEET, FIELD, ISLANDS, LAMPS_A, LAMPS_B, LEFT, PATHS, RIGHT, SCREEN, SCREENS, SIGNS, SI_BARE, SI_TREES, SM_A, SM_B, SM_C, SM_D, STOPS, STROKES, TAILS, TREES, WALKS_A, WALKS_B, smNoLamp, smPaths, smSolids, smStrokes, smWalk };
+export { A, B, C, D, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES_A, EDGES_B, FEET, FIELD, ISLANDS, LAMPS_A, LAMPS_B, LAMPS_D, LEFT, PATHS, RIGHT, SCREEN, SCREENS, SIGNS, SI_BARE, SI_TREES, SM_A, SM_B, SM_C, SM_D, STOPS, STROKES, TAILS, TREES, WALKS_A, WALKS_B, WALKS_C, WALKS_D, smNoLamp, smPaths, smSolids, smStrokes, smWalk };

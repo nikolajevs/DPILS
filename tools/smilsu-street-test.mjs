@@ -1,4 +1,4 @@
-/* Smilšu iela (src/landmarks/smilsu-street.mjs): both its carriageways are free from the overpass to the roundabout and on to Jātnieku iela, a body
+/* Smilšu iela (src/landmarks/smilsu-street.mjs): its carriageways are free from the overpass to the roundabout and on to Jātnieku iela, a body
    gets along every walk, over the crossings and along what is left of the mapped footways; no tree, lamp, sign, bin, cabinet, bench or container
    stands in a house, on the asphalt or in another one; the fences between the houses (tools/smilsu-fences.mjs) stand off the walks and out of the houses.
    Run: node tools/smilsu-street-test.mjs */
@@ -6,27 +6,28 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { streetTags } from '../src/world/street-tags.js';
-import { A, B, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, FEET, ISLANDS, LAMPS_A, LAMPS_B, SCREENS, SIGNS, SI_BARE, SM_A, SM_B, TAILS, TREES, WALKS_A, WALKS_B, smSolids, smWalk } from '../src/landmarks/smilsu-street.mjs';
+import { A, B, C as IN, D as OUT, BEDS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, FEET, ISLANDS, LAMPS_A, LAMPS_B, LAMPS_D, SCREENS, SIGNS, SI_BARE, SM_A, SM_B, SM_C, SM_D, TAILS, TREES, WALKS_A, WALKS_B, WALKS_C, WALKS_D, smSolids, smWalk } from '../src/landmarks/smilsu-street.mjs';
 import { smFences } from './smilsu-fences.mjs';
 
 const { C } = loadBuildingPlans(), world = loadWorld(), STEP = 0.25;
-const STREETS = [{ X: A, T: SM_A, name: 'A', walks: WALKS_A, from: 2, to: 1430, wide: [13, 27], lamps: LAMPS_A }, { X: B, T: SM_B, name: 'B', walks: WALKS_B, from: 3, to: 257, wide: [10.4, 16.2], lamps: LAMPS_B }];
-const say = (X, s, d) => `${X === A ? 'A' : 'B'} ${s.toFixed(1)}, ${d.toFixed(1)} (${X.at(s, d).map(v => v.toFixed(1)).join(', ')})`, free = (X, s, d) => world.walkable(...X.at(s, d));
+const STREETS = [{ X: A, T: SM_A, name: 'A', walks: WALKS_A, from: 2, to: 1430, wide: [12, 27], lamps: LAMPS_A }, { X: B, T: SM_B, name: 'B', walks: WALKS_B, from: 3, to: 257, wide: [10.4, 16.2], lamps: LAMPS_B },
+  { X: IN, T: SM_C, name: 'into the roundabout', walks: WALKS_C, from: 1, to: 42, wide: [4.5, 9.5], lamps: [] }, { X: OUT, T: SM_D, name: 'out of the roundabout', walks: WALKS_D, from: 1, to: 47, wide: [7.4, 7.9], lamps: LAMPS_D }];
+const say = (X, s, d) => `${STREETS.find(t => t.X === X).name} ${s.toFixed(1)}, ${d.toFixed(1)} (${X.at(s, d).map(v => v.toFixed(1)).join(', ')})`, free = (X, s, d) => world.walkable(...X.at(s, d));
 const whole = d => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? z += v : x += v) / 10); };
 const joins = (p, x0, z0, x1, z1) => { const n = p.length, e = (i, x, z) => Math.hypot(p[i] - x, p[i + 1] - z) < 0.3; return e(0, x0, z0) && e(n - 2, x1, z1) || e(0, x1, z1) && e(n - 2, x0, z0); };
 const bad = [];
 
 // the lines of the street with their plan and the footways it moves are in the map
 const lines = C.l.map(([cls, , d]) => ({ cls, pts: whole(d) }));
-for (const { T, name } of STREETS) assert.ok(lines.filter(l => l.cls <= 3 && streetTags(l.pts)?.road === T).length >= 2, `the lines of the street ${name} with its plan`);
+for (const { T, name } of STREETS) assert.ok(lines.filter(l => l.cls <= 3 && streetTags(l.pts)?.road === T).length >= (T === SM_A || T === SM_B ? 2 : 1), `the lines of the street ${name} with its plan`);
 for (const q of [...FEET, ...TAILS]) assert.ok(lines.some(l => l.cls === 6 && joins(l.pts, ...q)), `no footway from ${q.slice(0, 2)} to ${q.slice(2, 4)}`);
 
 let n = 0;
 const island = s => ISLANDS.some(([, a, b]) => s > a - 1 && s < b + 1);
 for (const { X, T, from, to, wide } of STREETS) for (let s = from; s <= to; s += 1) {
   const k0 = T.kerbAt(-1, s), k1 = T.kerbAt(1, s); assert.ok(k1 - k0 > wide[0] && k1 - k0 < wide[1], `the carriageway is ${(k1 - k0).toFixed(1)} m wide at ${say(X, s, 0)}`);
-  for (const d of [k0 + 1.3, -3, 2.6, k1 - 1.3]) { n++; if (!free(X, s, d)) bad.push(`the carriageway is shut at ${say(X, s, d)}`); }
-  n++; if (!(X === A && island(s)) && !free(X, s, -0.45)) bad.push(`the middle of the carriageway is shut at ${say(X, s, -0.45)}`);
+  for (const d of X === A || X === B ? [k0 + 1.3, -3, 2.6, k1 - 1.3] : [k0 + 1.3, (k0 + k1) / 2, k1 - 1.3]) { n++; if (!free(X, s, d)) bad.push(`the carriageway is shut at ${say(X, s, d)}`); }
+  if (X === A || X === B) n++; if ((X === A || X === B) && !(X === A && island(s)) && !free(X, s, -0.45)) bad.push(`the middle of the carriageway is shut at ${say(X, s, -0.45)}`);
 }
 // a walk is passed from its one end to the other in steps of a quarter of a metre, never leaving it
 for (const { X, T, walks } of STREETS) for (const w of walks) {

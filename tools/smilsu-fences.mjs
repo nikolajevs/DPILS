@@ -48,7 +48,7 @@ const FRAMES = [[A, 0.9, [694.2, -7.95], [698.4, -8.5]], [A, 0.9, [1226, -11.4],
 
 // how far off the axis the walks of a side end at s; between two walks along the line from one to the other
 function edgeOf(walks, side) {
-  const P = walks.filter(w => w.side === side).flatMap(w => w.edge.filter(([s]) => s >= w.from - 1 && s <= w.to + 1)).sort((a, b) => a[0] - b[0]);
+  const P = walks.filter(w => w.side === side).flatMap(w => w.edge.filter(([s]) => (s > 0 || w.edge.length === 2) && s >= w.from - 1 && s <= w.to + 1)).sort((a, b) => a[0] - b[0]);
   return s => { let k = 0; while (k < P.length - 2 && s > P[k + 1][0]) k++; const [a, b] = [P[k], P[k + 1]], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0] || 1))); return a[1] + (b[1] - a[1]) * t; };
 }
 const flat = (X, pts) => X.way(pts).flatMap(([s, d]) => X.at(s, d).map(v => Math.round(v * 10) / 10));

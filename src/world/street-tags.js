@@ -307,7 +307,7 @@ const TAGS = [
   [806910172, -8.1, 418.3, -127, 428.2, { hw: 6, noWalk: true, noCentre: true, road: SM_B, front: [10.7, 11.3] }],
   [1416802711, 116.1, 293.4, 59.7, 352.9, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
   [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
-  [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
+  [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, half: true, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
   [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
   // where it ends among the three streets of Jātnieku iela their kerbs left corners of grass in the middle of the asphalt
   [0, 789.4, -778.1, 1002.1, -1009.1, { apron: [[793.9, -778.4], [796.1, -782], [797, -780.6], [796.7, -778.7]] }],
