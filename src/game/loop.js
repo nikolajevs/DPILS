@@ -1,6 +1,7 @@
 import { STATE } from '../core/state.js';
 import { updateHud } from '../ui/hud.js';
 import { big, drawMini, mapFrame, mapTick } from '../ui/map.js';
+import { guideTick } from '../ui/guide.js';
 import { renderFrame, updateLod, updateSun } from '../render/post.js';
 import { GFX, dayTick } from '../render/lighting.js';
 import { P, step } from './player.js';
@@ -103,7 +104,7 @@ function frame(now, loop = true) {
   const d0 = performance.now();
   try { if (!STATE.still) renderFrame(); } finally { if (gpuMeasure) cardEnd(); }
   const drawMs = performance.now() - d0; part(PART.screen);
-  camera.updateMatrixWorld(); updateTags(); mpLabels();
+  camera.updateMatrixWorld(); updateTags(); mpLabels(); guideTick(dt);
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
   if (!STATE.still) paceMark(performance.now() - t0);
   perfSample(performance.now() - t0, drawMs, Math.max(0, ORDER.chosen - d0), d0 - b0);

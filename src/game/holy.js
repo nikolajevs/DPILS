@@ -22,7 +22,7 @@ import { P } from './player.js';
 import { BEAM_H, makeColumn } from './holy-light.js';
 import { makeCrown } from './holy-crown.js';
 import { firstNote, lastNote, makeVictory, victoryLights } from './holy-victory.js';
-import { edgePoint } from '../ui/hud.js';
+import { edgePoint, spots } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
@@ -510,6 +510,7 @@ function pointTick(away, dHill, w, h) {
   }
   hide(el, false); if (el.classList.contains('edge') === on) el.classList.toggle('edge', !on);
   el.style.transform = (on ? 'translate(-50%,-100%)' : 'translate(-50%,-50%)') + ' translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
+  spots.hill = [px, on ? py - MY : py];
   const txt = fmtD(dHill); const de = $('holyPointD'); if (de.textContent !== txt) de.textContent = txt;
   const hold = S.hold ? (S.hold.side === ME.unit ? 'mine' : 'rival') : '';
   if (el.dataset.hold !== hold) { el.dataset.hold = hold; el.classList.toggle('hold-mine', hold === 'mine'); el.classList.toggle('hold-rival', hold === 'rival'); }
