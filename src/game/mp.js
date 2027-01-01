@@ -82,7 +82,7 @@ import { applyCombatRules, DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, 
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
-import { ADD } from '../render/add-blend.js';
+import { carrierLight } from './cargo-light.js';
 
 /* ---------- online shooter: deathmatch on the city map ----------
    The server (server/index.mjs) owns health, kills and respawns. This module: the connection, the other players
@@ -276,7 +276,7 @@ function loadModels(onPart) {
     samples = new THREE.Group(); samples.visible = false;
     samples.userData.chars = ALL_CHARS.filter(hasChar);   // the bots' figures too: their shaders and textures warm with the rest
     for (const key of samples.userData.chars) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), new THREE.Mesh(MARK_GEO, MARK_MAT), dronesSample(), ringSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), carrierLight(), dronesSample(), ringSample()]) if (o) samples.add(o);
     farP = loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -319,7 +319,8 @@ function attachAvatar(r) {
   if (!modelsDone) { loadModels().then(() => { if (!r.av && remotes.has(r.id)) attachAvatar(r); }); return; }   // only if the city was ready before the files
   const own = wearable(r.char), av = makeAvatar(own ? r.char : '', { fight: true }); if (!av) return;
   if (!own) { const key = r.char; wear(key).then(ok => { if (ok && r.char === key && r.av === av) r.fit = true; }); }   // a late character: the operator stands in, the tick puts it on
-  for (const c of r.group.children) c.visible = false; r.group.add(av.root); r.av = av; r.group.userData.asShade = av.asShade;
+  for (const c of r.group.children) if (c !== r.markBeam) c.visible = false;
+  r.group.add(av.root); r.av = av; r.group.userData.asShade = av.asShade;
   (r.attach || []).forEach((k, w) => av.setAttach(w, k));   // the sights the server says this player mounted
   if (av.root.userData.head) { r.group.userData.head = av.root.userData.head; r.group.userData.arm = av.root.userData.arm; }   // the aim turns the proxies of the person
 }
@@ -352,17 +353,9 @@ function upgradeAK() {
   models[0].clear(); MP.vm = vm; vm.setWeapon(MP.weapon); syncVm(); if (vm.has(MP.weapon) && !MP.dead) vm.equip();
 }
 function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.group); r.tag.remove(); remotes.delete(id); marks.delete(id); }
-// The cargo beam starts above the head and fades upwards. The tag and crate stay legible through walls (mpLabels).
-const MARK_GEO = new THREE.CylinderGeometry(0.05, 0.18, 30, 8, 1, true).translate(0, 17.4, 0);
-const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, vertexColors: true, transparent: true, opacity: 0.3, ...ADD, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
-{
-  const uv = MARK_GEO.attributes.uv, colors = [];
-  for (let i = 0; i < uv.count; i++) { const k = 1 - uv.getY(i); colors.push(k, k, k); }
-  MARK_GEO.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-}
 function markRemote(id, on) {
   const r = remotes.get(id); if (!r) return;
-  if (on && !r.markBeam) { r.markBeam = new THREE.Mesh(MARK_GEO, MARK_MAT); r.markBeam.renderOrder = 6; r.markBeam.userData.noProbe = true; r.group.add(r.markBeam); }
+  if (on && !r.markBeam) { r.markBeam = carrierLight(); r.group.add(r.markBeam); }
   else if (!on && r.markBeam) { r.group.remove(r.markBeam); r.markBeam = null; }
 }
 // the nick as the fight shows it: the tag of the player's team before it (server/teams.mjs) — [DVN] Nick
@@ -2154,7 +2147,6 @@ function mpTick(dt) {
   if (!driving()) ownSteps(dt);
   else { gear.running = 0; gear.loaded = false; motion = null; }
   carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
-  if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   MP.burst = Math.max(0, MP.burst - dt * DECAY); heatTick(dt, now); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
@@ -2171,7 +2163,8 @@ function mpTick(dt) {
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
   for (const r of remotes.values()) {
     const g = r.group;
-    g.userData.round = r.fallT ? 30 : 2;   // how far the figure reaches (src/render/out-of-view.js); a body may fall from a roof
+    // The carrier's light has to show when a building hides the figure (src/render/out-of-view.js).
+    g.userData.round = r.markBeam ? undefined : r.fallT ? 30 : 2;
     if (r.fallT) {   // the killed fall by physics (ragdoll.js) and lie for three seconds
       const age = now - r.fallT; if (age > 3000) { r.fallT = 0; g.visible = false; g.rotation.order = 'XYZ'; g.rotation.set(0, 0, 0); r.buf.length = 0; continue; }
       if (r.av) { const c = r.corpse; g.visible = true; g.scale.y = 1; g.rotation.set(0, c.yaw, 0); g.position.set(c.x, c.y - (c.h || 1.7), c.z); far(r, g.position); r.av.update(dt, { speed: 0, air: false, dead: true, bare: c.bare, fall: c.fall, vel: c.vel }); continue; }
@@ -2381,7 +2374,6 @@ function mpLabels() {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id), team = mate && (!MP.side || (!!MP.clan && r.clan === MP.clan));
-    if (r.markBeam) { const s = Math.min(1, 14 * d / fpx); r.markBeam.scale.set(s, 1, s); }   // at most 5 px wide even through a scope
     if (V.z > 1 || Math.abs(V.x) > 1.1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT || (MP.side && !r.side && !mate && !marked)) { hide(r.tag); continue; }   // the cargo mark is for everyone
     if (!marked && (!mate || MP.side)) {   // an enemy's marker (in the siege a mate's too) only in the line of sight
       if (now > (r.sightAt || 0)) { r.sightAt = now + 80 + Math.random() * 40; r.sight = inSight(g, cores); }   // ten times a second: a look along the way there takes longer than all the rest of a marker
