@@ -28,7 +28,7 @@ for (const kind of CAR_KINDS) for (const fps of [30, 60, 120]) {
   run(-1, 2.1);
   assert.ok(angleDelta(c.yaw - s.yaw) < -0.45, name + ': right slide visible');
   assert.ok(reversal > 0.3 && reversal < 0.85 && error < 0.25, name + ': follows the road through the crossing');
-  run(0, 1.4);
+  run(0, 2.2);   // the slide closes by itself, unhurried (DRIFT.home)
   assert.ok(Math.abs(angleDelta(c.yaw - s.yaw)) < 0.06, name + ': follows the exit');
   assert.ok(peak < 5.1, name + ': no snap of the eye or aim (' + peak + ' rad/s²)');
 }
