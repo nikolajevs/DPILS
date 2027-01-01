@@ -94,11 +94,13 @@ RUNS.push(...[[-390.2, 1392, -437, 1309.4, -439.7, 1309.2, -505.8, 1348.5], [-35
   ['bars', 2.7, [-618.2, 1067.2, -635.9, 1048.1, -627.8, 1040.5], DARK, ['plaster', '#d3ba86', 0.28], [2.1, 'plaster', '#dcc594']], ['plaster', 0.95, [-717.4, 963.7, -720, 960.7, -724.7, 955.6, -732, 947.6, -739.4, 939.7, -746.9, 931.9, -754.3, 924.1], '#98938a'],
   ...[[-774.5, 902.6, -782.6, 892.3, -790.6, 882, -798.7, 871.8], [-802.8, 866.3, -812.4, 852.7]].map(p => ['frame', 0.9, p, GREY]), ['stone', 0.55, [-833.5, 815.4, -853.8, 784.4, -859.4, 775.9, -870.4, 757.5], '#98928a'],
   ['bars', 1.6, [-842.1, 837.2, -849, 826.7], DARK], ['bars', 1.7, [-887.3, 760.9, -892.8, 751.2], DARK, BRICK], ['chain', 1.7, [-1052.9, 514.5, -1063, 502.9, -1095.1, 464.1], '#8d9290', GREY_POST],
-  ['bars', 1.8, [-1106.2, 483.6, -1119.5, 467.3, -1123.3, 462.8], GREEN], ['panel', 2.3, [-1354.6, 182.6, -1370.6, 160.3]]);
+  ['bars', 1.8, [-1106.2, 483.6, -1119.5, 467.3, -1123.3, 462.8], GREEN], ['panel', 2.3, [-1359.2, 176.3, -1370.6, 160.3]]);
+// the fences of panels of the yards behind Balvu iela: the lines of the map ran on through the houses that stand in them (OUT_WORKS)
+RUNS.push(...[[-1439, 255.3, -1430.2, 249.5], [-1388.5, 221.9, -1386.4, 220.6], [-1375.3, 213.3, -1365.6, 206.9], [-1433.7, 85.9, -1462.6, 46.2], [-1464.4, 43.7, -1477, 26.5], [-1479.8, 22.6, -1484.2, 16.6], [-1504.8, -11.7, -1510.3, -19.2], [-1524.5, -38.7, -1533, -50.3], [-1580.4, -114.6, -1616.6, -162.1], [-1628, -177, -1676.6, -240.7, -1722.8, -144.1, -1725.3, -120.5, -1671.8, -34.8, -1714.8, -5.8, -1684, 38.3]].map(p => ['panel', 2.5, p]));
 // the runs of the city (Y.city) that go for them, by their first point
 const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6], [-1473.2, 1430.9]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
-const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
+const OUT_WORKS = [[1309.4, 302.4], [-1439, 255.3], [-1433.7, 85.9], [-1504.8, -11.7], [-1570.1, -101.1], [-1580.4, -114.6]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];
 /* the clipped hedge behind the fence of the kindergarten; the bed of junipers and barberries under the flagpoles of the
    school and the shrubs at the edge of its square (src/landmarks/parades-street.mjs) */

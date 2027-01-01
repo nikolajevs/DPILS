@@ -23,10 +23,12 @@ for (const [x0, z0, x1, z1, M] of FEET) {
 }
 for (const pts of roads) for (let i = 0; i < pts.length; i += 2) { const [s, d] = A.along(pts[i], pts[i + 1]); assert.ok(d > ST.kerbAt(-1, s) + 0.7 && d < ST.kerbAt(1, s) - 0.7, `the line leaves the carriageway at ${say(s, d)}`); }
 
+// the islands between the lanes: cobbles and grass, a sign stands on them
+const island = (s, d) => ISLANDS.some(([a, b, , , e, f]) => s > a && s < b && d > e && d < f) || ISLETS.some(L => s > Math.min(...L.map(q => q[0])) && s < Math.max(...L.map(q => q[0])) && d > Math.min(...L.map(q => q[1])) && d < Math.max(...L.map(q => q[1])));
 let n = 0; const LENGTH = 2645;
 for (let s = 2; s <= LENGTH; s += 1) {
   const k0 = ST.kerbAt(-1, s), k1 = ST.kerbAt(1, s); assert.ok(k1 - k0 > 6.2 && k1 - k0 < 17, `the carriageway is ${(k1 - k0).toFixed(1)} m wide at ${say(s, 0)}`);
-  for (const d of [k0 + 1.3, (k0 + k1) / 2, k1 - 1.3]) { n++; assert.ok(free(s, d), `the carriageway is shut at ${say(s, d)}`); }
+  for (const d of [k0 + 1.3, (k0 + k1) / 2, k1 - 1.3]) { if ([-0.8, 0, 0.8].some(e => island(s + e, d))) continue; n++; assert.ok(free(s, d), `the carriageway is shut at ${say(s, d)}`); }
 }
 // a walk is passed from its one end to the other in steps of a quarter of a metre, never leaving it
 for (const w of WALKS) {
@@ -43,7 +45,6 @@ for (const [x, z] of CROSSINGS) assert.ok(world.walkable(x, z), `a crossing is s
 for (const { at } of STOPS) for (const [x, z] of at) { const [s, d] = A.along(x, z); assert.ok(!world.buildingAt(x, z) && [1.1, 1.4, 1.8, 2.2].some(e => free(s, d + e) || free(s, d - e)), `no way to the shelter at ${say(s, d)}`); }
 
 // what stands along the street
-const island = (s, d) => ISLANDS.some(([a, b, , , e, f]) => s > a && s < b && d > e && d < f) || ISLETS.some(L => s > Math.min(...L.map(q => q[0])) && s < Math.max(...L.map(q => q[0])) && d > Math.min(...L.map(q => q[1])) && d < Math.max(...L.map(q => q[1])));
 const things = [...TREES.map(([s, d]) => ['a tree', s, d, 0.3]), ...ST.lamps().map(([x, z]) => ['a lamp', ...A.along(x, z), 0.1]), ...SIGNS.map(([s, d]) => ['a sign', s, d, 0.06]), ...BINS.map(([s, d]) => ['a bin', s, d, 0.26]), ...CABINETS.map(([s, d, w]) => ['a cabinet', s, d, w]), ...POSTS.map(([s, d]) => ['a support of the pipes', s, d, 0.2])];
 const bad = [];
 things.forEach(([what, s, d, r], i) => {
