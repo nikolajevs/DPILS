@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `codex/storm-guide-01a2d1a7` | Шторм — маяк финального центра и указатель пути в зону | `src/game/storm.js`, `src/game/storm-beacon.js`, `index.html`, `src/style.css`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
