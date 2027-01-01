@@ -21,10 +21,11 @@ import { frame } from '../src/game/loop.js';
 import { trunksNear } from '../src/game/solids.js';
 import { beyond } from '../src/landmarks/border-plan.mjs';
 import { TX } from '../src/transit/transit.js';
-import { CARROAD, COL, LINES, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage } from '../src/world/data.js';
+import { CARROAD, COL, LINES, POLE_DOWN, POLE_TAG, buildingAt, inBuilding, inWater, onCarriage } from '../src/world/data.js';
 import { lazyLeft } from '../src/landmarks/lazy-tiles.js';
 import { renderer, scene, camera } from '../src/render/renderer.js';
 import { roadHeightAt } from '../src/world/road-surface.js';
+import { rigasArchRoadLift } from '../src/world/rigas-arch.js';
 import { bridgeY, terrainH, vbLift, walkLift } from '../src/world/terrain.js';
 import { upUnder } from '../src/world/underpass.js';
 import { walkH } from '../src/world/walkgrid.js';
@@ -34,7 +35,8 @@ const { Sense, steerAlong } = await import('./road-swarm-sense.mjs' + new URL(im
 
 const DT = 1 / 30, EDGE = 70, CELL = 12;
 // the posts of the quarantine and its fence across every road out of the city (src/landmarks/border.js) are meant to stop a car
-const inside = (x, z) => beyond(x, z) < -EDGE;
+let AREA = null;   // [x, z, r]: only the streets there
+const inside = (x, z) => (!AREA || Math.hypot(x - AREA[0], z - AREA[1]) < (AREA[2] || 150)) && beyond(x, z) < -EDGE;
 let carEnv, asphalt;   // the env of src/game/vehicles.js, taken once the city is built; the asphalt under a point
 
 // what each kind of finding means, by severity (the report sorts by it)
@@ -85,21 +87,31 @@ function node(x, z) {
   if (i === undefined) { i = G.nodes.length; G.key.set(k, i); G.nodes.push([x, z]); G.adj.push([]); G.cls.push(9); }
   return i;
 }
-/* the level the road of a direction lies on here: the deck of a bridge that goes its way, else the ground under any bridge */
-function levelOf(x, z, dx = 0, dz = 0) {
-  const t = terrainH(x, z), up = bridgeY(x, z, dx, dz), vb = vbLift(x, z);
-  return carEnv.ground(x, z, up > 1 && (dx || dz) ? t + up : vb > 1 && !upUnder(x, z, dx, dz) ? t + vb : t + 0.5);
+/* the level a road lies on here: the deck of a bridge for a road that the map carries over it (DECK, by the number of the
+   segment in CARROAD), the ground for every other, whatever crosses over it */
+let DECK = new Uint8Array(0);
+function levelOf(x, z, dx = 0, dz = 0, deck = false) {
+  const t = terrainH(x, z), up = deck || rigasArchRoadLift(x, z, dx, dz, null) !== null ? bridgeY(x, z, dx, dz) : 0, vb = vbLift(x, z);
+  return carEnv.ground(x, z, up > 0.5 ? t + up : vb > 1 && !upUnder(x, z, dx, dz) ? t + vb : t + 0.5);
+}
+function findDecks() {
+  const s = CARROAD.s; DECK = new Uint8Array(s.length / 6);
+  for (const { cls, bridge, pts } of LINES) if (bridge && cls <= 4) for (let i = 0; i + 3 < pts.length; i += 2) {
+    const dx = pts[i + 2] - pts[i], dz = pts[i + 3] - pts[i + 1], l = Math.hypot(dx, dz) || 1;
+    for (let d = Math.min(1, l / 2); d < l; d += 3) CARROAD.near(pts[i] + dx * d / l, pts[i + 1] + dz * d / l, 4, id => { const o = id * 6, ex = s[o + 2] - s[o], ez = s[o + 3] - s[o + 1]; if (Math.abs(ex * dx + ez * dz) > 0.97 * l * Math.hypot(ex, ez)) DECK[id] = 1; });
+  }
 }
 function buildGraph() {
   const s = CARROAD.s; G.nodes = []; G.adj = []; G.key.clear(); G.cls = []; G.edge.clear();
-  const join = (a, b, hw, cls) => {
+  findDecks();
+  const join = (a, b, hw, cls, deck) => {
     if (a === b) return;
     if (!G.adj[a].includes(b)) { G.adj[a].push(b); G.adj[b].push(a); }
-    const e = G.edge.get(eKey(a, b)); if (!e || e.hw < hw) { const v = { hw, cls, len: Math.hypot(G.nodes[a][0] - G.nodes[b][0], G.nodes[a][1] - G.nodes[b][1]) }; G.edge.set(eKey(a, b), v); G.edge.set(eKey(b, a), v); }
+    const e = G.edge.get(eKey(a, b)); if (!e || e.hw < hw) { const v = { hw, cls, deck: !!deck, len: Math.hypot(G.nodes[a][0] - G.nodes[b][0], G.nodes[a][1] - G.nodes[b][1]) }; G.edge.set(eKey(a, b), v); G.edge.set(eKey(b, a), v); }
   };
   for (let o = 0; o < s.length; o += 6) {
     const a = node(s[o], s[o + 1]), b = node(s[o + 2], s[o + 3]); G.cls[a] = Math.min(G.cls[a], s[o + 5]); G.cls[b] = Math.min(G.cls[b], s[o + 5]);
-    join(a, b, s[o + 4], s[o + 5]);
+    join(a, b, s[o + 4], s[o + 5], DECK[o / 6]);
   }
   /* the junctions the data do not share a node at: an end of a street on the side of another (a T) or a metre from its
      end. Such an end is joined to the nearer end of the segment it touches, not across a level */
@@ -150,12 +162,12 @@ function whatAt(x, z, y) {
 // the layers of the ground under a wheel: which of them jumps between two points
 function layers(x, z, y) { const t = terrainH(x, z), a = roadHeightAt(x, z, walkLift(x, z, y)); return { земля: t, асфальт: a === null ? null : a - t, мост: bridgeY(x, z, 0, 0, y), тротуар: walkH(x, z), рельс: carEnv.rail(x, z, a ?? walkLift(x, z, y)), 'земля города': walkLift(x, z, y) - t - bridgeY(x, z, 0, 0, y) - walkH(x, z) }; }
 function whyStep(x0, z0, x1, z1, y) {
-  const a = layers(x0, z0, y), b = layers(x1, z1, y); let best = '', most = 0.015;
+  const a = layers(x0, z0, y), b = layers(x1, z1, y); let best = '', most = 0.03;
+  for (const k of ['тротуар', 'рельс', 'мост', 'земля города', 'земля']) { const d = Math.abs((b[k] || 0) - (a[k] || 0)); if (d > most) { most = d; best = k; } }
+  if (best) return best;
   if ((a.асфальт === null) !== (b.асфальт === null)) return a.асфальт === null ? 'край асфальта: начинается' : 'край асфальта: кончается';
-  for (const k of ['тротуар', 'рельс', 'мост', 'земля города', 'асфальт', 'земля']) { const d = Math.abs((b[k] || 0) - (a[k] || 0)); if (d > most) { most = d; best = k; } }
-  return best || 'не ясно';
+  return Math.abs((b.асфальт || 0) - (a.асфальт || 0)) > 0.015 ? 'асфальт' : 'не ясно';
 }
-
 /* why a car felt something here: the worst step of the ground under its wheels within four metres of the place, along the
    way it went (yaw) */
 function because(x, z, y, yaw) {
@@ -174,12 +186,12 @@ export function feel(from = 0, count = Infinity, across = 1.2) {
     const o = id * 6, x1 = s[o], z1 = s[o + 1], L = Math.hypot(s[o + 2] - x1, s[o + 3] - z1); if (L < 0.3) continue;
     const dx = (s[o + 2] - x1) / L, dz = (s[o + 3] - z1) / L; if (!inside(x1, z1)) continue;
     const half = Math.max(0, s[o + 4] - 0.5), lines = Math.max(1, Math.round(2 * half / across)), n = Math.max(2, Math.round(L / FEEL)), st = L / n;
-    const y0 = levelOf(x1 + dx * 0.05, z1 + dz * 0.05, dx, dz);
+    const y0 = levelOf(x1 + dx * 0.05, z1 + dz * 0.05, dx, dz, DECK[id]);
     for (let q = 0; q <= lines; q++) {
       const t = -half + 2 * half * q / lines, ox = x1 - dz * t, oz = z1 + dx * t; let p2 = null, p1 = null, prev = y0, was = null, wasAt = 0;
       for (let i = 0; i <= n; i++) {
         const x = ox + dx * st * i, z = oz + dz * st * i, h = carEnv.ground(x, z, prev); pts++;
-        if (!asphalt(x, z, h)) { p1 = p2 = was = null; prev = h; continue; }
+        if (!asphalt(x, z, h) || inBuilding(x, z)) { p1 = p2 = was = null; prev = h; continue; }   // a house on the road is the business of squeeze
         if (p1 !== null && p2 !== null) {
           // a step: more than the slope before it goes on to
           const d = h - p1, slope = clamp(p1 - p2, -0.03, 0.03); if (Math.abs(d - slope) > 0.04) { note('step', x, z, d - slope, `ступенька ${(100 * (d - slope)).toFixed(0)} см (${whyStep(x - dx * st, z - dz * st, x, z, p1)})`, null, h); was = null; }
@@ -188,7 +200,7 @@ export function feel(from = 0, count = Infinity, across = 1.2) {
         p2 = p1; p1 = prev = h;
       }
     }
-    for (const t of [-half, 0, half]) for (let d = 0; d <= L; d += 3) { const x = x1 + dx * d - dz * t, z = z1 + dz * d + dx * t; if (inWater(x, z) && levelOf(x, z, dx, dz) < terrainH(x, z) - 0.1) note('water', x, z, 1, KINDS.water[1]); }
+    for (const t of [-half, 0, half]) for (let d = 0; d <= L; d += 3) { const x = x1 + dx * d - dz * t, z = z1 + dz * d + dx * t; if (inWater(x, z) && !DECK[id] && asphalt(x, z, levelOf(x, z, dx, dz)) && levelOf(x, z, dx, dz) < terrainH(x, z) - 0.1) note('water', x, z, 1, KINDS.water[1]); }
   }
   return { at: end, of: s.length / 6, pts };
 }
@@ -202,7 +214,7 @@ export function squeeze(from = 0, count = Infinity, step = 2) {
     for (let i = 0; i <= n; i++) for (let q = 0; q <= side; q++) {
       const t = side ? -most + 2 * most * q / side : 0, x = x1 + dx * L * i / n - dz * t, z = z1 + dz * L * i / n + dx * t; if (!inside(x, z)) continue;
       {
-        const y = levelOf(x, z, dx, dz), c = { kind, x, z, y, yaw, v: 0, vl: 0, r: 0, pitch: 0, roll: 0 }; pts++;
+        const y = levelOf(x, z, dx, dz, DECK[id]), c = { kind, x, z, y, yaw, v: 0, vl: 0, r: 0, pitch: 0, roll: 0 }; pts++;
         // the whole car on the asphalt, or its corner is over a kerb by the bend of the street
         if (![[S.x1, -S.hw], [S.x1, S.hw], [S.x0, -S.hw], [S.x0, S.hw]].every(([a, b]) => { const [wx, wz] = toWorld(c, a, b); return asphalt(wx, wz, y); })) continue;
         if (carEnv.blocked(c)) { const w = whatAt(x, z, y); note(w.what === 'дерево' ? 'wall' : 'house', x, z, 1, w.what === 'ничего' ? 'здание не пускает стоящую машину' : w.text, null, y); continue; }
@@ -220,7 +232,7 @@ const PACE = [12, 27];   // m/s: 43 and 97 km/h — what a car wants on a straig
 const S = { cars: [], t: 0, steps: 0, ms: 0, cellMs: new Map(), seen: PACE.map(() => new Map()), left: PACE.map(() => []), all: 0, got: [] };
 const quiet = () => { TX.solid.length = 0; };   // the trams and the buses of the page stand somewhere by chance: not a fault of a road
 const RESET = ['v', 'vl', 'r', 'ws', 'wd', 'steer', 'key', 'pitch', 'roll', 'vy', 'pitchRate', 'rollRate', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT', 'dq', 'bc', 'wy', 'loads', 'air', 'gear', 'brakePedal', 'wheelSpin', 'brakeRim', 'brakeSlip', 'clutch', 'tumble', 'over', 'rest', 'up', 'rollW', 'kerbDrop', 'held', 'rev', 'shaft', 'shaftV', 'gas', 'rpm', 'stood', 'calm', 'wear', 'dmg'];
-function place(c, x, z, yaw, v, y) { for (const k of RESET) delete c[k]; c.x = x; c.z = z; c.yaw = yaw; c.y = y ?? levelOf(x, z, -Math.sin(yaw), -Math.cos(yaw)); c.v = v || 0; if (v) { const g = CAR_SPEC[c.kind]; c.gear = Math.min(g.gears.length - 1, v < 6 ? 0 : v < 13 ? 1 : v < 20 ? 2 : 3); c.clutch = 1; } }
+function place(c, x, z, yaw, v, deck) { for (const k of RESET) delete c[k]; c.x = x; c.z = z; c.yaw = yaw; c.y = levelOf(x, z, -Math.sin(yaw), -Math.cos(yaw), deck); c.v = v || 0; if (v) { const g = CAR_SPEC[c.kind]; c.gear = Math.min(g.gears.length - 1, v < 6 ? 0 : v < 13 ? 1 : v < 20 ? 2 : 3); c.clutch = 1; } }
 
 // the lane of a car along an edge: how far to the right of the line it goes
 const laneOf = (hw, f) => (hw < 2.5 ? 0 : Math.min(hw * f, hw - 1.35));
@@ -262,7 +274,7 @@ function spawn(a) {
 function route(a, way) {
   a.way = way; a.fresh = 0; a.end = false; a.mark = 0; grow(a); a.i = 0;
   const [x, z] = a.path[0], k = Math.min(a.path.length - 1, 1), [tx, tz] = a.path[k];
-  place(a.c, x, z, Math.atan2(-(tx - x), -(tz - z)), Math.min(PACE[a.pace], 6)); a.sense.reset(); a.stuckT = a.offT = a.lostT = 0; a.y1 = a.c.y; a.y1T = 0;
+  place(a.c, x, z, Math.atan2(-(tx - x), -(tz - z)), Math.min(PACE[a.pace], 6), G.edge.get(eKey(way[0], way[1]))?.deck); a.sense.reset(); a.stuckT = a.offT = a.lostT = 0; a.y1 = a.c.y; a.y1T = 0;
 }
 function grow(a) {   // the way kept a hundred metres and more ahead
   let d = 0; for (let i = a.way.length - 1; i > 0 && i > a.mark; i--) d += G.edge.get(eKey(a.way[i - 1], a.way[i]))?.len ?? 1;
@@ -274,7 +286,7 @@ function tick(a) {
   const c = a.c;
   while (a.mark < a.way.length - 1) {
     const [x1, z1] = G.nodes[a.way[a.mark]], [x2, z2] = G.nodes[a.way[a.mark + 1]], dx = x2 - x1, dz = z2 - z1, t = ((c.x - x1) * dx + (c.z - z1) * dz) / (dx * dx + dz * dz || 1); if (t < 1) break;
-    const k = eKey(a.way[a.mark], a.way[a.mark + 1]), seen = S.seen[a.pace], len = G.edge.get(k)?.len ?? 0; if (!seen.has(k)) { S.got[a.pace] += len; a.fresh = 0; } else a.fresh += len; seen.set(k, (seen.get(k) || 0) + 1); a.mark++;
+    const k = eKey(a.way[a.mark], a.way[a.mark + 1]), seen = S.seen[a.pace], len = G.edge.get(k)?.len ?? 0; if (!seen.has(k) && S.want.has(k)) { S.got[a.pace] += len; a.fresh = 0; } else a.fresh += len; seen.set(k, (seen.get(k) || 0) + 1); a.mark++;
   }
   if (a.mark > 30 && !a.end) {   // the way behind is forgotten, a longer one laid ahead
     const cut = a.mark - 3; a.way.splice(0, cut); a.mark -= cut; grow(a);
@@ -291,7 +303,7 @@ export function start(n = 60, sd = 1) {
   seed(sd); quiet(); S.cars = []; S.t = S.steps = S.ms = 0; S.cellMs.clear(); S.got = PACE.map(() => 0); S.all = 0;
   S.seen = PACE.map(() => new Map());
   const keys = []; for (const [k, e] of G.edge) { const [x, z] = G.nodes[Math.floor(k / 1048576)]; if (inside(x, z)) { keys.push(k); S.all += e.len; } }
-  S.left = PACE.map(() => keys.slice());
+  S.want = new Set(keys); S.left = PACE.map(() => keys.slice());
   for (let i = 0; i < n; i++) { const a = newCar(i, i % PACE.length, KIN[Math.floor(i / PACE.length) % KIN.length], [0.5, 0.35, 0.65][i % 7 % 3]); spawn(a); S.cars.push(a); }
   return { cars: S.cars.length, km: +(S.all / 1000).toFixed(1) };
 }
@@ -311,7 +323,7 @@ function drive(a) {
   if (a.off > 7 || !onCarriage(c.x, c.z, 3)) { a.offT += DT; if (a.offT > 0.7) { note('offroad', c.x, c.z, a.off, `ушла с полосы на ${a.off.toFixed(0)} м, хотела ${kmh(PACE[a.pace])} км/ч`, a, c.y); return spawn(a); } } else a.offT = 0;
   if (c.tumble || c.sub > 0) return spawn(a);
   tick(a);
-  if (a.fresh > 900) spawn(a);
+  if (a.fresh > (AREA ? 60 : 900)) spawn(a);
 }
 // the swarm for so many milliseconds of the processor
 export function run(budget = 2000) {
@@ -324,6 +336,7 @@ const progress = () => ({ t: S.t, steps: S.steps, ms: S.ms, km: +(S.cars.reduce(
 /* ---------- a place driven again on purpose ----------
    Along the streets that pass within 9 m of it, both ways, in two lanes, by four cars at four speeds. Returns how many
    of the runs felt something within R of the place, and what. */
+const deckAt = (x, z) => { let on = false; CARROAD.near(x, z, 2.5, id => { if (DECK[id]) on = true; }); return on; };
 const AGAIN = [5, 10, 17, 27], FOUR = ['car_vaz2107', 'car_uaz469', 'car_e60', 'car_gaz24'];
 export function replay(x, z, { R = 14, kinds = FOUR, speeds = AGAIN, lanes = [0.5, 0] } = {}) {
   quiet();
@@ -337,7 +350,7 @@ export function replay(x, z, { R = 14, kinds = FOUR, speeds = AGAIN, lanes = [0.
       for (let i = P.length - 1, near = false; i > 0; i--) { if (Math.hypot(P[i][0] - x, P[i][1] - z) < 12) near = true; if (near) { left += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (left > 18 + 2.6 * top) { from = i - 1; break; } } }
       c.felt = (k, fx, fz, val, info) => { if (Math.hypot(fx - x, fz - z) > R) return; if (!(k in got) || Math.abs(val) > Math.abs(got[k][0])) got[k] = [val, info]; };
       c.path = P.slice(from); c.i = 0; const [sx, sz] = c.path[0], [tx, tz] = c.path[1] ?? c.path[0];
-      place(c.c, sx, sz, Math.atan2(-(tx - sx), -(tz - sz)), Math.min(top, 20));
+      place(c.c, sx, sz, Math.atan2(-(tx - sx), -(tz - sz)), Math.min(top, 20), deckAt(sx, sz));
       let been = false;
       for (let t = 0; t < 25; t += DT) { c.sense.step(c.c, steerAlong(c, top), DT); const d = Math.hypot(c.c.x - x, c.c.z - z); if (d < 8) been = true; if (been && d > R + 6 || c.over || c.c.tumble) break; if (t > 6 && Math.hypot(c.c.v, c.c.vl) < 0.3) { got.stuck ??= [1, whatAt(...toWorld(c.c, CAR_SPEC[kind].x1, 0), c.c.y).text]; break; } }
       if (!been && !got.stuck) continue;
@@ -381,7 +394,12 @@ function streetAt(x, z) {
   let best = null, bd = 25; for (const l of LINES) { if (l.cls > 7 || x < l.bb[0] - 25 || x > l.bb[2] + 25 || z < l.bb[1] - 25 || z > l.bb[3] + 25) continue; const p = l.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = clamp(((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) + (window.CITY.names[l.name] ? 0 : 4); if (d < bd) { bd = d; best = l; } } }
   return best ? window.CITY.names[best.name] || 'проезд без названия' : '';
 }
-export function graph() { carEnv = envOf(); asphalt = (x, z, y) => carEnv.road(x, z, y) === 1; found = new Map(); return buildGraph(); }
+export function graph(area = null) {
+  AREA = area; carEnv = envOf(); asphalt = (x, z, y) => carEnv.road(x, z, y) === 1; found = new Map(); S.cars = []; const g = buildGraph();
+  let near = 0; for (const [k, e] of G.edge) if (inside(...G.nodes[Math.floor(k / 1048576)])) near += e.len / 2; return { ...g, near: +(near / 1000).toFixed(1) };
+}
+export async function seenAll(list) { const out = []; for (const f of list) out.push(await seen(f)); return out; }
+export const replayAll = list => list.map(([x, z]) => replay(x, z, { kinds: ['car_vaz2107', 'car_e60'], speeds: [8, 15, 27], lanes: [0.5] }));
 const DRIVEN = new Set(['jolt', 'roll', 'launch', 'swerve', 'brake', 'shake', 'step', 'offroad', 'stuck']);
 export function findings() {
   return [...found.values()].map(f => {
