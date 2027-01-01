@@ -22,7 +22,7 @@ import { snapFlow, tableChanges } from './wire.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, KNIFE, LOADOUT, MUSKET, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, QUIET, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, BOT_FAR, SPAWN, SPAWN_CITY, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_EDGE, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, armOf, armOfKey, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, handFlags, isKnife, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg, regenRate } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { BACK, outside, stormBody } from './comeback.mjs';
-import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
+import { MATCH as MATCHC, STORM as STORMC, inStormHeal, matchAt, pickFinal, stageCircle, stormField, stormHealRadius, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { GUARD, dutiesOf } from './garrison.mjs';
 import { PLACES } from '../src/ui/places.mjs';
@@ -1019,10 +1019,12 @@ export function createGame(opts) {
   let regenAt = now();
   function stepRegen(t) {
     const from = regenAt; regenAt = t;
+    const ring = stormFight() ? stormHealRadius(storm.cur, storm.final) : 0;
     for (const p of players.values()) {
       if (!p.alive || p.hp >= R.hp) continue;
       const ms = Math.min(1000, t - Math.max(from, p.woundAt + REGEN.delayMs)); if (ms <= 0) continue;
-      p.healAcc += regenRate(p.hp) * ms / 1000;
+      const boosted = ring > 0 && inStormHeal(p, storm.final, ring, world.ground);
+      p.healAcc += regenRate(p.hp) * (boosted ? 2 : 1) * ms / 1000;
       const add = Math.floor(p.healAcc); if (!add) continue;
       p.healAcc -= add; p.hp = Math.min(R.hp, p.hp + add);
       send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1, regen: 1 });
@@ -1367,7 +1369,7 @@ export function createGame(opts) {
     // the fallen of the fight stand up for the storm: from here everybody has one life
     for (const p of players.values()) if (!p.alive) { if (p.bot) spawn(p); else { const [x, z] = walkSpot(p.x, p.z); spawn(p, x, z, p.yaw); } }
     storm.units0 = units(stormAlive());
-    all({ t: 'chat', text: '⚡ Шторм! Последние ' + fmtMin(match.stormMs) + ' раунда: одна жизнь, зона сужается к случайной точке — последний выживший побеждает' });
+    all({ t: 'chat', text: '⚡ Шторм! Осталось ' + fmtMin(match.stormMs) + '. Одна жизнь, побеждает последний выживший. Зона сужается к золотому лучу. В круге у его основания HP восстанавливаются вдвое быстрее.' });
     broadcastStorm(); broadcastMatch();
   }
   function endStorm() {

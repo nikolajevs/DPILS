@@ -32,6 +32,7 @@ export const STORM = {
   tickMs: 500,             // the burn outside is judged twice a second (the napalm's own rhythm)
   suddenDps: 35,
   rEnd: 22,                // the last circle: a courtyard, two men, one winner
+  healR: 8,                // double natural regeneration at the foot of the final beacon
   margin: 60,              // the first circle reaches this far beyond the farthest corner of the field
   // the nine stages: the hold and the shrink in seconds, the burn outside in hp/s. Holds 455 s + shrinks 620 s +
   // the sudden 75 s = 1150 s: the last fifty seconds of the twenty minutes are the victory table.
@@ -88,13 +89,22 @@ export function stageCircle(ph, t) {
   return { x: lerp(ph.from.x, ph.to.x, k), z: lerp(ph.from.z, ph.to.z, k), r: lerp(ph.from.r, ph.to.r, k) };
 }
 
+// The golden ring stays at the final point. The wall takes it with it in sudden death.
+// Shared by the server, the ground effect and the HUD. A roof above the ring is out of reach.
+export function stormHealRadius(c, final) {
+  return final ? Math.max(0, Math.min(STORM.healR, c.r - Math.hypot(c.x - final.x, c.z - final.z))) : 0;
+}
+export function inStormHeal(p, final, r, ground) {
+  return r > 0 && Math.hypot(p.x - final.x, p.z - final.z) < r && Math.abs(p.y - p.eye - ground(p.x, p.z)) <= 2.5;
+}
+
 /* A random final point in the disc `fin`: open ground, never in a building or the water (world.walkable), with room
    round it (most of a ring 8 m out walkable too — not a slot between two houses). The fallback is the walkable spot
    nearest the disc's middle. */
 export function pickFinal(world, fin, rnd = Math.random) {
   const open = (x, z) => {
     if (!world.walkable(x, z)) return false;
-    let n = 0; for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; if (world.walkable(x + Math.cos(a) * 8, z + Math.sin(a) * 8)) n++; }
+    let n = 0; for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; if (world.walkable(x + Math.cos(a) * STORM.healR, z + Math.sin(a) * STORM.healR)) n++; }
     return n >= 6;
   };
   for (let k = 0; k < 400; k++) {

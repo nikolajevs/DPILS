@@ -2298,6 +2298,37 @@ console.log('the match and the storm (createGame match, controlled clock):');
 }
 const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.repeat(32), KD = 'd'.repeat(32);
 {
+  // The gold ring doubles the current HP-dependent rate, even as the last wall closes over it.
+  let clock = 3 * LEN + 1000;
+  const g = createGame({ world: flatWorld(), match: { len: LEN, graceMs: 0 }, now: () => clock, name: 'storm-heal' });
+  g.stop();
+  const A = seat(g, conn()), B = seat(g, conn());
+  msg(A, { t: 'join', name: 'Один', key: KA });
+  msg(B, { t: 'join', name: 'Два', key: KB });
+  const p = A.handle.player, q = B.handle.player;
+  clock = g.match.stormAt; g.stepMatch(); g.stepRegen();
+  const { final, suddenAt, suddenMs } = g.storm;
+  const rate = regenRate(50);
+  const measure = (distance, height = 0) => {
+    Object.assign(p, { x: final.x + distance, z: final.z, y: p.eye + height, hp: 50, healAcc: 0, woundAt: 0 });
+    clock += 1000; g.stepRegen();
+    return p.hp - 50 + p.healAcc;
+  };
+  ok(near(measure(STORMC.healR - 0.01), 2 * rate, 1e-6) && A.last('heal')?.regen === 1, 'double regeneration inside the gold ring');
+  ok(near(measure(STORMC.healR + 0.01), rate, 1e-6), 'stepping out restores the normal rate');
+  ok(near(measure(0, 6), rate, 1e-6), 'no bonus on a roof above the beacon');
+  Object.assign(p, { ...final, y: p.eye, hp: 50, healAcc: 0, woundAt: clock });
+  clock += REGEN.delayMs; g.stepRegen();
+  ok(p.hp === 50 && !p.healAcc, 'the gold ring respects the delay after damage');
+  p.hp = 99; clock += 1000; g.stepRegen();
+  ok(p.hp === 100, 'even the last HP grows at double speed');
+  Object.assign(q, final);
+  clock = suddenAt + Math.round(0.9 * suddenMs); g.stepMatch();
+  ok(near(measure(1), 2 * rate, 1e-6) && near(measure(4), rate, 1e-6), 'only the part left inside the last wall still heals twice as fast');
+  clock = suddenAt + suddenMs; g.stepMatch();
+  ok(g.storm.cur.r === 0 && near(measure(0), rate, 1e-6), 'no bonus when the safe zone disappears');
+}
+{
   let clock = 3 * LEN + 1000;   // a second into a match
   const g = createGame({ world: flatWorld(), match: { len: LEN, graceMs: 0 }, now: () => clock, name: 'match', itemCount: 8 });
   g.stop();   // the test drives every clock itself
