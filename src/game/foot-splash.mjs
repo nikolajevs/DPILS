@@ -2,6 +2,7 @@
    (mp.js), so this can also run against a small test street. Distances are metres. */
 const unit = x => Math.min(1, Math.max(0, x)), rnd = (lo, hi) => lo + Math.random() * (hi - lo);
 const WATER = [0.83, 0.9, 0.97], CLEAR = [0.65, 0.73, 0.8], G = 9.8;
+const GLINT = [1.65, 1.83, 2];
 
 export function boots() {
   return { stride: 0, side: 1, left: 0, right: 0, then: 0, beat: false, wet: 0 };
@@ -40,15 +41,17 @@ function fan(H, x, y, z, dx, dz, side, vx, vz, k) {
     const out = i % 3 === 1 ? -side : side, toe = rnd(-1, 1);
     const px = x + dx * toe * 0.11 - dz * out * 0.052, pz = z + dz * toe * 0.11 + dx * out * 0.052;
     const lateral = out * (out === side ? 1 : 0.68) * (0.25 + 1.55 * k) * rnd(0.55, 1.25);
-    const along = toe * (0.5 + 0.65 * k), up = (0.5 + 1.82 * k) * rnd(0.6, 1.1);
+    const along = toe * (0.5 + 0.65 * k), up = (0.62 + 1.85 * k) * rnd(0.62, 1.13);
     const p = { x: px, y: y + 0.017, z: pz, vx: dx * along - dz * lateral + 0.085 * vx,
       vz: dz * along + dx * lateral + 0.085 * vz, vy: up, grav: -G, floor: y, drop: true, c0: WATER, c1: CLEAR };
-    const size = 0.45 + 0.7 * k;
-    H.spray({ ...p, vy: up * 0.8, frame: i & 1, w: rnd(0.1, 0.19) * size, len: rnd(0.11, 0.24) * size,
-      life: 0.09 + 0.13 * k, s0: 0.45, s1: 1.45, op: rnd(0.5, 0.85), fin: 0.018, fout: 0.26 });
+    const size = 0.58 + 0.64 * k;
+    H.spray({ ...p, vy: up * 0.82, frame: i & 1, w: rnd(0.11, 0.21) * size, len: rnd(0.1, 0.2) * size,
+      life: 0.12 + 0.13 * k, s0: 0.44, s1: 1.36, op: rnd(0.54, 0.88), fin: 0.018, fout: 0.33 });
     const t = (up + Math.sqrt(up * up + 2 * G * 0.017)) / G;
-    H.spray({ ...p, frame: 3, roll: rnd(0, 6.28), spin: rnd(-1.6, 1.6), life: t + 0.045,
-      s0: 0.07, s1: rnd(0.24, 0.44) * size, grow: 1.3, op: 0.97, fout: 0.75 });
+    H.spray({ ...p, frame: 4, len: 0.015 * size, w: rnd(0.012, 0.025) * size, life: t + 0.03,
+      c0: GLINT, c1: GLINT, s0: 1.2, s1: 0.8, op: 0.96, fout: 0.84 });
+    H.spray({ ...p, vy: up * rnd(0.83, 1.12), frame: 5 + i % 4, roll: rnd(0, 6.28), spin: rnd(-1.6, 1.6),
+      c0: GLINT, c1: WATER, life: t + 0.045, s0: 0.06, s1: rnd(0.16, 0.27) * size, grow: 1.3, op: 0.89, fout: 0.75 });
     if (i % 2) continue;
     // Where a tip lands, a second little ring, or dark flecks on the dry side.
     const bx = px + p.vx * t, bz = pz + p.vz * t, g = H.ground(bx, bz, y);

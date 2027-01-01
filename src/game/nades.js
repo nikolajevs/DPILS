@@ -233,8 +233,22 @@ const FIRE_TEX = paint(2, (i, x, y, out) => {
 });
 // the water off a wheel: two sheets of it, thick at the foot (−x), torn into threads and then into lumps at the edge that flies ahead (+x); a mist; a scatter of drops
 const BEADS = (() => { let q = 7; const r = () => { q = q * 16807 % 2147483647; return q / 2147483647; }; return Array.from({ length: 150 }, () => { const a = r() * 6.283, d = 0.9 * r() ** 0.8; return [Math.cos(a) * d, Math.sin(a) * d * 0.8, 0.01 + 0.026 * r() ** 4, 0.5 + 0.5 * r()]; }); })();
-const WATER_TEX = paint(2, (i, x, y, out) => {
+// A boot sends fewer, larger drops than a tyre. Frame 4 is a single drop with
+// a bright rim and a translucent core. 5–8 are broken threads off the fan.
+const THREADS = Array.from({ length: 4 }, (_, i) => BEADS.slice(i * 11, i * 11 + 9).map(([x, y, r]) => [x * 0.9, y * 0.75, r * 2.8]));
+const WATER_TEX = paint(3, (i, x, y, out) => {
   const r = Math.hypot(x, y), s = i * 29 + 5; out[0] = 1;
+  if (i === 4) {
+    const shine = clamp(1 - 4.5 * Math.hypot(x - 0.34, y + 0.38));
+    out[0] = clamp(0.58 + 0.39 * r + shine);
+    out[1] = clamp((0.92 - r) * 7) * clamp(0.32 + r * r + shine);
+    return;
+  }
+  if (i > 4) {
+    let a = 0;
+    for (const [bx, by, br] of THREADS[i - 5]) a = Math.max(a, clamp((br - Math.hypot(x - bx, y - by)) / 0.025 + 0.5));
+    out[1] = a; return;
+  }
   if (i === 2) { const e = clamp(1 - r); out[0] = 0.9 + 0.1 * fbm(x * 3, y * 3, 17); out[1] = e * e * (0.35 + 0.65 * fbm(x * 2.6 + 9, y * 2.6 - 4, 23)) * (0.6 + 0.4 * fbm(x * 9, y * 9, 31)); return; }
   if (i === 3) { let a = 0; for (const [bx, by, br, o] of BEADS) { const d = Math.hypot(x - bx, y - by); if (d < br + 0.02) a = Math.max(a, o * clamp((br - d) / 0.018 + 0.5)); } out[1] = a; return; }
   const u = (x + 1) / 2, v = (y + 0.25 * (fbm(x * 1.3 + s, 4, s) - 0.5)) / (0.3 + 0.62 * u), side = clamp((1 - Math.abs(v)) * 1.8), k = clamp((u - 0.35) / 0.5);
@@ -299,7 +313,12 @@ function cloud(geo, mat, max, order) {
   const mesh = new THREE.InstancedMesh(geo, mat, max); mesh.count = 0; mesh.frustumCulled = false; mesh.renderOrder = order;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);   // allocates the colours
   mesh.userData.noProbe = true; scene.add(mesh);
-  return { mesh, aP, list: [], free: Array.from({ length: max }, () => ({ ...PD })) };
+  // The shared shader halves the map UV. Apply the remaining scale through
+  // three's map transform for larger atlases, retaining one spray draw call.
+  const cells = mat.map.image.width / CELL;
+  mat.map.repeat.setScalar(2 / cells);
+  const uv = Array.from({ length: cells * cells }, (_, i) => [(i % cells) / cells, 1 - (1 + Math.floor(i / cells)) / cells]);
+  return { mesh, aP, uv, list: [], free: Array.from({ length: max }, () => ({ ...PD })) };
 }
 // The alpha of the picture tells the passes after it whose shades to lay on (post.js: 1 a common thing, −1 the grass, which
 // takes next to none). They read the depth of what stands behind the smoke, so a puff brings it down to −1 by as much as it covers.
@@ -886,7 +905,8 @@ function drawCloud(sys, sort) {
     const m = k ** 0.35, c0 = p.c0, c1 = p.c1;
     col[i * 3] = c0[0] + (c1[0] - c0[0]) * m; col[i * 3 + 1] = c0[1] + (c1[1] - c0[1]) * m; col[i * 3 + 2] = c0[2] + (c1[2] - c0[2]) * m;
     const h = p.heat * Math.max(0, 1 - p.t / p.heatT) ** 2;
-    ap[i * 4] = a; ap[i * 4 + 1] = h; ap[i * 4 + 2] = (p.frame & 1) * 0.5; ap[i * 4 + 3] = 0.5 - (p.frame >> 1) * 0.5;
+    const cell = sys.uv[p.frame];
+    ap[i * 4] = a; ap[i * 4 + 1] = h; ap[i * 4 + 2] = cell[0]; ap[i * 4 + 3] = cell[1];
     if (p.len) {   // a streak: along its flight as the camera sees it, its head at the particle
       const sp = Math.hypot(p.vx, p.vy, p.vz) || 1;
       PV.set(p.vx, p.vy, p.vz).applyQuaternion(QI);

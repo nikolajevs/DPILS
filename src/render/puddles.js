@@ -158,10 +158,10 @@ vec3 bootWaves(vec2 p) {
     q -= uSole[i] * clamp(dot(q, uSole[i]), -0.084, 0.084) * (1.0 - a);
     float r = length(q), x = (r - front) / (0.054 + 0.045 * t);
     if (x > 1.0 || x < -3.8) continue;
-    float amp = b.w * (1.0 - a) * (1.0 - a) * smoothstep(0.0, 0.09, r)
+    float amp = b.w * (1.0 - a) * (1.0 - a * a) * smoothstep(0.0, 0.09, r)
       * exp(-x * x * (x > 0.0 ? 3.8 : 0.3));
     float ph = x * (4.4 - 0.5 * x);
-    sum += amp * vec3(-q / max(r, 0.001) * (0.19 * sin(ph)), 0.26 * cos(ph));
+    sum += amp * vec3(-q / max(r, 0.001) * (0.21 * sin(ph)), 0.62 * cos(ph));
   }
   return sum;
 }

@@ -96,7 +96,8 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
     if (uBootCount > 0 && d < 15.0) {
       vec3 crest = bootWaves(w) * (1.0 - smoothstep(7.0, 15.0, d));
       rip += crest.xy;
-      col *= 1.0 + crest.z * gPool;   // light focused on the bottom under the crests, most visible looking straight down
+      col *= 1.0 + clamp(crest.z, -0.5, 0.85) * gPool;   // light focused on the bottom, most visible looking straight down
+      col += sky * (0.12 * dot(crest.xy, crest.xy) + 0.065 * max(0.0, crest.z)) * gPool;
     }
     vec3 n = normalize(up - vec3(rip.x, 0.0, rip.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
