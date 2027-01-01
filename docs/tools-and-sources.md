@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `codex/cargo-hud-01a2d0a6` | Указатель поднятого груза и таймер метки | `src/game/cargo.js`, `src/game/mp.js`, `index.html`, `src/style.css`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
