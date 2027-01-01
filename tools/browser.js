@@ -21,7 +21,7 @@
    touched, only when no preference exists yet; the user's own browser is left alone. DPILS_GPU_PREF=0 skips
    the pin. A warm browser (tools/warm.mjs) started before the pin keeps its old adapter until restarted. */
 const { chromium } = require('playwright');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -127,4 +127,29 @@ async function launchBrowser(opts = {}) {
   return { browser: guard(b), gpu, renderer };
 }
 
-module.exports = { launchBrowser };
+/* The Chrome of the player himself (not the Chromium of the tools), started as Windows starts it: with its sandbox, its own painter of the page,
+   its own choice of the video card, none of the switches of Playwright; only the tools listen to it. It lives in a folder of its own
+   (profile), never in that of the owner: nothing of his is seen or changed, and what Chrome and the driver have made of the
+   shaders stays there from run to run, as with a player who comes back. One at a time in a folder.
+   launchChrome({ profile, args, hidden }) -> { browser, context, version, renderer, close }; hidden: without a window */
+function chromePath() {
+  const own = process.platform === 'win32' ? [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).map(d => path.join(d, 'Google/Chrome/Application/chrome.exe'))
+    : ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
+  return [process.env.CHROME_PATH, ...own].find(p => p && fs.existsSync(p)) || '';
+}
+async function launchChrome({ profile, args = [], hidden = false }) {
+  const exe = chromePath(); if (!exe) throw new Error('Chrome is not installed here (CHROME_PATH sets its place)');
+  fs.mkdirSync(profile, { recursive: true }); const told = path.join(profile, 'DevToolsActivePort'); fs.rmSync(told, { force: true });
+  const p = spawn(exe, ['--user-data-dir=' + profile, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',   // a window under another one draws on
+    ...(hidden ? ['--headless=new'] : ['--start-maximized']), ...args, 'about:blank'], { stdio: 'ignore' });
+  let gone = false; p.on('exit', () => { gone = true; }); const stop = () => { if (!gone) p.kill(); }; process.once('exit', stop);
+  let at = null; for (let i = 0; i < 150 && !at; i++) { await new Promise(r => setTimeout(r, 200)); if (gone) throw new Error('Chrome has closed at once: another one of the tools is open in ' + profile); try { at = fs.readFileSync(told, 'utf8').split('\n'); } catch (e) { /* not yet */ } }
+  if (!at) { stop(); throw new Error('Chrome does not answer'); }
+  const browser = await chromium.connectOverCDP(`ws://127.0.0.1:${at[0].trim()}${at[1].trim()}`), context = browser.contexts()[0]; await context.addInitScript(freeMouse);
+  const page = await context.newPage(), renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'), d = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? String(gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''; }); await page.close();
+  const close = async () => { try { const c = await browser.newBrowserCDPSession(); await c.send('Browser.close'); } catch (e) { /* closing already */ } for (let i = 0; i < 50 && !gone; i++) await new Promise(r => setTimeout(r, 100)); stop(); };
+  return { browser, context, version: browser.version(), renderer, close };
+}
+
+module.exports = { chromePath, launchBrowser, launchChrome };

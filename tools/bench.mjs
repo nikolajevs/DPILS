@@ -6,6 +6,7 @@
         ROOT=<another worktree> BENCH_PORT=8782 node tools/bench.mjs     the same of another version, to hold against
         DIST=1 …                                the built page (dist/) instead of the sources
         GFX='{"far":5000}' …                   the player's own choices in the graphics (src/render/lighting.js KNOBS)
+        CHROME=<folder> …                       the Chrome installed here, in a window, its profile in that folder (HIDDEN=1: no window)
         HOUR=4.27 BOTS=64 LITE=1 CAP=1 DAY=0 COLD=1 ENTRY=1 HEADED=1 … the hour of the city (DAY=0: its clock stands; COLD=1: the driver has seen none of the programs), how many fight, the page of a weak card, 60 frames a second (for the hitches), the first way in traced, a window on the screen
 
      GET  /__bench/status             {ready, renderer, errs}
@@ -32,16 +33,20 @@
                                       there one after another, as by respawns
      GET  /__bench/gpu                  what chrome://gpu says of the painter of the page
      POST /__bench/reload             the page loaded anew, the fight joined again: {ms, steps}
+     POST /__bench/pilot              body: {scene, sec}: the autopilot plays the scene with the keys and the mouse (tools/pilot.mjs), every frame
+                                      of it back; the file is read anew when it has changed. Of all the scenes with a report: tools/play.mjs
+     POST /__bench/quit               the browser closed, the bench ended
 
    One page at a time: two of them share the card, and both numbers are wrong. */
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { launchBrowser } from './browser.js';
+import { launchBrowser, launchChrome } from './browser.js';
 import * as PAGE_FN from './bench-page.mjs';
+import { recordOff, recordOn } from './pilot.mjs';
 
 const ROOT = path.resolve(process.env.ROOT || path.resolve(import.meta.dirname, '..')), PAGE = process.env.DIST ? path.join(ROOT, 'dist') : ROOT;
 const PORT = +(process.env.BENCH_PORT || 8781), VW = +(process.env.VW || 1920), VH = +(process.env.VH || 912);
@@ -67,25 +72,26 @@ newGame();
 const me = () => [...game.players.values()].find(p => !p.bot);
 /* near: so many bots kept in front of the player, 7 to 25 m away (/at?near=): the fighters beside him are the dearest things of
    a fight, and by chance there are none */
-let near = 0, safe = true;   // safe: nobody can hurt him; else he is hurt, and healed at once
+let near = 0, safe = true, life = '';   // safe: nobody can hurt him; else he is hurt, and healed at once. life, of the autopilot, goes before it: 'mortal' he is hurt and dies as anybody does, 'tough' hurt as anybody, but what is left of his health does not go under 60
 setInterval(() => {
-  const p = me(); if (!p) return; p.hp = 100; p.protectUntil = safe ? Date.now() + 60000 : 0; if (!near) return;
+  const p = me(); if (!p || life === 'mortal') return; if (life === 'tough') { if (p.alive && p.hp < 60) p.hp = 60; return; } p.hp = 100; p.protectUntil = safe ? Date.now() + 60000 : 0; if (!near) return;
   let i = 0; for (const b of game.players.values()) {
     if (!b.bot || i >= near) continue; if (!b.alive) continue; const a = p.yaw + (i % 5 - 2) * 0.22 + 0.05 * Math.sin(Date.now() / 1500 + i), d = 7 + 18 * i / Math.max(1, near - 1);
     b.x = p.x - Math.sin(a) * d; b.z = p.z - Math.cos(a) * d; b.y = world.ground(b.x, b.z) + 1.7; b.hp = 100; b.protectUntil = Date.now() + 60000; i++;
   }
 }, 50);
 
-let page = null, ready = false, renderer = '', busy = Promise.resolve();
+let browser = null, close = async () => browser?.close(), loaded = 0, steps = [], page = null, ready = false, renderer = '', busy = Promise.resolve();
 const errs = [], serial = fn => { const p = busy.then(fn); busy = p.catch(() => {}); return p; };
 const body = req => new Promise(res => { let b = ''; req.on('data', c => { b += c; }); req.on('end', () => res(b)); });
 const json = (res, o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), what = u.pathname;
   try {
-    if (what === '/__bench/status') return json(res, { ready, renderer, errs: errs.length });
+    if (what === '/__bench/status') return json(res, { ready, renderer, chrome, errs: errs.length, loaded, steps });
     if (what === '/__bench/errs') return json(res, errs.splice(0));
     if (what === '/__bench/firsts') return json(res, await page.evaluate(() => (window.__firsts || []).splice(0)));
+    if (what === '/__bench/quit') { json(res, { ok: true }); await close().catch(() => {}); process.exit(0); }
     if (what.startsWith('/__bench/')) {
       if (!ready) return json(res, { error: 'not ready' }, 503);
       if (what === '/__bench/shot') { const b = await serial(() => page.screenshot({ type: 'png', timeout: 120000 })); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(b); }
@@ -93,10 +99,7 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/record') {
         const q = Object.fromEntries([...u.searchParams].map(([k, v]) => [k, +v])), text = await serial(async () => {
           if (q.x !== undefined) { await at(q); await page.waitForTimeout(1500); }
-          await page.keyboard.press('F4'); await page.waitForSelector('#frameRec.on', { timeout: 10000 });
-          await (q.tx === undefined ? page.waitForTimeout((q.s || 10) * 1000) : page.evaluate(PAGE_FN.walk, { ...q, ms: (q.s || 10) * 1000 }));
-          await page.keyboard.press('F4'); await page.waitForSelector('#frameRec.done', { timeout: 20000 }); const line = await page.textContent('#frameRec');
-          await page.keyboard.press('F4'); await page.waitForFunction(() => window.__copied); return line + '\n\n' + await page.evaluate(() => { const t = window.__copied; window.__copied = ''; return t; });
+          await recordOn(page); await (q.tx === undefined ? page.waitForTimeout((q.s || 10) * 1000) : page.evaluate(PAGE_FN.walk, { ...q, ms: (q.s || 10) * 1000 })); return recordOff(page);
         });
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(text);
       }
@@ -113,6 +116,7 @@ const srv = http.createServer(async (req, res) => {
       if (what === '/__bench/lasttrace') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(lastTrace || '{}'); }
       if (what === '/__bench/trace') { const code = await body(req), b = await serial(() => trace(+u.searchParams.get('ms') || 3000, code, u.searchParams.has('reload'), (u.searchParams.get('hops') || '').split(';').filter(Boolean))); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(b); }
       if (what === '/__bench/reload') return json(res, await serial(enter));
+      if (what === '/__bench/pilot') { const o = JSON.parse(await body(req)); return json(res, await serial(() => pilot(o))); }
       return json(res, { error: 'unknown endpoint' }, 404);
     }
   } catch (e) { return json(res, { error: String(e.message || e).slice(0, 800) }, 500); }
@@ -145,8 +149,19 @@ const HEADED = !!process.env.HEADED;
 /* Chrome of a player paints the page (the panels over the city) with Skia Graphite, over a Direct3D of its own; the Chromium of
    the tools still has the older painter unless told, and the freezes of the players could not be seen here (2026-12-30). GANESH=1: the older one */
 const GRAPHITE = process.env.GANESH ? [] : ['--enable-skia-graphite', '--enable-features=SkiaGraphite'];
-const { browser, renderer: card } = await launchBrowser({ headless: !HEADED, args: ['--no-sandbox', ...(HEADED ? ['--start-maximized', '--mute-audio'] : []), ...FREE, ...GRAPHITE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] }); renderer = card;
-const cx = await browser.newContext({ viewport: HEADED ? null : { width: VW, height: VH } }); page = await cx.newPage();
+/* CHROME=<folder>: the Chrome installed on the machine, as its owner has it, in a window (HIDDEN=1: without one), with a profile of its own in that
+   folder, at the rate of the screen: the nearest to what a player has. tools/play.mjs plays in it */
+let cx = null, chrome = '';
+const MEASURE = ['--enable-precise-memory-info', '--mute-audio'];
+if (process.env.CHROME) {
+  const c = await launchChrome({ profile: path.resolve(process.env.CHROME), hidden: !!process.env.HIDDEN, args: [...MEASURE, ...(process.env.HIDDEN ? [`--window-size=${VW},${VH}`] : []), '--enable-features=SkiaGraphite'] });
+  browser = c.browser; renderer = c.renderer; close = c.close; cx = c.context; chrome = c.version;
+} else {
+  const launched = await launchBrowser({ headless: !HEADED, args: ['--no-sandbox', ...(HEADED ? ['--start-maximized', '--mute-audio'] : []), ...FREE, ...GRAPHITE, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
+  browser = launched.browser; renderer = launched.renderer; chrome = browser.version(); cx = await browser.newContext({ viewport: HEADED ? null : { width: VW, height: VH } });
+}
+page = await cx.newPage();
+if (process.env.CHROME) { for (const p of cx.pages()) if (p !== page) await p.close(); const c = await cx.newCDPSession(page); await c.send('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${PORT}`, storageTypes: 'local_storage' }); await c.detach(); }   // the settings of the last run
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
 await page.addInitScript(([lite, gfx]) => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite) localStorage.setItem('dpils-lite', lite); if (gfx) localStorage.setItem('dpils.gfx', JSON.stringify({ level: 'auto', own: JSON.parse(gfx), fps: 0 })); } catch (e) {} }, [process.env.LITE || '', process.env.GFX || '']);
@@ -235,6 +250,22 @@ async function spikes(code, least) {
    ['move', {x, z, tx, tz}] (from now on he sprints there and back, his head thrown about; {}: only the head; ['move'] stops him),
    ['event', 'holy', 'siege', 'drones', 'cargo', 'storm' or ''] (the ones that go on are stopped, this one begins). Of a page just loaded it tells what the game gets
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
+function event(v) {   // those that go on are stopped, this one begins: 'ok', or why not
+  for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (game.storm) { game.match.n = -1; game.stepMatch(); }
+  return v ? ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; }, storm })[v]() : 'ok';
+}
+/* The autopilot: its files are read anew when they have changed, so that it is worked on without another load of the city. cpu: the seconds
+   of processor each process of the browser spent a second: the one of the card has a single thread that all the calls of the game go through */
+const fresh = f => { const p = path.join(import.meta.dirname, f); return import(pathToFileURL(p).href + '?' + statSync(p).mtimeMs); };
+async function pilot(o) {
+  const { fly } = await fresh('pilot.mjs'), hands = await fresh('pilot-page.mjs'), cdp = await browser.newBrowserCDPSession(), procs = async () => (await cdp.send('SystemInfo.getProcessInfo')).processInfo;
+  const before = errs.length, never = 1e9, TRACE = ['gpu', 'gpu.angle', 'gpu.dawn', 'viz', 'toplevel', 'blink.user_timing', 'devtools.timeline']; near = 0; game.holyNext(never); game.siegeNext(never); game.dronesNext(never); game.cargoNext(never);   // no event but that of the scene
+  try {
+    if (o.trace) await browser.startTracing(page, { categories: TRACE }); lastTrace = null;
+    const out = await fly({ root: ROOT, page, game: () => game, world, me, at, car, event, hands, procs, traced: async () => { if (o.trace) lastTrace = await browser.stopTracing(); }, life: m => { life = m; const p = me(); if (m && p) p.protectUntil = 0; } }, o);
+    return { ...out, errs: errs.slice(before).filter(e => !/^warning: (THREE\.WebGLProgram|house |shops: )/.test(e)) };
+  } finally { life = ''; safe = true; await cdp.detach().catch(() => {}); await page.evaluate(() => { window.__pilot?.stop(); window.__rec?.take(); }).catch(() => {}); }
+}
 let lastTrace = null;
 async function play(steps, traced) {
   if (traced) await browser.startTracing(page, { categories: ['gpu', 'gpu.angle', 'devtools.timeline', 'blink.user_timing', 'v8', ...(process.env.TRACE || '').split(',').filter(Boolean)] });
@@ -247,7 +278,7 @@ async function play(steps, traced) {
     else if (what === 'move') { if (v?.x != null) await at({ x: v.x, z: v.z, yaw: 0 }); await page.evaluate(PAGE_FN.move, v || null); }
     else if (what === 'die') { const p = me(); game.hurt(p, p, 1000, 0, 10, [p.x, p.y, p.z]); }
     else if (what === 'respawn') { await page.evaluate(v => { const e = document.getElementById('mpRespawnAt'); e.value = String(v); e.dispatchEvent(new Event('change')); }, v ?? 'rand'); await page.waitForTimeout(3300); await page.keyboard.press('Enter'); }
-    else if (what === 'event') { for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (game.storm) { game.match.n = -1; game.stepMatch(); } if (v) console.log('event ' + v + ': ' + ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; }, storm })[v]()); }
+    else if (what === 'event') { const said = event(v); if (v) console.log('event ' + v + ': ' + said); }
     else if (what === 'fell') { const p = me(), b = [...game.players.values()].filter(q => q.bot && q.alive).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]; if (b) { b.protectUntil = 0; game.hurt(p, b, 1000, v ? 1 : 0, 0, [p.x, p.y, p.z], [Math.sin(-p.yaw), 0, -Math.cos(p.yaw)], 1); } }
     else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }
@@ -280,8 +311,10 @@ async function trace(ms, code, anew, hops) {
 async function load() {
   ready = false; const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__city || /^Ошибка/.test(document.getElementById('progress')?.textContent || ''), null, { timeout: 600000, polling: 100 });
-  return Date.now() - t0;
+  await page.waitForFunction(() => {   // and what it was busy with, by the words of its bar: [the step, the second it began]
+    const t = (document.getElementById('progress')?.textContent || '').trim(), L = window.__steps ||= []; if (t && L.at(-1)?.[0] !== t) L.push([t, +(performance.now() / 1000).toFixed(1)]); return window.__city || /^Ошибка/.test(t);
+  }, null, { timeout: 600000, polling: 100 });
+  steps = await page.evaluate(() => window.__steps); return loaded = Date.now() - t0;
 }
 async function join() {
   await page.click('#chOnline'); await page.click('#goPlay');
