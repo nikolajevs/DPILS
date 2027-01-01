@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/project-thread-ehg2g5 | Stacijas iela: дома, план улицы, мелочи, заборы | src/landmarks/stacijas*, tools/stacijas-street-test.mjs, общие списки улиц |
 
 ## Автономный цикл улучшений
 
