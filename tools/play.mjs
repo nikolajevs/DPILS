@@ -4,7 +4,7 @@
    (tools/pilot.mjs). No scene stands still. Afterwards a report: the frames, the processor, the video card, the late frames and what was
    going on in them, set against the run before.
 
-   Run: node tools/play.mjs                     run, fight, drive, night: 20 s each, and the beginning of every event; four to five minutes with the load
+   Run: node tools/play.mjs                     run, fight, drive, night: 20 s each, the beginning of every event, three deaths; five minutes with the load
         node tools/play.mjs fight drive --sec=60
         node tools/play.mjs --list              the scenes
      --sec=20        so many seconds of each scene (the events take their own time)
@@ -31,7 +31,7 @@ import { against, causes, heavy, moments, summary } from './pilot-stats.mjs';
 const HERE = path.resolve(import.meta.dirname, '..'), argv = process.argv.slice(2), opt = Object.fromEntries(argv.filter(a => a.startsWith('--')).map(a => { const [k, ...v] = a.slice(2).split('='); return [k, v.length ? v.join('=') : true]; })), die = why => { console.error(why); process.exit(1); };
 const KNOWN = ['sec', 'gfx', 'hidden', 'src', 'root', 'against', 'cold', 'late', 'trace', 'no-f4', 'note', 'list', 'port']; for (const k of Object.keys(opt)) if (!KNOWN.includes(k)) die(`--${k}? Есть: ${KNOWN.map(k => '--' + k).join(' ')}`);
 if (opt.list) { for (const [k, s] of Object.entries(SCENES)) console.log(k.padEnd(8) + s.title); process.exit(0); }
-const names = argv.filter(a => !a.startsWith('--')), scenes = names.length ? names : ['run', 'fight', 'drive', 'night', 'events']; for (const s of scenes) if (!SCENES[s]) die(`Нет сцены «${s}». Есть: ${Object.keys(SCENES).join(', ')}`);
+const names = argv.filter(a => !a.startsWith('--')), scenes = names.length ? names : ['run', 'fight', 'drive', 'night', 'events', 'death']; for (const s of scenes) if (!SCENES[s]) die(`Нет сцены «${s}». Есть: ${Object.keys(SCENES).join(', ')}`);
 const ROOT = path.resolve(opt.root || HERE), SEC = Math.min(170, +opt.sec || 20), LATE = +opt.late || 25, PORT = +opt.port || 8781;
 const GFX = opt.gfx === 'max' ? '{"far":5000,"det":900,"tree":400,"grass":36}' : opt.gfx && opt.gfx !== true ? opt.gfx : ''; if (GFX) try { JSON.parse(GFX); } catch (e) { die('--gfx: max или JSON'); }
 const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { return ''; } };
@@ -43,6 +43,14 @@ const busy = await new Promise(r => { const s = net.connect(PORT, '127.0.0.1', (
 const warns = [], win = process.platform === 'win32', card = async () => (await out('nvidia-smi', ['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'])).split('\n').map(Number)[0] || 0;
 const [plug, load] = await Promise.all([win ? out('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Battery).BatteryStatus; (powercfg /getactivescheme)']) : '', card()]);
 if (/^\s*1\b/.test(plug)) warns.push('ноутбук работает от батареи: частоты ниже, числа хуже настоящих');
+/* The shader cache of the NVIDIA driver is a file that the card's process of Chrome maps and keeps in memory, as large as it has grown. On the
+   machine where the game is made it had grown to 8 GB (every version of the shaders, every run with --cold): 6 GB of a laptop's 16 were gone before the
+   city was built, and the paging file was read in the middle of the fight (2027-01-01) */
+if (win) {
+  const big = [process.env.LOCALAPPDATA, path.join(os.homedir(), 'AppData/LocalLow')].flatMap(d => { const c = path.join(d || '', 'NVIDIA/DXCache'); try { return readdirSync(c).map(f => statSync(path.join(c, f)).size); } catch (e) { return []; } }).reduce((m, v) => Math.max(m, v), 0) / 2 ** 30;
+  if (big > 2) warns.push(`кэш шейдеров NVIDIA вырос до ${big.toFixed(0)} ГБ, Chrome держит его в памяти, и рывков больше, чем у игроков (docs/tools-and-sources.md)`);
+}
+if (os.freemem() < 9 * 2 ** 30) warns.push(`свободно всего ${(os.freemem() / 2 ** 30).toFixed(1)} ГБ памяти: игре со стендом нужно 8–9, дальше Windows читает файл подкачки`);
 if (load > 40) warns.push(`видеокарта занята ещё до запуска (${load} %): рядом работает другая игра или программа`);
 
 /* ---------- the page as on the site ---------- */

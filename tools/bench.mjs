@@ -43,6 +43,8 @@ import http from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { WebSocketServer } from 'ws';
 import { launchBrowser, launchChrome } from './browser.js';
 import * as PAGE_FN from './bench-page.mjs';
@@ -320,7 +322,10 @@ async function join() {
   await page.click('#chOnline'); await page.click('#goPlay');
   await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 200 });
 }
-async function enter() { const ms = await load(); await join(); await page.waitForTimeout(2500); await at({ x: -1479, z: 1296, yaw: 326 }); ready = true; return { ms }; }
+/* What the load has left behind in this process is given back before anything is measured: with 1.4 GB here and 7 in Chrome a laptop of 16 GB began to
+   read its paging file in the first seconds of the fight, and the stalls were taken for those of the game (2027-01-01) */
+v8.setFlagsFromString('--expose-gc'); const tidy = vm.runInNewContext('gc');
+async function enter() { const ms = await load(); await join(); await page.waitForTimeout(2500); await at({ x: -1479, z: 1296, yaw: 326 }); tidy(); ready = true; return { ms }; }
 /* ENTRY=1: the very first way in of this browser, traced (its rows are printed, the trace waits at /__bench/lasttrace): what the painter
    of the page has made once it keeps, so a second one in the same browser shows nothing */
 const t0 = Date.now(), first = process.env.ENTRY ? await entry(8000, 3000, true) : await enter();

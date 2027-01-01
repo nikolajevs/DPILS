@@ -36,7 +36,7 @@ import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoM
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
 import { quietNet } from './quiet.js';
-import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
+import { setSiege, siegeSample, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { setCycle } from '../render/lighting.js';
@@ -286,7 +286,7 @@ let extras = null, cars = null;   // the altars, the dome, the storm and the car
 /* For their shaders, asked for before they join the scene. The altars, the dome and the storm wait for no file; how the pictures of
    the cars are packed is known once a model has come (src/render/pack.js packing) */
 function modelSamples() {
-  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample(), stormSample()); }
+  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample(), siegeSample(), stormSample()); }
   if (samples && !cars) extras.add(cars = carSample());
   return samples ? [samples, extras] : [extras];
 }

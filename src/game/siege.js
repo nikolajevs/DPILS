@@ -43,20 +43,26 @@ const RING_FS = [
   '}',
 ].join('\n');
 let altarVis = null;
-function buildAltar() {
-  if (altarVis) return;
-  const a = S.altar, g = new THREE.Group(); g.position.set(a.x, a.gy, a.z); g.userData.noProbe = true;
+function altarMeshes() {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.2, 90, 16, 1, true), new THREE.ShaderMaterial({
     uniforms: { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 } },
     vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...ADD,
   }));
-  beam.position.y = 45; beam.renderOrder = 20; beam.frustumCulled = false; beam.userData.noProbe = true; g.add(beam);
+  beam.position.y = 45; beam.renderOrder = 20; beam.frustumCulled = false; beam.userData.noProbe = true;
   const ring = new THREE.Mesh(new THREE.PlaneGeometry((S.capR + 1) * 2, (S.capR + 1) * 2), new THREE.ShaderMaterial({
     uniforms: { uColor: { value: NEUTRAL.clone() }, uProg: { value: 0 }, uTime: { value: 0 }, uContest: { value: 0 }, uOwner: { value: 0 }, uCapR: { value: S.capR } },
     vertexShader: BEAM_VS, fragmentShader: RING_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
   }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.24; ring.renderOrder = 3; ring.userData.noProbe = true; g.add(ring);
-  scene.add(g);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.24; ring.renderOrder = 3; ring.userData.noProbe = true;
+  return { beam, ring };
+}
+/* For the warm-up of the fight (mp.js): the programs of the altar. They were not in it, and the browser made them when the player had just been
+   carried to the fortress: 0.8 s of a standing picture at a first visit (tools/play.mjs siege --cold --trace, 2027-01-01) */
+export const siegeSample = () => { const { beam, ring } = altarMeshes(); return new THREE.Group().add(beam, ring); };
+function buildAltar() {
+  if (altarVis) return;
+  const a = S.altar, g = new THREE.Group(), { beam, ring } = altarMeshes(); g.position.set(a.x, a.gy, a.z); g.userData.noProbe = true;
+  g.add(beam, ring); scene.add(g);
   const label = document.createElement('div'); label.className = 'siege-label'; label.hidden = true; $('mpTags').append(label);
   altarVis = { group: g, beam, ring, label, col: NEUTRAL.clone(), dispProg: 0 };
 }
