@@ -9,6 +9,7 @@
     "check": "node tools/check.mjs",
     "test": "node tools/run-tests.mjs",
     "server": "node server/index.mjs",
+    "play": "node tools/play.mjs",
     "loop": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/improve-loop.ps1"
   },
   "dependencies": {
