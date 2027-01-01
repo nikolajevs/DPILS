@@ -12,14 +12,11 @@ import { ADD } from '../render/add-blend.js';
 
 /* ---------- the «Шторм»: the shrinking zone of the last twenty minutes of a match, drawn over the city ----------
    The server owns the circle (server/storm.mjs: it begins beyond the whole field and shrinks in nine stages towards a
-   random point of open ground, the burn outside, the last survivor wins the match). This module draws it: a wall of storm on the edge of the safe circle — a bank of cloud over
-   slanting rain, lit from within by its lightning — and a gold beacon column on the final point, visible across the whole city. The weather of the storm
-   (the bolts, the arcs, the motes and the rain, the light of the flashes on the city, the thunder and the hum) lives
-   in storm-fx.js. The HUD keeps the phase, the countdown, the living and the way
+   random point of open ground, the burn outside, the last survivor wins the match). The cloud bank at the edge
+   of the safe circle lives in storm-wall.js, its lightning, arcs, rain, thunder and hum in storm-fx.js.
+   The gold column marks the final point. The HUD keeps the phase, the countdown, the living and the way
    in (an arrow and the distance when you stand outside); the maps (STATE.mapOverlay of mp.js) draw the current circle,
-   the next one and the final point. The wall and maps advance together by the server's clock. The wall stands in city coordinates,
-   its hem below the ground, its top above the sky, and it is depth-tested like any building — a house between you
-   and the storm hides it, the ground hides its hem. */
+   the next one and the final point. The wall and maps advance together by the server's clock. */
 
 const S = { on: false, phase: 'play', pi: -1, stages: 9, kind: 'hold', from: null, to: null, cur: { x: -1000, z: 500, r: 3200 }, disp: { x: -1000, z: 500, r: 3200 }, dps: 0, final: null, alive: 0, total: 0, left: 0, roundLeft: 0, recvAt: 0, cycle: 0 };
 export const stormState = S;
@@ -32,18 +29,26 @@ const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(
 
 /* ---------- the wall and the beacon ---------- */
 const BEACON_VS = `
-varying vec2 vUv;
+varying vec2 vNormal, vEye;
+varying float vHeight;
 void main() {
-  vUv = uv;
+  vNormal = normal.xz;
+  vEye = cameraPosition.xz - (modelMatrix * vec4(position, 1.0)).xz;
+  vHeight = uv.y;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const BEACON_FS = `
 uniform float uTime;
-varying vec2 vUv;
+varying vec2 vNormal, vEye;
+varying float vHeight;
 void main() {
-  float pulse = 0.32 + 0.10 * sin(uTime * 2.2) + 0.05 * sin(uTime * 5.7);
-  float a = pow(1.0 - vUv.y, 2.4) * pulse;
-  gl_FragColor = vec4(vec3(1.0, 0.72, 0.28), a);
+  float dist = length(vEye);
+  float side = abs(dot(vNormal, vEye / max(dist, 0.001)));
+  float core = pow(side, mix(28.0, 2.0, smoothstep(350.0, 1100.0, dist)));
+  float wave = 0.5 + 0.5 * cos(vHeight * 38.0 - uTime * 2.2);
+  float a = pow(1.0 - vHeight, 2.4) * smoothstep(3.0, 28.0, dist);
+  vec3 gold = vec3(1.0, 0.44, 0.06) * side * side * (0.12 + 0.24 * wave);
+  gl_FragColor = vec4(gold + vec3(1.4, 0.94, 0.32) * core, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -71,7 +76,7 @@ export function setStorm(m) {
   if (first) { Object.assign(S.disp, S.cur); outK = radarT = 0; }
   build();
   const fight = S.phase === 'play' || S.phase === 'sudden';
-  wall.visible = S.phase !== 'end';
+  wall.visible = fight && S.cur.r > 0;
   beacon.visible = fight && !!S.final;
   if (beacon.visible) beacon.position.set(S.final.x, terrainH(S.final.x, S.final.z) + 340, S.final.z);
   $('stormHud').hidden = S.phase === 'end';   // the match is decided: the score chip counts down to the next one (mp.js matchLim), the storm HUD steps aside
@@ -97,7 +102,7 @@ export function stormTick(dt, now) {
   wall.visible = fight && c.r > 0;
   moveStormWall(wall, c, dt, outK, S.kind === 'shrink');
   fxTick(dt, now, c, S.phase); fxWall(wall.material.uniforms);
-  if (beacon.visible) beacon.material.uniforms.uTime.value = now / 1000;
+  if (beacon.visible) beacon.material.uniforms.uTime.value = wall.material.uniforms.uTime.value;
   // the HUD: the phase, the countdown, the living
   const left = Math.max(0, S.left - age), roundLeft = Math.max(0, S.roundLeft - age);
   const ph = $('stormPhase');
@@ -110,7 +115,7 @@ export function stormTick(dt, now) {
   { const d = $('stormHud').dataset; if (d.phase !== S.phase) d.phase = S.phase; }
   // the way in: the arrow to the middle and the distance to the edge while you stand outside
   const distEl = $('stormDist');
-  if (outside) {
+  if (outside && c.r > 0) {
     V.set(c.x, P.y + 30, c.z).project(camera);
     let sx = V.x, sy = V.y; if (V.z > 1) { sx = -sx; sy = -sy; }   // the middle behind the back: the arrow turns around
     $('stormArrow').style.transform = 'rotate(' + Math.atan2(sx, sy).toFixed(3) + 'rad)';
