@@ -13,6 +13,7 @@ import { STUFF } from '../core/stuff.mjs';
 import { hb } from '../core/util.js';
 import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
+import { STOPS as STOPS_STA } from '../landmarks/stacijas-street.mjs';
 import { STOPS as STOPS_VNB } from '../landmarks/vienibas-street.mjs';
 import { STOPS as STOPS_CIE } from '../landmarks/cietoksna-street.mjs';
 import { SHELTERS } from '../petera/square-plan.mjs';
@@ -153,7 +154,7 @@ function buildStops(ctx) {
     const rx = -tz, rz = tx, tram = pat.kind === 0, sign = tram ? SIGNT : SIGNB, name = st[0];
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
     // which shelter: every tram stop and two bus stops in five the new one
-    const own = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5)?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
+    const own = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB, ...STOPS_STA].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5)?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
     // off a house or another carriageway: along the kerb (its ends and its back clear of the houses)
     const free = (x, z) => !inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !inBuilding(x + tx * (half + 0.2) + rx * 0.7, z + tz * (half + 0.2) + rz * 0.7) && !inBuilding(x - tx * (half + 0.2) + rx * 0.7, z - tz * (half + 0.2) + rz * 0.7) && !onCarriage(x, z);
     let ok = !!own; if (own) [cx, cz] = own[0]; else for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }

@@ -102,8 +102,8 @@ function streetExtra(W, x, s, { T, wear, pal }) {
     const [y0, y1, w] = a, k = W.look(hb(trim), KIND.render, wear * 0.5, pal & 127), l = s - w / 2, n = Math.max(1, Math.round(w / 2.6));
     W.box(l, l + w, -0.3, 0, y0 - 0.02, y1 - 0.12, k, 'flr'); W.rect(l, l + w, y0, y1, -0.3, k); W.box(l - 0.04, l + w + 0.04, -0.34, 0.06, y1 - 0.12, y1, k); for (let i = 0; i <= n; i++) { const p = l + 0.18 + (w - 0.36) * i / n; W.box(p - 0.2, p + 0.2, -0.36, 0.08, y0 - 0.02, y1 + 0.16, k); }
   } else if (what === 'pedi') {   // a triangle over the cornice
-    const [y0, y1, w, c] = a, wall = W.look(hb(c || T.wall), KIND.render, wear * 0.5, pal), k = W.look(hb(T.cornice.c), KIND.render, wear * 0.5, pal & 127); prism(W, s, [[-w / 2, 0], [0, y1 - y0], [w / 2, 0]], y0, wall, k, 0.02, 2.4);
-    W.shut({ s, hw: 0.32, y0: y0 + (y1 - y0) * 0.22, y1: y0 + (y1 - y0) * 0.22 + 0.55, ys: y0 + (y1 - y0) * 0.22 + 0.23, sh: 'round' }, 0.03, SHUT.window, hb(T.win.c), { n: 1 });
+    const [y0, y1, w, c, kind, blank] = a, wall = W.look(hb(c || T.wall), KIND[kind] ?? KIND.render, wear * 0.5, pal), k = W.look(hb(T.cornice.c), KIND.render, wear * 0.5, pal & 127); prism(W, s, [[-w / 2, 0], [0, y1 - y0], [w / 2, 0]], y0, wall, k, 0.02, 2.4);
+    if (!blank) W.shut({ s, hw: 0.32, y0: y0 + (y1 - y0) * 0.22, y1: y0 + (y1 - y0) * 0.22 + 0.55, ys: y0 + (y1 - y0) * 0.22 + 0.23, sh: 'round' }, 0.03, SHUT.window, hb(T.win.c), { n: 1 });
   } else if (what === 'gabl') {   // a shaped gable with three arched windows
     const [y0, y1, w] = a, h = y1 - y0, wall = W.look(hb(T.wall), KIND.render, wear * 0.5, pal), k = W.look(hb(trim), KIND.render, wear * 0.5, pal & 127);
     prism(W, s, [[-0.5, 0], [-0.5, 0.2], [-0.41, 0.26], [-0.34, 0.36], [-0.31, 0.6], [-0.21, 0.72], [-0.12, 0.92], [-0.08, 1], [0.08, 1], [0.12, 0.92], [0.21, 0.72], [0.31, 0.6], [0.34, 0.36], [0.41, 0.26], [0.5, 0.2], [0.5, 0]].map(([p, q]) => [p * w, q * h]), y0, wall, k, 0.02, 0.6);

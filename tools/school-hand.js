@@ -84,10 +84,23 @@ RUNS.push(['bars', 1.1, [-1430.2, 1500.9, -1442.2, 1480.7, -1460.1, 1450.6, -147
    of the sports ground of the school; the clipped hedge round that lawn */
 RUNS.push(...[[-1632.3, 600.9, -1622.1, 605.3], [-1617, 607.6, -1591, 618.9, -1579.6, 623.9], [-1336, 743.3, -1341.2, 741.2, -1344.2, 748.3], [-1297.6, 759.6, -1294.7, 760.8]].map(p => ['frame', 0.9, p, GREY]),
   ['mesh', 1.7, [-1465, 698.4, -1432.4, 712.9, -1359.8, 744.4, -1352, 747.7, -1356.8, 759.3], '#8d9290', GREY_POST]);
+/* Stacijas iela (Mapillary 2020 and 2025; at(s, d) of src/landmarks/stacijas-street.mjs): the bars between piers of concrete round the
+   school's grounds by 18. novembra iela, the gate beside house 3, the green wire along the sports ground; on the side of the railway the low
+   green railing over the bank, the yellow wall with iron rings before house 18, the wall that holds the bank past house 40, the frames of
+   tube before the car park of the station, the low wall of rubble with its hedge before the square; the hedges past Kandavas iela */
+const PIER = ['plaster', '#8b877e', 0.17], LOW = [0.22, 'plaster', '#8b877e'];
+RUNS.push(...[[-390.2, 1392, -437, 1309.4, -439.7, 1309.2, -505.8, 1348.5], [-359.8, 1464.9, -367.5, 1475.1, -432.3, 1421.6, -414.5, 1402.4, -408, 1402.5, -392.7, 1393.5], [-423.4, 1530.3, -355.5, 1501.8, -353.8, 1499.8, -359.1, 1465.1]].map(p => ['bars', 2, p, DARK, PIER, LOW]),
+  ['bars', 2, [-385, 1406.6, -389.9, 1392.9], '#2f6b58', ['plaster', '#a2978a', 0.25], [0.4, 'plaster', '#a2978a']], ['mesh', 2, [-451.9, 1291.4, -508.8, 1220.4], GREEN], ['frame', 0.6, [-350.1, 1454.6, -353.9, 1443.2, -357.3, 1432.4, -357.9, 1431.1, -362.9, 1420.3, -368, 1409.4], '#4f8350'],
+  ['bars', 2.7, [-618.2, 1067.2, -635.9, 1048.1, -627.8, 1040.5], DARK, ['plaster', '#d3ba86', 0.28], [2.1, 'plaster', '#dcc594']], ['plaster', 0.95, [-717.4, 963.7, -720, 960.7, -724.7, 955.6, -732, 947.6, -739.4, 939.7, -746.9, 931.9, -754.3, 924.1], '#98938a'],
+  ...[[-774.5, 902.6, -782.6, 892.3, -790.6, 882, -798.7, 871.8], [-802.8, 866.3, -812.4, 852.7]].map(p => ['frame', 0.9, p, GREY]), ['stone', 0.55, [-833.5, 815.4, -853.8, 784.4, -859.4, 775.9, -870.4, 757.5], '#98928a'],
+  ['bars', 1.6, [-842.1, 837.2, -849, 826.7], DARK], ['bars', 1.7, [-887.3, 760.9, -892.8, 751.2], DARK, BRICK], ['chain', 1.7, [-1052.9, 514.5, -1063, 502.9, -1095.1, 464.1], '#8d9290', GREY_POST],
+  ['bars', 1.8, [-1106.2, 483.6, -1119.5, 467.3, -1123.3, 462.8], GREEN], ['panel', 2.3, [-1359.2, 176.3, -1370.6, 160.3]]);
+// the fences of panels of the yards behind Balvu iela: the lines of the map ran on through the houses that stand in them (OUT_WORKS)
+RUNS.push(...[[-1439, 255.3, -1430.2, 249.5], [-1388.5, 221.9, -1386.4, 220.6], [-1375.3, 213.3, -1365.6, 206.9], [-1433.7, 85.9, -1462.6, 46.2], [-1464.4, 43.7, -1477, 26.5], [-1479.8, 22.6, -1484.2, 16.6], [-1504.8, -11.7, -1510.3, -19.2], [-1524.5, -38.7, -1533, -50.3], [-1580.4, -114.6, -1616.6, -162.1], [-1628, -177, -1676.6, -240.7, -1722.8, -144.1, -1725.3, -120.5, -1671.8, -34.8, -1714.8, -5.8, -1684, 38.3]].map(p => ['panel', 2.5, p]));
 // the runs of the city (Y.city) that go for them, by their first point
 const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6], [-1473.2, 1430.9]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
-const OUT_WORKS = [[1309.4, 302.4]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
+const OUT_WORKS = [[1309.4, 302.4], [-1439, 255.3], [-1433.7, 85.9], [-1504.8, -11.7], [-1570.1, -101.1], [-1580.4, -114.6]], WORKS = [[1581.6, 595.1], [1566.1, 571.8]], LIME = ['block', 2.6, '#cfc8b8', ['block', '#c6bfae', 0.26]];
 const GATES = [[-1882.65, 1398.05, -0.861, 0.509, 3.9, 0, GREEN, 1.55]];
 /* the clipped hedge behind the fence of the kindergarten; the bed of junipers and barberries under the flagpoles of the
    school and the shrubs at the edge of its square (src/landmarks/parades-street.mjs) */
@@ -101,6 +114,8 @@ HEDGES.push(...[[-1449, 870.9, -1409.1, 848], [-1399.6, 842.5, -1366.7, 823.6]].
 HEDGES.push(...[[-1446.1, 1506.3, -1463.3, 1477.5], [-1466.9, 1471.4, -1484.5, 1441.9]].map(p => ['clip', 0.8, p, 0.7]));   // Vienības iela, along the park of the university
 HEDGES.push(['clip', 1.7, [-1144.6, 1350.5, -1118.9, 1335.1], 1]);   // before Lāčplēša iela 40
 HEDGES.push(['clip', 1, [-1342.7, 747.9, -1340.3, 742.3, -1302.2, 758.4], 1.1]);   // Sporta iela, round the lawn before Kandavas iela 19
+HEDGES.push(...[[-1145.9, 402.2, -1163.9, 380.7], [-1167.3, 376.6, -1194.6, 343.8]].map(p => ['clip', 2.4, p, 0.7]),   // Stacijas iela: of thuja before the sheds
+  ...[[-1183.1, 391.6, -1210, 359.3], [-1216.3, 351.5, -1259.9, 299.4], [-1296, 255.8, -1317.9, 229.1]].map(p => ['clip', 1.1, p, 0.9]), ['clip', 1.2, [-833.4, 814, -853.1, 784, -858.8, 775.5, -869.7, 757.1], 0.9], ['free', 2.2, [-1428.8, 80.8, -1436.9, 70], 1.6], ['free', 2.2, [-1453.8, 47, -1457.1, 42.7], 1.4]);
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));
