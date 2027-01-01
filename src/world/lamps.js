@@ -19,14 +19,14 @@ import { FORT_LAMP, lampFar, lampFort, lampNear, lampThin } from './lamp-models.
 import { lampDepth, lampMaterial } from './lamp-material.js';
 import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from './bake.js';
-import { wireMoved, wirePost } from './wires.js';
 import { ADD } from '../render/add-blend.js';
 import { onPuddle } from '../render/street-mirror.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
    head on the main streets, the squares and the car parks, concrete with a rounded head on most of the side streets —
-   alike along a street (kindOf). They and the halos round their glass are instanced meshes, one per square kilometre: a
+   alike along a street (kindOf). No wires hang between them or to the houses: the cables of the city are buried.
+   They and the halos round their glass are instanced meshes, one per square kilometre: a
    single mesh for the whole city could not be culled and drew every lamp (and its shadow) in every frame. Both kinds are
    one geometry of some 130 triangles with one material, so a square kilometre of lamps is one draw call and its shader
    folds away the kind an instance is not. A tile farther than THIN_R draws them as lampThin, a dozen triangles each: a flight
@@ -141,7 +141,7 @@ async function buildLamps() {
       M.compose(bp.set(x - cx, by, z - cz), q, S1); onGround(M.elements, 0, x, z, ARM); lamps.setMatrixAt(k, M); own[k] = kind[i]; if (!fort) put3(i, x, z, lamps, k, kind[i]);
       const hx = x + Math.cos(-a) * at.u, hz = z + Math.sin(-a) * at.u;
       const j = addLight(hx, by + at.y, hz, 0, -a, at.y + walkH(x, z));   // the light under the glass, its arm towards the road
-      grow(x, z, cx, cz, by); if (kind[i] >= 1 && !fort) wirePost(i, x, z, a, by + terrainH(x, z));   // the concrete posts carry the wires
+      grow(x, z, cx, cz, by);
       const id = addPole(x, z, 0.15, lampFall(['steel', 'concrete', 'iron'][Math.floor(kind[i])], lamps, k, x - cx, by, z - cz, a, at.h, () => j, () => haloOf[i], i));
       if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
@@ -187,7 +187,7 @@ function lampFall(kind, lamps, k, x, by, z, a, h, light, halo, id) {
     const t = Math.min(1, th / 1.2), yaw = a + d * t * t * (3 - 2 * t);
     qf.setFromAxisAngle(ax.set(fz, 0, -fx).normalize(), th); qy.setFromAxisAngle(up, yaw); q.multiplyQuaternions(qf, qy);
     M.compose(p.set(x + ox, by + oy, z + oz), q, S); onGround(M.elements, 0, x + lamps.position.x, z + lamps.position.z, ARM); lamps.setMatrixAt(k, M);
-    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id); wireMoved(id, pose);
+    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id);
     if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 40; if (r > bs.radius) bs.radius = r; }
     if (dark !== out) {
       dark = out; lampDark(light(), dark);
