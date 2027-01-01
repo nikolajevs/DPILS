@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { U } from './renderer.js';
 import { COVER_GLSL } from './rain-cover.js';
+import { PUDDLE_GLSL } from './puddles.js';
 import { DRY, LEVEL, REACH, STREET_ON } from './street-mirror.js';
 
 /* ---------- the wet ground of the storm ----------
@@ -52,7 +53,8 @@ float groundWet(vec2 p, float y) {
    - a puddle is a mirror: the picture as it is, a breath of ripples on it, as much of it as water throws back at that
      angle (Fresnel: little at your feet, the most of it farther on). Where the puddles lie is a noise in world metres, a few metres
      across, more of them in some streets than in others, and none on a slope; as the street dries they shrink from their rims, and
-     by day a few are left (`pools` of the hour, src/render/lighting.js);
+     by day a few are left (`pools` of the hour, src/render/lighting.js). A car that goes through sends waves over it and leaves froth
+     behind its wheels (src/render/puddles.js): they turn the look as the ripples do, and under froth there is no mirror;
    - the film follows the stones, each of which looks a little its own way: over the sum of them a light is drawn out into a
      streak towards the eye. TAPS looks along that streak, each from a small picture of the mirror (its mipmaps), and near the eye the
      stones of the asphalt themselves turn the look, so the streak breaks into sparks.
@@ -60,9 +62,9 @@ float groundWet(vec2 p, float y) {
    look into (`mirror` of the quality levels, src/render/lighting.js): without one the streets stay dry. */
 const TAPS = 8, NEAR = 36, END = REACH;
 const STREET_PARS = `
-uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec3 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
-float gPool = 0.0, gFilm = 0.0, gSheen = 0.0;   // the standing water and the film at the fragment, 0…1; how much the film shines
-void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
+uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec4 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
+float gPool = 0.0, gFilm = 0.0, gSheen = 0.0, gFroth = 0.0; vec2 gWave = vec2(0.0);   // the standing water and the film at the fragment, 0…1; how much the film shines; the froth on the water and the slope of its waves
+${PUDDLE_GLSL}void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
   float n = mStr(texture2D(uMacro, p * 0.0147 + 0.37).g, texture2D(uMacro, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0061).r, 0.28) + 0.1 * (texture2D(uMacro, p * 0.11).b - 0.5) - level - ${DRY.toFixed(2)} * (1.0 - water);   // the same sum in src/render/street-mirror.js (poolAt)
   gPool = smoothstep(0.008, 0.024, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); 
   float rim = 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water); gSheen = film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)); gFilm = max(gSheen, rim);   // round a puddle the ground is damp by day too: darker, without shine (with it the rim was a blue stain under a clear sky)
@@ -89,8 +91,9 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
     col += got / max(sum, 1e-3) * take * 1.25;
   }
   if (gPool > 0.0) {
-    vec2 rip = 0.0016 * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
-    vec3 n = normalize(up - vec3(rip.x + rings.x, 0.0, rip.y + rings.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
+    vec2 rip = 0.0016 * uStreet.w * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
+    rip += rings + gWave;
+    vec3 n = normalize(up - vec3(rip.x, 0.0, rip.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
     col = mix(col, col * (1.0 - f) + mix(sky, q.rgb, q.a * uStreet.x) * f, k);
   }
@@ -112,7 +115,12 @@ function wetGround(key, macro = false) {
       #endif
 ${!street ? `
       diffuseColor.rgb *= 1.0 - ${(1 - dark).toFixed(3)} * gWet;` : `
-      { vec2 w = max(uDamp, vec2(gWet)); if (w.y > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w.x, w.y, ${level}); diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); } }`}`,
+      { vec2 w = max(uDamp, vec2(gWet)); if (w.y > 0.0) { streetWater(vWxz, normalize(vNormal) * mat3(viewMatrix), w.x, w.y, ${level});
+        if (gPool > 0.0 && uRipples.w > 0.0) {   // at the wheel the whole puddle runs past in a moment: the waves are lower then, as the ripples are (uStreet.w)
+          vec3 wv = puddleWaves(vWxz); gWave = wv.xy * (1.0 - smoothstep(14.0, 26.0, length(vViewPosition))) * mix(0.45, 1.0, uStreet.w);
+          if (wv.z > 0.02) { float b = 0.1 + 0.5 * texture2D(uMacro, vWxz * 0.47).b + 0.35 * texture2D(uMacro, vWxz * 1.7).a; gFroth = smoothstep(b, b + 0.5, wv.z) * gPool; gPool *= 1.0 - 0.7 * gFroth; }
+        }
+        diffuseColor.rgb *= (1.0 - max(${(1 - dark).toFixed(3)} * gWet, 0.36 * gFilm)) * (1.0 - 0.35 * gPool); if (gFroth > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.36, 0.37), 0.75 * gFroth); } }`}`,
     rough: `
       roughnessFactor = mix(roughnessFactor, ${rough.toFixed(3)}, gWet * (1.0 - smoothstep(30.0, 80.0, length(vViewPosition))));${street ? `
       roughnessFactor = mix(roughnessFactor, 0.9, gPool);` : ''}`,
@@ -136,7 +144,7 @@ function setWet(x, z, r, k, rain) { U.uWet.value.set(x, z, r, k); U.uWetRain.val
 // the uniforms of the wet ground, for the material's onBeforeCompile
 function wetUniforms(s) {
   s.uniforms.uWet = U.uWet; s.uniforms.uWetRain = U.uWetRain; s.uniforms.uWetT = U.time;
-  if (STREET_ON) { s.uniforms.tStreet = U.tStreet; s.uniforms.uStreetM = U.uStreetM; s.uniforms.uStreetN = U.uStreetN; s.uniforms.uStreet = U.uStreet; s.uniforms.uDamp = U.uDamp; }
+  if (STREET_ON) { s.uniforms.tStreet = U.tStreet; s.uniforms.uStreetM = U.uStreetM; s.uniforms.uStreetN = U.uStreetN; s.uniforms.uStreet = U.uStreet; s.uniforms.uDamp = U.uDamp; s.uniforms.uRipples = U.uRipples; }
   s.uniforms.tRainCover = U.tRainCover; s.uniforms.uRainCover = U.uRainCover; s.uniforms.uRainCoverY = U.uRainCoverY;
 }
 

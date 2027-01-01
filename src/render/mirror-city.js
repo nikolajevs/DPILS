@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { turn } from '../core/turns.mjs';
 import { BGRID, BLD } from '../world/data.js';
 import { ROOM_LIGHT_GLSL, SAMPLE_GLSL, std } from './materials.js';
 import { U, camera, renderer, scene } from './renderer.js';
@@ -163,7 +164,7 @@ onStreet((q, live, terrainH, dt) => {
   camera.updateMatrixWorld(); C.setFromMatrixPosition(camera.matrixWorld);
   const low = C.y - terrainH(C.x, C.z) < 60, now = performance.now();   // high over the city no wall is near enough
   if (low && SC.face < 0 && (C.distanceTo(SC.at) > STEP || now - SC.t > EVERY * 1000)) begin(C, now);
-  if (SC.face >= 0) {
+  if (SC.face >= 0 && turn('cube')) {
     shootFace(SC.face);
     if (++SC.face === 6) {   // all six: the glass takes it, the old one is shot next
       front ^= 1; MU.uStreetCube.value = rts[front].texture; SC.at.copy(AT);

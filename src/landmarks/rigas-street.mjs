@@ -45,7 +45,7 @@ function along(P, x, z) {
    with the walks, without kerbs; the red band stops at it. */
 const ACROSS = [[252.4, 260.2], [303.6, 313.4], [394.4, 405]];
 const boxAt = side => side > 0 ? 3.35 : -3.65;   // where the boxes of flowers stand by "Solo"
-const START = -2.6, END = 583.9;   // the kerb of Cietokšņa iela, the kerb of Stacijas iela
+const START = -2.6, END = 578.6;   // the kerb of Cietokšņa iela, the kerb of the hatched lay-by on Stacijas iela
 // the patches of old cobbles under the trees and the benches: from, to, the near and the far edge
 const PATCH = [[8.6, 17.3, 4.6, 7.1], [21.1, 29, 4.4, 6.8], [162.1, 169, 4.1, 6.4], [176.8, 188.6, 4, 6.3], [203.1, 209.7, 4.1, 6.2],
   [222.5, 233.6, 4, 6.6], [241, 245.6, 4.5, 6.8], [275.9, 291.6, 4.1, 5.9], [352, 359, 4.2, 6.5], [372, 380, 4.2, 6.3], [486.4, 497.9, 4.8, 7],
@@ -71,7 +71,7 @@ const BED = [[34.5, 43.7, 4.5, 6.6, 4.2, 1], [49.8, 58.4, 4.5, 6.6, 6, 0], [63, 
 // the lamps, their arm towards the middle of the street
 const LAMP = [[14.3, 4.1], [59, 3.9], [106.6, 3.9], [153, 3.8], [198.8, 3.7], [244.8, 3.8], [292.7, 3.6], [339.2, 3.7], [386.3, 3.8], [438, 3.7],
   [488.7, 3.8], [538.4, 4], [38.3, -3.6], [83.1, -3.6], [136.2, -3.6], [177, -3.7], [223, -3.6], [269.8, -3.7], [316, -3.7], [363.4, -3.6],
-  [413.6, -3.8], [463, -3.7], [512.6, -3.9], [562.4, -3.6]];
+  [413.6, -3.8], [463, -3.7], [512.6, -3.9], [558.8, -3.6]];
 // the benches, their backs to the houses
 const BENCH = [[10.8, 6.3], [14.9, 6.3], [22.8, 6.3], [26.8, 6.3], [207.7, 6.4], [243.2, 6.6], [280.1, 5.7], [287.7, 5.7], [356.6, 6.3], [378.4, 6.2],
   [493.2, 6.9], [496.4, 6.9], [516.9, 7], [547.7, 7], [550.7, 7], [12, -6.6], [16.2, -6.6], [63.3, -6.5], [72.4, -6.4], [144.9, -6.5], [168.4, -6.6],
@@ -104,14 +104,14 @@ const M_CUBE = [49, 50.2, 81.8, 83, 109.4, 110.5];
 const W_ROAD = 2.88, W_STRIP = 5.1, W_PATH = 7.7, W_SOUTH = [[6, 104], [127, 231], [252, 364]], W_NORTH = [[14, 104], [130, 262]];
 const W_TREE = [[22, 2.9, 10], [33, 2.6, 9.5], [38.5, 2.7, 10.5], [47, 2.8, 10], [63, 2.3, 9], [70.5, 2.9, 11], [78, 2.1, 8.5], [94, 2, 8], [148, 3.2, 12], [175, 2.8, 11], [201, 2, 7.5], [207, 2.3, 8], [230, 2, 7.5], [257, 1.9, 7], [263, 1.8, 7], [269, 2.5, 8.5], [283, 1.8, 7], [300, 2.4, 8.5]];
 // the two canals with water before the station: from, to, the near and the far wall
-const CANAL_WALL = 0.28, CANAL = [[562.9, 578.8, 3.2, 5.4], [562.9, 578.8, -3.2, -5.4]];
+const CANAL_WALL = 0.28, CANAL = [[559.4, 574.1, 3.1, 5.2], [559.4, 574.1, -2.7, -4.7]];
 
 /* Where the kerbs, raised walks, gutters and markings of the other streets stop (capsules x1, z1, x2, z2, r, src/world/streets.js):
    at the streets across, at the mouth of Mihoelsa iela, at both ends and along the carriageway by "Solo". */
 const cap = (f, s0, s1, d, r) => { const a = off(f(s0), d), b = off(f(s1), d); return [a[0], a[1], b[0], b[1], r]; };
 const RG_CAPS = [...ACROSS.map(([a, b]) => cap(mid, a - 2, b + 2, 0, 8.2)), cap(mid, 121, 131, -3, 6), cap(solo, 8, 118, 3.02, 1.95), cap(solo, 119, 126, 1, 0.8), cap(solo, 1, 7, 1, 0.8)];
 for (const [W, g] of [[W_SOUTH, 1], [W_NORTH, -1]]) for (const [a, b] of W) for (let s = a + 1.6; s < b - 1.6; s += 20) RG_CAPS.push(cap(west, s, Math.min(s + 20, b - 1.6), g * 4.5, 1.65));   // the line bends: a capsule every 20 m
-for (const s of [-1.6, 582.4]) { const a = off(mid(s), 6), b = off(mid(s), -6); RG_CAPS.push([a[0], a[1], b[0], b[1], 2.1]); }
+for (const s of [-1.6, 576.7]) { const a = off(mid(s), 6), b = off(mid(s), -6); RG_CAPS.push([a[0], a[1], b[0], b[1], 2.1]); }
 
 /* The trees of the street, each [x, z, kind, radius of the crown, height] (kind 1: the broadleaf model of src/world/trees.js): the young ones in
    their grates, the old chestnuts in the beds, the ones planted by "Solo" in 2020. The lidar (2017) saw some of the same trees and some that

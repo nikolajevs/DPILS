@@ -13,8 +13,10 @@ import { STUFF } from '../core/stuff.mjs';
 import { hb } from '../core/util.js';
 import { $, hide } from '../core/env.js';
 import { P } from '../game/player.js';
+import { STOPS as STOPS_STA } from '../landmarks/stacijas-street.mjs';
 import { STOPS as STOPS_VNB } from '../landmarks/vienibas-street.mjs';
 import { STOPS as STOPS_CIE } from '../landmarks/cietoksna-street.mjs';
+import { STOPS as STOPS_SMI } from '../landmarks/smilsu-street.mjs';
 import { SHELTERS } from '../petera/square-plan.mjs';
 
 /* ---------- the stops of the city's public transport ----------
@@ -151,12 +153,13 @@ function buildStops(ctx) {
       const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
     else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
     const rx = -tz, rz = tx, tram = pat.kind === 0, sign = tram ? SIGNT : SIGNB, name = st[0];
+    const mine = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB, ...STOPS_STA, ...STOPS_SMI].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5); if (mine) [cx, cz] = mine.pole || mine.at[0];
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
     // which shelter: every tram stop and two bus stops in five the new one
-    const own = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5)?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
+    const own = mine?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
     // off a house or another carriageway: along the kerb (its ends and its back clear of the houses)
     const free = (x, z) => !inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !inBuilding(x + tx * (half + 0.2) + rx * 0.7, z + tz * (half + 0.2) + rz * 0.7) && !inBuilding(x - tx * (half + 0.2) + rx * 0.7, z - tz * (half + 0.2) + rz * 0.7) && !onCarriage(x, z);
-    let ok = !!own; if (own) [cx, cz] = own[0]; else for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
+    let ok = !!own; if (own) [cx, cz] = own[0]; else if (!mine) for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
     placed.push([cx, cz]);
     let lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
     // the others of the feed at the same place (the regional buses' own stops): their departures on the same board
@@ -172,7 +175,7 @@ function buildStops(ctx) {
         if (nc) inkP.quad(x + tx * s * 0.012, 2.27, z + tz * s * 0.012, tx * s, tz * s, 0.64, 0.08, nc, WHITE); }
       inkP.quad(x - rx * 0.12, 1.45, z - rz * 0.12, -rx, -rz, 0.28, 0.28, AT.cells.sheet, WHITE);
       poles.push([x, z, lift, v0, bp.v, i0, inkP.v]); };
-    if (!ok) { pole(cx - rx * 1.2, cz - rz * 1.2); return; }
+    if (!ok) { if (mine) pole(cx, cz); else pole(cx - rx * 1.2, cz - rz * 1.2); return; }   // mine.pole: a stop with a sign and no shelter (Smilšu iela)
     const B = (u, v, ux, uz, ha, hb2, y0, y1, col, top) => { const [x, z] = at(u, v); box(b, x, z, ux, uz, ha, hb2, y0, y1, col, top); };
     const G = (u, v, ux, uz, ha, hb2, y0, y1, col) => { const [x, z] = at(u, v); box(gl, x, z, ux, uz, ha, hb2, y0, y1, col); };
     const nc = AT.cell.get(name);

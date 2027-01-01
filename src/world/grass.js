@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { turn } from '../core/turns.mjs';
 import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, bareScale, std } from '../render/materials.js';
 import { TURF, TURF_GLSL, TURF_TONE, turfTex } from '../render/turf.js';
 import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
@@ -454,7 +455,8 @@ function grassFrame(R = 34) {
   if (!LV) build();
   const p = camera.position, gy = terrainH(p.x, p.z) + fortGround(p.x, p.z, p.y), alt = p.y - gy;
   if (!R || alt > R) { for (const l of LV) l.m.visible = false; return; }
-  if (Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || paved !== PAVING.uPavBox.value.z) drawMap(p.x, p.z); else if (fresh) drawCuts();
+  const gone = Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz));
+  if (gone > STEP || paved !== PAVING.uPavBox.value.z || gone > STEP - 1.5 && turn('grass', 6)) drawMap(p.x, p.z); else if (fresh) drawCuts();   // a little before it must
   camera.updateMatrixWorld();
   const near = 0.9 + 0.0735 * R, px = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
   GRASS_U.uGrassM.value.set(p.x - cx, p.z - cz, 1 / (2 * HALF), cy - p.y);

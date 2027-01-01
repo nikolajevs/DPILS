@@ -406,7 +406,7 @@ function building(id, late = null) {
     }
     if (arow === 8 && !hall) { near = true; cornerBoards(N, outer, tint, yb, h); }
     if (roof !== 'flat' && !small && !mh && !worship && h > 2) {   // gutters.js
-      near = true; if (!late) BLD[bid].eave = gb + yS;   // where the wires of the street come in (src/world/wires.js)
+      near = true;
       if (late) gutters(N, { id, outer, eave: eaveRing, only: roof === 'gable' ? (nx, nz) => Math.abs(nz * o.ux - nx * o.uz) > 0.7 : null, y: yS - 0.03, yn: cornice ? yC - 0.05 : yS, old: row === 5, foot: (x, z) => gb - terrainH(x, z) });
     }
     if (foot.ledge && plinth > 0.25) near = true;

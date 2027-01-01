@@ -16,6 +16,7 @@ import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush, moverSample } from '../render/lamp-shadows.js';
 import { unseen } from '../render/out-of-view.js';
 import { REC } from '../render/parts.js';
+import { rainCoverTick } from '../render/rain-cover.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
 import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel, farSamples } from './far-models.js';
@@ -37,7 +38,7 @@ import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoM
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
 import { quietNet } from './quiet.js';
-import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
+import { setSiege, siegeSample, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { setCycle } from '../render/lighting.js';
@@ -57,7 +58,7 @@ import { $, hide, reduceMotion } from '../core/env.js';
 import { MUSKET_CUES, hearReload, motionCue, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
 import { hitCue, kitSound, gameLimiter, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, swingSound, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
-import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
+import { clearStorm, setStorm, stormSample, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { edgeClear, edgeMap, edgeSet, edgeTick } from './border.js';
 import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
@@ -283,11 +284,11 @@ function loadModels(onPart) {
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
-let extras = null, cars = null;   // the altars, the dome and the cars: compiled with the samples, never drawn
-/* For their shaders, asked for before they join the scene. The altars and the dome wait for no file; how the pictures of
+let extras = null, cars = null;   // the altars, the dome, the storm and the cars: compiled and drawn with the samples
+/* For their shaders, asked for before they join the scene. The altars, the dome and the storm wait for no file; how the pictures of
    the cars are packed is known once a model has come (src/render/pack.js packing) */
 function modelSamples() {
-  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample()); }
+  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample(), siegeSample(), stormSample()); }
   if (samples && !cars) extras.add(cars = carSample());
   return samples ? [samples, extras] : [extras];
 }
@@ -297,6 +298,7 @@ const bared = [];   // what the first frame draws though it is hidden: [the obje
 const bare = root => root.traverse(o => { if (o.isLight) return; bared.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
 async function warmSamples(on) {
   if (!samples) return;
+  rainCoverTick(on);   // the map of the roofs over the rain of a storm is drawn in the hidden frame too
   if (!on) { bared.splice(0).forEach(([o, seen, cull]) => { o.visible = seen; o.frustumCulled = cull; }); samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; if (warmed) farP.then(() => worn(warmed)); return; }
   warmed = samples.userData.chars;
   // ANGLE still builds input layouts on the first actual draw. Draw the samples and their moving shadows

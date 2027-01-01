@@ -6,7 +6,6 @@ import { P } from '../game/player.js';
 import { ITILE, impTiles, treesNear } from '../world/trees.js';
 import { lampsNear } from '../world/lamps.js';
 import { tracksNear } from '../world/tracks.js';
-import { wiresNear } from '../world/wires.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
@@ -32,15 +31,18 @@ import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, 
 import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { puddlePasses, puddlesFrame } from './puddles.js';
 import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
 import { look, offScreen, unseen } from './out-of-view.js';
+import { goNow, sent } from './first-draw.js';
 import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { askCover } from './rain-cover.js';
 import { DOME, domeAsk, domeTick } from './cloud-dome.js';
 import { MIST_GLSL, MIST_ON, mistMaterials, mistPass } from './mist.js';
 import { SMOKE_GLSL } from './smoke-fog.mjs';
@@ -551,8 +553,9 @@ function renderCity() {
   }
   if (keep) settle();
   orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null);   // what covers the most is drawn first (src/render/order.js)
+  goNow(drawList);   // what has been built unseen, to the video card (src/render/first-draw.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
-  finally { scene.children = all; OCC.main = false; }
+  finally { scene.children = all; OCC.main = false; sent(); }
 }
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;
@@ -570,6 +573,7 @@ function renderFrame() {
   ppTargets();
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  puddlesFrame();   // the waves of the puddles: they go into that picture (src/render/puddles.js)
   streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass); litterFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
@@ -663,6 +667,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
+PASSES.push(...puddlePasses());
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {
@@ -671,6 +676,7 @@ async function warmUp(report, nextFrame, only) {
   const target = sceneTarget;
   target();
   try { compileShadows(renderer, scene, camera, only); } finally { renderer.setRenderTarget(null); }
+  if (!only) askCover();   // the map of the roofs over the rain of a storm
   let ready = renderer.info.programs.length;
   for (let i = 0; i < objs.length;) {
     target();
@@ -729,7 +735,6 @@ function updateLod() {
   serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
-  wiresNear(x, z, y);   // the wires of the side streets round it (src/world/wires.js)
   tracksNear(x, z, y);   // the sleepers of the tracks (src/world/tracks.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius

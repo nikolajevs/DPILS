@@ -40,6 +40,8 @@ import { spSolids } from '../src/landmarks/sporta-street.mjs';
 import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
 import { viSolids } from '../src/landmarks/viestura-street.mjs';
 import { N as vienibas, vnSolids } from '../src/landmarks/vienibas-street.mjs';
+import { smSolids } from '../src/landmarks/smilsu-street.mjs';
+import { A as stacijas, stSolids } from '../src/landmarks/stacijas-street.mjs';
 import { DP_BLOCKS, DP_LOW, DP_WALLS, LAID, Y as POOL, lay, poolAt, poolBed } from '../src/landmarks/dubrovin-plan.mjs';
 import { lcSolids } from '../src/landmarks/lacplesa-street.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
@@ -47,6 +49,7 @@ import { depoFences, depoWorld } from '../src/landmarks/depo-plan.mjs';
 import { ksWorld } from '../src/landmarks/ksenukai-plan.mjs';
 import { beyond, borderWorld } from '../src/landmarks/border-plan.mjs';
 import { SERVICE_DROP, serviceWorld } from '../src/landmarks/service-plan.mjs';
+import { TV_F, tvFloor, tvWorld } from '../src/landmarks/tv-tower-plan.mjs';
 import { detailAt, detailTiles, layGround, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -183,6 +186,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
   for (const o of DP_BLOCKS) addB({ ring: o.ring, top: o.y - o.base, y: o.y, base: 0, holes: null, prop: true });   // the steles, the figure of Dubrovins
   for (const p of [...ks.plates, ...post.plates]) addB({ ...p, holes: null, canopy: true });
+  const tower = tvWorld(site(TV_F[0], TV_F[1])); for (const p of tower.plates) addB({ ...p });   // the decks of the TV tower (src/landmarks/tv-tower-plan.mjs)
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
@@ -268,7 +272,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it. y: the
   // height of its feet, where one ground lies over another (the gates of the fortress)
   function floorAt(x, z, y = null) {
-    const g = ground(x, z, y);
+    const g = ground(x, z, y), deck = y != null && y > g + 5 ? tvFloor(tower.plates, x, z, y, ringPip) : null; if (deck != null) return deck;   // up on the TV tower
     const near = hallGrid.get(cell(x, z)) || [];
     for (const b of near) if (b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal, the ramps of a shop, also of one into the hall next door
     for (const b of near) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
@@ -364,10 +368,11 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
-  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta and Vienības iela
+  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids(), ...stSolids(), ...smSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta, Vienības, Stacijas and Smilšu iela, the supports of the heating pipes
   for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela
+  for (const [ax, az, bx, bz, half, top, bottom] of tower.walls) if (bottom < top - 1 && bottom < site(ax, az) + 1) yard.add(ax, az, bx, bz, half, 0);   // the feet of the TV tower, its first ladder, its cables
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);
@@ -387,8 +392,8 @@ export function loadWorld({ pageWalls = true } = {}) {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
-  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Vienības iela north of Kandavas iela, Dubrovin park: the map of the water decides there
-  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...[880, 960, 1040, 1120, 1200, 1280, 1345].map(s => cietoksna.at(s, 0)), ...[60, 140, 220, 300, 380, 460, 540, 620].map(s => cietoksnaWest.at(s, 0)), ...[130, 210, 290, 370, 450].map(s => vienibas.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
+  // a filling station or a shop on land below the -2 m that tell water elsewhere (Intergaz, Lidl and Rimi near the fortress), Parādes iela west of Teātra iela and Kandavas iela west of the boulevard, Cietokšņa iela north of Parādes iela, Vienības iela north of Kandavas iela, Stacijas iela past the station of KOOL, Dubrovin park: the map of the water decides there
+  const lowLand = [...[400, 480, 560, 640, 720].map(s => paradesAt(s, 0)), ...[-40, 30, 100, 170, 230].map(s => kandavas.at(s, 0)), ...[880, 960, 1040, 1120, 1200, 1280, 1345].map(s => cietoksna.at(s, 0)), ...[60, 140, 220, 300, 380, 460, 540, 620].map(s => cietoksnaWest.at(s, 0)), ...[130, 210, 290, 370, 450].map(s => vienibas.at(s, 0)), ...[1930, 2000, 2070, 2140, 2210, 2280, 2350, 2420].map(s => stacijas.at(s, 0)), ...DP_LOW, ...fuel.stations.map(st => st.S.at), ...[...shops.values()].map(p => { const [x0, z0, x1, z1] = bboxOf(p.outer); return [(x0 + x1) / 2, (z0 + z1) / 2]; })].filter(p => ground(...p) < -1);
   /* a place a body can stand on: open (the ground is no water, no wall, fence, tree or pole holds the point) and BODY clear of
      the houses. nearSolid: a square of 4 m with no house in reach needs no look at them (most of the streets); judged once */
   const BODY = 0.35, NS = 2048, nearHouse = new Uint8Array(NS * NS), AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * BODY, Math.sin(k * Math.PI / 4) * BODY]);
@@ -472,6 +477,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   const garrison = garrisonOf(gates, { walkable, waterAt }, [...[298, 121.5].map(deg => ({ x: GARDEN[0] + 62 * Math.cos(deg * Math.PI / 180), z: GARDEN[1] + 62 * Math.sin(deg * Math.PI / 180) })), ...spots], (x, z) => inFort(x, z, -60));   // the guard of the fortress: its posts and its rounds
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
+  for (const L of tower.ladders) ladders.push({ ...L, pitched: true });   // no way up for the bots
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);

@@ -42,6 +42,7 @@ import { lmStationBridge } from './station-bridge.js';
 import { lmStationYard } from './station-yard.js';
 import { lmAutoosta } from './autoosta.js';
 import { lmTVTower } from './tv-tower.js';
+import { redLightsNight } from './red-lights.js';
 import { lmVesma } from './vesma.js';
 import { lmOlympic, ocLedTick } from './olympic-center.js';
 import { lmParades } from './parades.js';
@@ -54,7 +55,9 @@ import { lmLacplesa } from './lacplesa.js';
 import { lmKandavas } from './kandavas.js';
 import { lmCietoksna } from './cietoksna.js';
 import { lmSporta } from './sporta.js';
+import { lmSmilsuIela } from './smilsu.js';
 import { lmVienibasIela } from './vienibas.js';
+import { lmStacijasIela } from './stacijas.js';
 import { lmViestura } from './viestura.js';
 import { lmRenesanse } from './renesanse.js';
 import { lmDUMain } from './du-main.js';
@@ -94,6 +97,7 @@ function lmNight(n) {
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
   if (LMM.shDet) LMM.shDet.emissiveIntensity = LMM.shFar.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
   parksNight(n);   // the parks: the light under the lamps, the lit fountains
+  redLightsNight(n);   // the TV tower: the glow of its obstruction lights
   if (SS_POOLS) SS_POOLS.visible = n > 0.5;   // the 330 kV switchyard: floodlight spill on the gravel
 }
 function lmTick() {
@@ -171,7 +175,7 @@ async function buildLandmarks() {
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   const solo = builders(K), was = mark(solo); let n = 0; const did = () => { for (const b of [K.plain, K.stone]) b.stuff = b.base = 0; loading.did(`№ ${++n}`); };   // how long each takes, by its place in the lists below
   loading.did('краски');
-  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmStationBridge, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
+  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmStacijasIela, lmSmilsuIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmStationBridge, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
   for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null; did();
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel, lmBorder]) { await rest(); await f(K); did(); }
