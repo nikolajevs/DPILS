@@ -27,6 +27,8 @@ const FACES = {
   nostop: [[disc(0.32), RED], [disc(0.26), BLUE], ...[1, -1].map(g => [turned(quad(0.27, 0.035), g * Math.PI / 4), RED])],   // no stopping
   bus: [[quad(0.31, 0.45), WHITE], [quad(0.29, 0.43), BLUE], [quad(0.22, 0.22), WHITE], [quad(0.15, 0.13), BLACK], [quad(0.115, 0.05).map(([v, h]) => [v, h + 0.05]), WHITE]],   // a bus stop
   lanes: [[quad(0.48, 0.31), WHITE], [quad(0.46, 0.29), BLUE], ...[-0.23, 0.23].flatMap(e => ARROW.map(p => [p.map(([v, h]) => [v + e, h * 1.1]), WHITE])), [[[-0.4, -0.02], [-0.24, -0.1], [-0.24, -0.03], [-0.33, 0.03]], WHITE], [[[-0.44, -0.07], [-0.3, 0.02], [-0.42, 0.12]], WHITE]],   // the ways the lanes lead: left and ahead, ahead
+  thirty: [[disc(0.32), RED], [disc(0.25), WHITE], ...[0.1, 0, -0.1].map(h => [quad(0.055, 0.016).map(([v, y]) => [v - 0.085, y + h]), BLACK]), [quad(0.016, 0.116).map(([v, y]) => [v - 0.04, y]), BLACK], ...[0.1, -0.1].map(h => [quad(0.06, 0.016).map(([v, y]) => [v + 0.085, y + h]), BLACK]), ...[0.04, 0.13].map(e => [quad(0.016, 0.116).map(([v, y]) => [v + e, y]), BLACK])],   // no faster than 30
+  kids: [[tri(0.42).map(([v, h]) => [v, -h]), RED], [tri(0.27).map(([v, h]) => [v, -h]), WHITE], ...[-0.07, 0.06].flatMap(e => [[quad(0.022, 0.07).map(([v, h]) => [v + e, h - 0.03]), BLACK], [disc(0.028).map(([v, h]) => [v + e, h + 0.075]), BLACK]])],   // children
   stop: [[disc(0.36).filter((_, i) => i % 3 === 1), RED], [quad(0.24, 0.07), WHITE]],
 };
 function streetThings(G, { at, mid }) {

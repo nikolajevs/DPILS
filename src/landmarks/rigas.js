@@ -82,8 +82,8 @@ function floors(G) {
   for (let i = 0; i < cuts.length; i += 2) {
     const s0 = cuts[i] + (i ? 0.5 : 0.35), s1 = cuts[i + 1] - (i + 2 < cuts.length ? 0.5 : 0.3), last = i + 2 >= cuts.length;
     strip(mid, s0, s1, D(-RED), D(RED), CLINKER, LAY.CLINKER, true); strip(mid, s0, s1, D(-0.13), D(0.13), LINE, LAY.GRANITE);
-    if (last) { strip(mid, 579, s1, reach(mid, c, -1, 8, 11.5), D(-RED), CLINKER, LAY.CLINKER, true); strip(mid, 579, s1, D(RED), reach(mid, c, 1, 8, 11.5), CLINKER, LAY.CLINKER, true); }   // before the station the red takes the whole width
-    const e = last ? 562 : s1;
+    if (last) { strip(mid, 574.2, s1, reach(mid, c, -1, 8, 11.5), D(-RED), CLINKER, LAY.CLINKER, true); strip(mid, 574.2, s1, D(RED), reach(mid, c, 1, 8, 11.5), CLINKER, LAY.CLINKER, true); }   // before the station the red takes the whole width
+    const e = last ? 558.6 : s1;
     for (const g of [-1, 1]) { strip(mid, s0, e, D(g * RED), D(g * 2.97), SILL, LAY.GRANITE); strip(mid, s0 + 1, e - 1, D(g * 2.74), D(g * 2.87), DRAINC, LAY.FLAT); }
   }
   for (const [s0, s1, a, e] of PATCH) strip(mid, s0, s1, D(a), D(e), SETT, LAY.SETT);

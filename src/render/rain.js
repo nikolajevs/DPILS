@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { reduceMotion } from '../core/env.js';
 import { U, VIEW, WEAK_GPU, scene } from './renderer.js';
-import { COVER_GLSL, prepareRain } from './rain-cover.js';
+import { COVER_GLSL } from './rain-cover.js';
 import { RAIN_LIGHT } from '../world/lamp-light.js';
 import { ADD } from './add-blend.js';
 
@@ -120,7 +120,7 @@ void main() {
 }`;
 
 let rain, since;
-export function buildRain() {
+export function buildRain(into) {
   const geo = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
   geo.index = quad.index; geo.setAttribute('position', quad.attributes.position);
   geo.instanceCount = LAND + AIR;
@@ -138,8 +138,7 @@ export function buildRain() {
     side: THREE.DoubleSide, forceSinglePass: true,
   });
   rain = new THREE.Mesh(geo, mat); rain.visible = rain.frustumCulled = false; rain.renderOrder = 22; rain.userData.noProbe = true;
-  prepareRain(rain);
-  scene.add(rain);
+  into.add(rain);
 }
 
 const MOON = new THREE.Color(0.115, 0.14, 0.165);
