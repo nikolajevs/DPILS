@@ -333,11 +333,11 @@ body.pad .map-stage::after, .map-stage:has(#mapCanvas:focus-visible)::after { wi
 .mp-tag .mk::before { inset: -2px -2.5px; background: rgba(0, 0, 0, .75); }   /* the dark rim: a filter would be cut by the clip-path */
 .mp-tag .nm { display: none; font: 700 12px/1 var(--f-body); color: var(--c); white-space: nowrap; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, .7); }
 .mp-tag.named .nm, .mp-tag.speaking .nm { display: block; }
-.mp-tag.speaking .nm::before { content: "🔊 "; }
-.mp-tag.marked .nm::before { content: "🎯 "; }
-.mp-tag.marked .mk { animation: mk-pulse .9s ease-in-out infinite alternate; }
-@keyframes mk-pulse { to { transform: scale(1.35); filter: drop-shadow(0 0 4px #ff3b2a); } }
-@media (prefers-reduced-motion: reduce) { .mp-tag.marked .mk { animation: none; } }
+.mp-tag.speaking:not(.marked) .nm::before { content: "🔊 "; }
+.mp-tag.marked.speaking .nm::after { content: "🔊"; }
+.mp-tag.marked .nm { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 5px; background: rgba(13, 17, 24, .82); color: #fff; border: 1px solid var(--c); border-radius: 7px; text-shadow: none; }
+.mp-tag.marked .nm::before { content: ""; width: 17px; height: 17px; }
+.mp-tag.marked .mk { width: 17px; height: 10px; }
 .mp-hit { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 6; background:
   linear-gradient(45deg, transparent 44%, #fff 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, #fff 44% 56%, transparent 56%); filter: drop-shadow(0 0 1px #000); }
 .mp-hit { animation: hitpop .16s ease-out; }
@@ -1767,21 +1767,31 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 
 /* ---------- the cargo event: the drop banner, the mark on you, the pointer to the crate ----------
    The server drops a supply crate on a parachute every few minutes (server/game.mjs, CARGO); a smoke beacon marks
-   the landing, the taker is marked for everyone for a minute. The banner and, under it, the red chip that counts the
-   mark's minute down ride in the column of the event panels; the amber arrow at the screen edge points at the crate
-   when it is off screen, the chip over the crate in the world says how far it is. */
+   the landing. The carrier's timer takes the place of the drop banner. The same crate marks the carrier's name
+   over their head and in the scoreboard. */
 .cargo-banner[hidden], .cargo-self[hidden], .cargo-point[hidden] { display: none; }
+.cargo-crate, .mp-tag.marked .nm::before, .bd-mark::before {
+  flex: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffe4a3' d='M12 1 22 6 12 11 2 6Z'/%3E%3Cpath fill='%23ffbd4b' d='M1.5 7.5 11.2 12.4V23l-9.7-5Z'/%3E%3Cpath fill='%23f79526' d='M22.5 7.5 12.8 12.4V23l9.7-5Z'/%3E%3Cpath fill='%23553213' d='m6 4 2.5-1.25 10 5V13L16 14.25V9Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.cargo-crate { width: 22px; height: 22px; }
 .cargo-banner { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 11px; animation: ev-in .3s ease-out; }
-.cargo-banner svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--ev); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cargo-banner > div { min-width: 0; }
-.cargo-banner b { display: block; font: 600 13.5px/1.2 var(--f-body); color: #fff; }
+.cargo-banner b { display: block; font: 600 13.5px/1.2 var(--f-body); color: #fff; overflow-wrap: anywhere; }
 .cargo-banner small { display: block; margin-top: 2px; font: 500 12px/1.3 var(--f-body); color: var(--hud-dim); }
-.cargo-banner.mine { --ev: var(--hud-low); border-color: rgba(255, 107, 94, .5); }
+.cargo-banner small:empty { display: none; }
 @keyframes ev-in { from { opacity: 0; translate: 0 -6px; } }
-.cargo-self { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 11px; border-color: rgba(255, 107, 94, .65); background: rgba(120, 22, 16, .5); font: 600 12px/1 var(--f-body); letter-spacing: .12em; animation: ev-warn 1.1s ease-in-out infinite; }
-.cargo-self svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--hud-low); stroke-width: 1.9; stroke-linecap: round; }
-.cargo-self span { padding: 4px 7px; border-radius: 8px; background: rgba(255, 255, 255, .12); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.cargo-self.low { animation-duration: .45s; background: rgba(160, 24, 16, .62); }
+.cargo-self { display: flex; gap: 10px; align-items: center; padding: 7px 14px 7px 9px; background: rgba(16, 20, 26, .76); animation: ev-in .25s ease-out; }
+.cargo-dial { flex: none; position: relative; display: grid; place-items: center; width: 38px; height: 38px; }
+.cargo-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--hud-line); stroke-width: 2.5; }
+.cargo-dial circle + circle { stroke: var(--hud-mid); stroke-linecap: round; }
+.cargo-self b { display: block; font: 600 15px/1.1 var(--f-body); }
+.cargo-self small { display: flex; align-items: center; gap: 4px; margin-top: 3px; color: #ffd1c9; font: 500 12px/1.2 var(--f-body); }
+.cargo-self small svg { flex: none; width: 15px; height: 15px; fill: none; stroke: #ff9185; stroke-width: 2; }
+.cargo-self span { padding: 3px 0 3px 12px; border-left: 1px solid var(--hud-line); font: 600 22px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.cargo-self.low { border-color: rgba(255, 107, 94, .65); }
+.cargo-self.low span { color: #ff9a8f; }
+.cargo-self.low circle + circle { stroke: var(--hud-low); }
 /* the pointers at the screen edge (the crate, the hill): the arrow and a small glass chip with the distance */
 .cargo-point, .holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
 .cargo-point i, .holy-point i { width: 28px; height: 28px; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
@@ -1807,7 +1817,8 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .cargo-label, .holy-label, .siege-label { position: absolute; left: 0; top: 0; padding: 4px 8px; border: 1px solid var(--hud-line); border-left-width: 3px; border-radius: 6px; background: rgba(16, 20, 26, .7); color: #fff; font: 600 11.5px/1 var(--f-body); letter-spacing: .03em; white-space: nowrap; text-shadow: none; box-shadow: none; }
 .cargo-label { border-color: rgba(255, 176, 42, .75); color: #ffd98a; }
 .holy-label, .siege-label { border-color: rgba(255, 210, 122, .6); }
-.bd-mark { flex: none; font: 700 9px/1 var(--f-body); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 2.5px 5px; border-radius: 3px; border: 1px solid rgba(255, 176, 42, .7); color: #ffd98a; }
+.bd-mark { flex: none; display: inline-flex; gap: 3px; align-items: center; font: 700 9px/1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255, 176, 42, .7); color: #ffd98a; }
+.bd-mark::before { content: ""; width: 12px; height: 12px; }
 
 /* ---------- the «Царь горы» event: the bell-tower panel, the way to the hill, the world labels, the prize flash ----------
    The server calls Church Hill every few minutes (server/game.mjs, HOLY); four temples become capture points, and
@@ -1945,8 +1956,12 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
   .hp-medal { width: 56px; height: 56px; } .holy-point b { font-size: 10px; }
   .siege-side { padding: 7px 6px 7px 8px; font-size: 12px; gap: 6px; }
   .siege-note { font-size: 10.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .cargo-banner { padding: 6px 11px 6px 9px; } .cargo-banner svg { width: 19px; height: 19px; }
+  .cargo-banner { padding: 6px 11px 6px 9px; } .cargo-crate { width: 19px; height: 19px; }
   .cargo-banner b { font-size: 12.5px; } .cargo-banner small { font-size: 11px; }
+  .cargo-self { gap: 7px; padding: 5px 10px 5px 6px; border-radius: 12px; }
+  .cargo-dial { width: 32px; height: 32px; }
+  .cargo-self b { font-size: 13px; } .cargo-self small { margin-top: 1px; font-size: 11px; }
+  .cargo-self span { padding-left: 8px; font-size: 19px; }
 }
 /* a phone held sideways: the caption and what is going on share one line, the height goes to the view */
 @media (max-height: 500px) {

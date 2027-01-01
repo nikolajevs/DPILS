@@ -22,9 +22,9 @@ export function cargoClock(now) { srvOff = now - performance.now(); }
 
 const banner = $('cargoBanner'), bTitle = $('cargoTitle'), bSub = $('cargoSub');
 const point = $('cargoPoint'), pointD = $('cargoPointD'), pointArr = $('cargoPointArr');
-const self = $('cargoSelf'), selfT = $('cargoSelfT');
+const self = $('cargoSelf'), selfT = $('cargoSelfT'), arc = $('cargoArc');
 const label = document.createElement('div'); label.className = 'cargo-label'; label.hidden = true; $('mpTags').append(label);
-let selfUntil = 0, flashUntil = 0;
+let selfUntil = 0, selfSeconds = 0, flashUntil = 0;
 
 /* the crate with its parachute: the ready model (models/cargo.glb, nodes 'crate' and 'chute') or a box stand-in */
 function makeBody() {
@@ -57,12 +57,13 @@ function makeBeacon() {
 /* the crate, its parachute and the beacon for the warm-up of the page (mp.js loadModels): the first drop of a fight
    used to compile their shaders in the middle of it, a second's stall half a minute in */
 export function cargoSample() { const g = makeBody(), { beam, ring } = makeBeacon(); g.add(beam); g.add(ring); return g; }
-function clearCargo() {
+function clearDrop() {
   if (cur) { scene.remove(cur.group); cur.group.traverse(o => { if (o.isMesh && !o.userData.shared && o.material && !o.material.userData?.shared) o.material.dispose?.(); }); cur = null; }
-  banner.hidden = true; point.hidden = true; label.hidden = true; self.hidden = true; selfUntil = 0; flashUntil = 0;
+  banner.hidden = true; point.hidden = true; label.hidden = true; flashUntil = 0;
 }
+function clearCargo() { clearDrop(); cargoSelf(0); }
 export function cargoDrop(m) {
-  clearCargo();
+  clearDrop();   // the next crate can arrive while the previous carrier is still marked
   const group = makeBody(); group.userData.noProbe = true;
   const { beam, ring } = makeBeacon(); group.add(beam); group.add(ring);
   group.position.set(m.x, m.y0, m.z); scene.add(group); addMover(group, 1.6);
@@ -81,30 +82,38 @@ export function cargoLand(m) {
   cur.state = 'landed'; cur.collapse = 0; cur.flash = 1;
   bTitle.textContent = 'Груз приземлился'; bSub.textContent = 'Дым-маяк виден издалека — заберите груз';
 }
-export function cargoTook(m, mine) {
+export function cargoTook(m, mine, markUntil) {
   if (cur && cur.id === m.id) { cur.state = 'gone'; cur.fade = 0; }
-  banner.hidden = false; flashUntil = performance.now() + 6000;
-  bTitle.textContent = mine ? 'Вы забрали груз!' : 'Груз забрал ' + (m.name || 'игрок');
-  bSub.textContent = mine ? 'Вы помечены для всех на 60 секунд — уносите ноги' : 'Носитель помечен для всех на 60 секунд';
-  banner.classList.toggle('mine', !!mine);
+  // 'marked' precedes 'cargoTook'. The carrier's countdown is also the pickup notice unless marks are disabled.
+  const marked = markUntil > serverNow();
+  if (mine && marked) { banner.hidden = true; flashUntil = 0; return; }
+  banner.hidden = false; flashUntil = performance.now() + (mine ? 3000 : 6000);
+  bTitle.textContent = mine ? 'Вы забрали груз' : 'Груз забрал ' + (m.name || 'игрок');
+  bSub.textContent = marked ? 'Носитель отмечен на карте' : '';
 }
 export function cargoEnd(m) {
   if (cur && cur.id === m.id) { cur.state = 'gone'; cur.fade = 0; }
-  banner.hidden = false; flashUntil = performance.now() + 4000; banner.classList.remove('mine');
+  banner.hidden = false; flashUntil = performance.now() + 4000;
   bTitle.textContent = 'Груз исчез'; bSub.textContent = 'Никто не забрал';
 }
 export function cargoSelf(until) {
   selfUntil = until || 0;
-  if (!until) self.hidden = true;
+  if (!selfUntil) { self.hidden = true; selfSeconds = 0; }
 }
 const V = new THREE.Vector3();
 export function cargoTick(dt) {
   const now = performance.now();
-  // the «you are marked» countdown: the server's minute, shown while alive
+  // The clock follows the server even after rejoining. One turn of the dial is the last minute of exposure.
   if (selfUntil) {
-    const left = Math.max(0, Math.ceil((selfUntil - serverNow()) / 1000));
-    if (!left || STATE.mpDead) { selfUntil = 0; self.hidden = true; }
-    else { self.hidden = false; const t = left + ' с'; if (selfT.textContent !== t) selfT.textContent = t; self.classList.toggle('low', left <= 10); }
+    const left = Math.ceil((selfUntil - serverNow()) / 1000);
+    if (left <= 0 || STATE.mpDead) cargoSelf(0);
+    else if (left !== selfSeconds) {
+      selfSeconds = left;
+      selfT.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+      arc.style.strokeDashoffset = Math.max(0, 60 - left);
+      self.classList.toggle('low', left <= 10);
+      self.hidden = false;
+    }
   }
   if (flashUntil && now > flashUntil) { flashUntil = 0; banner.hidden = true; }
   if (!cur) { if (!label.hidden) label.hidden = true; if (!point.hidden) point.hidden = true; return; }

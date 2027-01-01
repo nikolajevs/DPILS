@@ -389,8 +389,15 @@
     <div class="drone-note" id="droneNote"></div>
   </div>
 </div>
-<div class="cargo-banner" id="cargoBanner" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM4 10l2-4h12l2 4M12 6V3M9 14h6"/></svg><div><b id="cargoTitle"></b><small id="cargoSub"></small></div></div>
-<div class="cargo-self" id="cargoSelf" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><b>ВАС ЗАМЕТИЛИ</b><span id="cargoSelfT">60 с</span></div>
+<div class="cargo-banner" id="cargoBanner" hidden><i class="cargo-crate" aria-hidden="true"></i><div><b id="cargoTitle"></b><small id="cargoSub"></small></div></div>
+<div class="cargo-self" id="cargoSelf" hidden>
+  <div class="cargo-dial" aria-hidden="true">
+    <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><circle id="cargoArc" cx="20" cy="20" r="18" pathLength="60" stroke-dasharray="60" transform="rotate(-90 20 20)"/></svg>
+    <i class="cargo-crate"></i>
+  </div>
+  <div role="status"><b>Груз у вас</b><small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Вас видят все</small></div>
+  <span id="cargoSelfT" role="timer" aria-label="До снятия метки">1:00</span>
+</div>
 </div>
 <div class="storm-tint" id="stormTint" hidden aria-hidden="true"></div>
 <div class="storm-hurt" id="stormHurt" hidden aria-hidden="true"></div>

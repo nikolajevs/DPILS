@@ -352,7 +352,7 @@ function upgradeAK() {
   models[0].clear(); MP.vm = vm; vm.setWeapon(MP.weapon); syncVm(); if (vm.has(MP.weapon) && !MP.dead) vm.equip();
 }
 function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.group); r.tag.remove(); remotes.delete(id); marks.delete(id); }
-// the cargo mark over a carrier: a red pillar seen through walls (the mark is for everyone) and 🎯 before the nick
+// the cargo mark over a carrier: a red pillar seen through walls and the crate beside the nick (mpLabels)
 const MARK_GEO = new THREE.CylinderGeometry(0.16, 0.34, 30, 8, 1, true);
 const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.3, ...ADD, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
 function markRemote(id, on) {
@@ -1082,7 +1082,7 @@ function drawBoard() {
     if (e.tag) { const tg = document.createElement('em'); tg.className = 'bd-tag'; tg.textContent = e.tag; tg.title = 'Команда игрока'; n.append(st, tg, nm); } else n.append(st, nm);
     if (e.id === MP.id) { const you = document.createElement('em'); you.className = 'bd-you'; you.textContent = 'вы'; n.append(you); }
     if (e.id !== MP.id && !e.bot) n.append(hushButton(e.name));   // his voice on the radio, off and on (hush.js)
-    if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = '🎯 груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
+    if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = 'груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
     r.append(n);
     r.append(cell('c-k', e.kills), cell('c-d', e.deaths));
     const dmg = cell('c-dmg', e.dmg || 0); dmg.title = 'урон за раунд'; r.append(dmg);
@@ -1628,9 +1628,9 @@ function onMsg(m) {
     }
     case 'cargo': cargoDrop(m); tone(520, 780, 0.22, 0.28, 'triangle'); tone(780, 1040, 0.28, 0.22, 'triangle', 0.16); break;   // the event's own chime, over the chat line
     case 'cargoLand': cargoLand(m); tone(75, 34, 0.4, 0.35, 'sine'); break;   // the thud of the landing, heard across the city
-    case 'cargoTook': cargoTook(m, m.to === MP.id); if (m.to === MP.id) { tone(660, 990, 0.12, 0.3, 'triangle'); tone(990, 1320, 0.2, 0.28, 'triangle', 0.1); } break;
+    case 'cargoTook': cargoTook(m, m.to === MP.id, marks.get(m.to)); if (m.to === MP.id) { tone(660, 990, 0.12, 0.3, 'triangle'); tone(990, 1320, 0.2, 0.28, 'triangle', 0.1); } break;
     case 'cargoEnd': cargoEnd(m); break;
-    case 'marked': marks.set(m.id, m.until); if (m.id === MP.id) { cargoSelf(m.until); tone(320, 150, 0.45, 0.4, 'sawtooth'); feed('Вы помечены для всех — 60 секунд', 'dead'); } else markRemote(m.id, true); break;
+    case 'marked': marks.set(m.id, m.until); if (m.id === MP.id) { cargoSelf(m.until); tone(320, 150, 0.45, 0.4, 'sawtooth'); } else markRemote(m.id, true); break;
     case 'unmark': marks.delete(m.id); if (m.id === MP.id) cargoSelf(0); else markRemote(m.id, false); break;
     case 'holy': { const was = holyState.on; holyMe(holyUnit()); setHoly(m); if (m.arena) { MP.arena = m.arena; arenaChoices(); } P.speedMul = holySpeedMul(); if (!was) { banner('ЦАРЬ ГОРЫ', 'holy'); tone(523, 523, 0.3, 0.25, 'triangle'); tone(659, 659, 0.35, 0.22, 'triangle', 0.12); tone(784, 784, 0.5, 0.2, 'triangle', 0.24); } break; }   // the call to Church Hill: a rising chord
     case 'bell': holyBell(m); break;
@@ -2376,7 +2376,7 @@ function mpLabels() {
     const named = now - r.aimT < AIM_LINGER || (mate && d < 30) || marked;
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
-    const k = Math.max(0.6, 1 - Math.max(0, d - 15) / 200);   // the marker shrinks with the distance
+    const k = Math.max(marked ? 0.8 : 0.6, 1 - Math.max(0, d - 15) / 200);   // keep the carrier's crate legible at range
     hide(r.tag, false); r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
   }
 }
