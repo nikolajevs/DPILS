@@ -36,6 +36,9 @@ export const stormAudio = { thunder: null, zap: null, bed: null, arc: null };   
 
 const FX = { light: 0, outK: 0, wet: 0, nextWall: 0, nextNear: 0, nextArc: 0, lastArcSnd: 0, bed: null };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* All that is drawn of the storm hangs on this group: the wall and the beacon of storm.js too. It is made and drawn once in the
+   hidden first frame of the load (storm.js stormSample), and joins the scene when a storm begins. */
+export const stormRoot = new THREE.Group(); stormRoot.name = 'storm';
 const V = new THREE.Vector3(), FWD = new THREE.Vector3();
 const UPX = { value: 0.002 };   // metres per pixel at one metre of depth: the least width of a ribbon
 
@@ -84,9 +87,10 @@ function ribbon(max, order, core, glow) {
     vertexShader: RIB_VS, fragmentShader: RIB_FS, transparent: true, depthWrite: false, ...ADD, side: THREE.DoubleSide,
   }));
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.visible = false; mesh.userData.noProbe = true;
-  scene.add(mesh);
-  const a = g.attributes;
-  return { mesh, g, u: m.uniforms, max, n: 0, P: a.position.array, O: a.aOther.array, A: a.aP.array, S: a.aS.array };
+  stormRoot.add(mesh);
+  const a = g.attributes, R = { mesh, g, u: m.uniforms, max, n: 0, P: a.position.array, O: a.aOther.array, A: a.aP.array, S: a.aS.array };
+  seg(R, 0, 0, 0, 0, 1, 0, 0.1, 0, 0, 1, 0); commit(R);   // one dark piece: an empty ribbon is not drawn at all, and the load must draw it once
+  return R;
 }
 function seg(R, ax, ay, az, bx, by, bz, hw, I, s0, s1, br) {
   if (R.n >= R.max) return;
@@ -198,22 +202,22 @@ function moteCloud(n) {
   const uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBox: { value: 60 }, uR: { value: 1e5 }, uCx: { value: 0 }, uCz: { value: 0 }, uK: { value: 0 }, uPx: UPX };
   const m = worldSpace(new THREE.ShaderMaterial({ uniforms, vertexShader: MOTE_VS, fragmentShader: MOTE_FS, transparent: true, depthWrite: false, ...ADD }));
   const o = new THREE.Points(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = 22; o.userData.noProbe = true;
-  scene.add(o);
+  stormRoot.add(o);
   return o;
 }
 
-function build() {
+export function fxBuild() {
   if (built) return; built = true;
   const tex = glowTex();
   for (let i = 0; i < BOLT_N; i++) {
     const R = ribbon(560, 23, [5.5, 6.5, 9.0], [0.22, 0.48, 1.7]);
     const glow = new THREE.Sprite(worldSpace(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, transparent: true, depthWrite: false, ...ADD, fog: false })));
-    glow.visible = false; glow.renderOrder = 23; glow.frustumCulled = false; glow.userData.noProbe = true; scene.add(glow);
+    glow.visible = false; glow.renderOrder = 23; glow.frustumCulled = false; glow.userData.noProbe = true; stormRoot.add(glow);
     bolts.push({ R, glow, t: 9, end: 0, grow: 0.06, pt: [], pa: [], I: 0, br: 1, d: 1e4, ground: true, hy: 0, x: 0, z: 0 });
   }
   for (let i = 0; i < ARC_N; i++) arcs.push({ R: ribbon(64, 23, [2.6, 3.4, 5.6], [0.25, 0.36, 1.5]), t: 9, life: 0 });
   motes = moteCloud(WEAK_GPU ? 260 : 560);
-  buildRain();
+  buildRain(stormRoot);
 }
 
 /* ---------- a strike ---------- */
@@ -321,7 +325,6 @@ function arcTick(A, dt) {
 /* ---------- the frame (storm.js, while the storm is on) ---------- */
 // c: the circle as drawn; phase: the server's ('play', 'sudden', 'end')
 export function fxTick(dt, now, c, phase) {
-  build();
   const fight = phase === 'play' || phase === 'sudden', cam = camera.position;
   const dx = cam.x - c.x, dz = cam.z - c.z, dist = Math.hypot(dx, dz), wallD = Math.abs(dist - c.r), outside = dist >= c.r;
   FX.outK += ((fight && outside ? 1 : 0) - FX.outK) * Math.min(1, dt * 2.5);
@@ -406,7 +409,7 @@ export function fxTick(dt, now, c, phase) {
 }
 // a strike on demand at (x, z) by the circle c — for the headless views of the tools (a frame with a bolt in it)
 export function fxStrike(x, z, c, kind = 'ground') {
-  build();
+  fxBuild(); if (!stormRoot.parent) scene.add(stormRoot);
   const a = Math.atan2(z - c.z, x - c.x);
   strike(x, z, kind, Math.hypot(x - camera.position.x, z - camera.position.z), -Math.sin(a), Math.cos(a));
 }

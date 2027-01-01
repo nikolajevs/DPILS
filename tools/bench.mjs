@@ -54,10 +54,13 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
    were better than any player had: 2026-12-27.) */
 const LEN = process.env.DAY === '0' ? 3.2e13 : 7.2e6; let hour = +(process.env.HOUR || 4.27);
 const dayOff = () => Date.now() - hour / 24 * LEN;
-const world = loadWorld();
+const world = loadWorld(), WEEK = 6048e5;   // a match a week long: its storm comes only when it is called (play: ['event', 'storm'])
 let game = null;
+function storm() {   // the last twenty minutes of the match begin now
+  const t = Date.now(); Object.assign(game.match, { stormAt: t, stormMs: 1.2e6, end: t + 1.2e6 }); game.stepMatch(); return game.storm ? 'ok' : 'no storm';
+}
 function newGame() {
-  game?.stop(); game = createGame({ world, hubs: BOT_HUBS, dac: false, name: 'Замер', day: { len: LEN, offset: dayOff() }, level: 'normal' });
+  game?.stop(); game = createGame({ world, hubs: BOT_HUBS, dac: false, name: 'Замер', day: { len: LEN, offset: dayOff() }, match: { len: WEEK, offset: Date.now() - 1000 }, level: 'normal' });
   game.setBotTarget(+(process.env.BOTS ?? 64));
 }
 newGame();
@@ -230,7 +233,7 @@ async function spikes(code, least) {
    ['down'], ['up'], ['wheel', dy], ['safe', 0 or 1], ['near', bots], ['pitch', radians], ['js', text], ['die'], ['respawn', the number of
    a place or 'rand'] (after 3.3 s on the screen of the dead), ['fell', 1 in the head] (the nearest bot falls to the player),
    ['move', {x, z, tx, tz}] (from now on he sprints there and back, his head thrown about; {}: only the head; ['move'] stops him),
-   ['event', 'holy', 'siege', 'drones', 'cargo' or ''] (the ones that go on are stopped, this one begins). Of a page just loaded it tells what the game gets
+   ['event', 'holy', 'siege', 'drones', 'cargo', 'storm' or ''] (the ones that go on are stopped, this one begins). Of a page just loaded it tells what the game gets
    ready only when it is first needed. traced: with what the process of the card did in the late ones */
 let lastTrace = null;
 async function play(steps, traced) {
@@ -244,7 +247,7 @@ async function play(steps, traced) {
     else if (what === 'move') { if (v?.x != null) await at({ x: v.x, z: v.z, yaw: 0 }); await page.evaluate(PAGE_FN.move, v || null); }
     else if (what === 'die') { const p = me(); game.hurt(p, p, 1000, 0, 10, [p.x, p.y, p.z]); }
     else if (what === 'respawn') { await page.evaluate(v => { const e = document.getElementById('mpRespawnAt'); e.value = String(v); e.dispatchEvent(new Event('change')); }, v ?? 'rand'); await page.waitForTimeout(3300); await page.keyboard.press('Enter'); }
-    else if (what === 'event') { for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (v) console.log('event ' + v + ': ' + ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; } })[v]()); }
+    else if (what === 'event') { for (const stop of ['holyStop', 'siegeStop', 'dronesStop', 'cargoRemove']) game[stop](); if (game.storm) { game.match.n = -1; game.stepMatch(); } if (v) console.log('event ' + v + ': ' + ({ holy: () => game.holyStart(), siege: () => game.siegeStart(), drones: () => game.dronesStart(), cargo: () => { game.cargoDrop(); return 'ok'; }, storm })[v]()); }
     else if (what === 'fell') { const p = me(), b = [...game.players.values()].filter(q => q.bot && q.alive).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]; if (b) { b.protectUntil = 0; game.hurt(p, b, 1000, v ? 1 : 0, 0, [p.x, p.y, p.z], [Math.sin(-p.yaw), 0, -Math.cos(p.yaw)], 1); } }
     else if (what === 'pitch') await page.evaluate(p => { window.__city.P.pitch = p; }, v); else if (what === 'js') await page.evaluate(v);
   }

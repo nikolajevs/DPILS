@@ -121,6 +121,7 @@ function shadowSamples(o, seen, forceSide) {
       if (o.customDepthMaterial) {
         depth.depthPacking = o.customDepthMaterial.depthPacking;
         depth.onBeforeCompile = o.customDepthMaterial.onBeforeCompile;
+        if (o.customDepthMaterial.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) depth.customProgramCacheKey = o.customDepthMaterial.customProgramCacheKey;   // its program goes by a name of its own (renderer.js hook): without it another one was compiled
         if (o.customDepthMaterial.defines) depth.defines = o.customDepthMaterial.defines;   // the heights in the vertices (src/render/world-space.js)
       }
       // Borrow geometry and mesh flags without moving the real object or touching its materials.

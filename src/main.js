@@ -13,7 +13,7 @@ import { wearSoon } from './game/wardrobe.js';
 import { soundsSoon } from './game/sfx.js';
 import { carSoon } from './game/vehicles.js';
 import { askPics, makePics } from './game/inv-icons.js';
-import { stormState } from './game/storm.js';
+import { stormMapSample, stormState } from './game/storm.js';
 import './ui/start.js';
 import { lobbyState, warmLobby } from './ui/lobby.js';
 import { stashState } from './game/stash.js';
@@ -250,7 +250,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
     await step('lobby', 'Готовлю лобби…');
-    if (!TOOL.lean) { await warmHud(loading.frame, { mpInv: invSample }); loading.did('панели боя'); }   // the panels of a fight painted once under this screen (src/ui/warm-hud.js)
+    if (!TOOL.lean) { await warmHud(loading.frame, { mpInv: invSample, stormMap: stormMapSample }); loading.did('панели боя'); }   // the panels of a fight painted once under this screen (src/ui/warm-hud.js)
     if (!TOOL.lean) await Promise.race([lobby(), new Promise(r => setTimeout(r, 15000))]);
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();
