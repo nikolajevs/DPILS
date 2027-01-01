@@ -16,7 +16,7 @@
    ENTRY=1 TRACE=gpu.dawn node tools/bench.mjs (docs/tools-and-sources.md). */
 const FRAMES = 3, VEIL = 0.996;
 
-let given = {};   // what another module makes its copy of itself: { id: () => the copy }
+let given = {};   // what another module makes its copy of itself: { id: () => the copy }; stormMap(the copy of the event panels): the storm drawn on its radar and on a map
 const made = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
 function copyOf(id) {
   const real = document.getElementById(id); if (!real) return null;
@@ -69,7 +69,7 @@ const LOOKS = [
   [look('evStack', '', {}, only('holyHud')), look('mpBanner', '', { class: 'holy' }, c => { c.textContent = 'ЦАРЬ ГОРЫ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)', { class: 'edge' }), look('holyFlash', 'opacity:.5')],
   [look('evStack', '', {}, c => { only('siegeHud')(c); all(c, '#siegeAltar', e => { e.hidden = true; }); }), look('mpBanner', '', { class: 'siege' }, c => { c.textContent = 'ШТУРМ'; }), look('holyPoint', 'transform:translate(500.5px, 300.5px)'), look('siegeFlash', 'opacity:.55;background:radial-gradient(ellipse at center, rgba(120,170,255,.5), rgba(63,127,214,.26) 58%, transparent 82%)')],
   [look('evStack', '', {}, c => { only('siegeHud')(c); c.firstElementChild?.classList.add('signed'); }), look('cargoPoint', 'transform:translate(700.5px, 300.5px)', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; }))],
-  [look('evStack', '', {}, c => { panels(c); all(c, '#holyHud, #siegeHud', e => e.remove()); }), glows],
+  [look('evStack', '', {}, c => { panels(c); all(c, '#holyHud, #siegeHud', e => e.remove()); given.stormMap?.(c); }), glows],
   [look('stormHurt', '', { class: 'hit' }), look('stormTint'), look('stormFlash', 'opacity:.5'), plain('car-hud'), plain('car-tip')],
   [look('mpScope'), look('mpHud', '', {}, feedRows)],
   [look('mpScope', '', { 'data-ret': 'red' }), look('mpHurt', 'opacity:.6')],

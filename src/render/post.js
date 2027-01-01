@@ -40,6 +40,7 @@ import { KEPT, into, offer, settle, start } from './kept.js';
 import { syncBatches } from './batch.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { cloudsReady } from './clouds.js';
+import { askCover } from './rain-cover.js';
 import { DOME, domeAsk, domeTick } from './cloud-dome.js';
 import { MIST_GLSL, MIST_ON, mistMaterials, mistPass } from './mist.js';
 import { SMOKE_GLSL } from './smoke-fog.mjs';
@@ -670,6 +671,7 @@ async function warmUp(report, nextFrame, only) {
   const target = sceneTarget;
   target();
   try { compileShadows(renderer, scene, camera, only); } finally { renderer.setRenderTarget(null); }
+  if (!only) askCover();   // the map of the roofs over the rain of a storm
   let ready = renderer.info.programs.length;
   for (let i = 0; i < objs.length;) {
     target();

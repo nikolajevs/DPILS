@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { POST, U, WEAK_GPU, camera, renderer, scene } from './renderer.js';
+import { U, WEAK_GPU, camera, renderer, scene } from './renderer.js';
 import { compileShadows } from './programs.js';
 
 /* ---------- the cover of the rain: what stands over each point near the eye ----------
@@ -54,18 +54,15 @@ function target() {
   renderer.initRenderTarget(t); return t;
 }
 const sm = renderer.shadowMap;
-let base = null, want = false;
-// Queue compilation when the storm starts, while the wall is still far away. Only the depth pass
-// needs the cover target. For the rain itself it doubles as a linear target on the HDR page.
-export function prepareRain(mesh) {
-  rt = target(); U.tRainCover.value = rt.depthTexture;
+let base = null, want = false, asked = false;
+function open() { if (!rt) { rt = target(); U.tRainCover.value = rt.depthTexture; } }
+/* With the shadows on, the sun and the lamps have the programs of this map already. With them off nobody else needs them: they
+   are asked for with the shaders of the city (post.js warmUp), and at the start of a storm if the player has turned the shadows
+   off since (storm.js). */
+export function askCover() {
+  if (sm.enabled || asked) return; asked = true; open();
   const prev = renderer.getRenderTarget();
-  try {
-    renderer.setRenderTarget(rt);
-    if (!sm.enabled) compileShadows(renderer, scene, cam, o => o.castShadow, THREE.DoubleSide);
-    if (!POST) renderer.setRenderTarget(null);
-    renderer.compile(mesh, camera, scene);
-  } finally { renderer.setRenderTarget(prev); }
+  try { renderer.setRenderTarget(rt); compileShadows(renderer, scene, cam, o => o.castShadow, THREE.DoubleSide); } finally { renderer.setRenderTarget(prev); }
 }
 function draw(sc, x, y, z) {
   const t0 = performance.now(), tx = 2 * HALF / RES;
@@ -85,11 +82,11 @@ function draw(sc, x, y, z) {
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
 }
 /* the shadow step of every render: after the maps of the frame (the sun's, the lamps'), for the main camera only, the
-   cover when it is wanted and the eye has gone far enough. Hooked over sm.render at the first frame of the storm, when
-   lamp-shadows.js has long hooked its own: so this is the outer one, the lamp maps' own passes do not come here, and
-   this pass, through theirs, has what moves hidden. */
+   cover when it is wanted and the eye has gone far enough. Hooked over sm.render when it is first wanted, in the hidden
+   first frame of the load (mp.js warmSamples), when lamp-shadows.js has long hooked its own: so this is the outer one, the
+   lamp maps' own passes do not come here, and this pass, through theirs, has what moves hidden. */
 function hook() {
-  base = sm.render;
+  open(); base = sm.render;
   sm.render = function (lights, sc, c) {
     base.call(this, lights, sc, c);
     if (!want || c !== camera) return;
