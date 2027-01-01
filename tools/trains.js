@@ -12,9 +12,9 @@
    Daugavpils. The lines out of the station, as far as the edge of the map, are "legs" (the Riga line to the north-west,
    the Krāslava line to the east), taken from the shapes of the feed; a trip with no shape takes them from a trip with one
    between the same stops. The page lays each leg on the drawn tracks.
-   Station: the platforms (but the main one, drawn with the station building by lmStation), the footbridge over the
-   tracks with its steps, the pedestrian crossings over the tracks, the level crossings, the signals (main or shunting,
-   which way they face and on which side of the track), the buffer stops, and the stop position of the trains. */
+   Station: the platforms (but the main one, drawn with the station building by lmStation), the pedestrian crossings over
+   the tracks, the level crossings, the signals (main or shunting, which way they face and on which side of the track),
+   the buffer stops, and the stop position of the trains. The footbridge over the tracks is lmStationBridge's. */
 'use strict';
 const fs = require('fs'), path = require('path');
 const [dir, cityFile, osmFile, outFile] = process.argv.slice(2);
@@ -119,14 +119,13 @@ const nearLine = (ws, x, z) => { let d = Infinity; for (const w of ws) { const p
 // the direction of the rail way through a node (along the way), and the way's index of it
 const railAt = id => { for (const w of rails) { const k = w.nds.indexOf(id); if (k < 0) continue; const p = ptsOf(w), a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, k, n: w.nds.length }; } return null; };
 const MAIN_PLATFORM = '367785278';   // drawn with the station building (lmStation)
-const S = { stop: null, platforms: [], plines: [], bridges: [], steps: [], crossings: [], level: [], signals: [], buffers: [] };
+const S = { stop: null, platforms: [], plines: [], crossings: [], level: [], signals: [], buffers: [] };
 for (const w of W) {
   const t = w.t, p = ptsOf(w);
   if (t.railway === 'platform' && w.id !== MAIN_PLATFORM) {
     const c = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]); if (nearLine(trams, c[0], c[1]) < 8) continue;   // a tram stop
     if (w.nds[0] === w.nds[w.nds.length - 1]) S.platforms.push(flat(p.slice(0, -1))); else S.plines.push(flat(p));
   }
-  if (t.bridge === 'yes' && (t.highway === 'footway' || t.highway === 'steps') && nearLine(rails, ...p[Math.floor(p.length / 2)]) < 25) (t.highway === 'steps' ? S.steps : S.bridges).push(flat(p));
 }
 for (const [id, t] of NT) {
   const p = N.get(id);
@@ -137,9 +136,6 @@ for (const [id, t] of NT) {
   else if (t.railway === 'buffer_stop') { const r = railAt(id); if (!r) continue; const end = r.k === 0 ? -1 : 1;   // pointing out of the track at its end
     S.buffers.push([...p, r1(r.dx * end * 100) / 100, r1(r.dz * end * 100) / 100]); }
 }
-// steps: from their foot to the deck of the bridge they meet
-for (const s of S.steps) { const a = [s[0], s[1]], b = [s[s.length - 2], s[s.length - 1]], onDeck = q => S.bridges.some(d => { for (let i = 0; i < d.length; i += 2) if (Math.hypot(d[i] - q[0], d[i + 1] - q[1]) < 0.5) return true; return false; }); if (onDeck(a) && !onDeck(b)) { s.splice(0, s.length, ...b, ...a); } }
-
 const enc = pts => { const o = []; let x = 0, z = 0; for (const [a, b] of pts) { const X = Math.round(a * 10), Z = Math.round(b * 10); o.push(X - x, Z - z); x = X; z = Z; } return o; };
 const feedDate = fs.statSync(path.join(dir, 'stop_times.txt')).mtime.toISOString().slice(0, 10);
 const data = {
@@ -149,4 +145,4 @@ const data = {
 };
 const js = '/* Passenger trains through Daugavpils (Vivi GTFS, VSIA Autotransporta direkcija, data.gov.lv) and the railway station from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/trains.js */\nwindow.TRAINS = ' + JSON.stringify(data) + ';\n';
 fs.writeFileSync(outFile, js);
-console.log(`trips ${out.length} (skipped ${skipped}), legs ${legs.length} (${legs.map(L => L.out.length * 10 + ' m').join(', ')}), platforms ${S.platforms.length}+${S.plines.length}, bridges ${S.bridges.length}, steps ${S.steps.length}, crossings ${S.crossings.length}, level ${S.level.length}, signals ${S.signals.length}, buffers ${S.buffers.length}, stop ${S.stop}; ${(js.length / 1024).toFixed(0)} KB`);
+console.log(`trips ${out.length} (skipped ${skipped}), legs ${legs.length} (${legs.map(L => L.out.length * 10 + ' m').join(', ')}), platforms ${S.platforms.length}+${S.plines.length}, crossings ${S.crossings.length}, level ${S.level.length}, signals ${S.signals.length}, buffers ${S.buffers.length}, stop ${S.stop}; ${(js.length / 1024).toFixed(0)} KB`);
