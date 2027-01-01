@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/cargo-beacon-01a2d0a6` | Световой маяк над носителем груза | `src/game/cargo-light.js`, `src/game/mp.js`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
