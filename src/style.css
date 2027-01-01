@@ -1788,7 +1788,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .cargo-self b { display: block; font: 600 15px/1.1 var(--f-body); }
 .cargo-self small { display: flex; align-items: center; gap: 4px; margin-top: 3px; color: #ffd1c9; font: 500 12px/1.2 var(--f-body); }
 .cargo-self small svg { flex: none; width: 15px; height: 15px; fill: none; stroke: #ff9185; stroke-width: 2; }
-.cargo-self span { padding: 3px 0 3px 12px; border-left: 1px solid var(--hud-line); font: 600 22px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.cargo-self span { min-width: 3.7ch; padding: 3px 0 3px 12px; border-left: 1px solid var(--hud-line); text-align: center; font: 600 22px/1 var(--f-body); font-variant-numeric: tabular-nums; }
 .cargo-self.low { border-color: rgba(255, 107, 94, .65); }
 .cargo-self.low span { color: #ff9a8f; }
 .cargo-self.low circle + circle { stroke: var(--hud-low); }
