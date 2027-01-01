@@ -5,6 +5,7 @@ import { VI_NORTH, VI_SOUTH } from '../landmarks/viestura-street.mjs';
 import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vienibas-street.mjs';
 import { ST } from '../landmarks/stacijas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
+import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -296,6 +297,19 @@ const TAGS = [
   [23747954, -1752, 1053.7, -1837.6, 558.5, { hw: 4.2, noWalk: true, noCentre: true, road: VN_P }],
   [1009348672, -1837.6, 558.5, -1818.5, 537, { hw: 2.7, noWalk: true, noCentre: true, way: true, road: VN_UP }],
   [1009348678, -1829.5, 530.4, -1837.6, 558.5, { hw: 2.3, half: true, noWalk: true, noCentre: true, way: true, road: VN_DOWN }],
+  /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
+     and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
+     strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
+     the other */
+  [701653841, -127, 428.2, -267.6, 440.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_B, front: [10.3, 11.4] }],
+  [806910172, -8.1, 418.3, -127, 428.2, { hw: 6, noWalk: true, noCentre: true, road: SM_B, front: [10.7, 11.3] }],
+  [1416802711, 116.1, 293.4, 59.7, 352.9, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
+  [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
+  [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, half: true, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
+  [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
+  // where it ends among the three streets of Jātnieku iela their kerbs left corners of grass in the middle of the asphalt
+  [0, 789.4, -778.1, 1002.1, -1009.1, { apron: [[793.9, -778.4], [796.1, -782], [797, -780.6], [796.7, -778.7]] }],
+  [0, 783.2, -804.5, 789.4, -778.1, { apron: [[781.3, -776.9], [785.3, -778.2], [784.1, -782.7], [781.7, -780]] }],
   /* Sporta iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from Cietokšņa iela to the fork before the
      roundabout of Kandavas iela a single carriageway of 11–12 m after a plan of its own (src/landmarks/sporta-street.mjs), the walk
      apart from it behind grass; past the fork two one-way lanes with a kerb and no walk */
@@ -349,6 +363,7 @@ const TAGS = [
      traffic_signals unless markings=no), false where OSM says unmarked. They replace the zebras guessed from footways on
      this street. */
 const SIGNALS = [
+  [143.9, 262.9, 'j'], [673.8, -303.8, 'j'], [-127, 428.2, 'j'], [-12.4, 418.9, 'p'],   // Smilšu iela at Jelgavas, Valkas and Kauņas iela; the crossing before the roundabout
   [-1480.4, 903.1, 'j'],   // Kandavas iela and Cietokšņa iela, with the zebras over all four arms
   [-805.6, 1518.6, 'j'], [-814.4, 1524.7, 'j'], [-913.7, 1338.7, 'j'], [-918.6, 1330.4, 'j'], [-928.3, 1336.7, 'j'], [-1027.7, 1146.4, 'j'], [-1038.8, 1153.2, 'j'],   // Viestura iela at Raiņa, Imantas and Saules iela
   [-1366.9, 1612.6, 'j'], [-1371.4, 1605.1, 'j'],   // Vienības iela at Imantas iela, whose two carriageways cross it
