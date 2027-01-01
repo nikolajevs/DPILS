@@ -15,14 +15,15 @@ void main() {
   float x = position.x, s = position.y, i = position.z, t = uTime;
   // Metres per screen pixel at the carrier. Keep the foot just above the name, even through a scope.
   float px = max(0.1, -modelViewMatrix[3].z) * uPixel / projectionMatrix[1][1];
-  float w = clamp(1.65, 16.0*px, 48.0*px), h = min(30.0, 510.0*px);
+  float limit = mix(48.0, 30.0, smoothstep(3.0, 8.0, projectionMatrix[1][1]));
+  float w = clamp(1.65, 16.0*px, limit*px), h = min(30.0, 510.0*px);
   vec3 p = modelMatrix[3].xyz;
   vec2 eye = cameraPosition.xz - p.xz;
   float d = length(eye);
   eye /= max(0.001, d);
   vec2 side = vec2(eye.y, -eye.x);
   float detail = smoothstep(40.0, 135.0, h/px);
-  p.y += 2.0 + max(0.4, 40.0*px) + 0.22*w;
+  p.y += 2.0 + max(0.4, 40.0*px) + 0.29*w;
   vLine = vec4(x, s, i, 1.0);
   vec2 sprite = vec2(0.0);
   if (i < 1.5) {
@@ -32,26 +33,32 @@ void main() {
     p.xz += vec2(cos(a), sin(a))*r + side*x*max(2.4*px, 0.10*w);
     p.y += h*s;
     vLine.w = detail * (0.65 + 0.35*dot(eye, vec2(cos(a), sin(a))));
-  } else if (i < 2.5) {
-    // The broken orbit at the source, tilted towards the viewer.
-    float a = TAU*s, r = (0.55 + x*0.15)*w;
-    p.xz += (side*cos(a) + eye*sin(a))*r;
-    p.y -= 0.27*r*sin(a);
   } else if (i < 3.5) {
+    // The split ring releases a travelling echo. Tilt both relative to the eye so they never turn edge-on.
+    float age = fract(0.54*t), a = TAU*s, radius = 0.67;
+    if (i > 2.5) {
+      p.y += age*h*0.38;
+      radius = 0.28 + 0.70*age;
+      vLine.w = detail*smoothstep(0.0, 0.12, age)*(1.0 - smoothstep(0.15, 0.94, age));
+    }
+    vec3 right = vec3(side.x, 0.0, side.y), toEye = normalize(cameraPosition - p);
+    vec3 tilt = 0.94*toEye - 0.34*cross(toEye, right);
+    p += (right*cos(a) + tilt*sin(a))*(radius + 0.14*x)*w;
+  } else if (i < 4.5) {
     p.xz += side*x*w;
     p.y += h*s;
     vLine.w = px/w;
   } else {
     vec2 q = vec2(x, 2.0*s - 1.0);
     vLine.xy = q;
-    if (i < 4.5) {
+    if (i < 5.5) {
       sprite = q * vec2(1.22, 0.40)*w;
     } else {
       float seed = fract(i*0.618034), age = fract(0.31*i + t*(0.21 + 0.22*seed));
       float a = TAU*seed + age*4.2;
       p.xz += vec2(cos(a), sin(a))*w*(0.23 + 0.53*fract(i*0.37))*(1.0 - 0.65*age);
       p.y += age*h*(0.22 + 0.65*seed);
-      sprite = q * vec2(1.0, 1.6 + 2.0*age)*max(2.2*px, w*0.085);
+      sprite = q * vec2(1.0, 1.3 + 2.0*age)*max(2.2*px, w*0.095)*(0.55 + 0.6*seed);
       vLine.w = detail * smoothstep(0.0, 0.10, age) * (1.0 - smoothstep(0.4, 1.0, age));
     }
   }
@@ -74,13 +81,13 @@ void main() {
     float head = glow((wave - 0.86)*25.0);
     gain *= (1.0 - smoothstep(0.40, 0.95, y)) * (1.0 - x*x);
     hot = glow(x*5.0) * (0.1 + 1.4*head);
-    red = glow(x*2.7) * (0.35 + 1.8*wave*wave + head);
-  } else if (i < 2.5) {
-    float arc = fract(3.0*y - t*0.41);
+    red = glow(x*2.7) * (0.35 + 1.8*wave*wave*(1.0 - smoothstep(0.86, 1.0, wave)) + head);
+  } else if (i < 3.5) {
+    float arc = fract(3.0*y + (i < 2.5 ? -0.41 : 0.63)*t);
     gain *= smoothstep(0.0, 0.045, arc) * (1.0 - smoothstep(0.79, 0.87, arc));
     hot = glow(x*5.0) * (0.17 + 1.6*arc*arc);
     red = glow(x*2.4) * 2.1;
-  } else if (i < 3.5) {
+  } else if (i < 4.5) {
     // A red envelope, a fine incandescent core and a pulse travelling from the ring to the fading tip.
     float pulse = glow((fract(y*1.35 - t*0.54 + 0.5) - 0.5)*24.0);
     float radius = x / (1.0 - 0.56*y + 0.18*pulse);
@@ -88,10 +95,10 @@ void main() {
     hot = glow(radius/core) * (1.4 + 2.8*pulse);
     red = 2.7*glow(radius*10.0) + (0.30 + 0.52*pulse)*glow(radius*3.3);
     gain = (1.0 - smoothstep(0.22, 1.0, y)) * (1.0 - x*x);
-  } else if (i < 4.5) {
+  } else if (i < 5.5) {
     float r = length(vec2(x*3.0, y));
     float flare = glow(y*24.0) * (1.0 - x);
-    gain *= (0.9 + 0.1*cos(t*3.4)) * (1.0 - y*y);
+    gain *= (0.9 + 0.1*cos(t*3.4)) * (1.0 - y*y) * (1.0 - x*x);
     hot = 5.0*glow(r*9.0) + 1.2*flare;
     red = 1.8*glow(r*3.0) + 1.6*flare;
   } else {
@@ -109,7 +116,7 @@ void main() {
 }`;
 
 // U.time is held still by the game loop for reduced motion.
-const geometry = strips(3, WEAK_GPU ? 40 : 64, WEAK_GPU ? 16 : 30);
+const geometry = strips(4, WEAK_GPU ? 40 : 64, WEAK_GPU ? 16 : 30);
 const material = worldSpace(new THREE.ShaderMaterial({
   uniforms: { uTime: U.time, uNight: U.night, uPixel: { value: 0.002 } },
   vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false,
