@@ -62,6 +62,7 @@ import { dayPhase } from '../server/daycycle.mjs';
 import { mapLoot } from '../server/loot.mjs';
 import { packLoot, unpackLoot } from '../src/game/loot-list.mjs';
 import { PLACES } from '../src/ui/places.mjs';
+import { tableAfter } from '../server/wire.mjs';
 import { wait } from './clock.mjs';
 
 let pass = 0, fail = 0;
@@ -2617,6 +2618,7 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   const B = seat(g, conn()); msg(B, { t: 'join', name: 'Гарнизонный', x: -2700, z: -200, yaw: 0 });
   const p = A.handle.player, q = B.handle.player, altar = SIEGE.altar;
   const stand = (pl, x, z) => { pl.x = x; pl.z = z; pl.y = 1.7; };
+  const sides = () => { const t = A.all('board').reduce(tableAfter, []); return [p, q, X.handle.player].map(v => t.find(e => e.id === v.id).side || ''); };   // as the page of the attacker reads the table
   ok(!g.siege, 'no siege before the first call is due');
   msg(A, { t: 'siegeJoin', side: 'a' });
   ok(A.last('siegeDeny') && A.last('siegeDeny').reason === 'closed', 'the registration is closed before the call');
@@ -2637,12 +2639,14 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   ok(X.handle.player.siege === 'd', 'the smaller side takes him');
   msg(X, { t: 'siegeJoin', side: null });
   ok(!X.handle.player.siege, 'the registration can be withdrawn');
+  ok(sides().every(s => !s), 'no sides in the table while the registration runs: everybody is still for himself');
   // the prep: the teleport each side its own place, the dome up, the guns cold
   tick(SIEGE.regMs + 100);
   ok(g.siege && g.siege.phase === 'prep', 'the prep begins after the registration');
   ok(Math.hypot(p.x - SIEGE.cx, p.z - SIEGE.cz) > SIEGE.domeR, 'the attacker stands outside the dome');
   ok(Math.hypot(q.x - SIEGE.cx, q.z - SIEGE.cz) < SIEGE.domeR, 'the defender stands inside the dome');
   ok(p.siegeBack && q.siegeBack, 'the way back is remembered');
+  ok(sides().join() === 'a,d,', 'the table tells the sides at once: the markers of the own side and of the other', sides().join());
   ok(A.last('siege').dome && A.last('siege').dome.r === SIEGE.domeR, 'the dome went to everybody');
   q.x = SIEGE.cx; q.z = SIEGE.cz + SIEGE.domeR - 1; q.y = 1.7;   // the defender at the inner edge tries to step out
   msg(B, { t: 'state', x: SIEGE.cx, y: 1.7, z: SIEGE.cz + SIEGE.domeR + 5, yaw: 0, pitch: 0 });
@@ -2669,6 +2673,7 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   ok(A.last('siegeEnd') && A.last('siegeEnd').reason === 'win', 'the end went to everybody with the reason');
   ok(Math.hypot(p.x - -2700, p.z - -200) < 3, 'the survivor was teleported back to his place');
   ok(!p.siege && !p.siegeBack, 'the siege let him go');
+  ok(sides().every(s => !s), 'the sides are gone from the table with the siege');
   g.stop();
 }
 {
@@ -2696,6 +2701,7 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   ok(!d.alive || d.siege === null, 'the fallen attacker is out of the siege');
   ok(D.last('siegeOut') && D.last('siegeOut').reason === 'dead', 'the fall went to him');
   ok(d.alive && Math.hypot(d.x - -2700, d.z - -200) < 3, 'the fallen was teleported back to the city at once');
+  { const t = C.all('board').reduce(tableAfter, []); ok(!t.find(r => r.id === d.id).side && t.find(r => r.id === c.id).side === 'd', 'the table of the kill no longer counts the fallen to a side'); }
   tick(400);
   ok(!g.siege && C.last('siegeWin') && C.last('siegeWin').side === 'd' && C.last('siegeWin').reason === 'wipe', 'the wiped attackers lose the fortress');
   // the historical outcome: nobody holds the altar, the garrison wins by holding out

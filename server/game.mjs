@@ -383,7 +383,7 @@ export function createGame(opts) {
   const botChar = () => BOT_CHARS[Math.random() * BOT_CHARS.length | 0];
   // the Tab scoreboard reads more than the score: the round's damage and accuracy, the ping of a human (a bot has none),
   // and who is on their feet — so the held table shows the live round, not only the kills
-  const board = () => [...players.values()].map(p => ({ id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, bot: !!p.bot, char: p.char, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0, ping: p.bot ? undefined : Math.round(p.rtt), alive: p.alive, mark: p.markUntil > now() || undefined, tag: p.clan ? p.clan.tag : undefined, clan: p.clan ? p.clan.id : undefined }));
+  const board = () => [...players.values()].map(p => ({ id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, bot: !!p.bot, char: p.char, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0, ping: p.bot ? undefined : Math.round(p.rtt), alive: p.alive, mark: p.markUntil > now() || undefined, tag: p.clan ? p.clan.tag : undefined, clan: p.clan ? p.clan.id : undefined, side: (siegeFight() && p.siege) || undefined }));   // side: of the siege while it is fought — the page marks his own side green and the other red
   // whole to who has none yet and to a page of before 26.12.2026, to the others what changed since the last time (wire.mjs)
   const changes = tableChanges();
   function sendBoard() {
@@ -590,10 +590,10 @@ export function createGame(opts) {
     if (p !== v) { p.kills++; earn(p, (v.bot ? ECON.botKill : ECON.kill) + (head ? ECON.head : 0), 'kill'); if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
     const killed = { t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, mus: p.musket && w === MUSKET.w ? 1 : undefined, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3) }, way = { dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) };
     if (opts.dac && bd) for (const q of players.values()) send(q, q === p || q === v ? { ...killed, ...way } : killed);   // the way from the body to the shooter is for the two of them; the others' pages lay the body along bd
-    else all({ ...killed, ...way });
-    sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
+    else all({ ...killed, ...way });   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
     dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell, the gun out of his hands beside it (a bot killed by a human adds a little loot)
     if (siegeFight() && v.siege) siegeDrop(v);   // send the kill before the spawn: the client must not mark a freshly spawned player dead again
+    sendBoard();   // after the siege let the fallen go: the table no longer counts him to a side
     if (p !== v && p.kills >= WIN) endRound(p);
   }
   // a fall from above the safe height hurts (FALL): the client reports the height it landed from — it knows the true
@@ -2170,6 +2170,7 @@ export function createGame(opts) {
     siege.phase = 'prep'; siege.t0 = t; siege.until = t + SIEGE.prepMs; siege.lastStep = t; areaRev++;
     all({ t: 'siege', ...siegePublic() });
     all({ t: 'chat', text: '🛡 Гарнизон занимает крепость, штурмующие — исходные позиции: защитный купол поднят на ' + fmtSpan(SIEGE.prepMs) + ', оружие на замке' });
+    sendBoard();   // the sides at once: the markers of the two sides, not two seconds later
   }
   function startAssault(t) {
     siege.phase = 'assault'; siege.t0 = t; siege.until = t + SIEGE.durMs; siege.end = siege.until; siege.prog = 0; siege.contest = null; siege.lastStep = t;
@@ -2224,7 +2225,7 @@ export function createGame(opts) {
       if (world.walkable(back[0], back[1])) spawn(p, back[0], back[1], back[2], true);
       else { const [x, z] = areaPoint(p); spawn(p, x, z, Math.random() * 6.283, true); }
     }
-    all({ t: 'siegeEnd', reason, winner: winner || undefined });
+    all({ t: 'siegeEnd', reason, winner: winner || undefined }); sendBoard();   // the sides are gone from the table with it
     if (reason === 'storm') all({ t: 'chat', text: 'Штурм Динабурга прерван штормом' });
     else if (reason === 'admin') all({ t: 'chat', text: 'Штурм Динабурга остановлен администратором' });
     else if (reason === 'match') all({ t: 'chat', text: 'Штурм Динабурга прерван новым раундом' });

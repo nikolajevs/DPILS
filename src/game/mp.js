@@ -118,7 +118,7 @@ function tune(rules) {
 }
 let sequence = 0;
 const gamePacket = m => JSON.stringify({ ...m, seq: ++sequence });
-const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', backPick: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, dryT: 0, reloadAt: 0, reloadW: 0, reloadMs: 1, reloadNext: 0, reloadDry: false, lastShot: 0, drawT: 0, firing: false, burst: 0, shotN: 0, heat: 0, supp: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
+const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', side: '', backPick: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, dryT: 0, reloadAt: 0, reloadW: 0, reloadMs: 1, reloadNext: 0, reloadDry: false, lastShot: 0, drawT: 0, firing: false, burst: 0, shotN: 0, heat: 0, supp: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
 // the pockets (keep server/combat.mjs in step: RESERVE and INV): the server owns them, the page only shows and predicts
 const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18], NADE_MAX = 2, MED_MAX = 3;
 // the rounds a gun has besides its magazine: the reserve and the boxes of its rounds in the pack (the server opens them
@@ -369,11 +369,15 @@ function markRemote(id, on) {
 const label = e => (e.tag ? '[' + e.tag + '] ' : '') + e.name;
 function nameOf(id) { const b = MP.board.find(e => e.id === id); return b ? label(b) : '?'; }
 const labelOf = (id, name) => { const b = MP.board.find(e => e.id === id); return b ? label(b) : name; };
-// a teammate: a member of the own team of the players — there are no sides, everybody else is a rival
-const isMate = r => !!(MP.clan && r.clan === MP.clan);
-// the napalm spares the thrower's teammates (server/game.mjs ally): the page goes by the team tags it knows
-const clanOf = id => id === MP.id ? MP.clan : (remotes.get(id) || {}).clan || '';
-const sparedBy = (by, id) => { const a = clanOf(by); return !!a && a === clanOf(id); };
+// a teammate (of a figure or of a row of the table): a member of the own team of the players, everybody else is a rival. The siege
+// of the fortress has sides (`side` of the table while it is fought): there the own side are the mates and the other the
+// foes, whatever their teams (ally in server/game.mjs)
+const isMate = r => (MP.side && r.side ? r.side === MP.side : !!(MP.clan && r.clan === MP.clan));
+const isFoe = r => !!(MP.side && r.side && r.side !== MP.side);
+// the napalm spares the thrower's teammates (server/game.mjs ally): the page goes by the teams and the sides it knows; in the
+// siege the two sides burn each other and nobody else
+const fighterOf = id => (id === MP.id ? MP : remotes.get(id) || {});
+const sparedBy = (by, id) => { if (by === id) return false; const a = fighterOf(by), b = fighterOf(id); return a.side && b.side ? a.side === b.side : !!(a.side || b.side) || (!!a.clan && a.clan === b.clan); };
 const BODIES = [], NAPALM_CELL = NAPALM.cellR;
 // the body of a killed remote: its last snapshot, the speed it had, and the throw of the killing blow —
 // along the bullet's own tangent at the hit (m.bd of the server's kill), or along the blast's normal (−m.dx/dz);
@@ -1079,7 +1083,7 @@ function drawBoard() {
   const byScore = (a, b) => b.kills - a.kills || (b.dmg || 0) - (a.dmg || 0) || a.deaths - b.deaths;
   const row = (e, rank) => {
     const r = document.createElement('div');
-    r.className = 'bd-row tf' + (e.id === MP.id ? ' me' : '') + (e.alive === false ? ' dead' : '') + (e.id !== MP.id && MP.clan && e.clan === MP.clan ? ' ally' : '');
+    r.className = 'bd-row tf' + (e.id === MP.id ? ' me' : '') + (e.alive === false ? ' dead' : '') + (e.id !== MP.id && isMate(e) ? ' ally' : '');
     if (rank) r.append(cell('c-rank', rank));
     const n = document.createElement('span'); n.className = 'c-name';
     const st = document.createElement('i'); st.className = 'bd-st'; st.title = e.alive === false ? 'погиб' : 'в строю';
@@ -1184,7 +1188,7 @@ function leaveGame(again) {
   clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); clearDrones(); edgeClear(); ambQuiet(); silenceScene();
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
-  Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
+  Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', side: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -1596,8 +1600,8 @@ function onMsg(m) {
     }
     case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : m.w === W_CRASH && m.killer === m.victim ? labelOf(m.victim, m.vn) + '  🚗 авария' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === W_CRASH ? '  (таран)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : isKnife(m.w) ? '  (' + armOf(m.w).name + ')' : m.mus ? (m.head ? '  (мушкет, в голову)' : '  (мушкет)') : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.reloadSound = null; rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.reloadSound = null; r.buf.length = 0; r.fallT = 0; } break; }
-    case 'board': MP.board = tableAfter(MP.board, m); { const me = MP.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
-      for (const e of MP.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!MP.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
+    case 'board': MP.board = tableAfter(MP.board, m); { const me = MP.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; MP.side = me.side || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
+      for (const e of MP.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; r.side = e.side || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!MP.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
     case 'left': dropRemote(m.id); if (voice) voice.drop(m.id); break;
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
@@ -2358,28 +2362,35 @@ function remoteSteps(r, p, now) {
   footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (1 - 0.6 * r.muffled), pan, false, p, run, d, r.muffled, rear);
 }
 // the markers over the players, as shooters do it: a green chevron over a teammate (through walls, up to 250 m), a red one
-// over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m
+// over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m.
+// In the siege the green ones too are seen only in the line of sight, the nicks near you are of the own team alone (a side
+// is a crowd), and a bystander has no marker: red is the other side only
 const FV = new THREE.Vector3(), AIM_LINGER = 600;
+// nothing stands between the eye and him but for the last SIGHT_GAP m: a wall, a solid fence, a smoke screen (the bots' own rule: sightPath,
+// nades.js smokeHides). The coarse look goes first, it ends most of them; its step of 1.5 m jumps over the 0.4 m walls of the
+// hollow houses, so what it lets through is looked at again by the 0.2 m step of the bullets (physics.mjs)
+const SIGHT_GAP = 0.3;
+function inSight(g, cores) {
+  const o = [P.x, P.y, P.z], dx = g.position.x - P.x, dy = g.position.y + 1.6 - P.y, dz = g.position.z - P.z, l = Math.hypot(dx, dy, dz) || 1, dir = [dx / l, dy / l, dz / l], m = l - SIGHT_GAP;
+  return !(freePath(o, dir, l) < m || cityPhys.freePath(o, dir, l) < m || fenceSight(o, dir, m) < m || (cores.length && smokeHides(o, [g.position.x, g.position.y + 1.3, g.position.z], cores)));
+}
 function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
   for (const r of remotes.values()) {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
-    const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
+    const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id), team = mate && (!MP.side || (!!MP.clan && r.clan === MP.clan));
     if (r.markBeam) { const s = Math.min(1, 14 * d / fpx); r.markBeam.scale.set(s, 1, s); }   // at most 5 px wide even through a scope
-    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { hide(r.tag); continue; }   // the cargo mark is for everyone
-    if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
-      if (now > (r.sightAt || 0)) {   // ten times a second: a look along the way there takes longer than all the rest of a marker
-        const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l]; r.sightAt = now + 80 + Math.random() * 40;
-        r.sight = !(freePath([P.x, P.y, P.z], dir, l) < l - 2 || fenceSight([P.x, P.y, P.z], dir, l - 2) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores)));
-      }
+    if (V.z > 1 || Math.abs(V.x) > 1.1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT || (MP.side && !r.side && !mate && !marked)) { hide(r.tag); continue; }   // the cargo mark is for everyone
+    if (!marked && (!mate || MP.side)) {   // an enemy's marker (in the siege a mate's too) only in the line of sight
+      if (now > (r.sightAt || 0)) { r.sightAt = now + 80 + Math.random() * 40; r.sight = inSight(g, cores); }   // ten times a second: a look along the way there takes longer than all the rest of a marker
       if (!r.sight) { hide(r.tag); continue; }
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
     FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;
     if (Math.abs(x - w / 2) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && h / 2 > y - 4 && h / 2 < feet + 4) r.aimT = now;   // the crosshair on the body
-    const named = now - r.aimT < AIM_LINGER || (mate && d < 30) || marked;
+    const named = now - r.aimT < AIM_LINGER || (team && d < 30) || marked;
     const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
     if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
     const k = Math.max(marked ? 0.8 : 0.6, 1 - Math.max(0, d - 15) / 200);   // keep the carrier's crate legible at range
@@ -2396,7 +2407,7 @@ function radio() {
 }
 hushNet.players = () => (MP.on ? MP.board.filter(e => !e.bot && e.id !== MP.id).map(e => e.name) : []);
 onHush((nick, on) => { if (on && voice) for (const e of MP.board) if (e.name === nick) voice.drop(e.id); drawBoard(); });
-// teammates on the maps; an enemy shows for two seconds after it fires
+// teammates on the maps; an enemy shows for two seconds after it fires (red in the siege, where he is of the other side)
 STATE.mapOverlay = (ctx, cx, cz, ppm, w, h, showStops) => {
   if (!MP.on) return; const now = performance.now();
   stormMapOverlay(ctx, cx, cz, ppm, w, h);   // the circles of the storm under the players (nothing while there is no storm)
@@ -2423,7 +2434,7 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h, showStops) => {
     const marked = marks.has(r.id);
     if (!isMate(r) && !marked && now - (r.shotAt || 0) > 2000) continue;   // the cargo carrier is on the map for everyone
     const x = w / 2 + (p.x - cx) * ppm, y = h / 2 + (p.z - cz) * ppm; if (x < 4 || y < 4 || x > w - 4 || y > h - 4) continue;
-    ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked || isFoe(r) ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
     if (marked) { ctx.beginPath(); ctx.arc(x, y, 8 + 2.5 * Math.sin(now * 0.006), 0, 6.3); ctx.strokeStyle = 'rgba(255, 59, 42, .85)'; ctx.lineWidth = 2; ctx.stroke(); }
   }
