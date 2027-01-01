@@ -21,6 +21,22 @@ const SPEED = 0.75, SMOOTH = 0.004, STEEP = 2.2;   // m/s: what three centimetre
 U.uRipples = { value: new THREE.Vector4(0, 0, 1 / SIDE, 0) };   // the corner of the square x, z; 1 / its side; the side of its tile in the picture, texels (0: the water lies still)
 const STAT = { on: false, steps: 0, stirs: 0, ms: 0 };   // for the tools: window.__city.puddles
 
+// The first few crests off a sole are closer together than two cells of the
+// wave field. Resolve them at the ground pixel, while stir handles the longer
+// waves, their interference and reflection back from the edge.
+const BOOTS = 6, LIFE = 1.16;
+const crests = Array.from({ length: BOOTS }, () => new THREE.Vector4());
+const axes = Array.from({ length: BOOTS }, () => new THREE.Vector2());
+U.uBoot = { value: crests }; U.uSole = { value: axes }; U.uBootCount = { value: 0 };
+const born = new Float64Array(BOOTS);
+function bootRipple(x, z, dx, dz, k) {
+  if (!STREET_ON || (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 > 14 ** 2) return;
+  const i = Math.min(BOOTS - 1, U.uBootCount.value);
+  for (let j = i; j > 0; j--) { crests[j].copy(crests[j - 1]); axes[j].copy(axes[j - 1]); born[j] = born[j - 1]; }
+  crests[0].set(x, z, 0, k); axes[0].set(dx, dz); born[0] = performance.now() / 1000;
+  U.uBootCount.value = i + 1;
+}
+
 /* the noise of the puddles, the same sum as in streetWater (src/render/wet.js): over 0 the water begins */
 const DEPTH = `
 uniform sampler2D uMacro; uniform vec4 uWet; uniform vec2 uDamp;
@@ -99,6 +115,10 @@ function step(dt) {
 function puddlesFrame() {
   if (!STREET_ON) return;
   const t0 = performance.now(), t = t0 / 1000, dt = Math.min(0.05, t - last); last = t;
+  for (let i = 0; i < U.uBootCount.value; i++) {
+    crests[i].z = t - born[i];
+    if (crests[i].z >= LIFE) { U.uBootCount.value = i; break; }
+  }
   if (t > until || !STREET.on) { if (STAT.on) { STAT.on = false; fresh = true; } U.uRipples.value.w = 0; tile.visible = false; count = later.length = 0; return; }
   for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= t) { const [, x, z, r, push] = later[i]; later[i] = later[later.length - 1]; later.pop(); stir(x, z, x, z, r, push); }
   STAT.on = true; step(dt); tile.visible = true; STAT.ms = +(performance.now() - t0).toFixed(2);
@@ -125,6 +145,26 @@ function puddleAt(x, z, gx = 0, gz = 0, setts = false) {
 
 /* GLSL for the ground: the slope of the water at p (xy) and the froth on it (z). After tStreet and uStreet (wet.js) */
 const PUDDLE_GLSL = `uniform vec4 uRipples;
+uniform vec4 uBoot[${BOOTS}]; uniform vec2 uSole[${BOOTS}]; uniform int uBootCount;
+vec3 bootWaves(vec2 p) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${BOOTS}; i++) {
+    if (i >= uBootCount) break;
+    vec4 b = uBoot[i]; vec2 q = p - b.xy;
+    if (dot(q, q) > 1.44) continue;
+    // At first the wave wraps the toe and heel. The front rounds out,
+    // the crests behind it separate and the short ones die away first.
+    float t = b.z, a = t / ${LIFE}, front = 0.075 + t * (1.02 - 0.16 * t);
+    q -= uSole[i] * clamp(dot(q, uSole[i]), -0.084, 0.084) * (1.0 - a);
+    float r = length(q), x = (r - front) / (0.054 + 0.045 * t);
+    if (x > 1.0 || x < -3.8) continue;
+    float amp = b.w * (1.0 - a) * (1.0 - a) * smoothstep(0.0, 0.09, r)
+      * exp(-x * x * (x > 0.0 ? 3.8 : 0.3));
+    float ph = x * (4.4 - 0.5 * x);
+    sum += amp * vec3(-q / max(r, 0.001) * (0.19 * sin(ph)), 0.26 * cos(ph));
+  }
+  return sum;
+}
 vec3 puddleWaves(vec2 p) {
   if (uRipples.w < 1.0) return vec3(0.0);
   vec2 q = (p - uRipples.xy) * uRipples.z, e = min(q, 1.0 - q), px = 1.0 / uStreet.yz; float k = smoothstep(0.0, 0.08, min(e.x, e.y));
@@ -134,4 +174,4 @@ vec3 puddleWaves(vec2 p) {
 }
 `;
 
-export { PUDDLE_GLSL, STAT as PUDDLES, puddleAt, puddlePasses, puddlesFrame, stir, stormWet };
+export { PUDDLE_GLSL, STAT as PUDDLES, bootRipple, puddleAt, puddlePasses, puddlesFrame, stir, stormWet };

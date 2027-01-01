@@ -44,7 +44,7 @@ function stand() {
 function selfTick() {
   if (MP.footCam && figure()) {
     outside = true; stand(); MP.footCam.gun = av.gun;
-    return;
+    return av;
   }
   const at = MP.on && !gone() && carOutside() ? carSelf() : null;
   outside = !!at && at[0].g.visible && figure();

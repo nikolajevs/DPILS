@@ -93,6 +93,11 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
   if (gPool > 0.0) {
     vec2 rip = 0.0016 * uStreet.w * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
     rip += rings + gWave;
+    if (uBootCount > 0 && d < 15.0) {
+      vec3 crest = bootWaves(w) * (1.0 - smoothstep(7.0, 15.0, d));
+      rip += crest.xy;
+      col *= 1.0 + crest.z * gPool;   // light focused on the bottom under the crests, most visible looking straight down
+    }
     vec3 n = normalize(up - vec3(rip.x, 0.0, rip.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
     col = mix(col, col * (1.0 - f) + mix(sky, q.rgb, q.a * uStreet.x) * f, k);
@@ -143,6 +148,7 @@ ${!street ? `
 function setWet(x, z, r, k, rain) { U.uWet.value.set(x, z, r, k); U.uWetRain.value = rain; }
 // the uniforms of the wet ground, for the material's onBeforeCompile
 function wetUniforms(s) {
+  if (STREET_ON) { s.uniforms.uBoot = U.uBoot; s.uniforms.uSole = U.uSole; s.uniforms.uBootCount = U.uBootCount; }
   s.uniforms.uWet = U.uWet; s.uniforms.uWetRain = U.uWetRain; s.uniforms.uWetT = U.time;
   if (STREET_ON) { s.uniforms.tStreet = U.tStreet; s.uniforms.uStreetM = U.uStreetM; s.uniforms.uStreetN = U.uStreetN; s.uniforms.uStreet = U.uStreet; s.uniforms.uDamp = U.uDamp; s.uniforms.uRipples = U.uRipples; }
   s.uniforms.tRainCover = U.tRainCover; s.uniforms.uRainCover = U.uRainCover; s.uniforms.uRainCoverY = U.uRainCoverY;
