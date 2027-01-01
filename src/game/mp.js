@@ -2366,6 +2366,14 @@ function remoteSteps(r, p, now) {
 // In the siege the green ones too are seen only in the line of sight, the nicks near you are of the own team alone (a side
 // is a crowd), and a bystander has no marker: red is the other side only
 const FV = new THREE.Vector3(), AIM_LINGER = 600;
+// nothing stands between the eye and him but for the last SIGHT_GAP m: a wall, a solid fence, a smoke screen (the bots' own rule: sightPath,
+// nades.js smokeHides). The coarse look goes first, it ends most of them; its step of 1.5 m jumps over the 0.4 m walls of the
+// hollow houses, so what it lets through is looked at again by the 0.2 m step of the bullets (physics.mjs)
+const SIGHT_GAP = 0.3;
+function inSight(g, cores) {
+  const o = [P.x, P.y, P.z], dx = g.position.x - P.x, dy = g.position.y + 1.6 - P.y, dz = g.position.z - P.z, l = Math.hypot(dx, dy, dz) || 1, dir = [dx / l, dy / l, dz / l], m = l - SIGHT_GAP;
+  return !(freePath(o, dir, l) < m || cityPhys.freePath(o, dir, l) < m || fenceSight(o, dir, m) < m || (cores.length && smokeHides(o, [g.position.x, g.position.y + 1.3, g.position.z], cores)));
+}
 function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
@@ -2374,12 +2382,9 @@ function mpLabels() {
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id), team = mate && (!MP.side || (!!MP.clan && r.clan === MP.clan));
     if (r.markBeam) { const s = Math.min(1, 14 * d / fpx); r.markBeam.scale.set(s, 1, s); }   // at most 5 px wide even through a scope
-    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT || (MP.side && !r.side && !mate && !marked)) { hide(r.tag); continue; }   // the cargo mark is for everyone
-    if (!marked && (!mate || MP.side)) {   // an enemy's marker (in the siege a mate's too) only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
-      if (now > (r.sightAt || 0)) {   // ten times a second: a look along the way there takes longer than all the rest of a marker
-        const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l]; r.sightAt = now + 80 + Math.random() * 40;
-        r.sight = !(freePath([P.x, P.y, P.z], dir, l) < l - 2 || fenceSight([P.x, P.y, P.z], dir, l - 2) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores)));
-      }
+    if (V.z > 1 || Math.abs(V.x) > 1.1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT || (MP.side && !r.side && !mate && !marked)) { hide(r.tag); continue; }   // the cargo mark is for everyone
+    if (!marked && (!mate || MP.side)) {   // an enemy's marker (in the siege a mate's too) only in the line of sight
+      if (now > (r.sightAt || 0)) { r.sightAt = now + 80 + Math.random() * 40; r.sight = inSight(g, cores); }   // ten times a second: a look along the way there takes longer than all the rest of a marker
       if (!r.sight) { hide(r.tag); continue; }
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
