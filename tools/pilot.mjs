@@ -119,7 +119,7 @@ export async function fly(B, o) {
   while (Date.now() - t0 < sec * 1000) {
     const p = me(), t = Date.now(); if (!p) { await sleep(200); continue; } count(p);
     if (!p.alive) { died ||= t; goal = null; planned = 0; if (t - died > 3200) { await page.keyboard.press('Enter'); sum.respawns++; died = t - 2000; } await sleep(200); continue; } died = 0;
-    if (!S.fight && t - struck > HIT) { struck = t; const b = foesOf(p).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (b) { const d = Math.hypot(p.x - b.x, p.z - b.z) || 1; game.hurt(b, p, 18, 0, 0, [b.x, b.y, b.z], [(p.x - b.x) / d, 0, (p.z - b.z) / d], 1); } }
+    if ((!S.fight || plan.length) && t - struck > HIT) { struck = t; const b = foesOf(p).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (b) { const d = Math.hypot(p.x - b.x, p.z - b.z) || 1; game.hurt(b, p, 18, 0, 0, [b.x, b.y, b.z], [(p.x - b.x) / d, 0, (p.z - b.z) / d], 1); } }
     if (!S.fight) {   // round and round: the way is given again when its end is near
       const n = await page.evaluate(([x, z]) => Math.hypot(window.__city.P.x - x, window.__city.P.z - z), way.at(-1)); if (n < 40 && t - told > 8000) { told = t; await tell({ path: [...way.slice(-4), ...way] }); } await sleep(250); continue;
     }

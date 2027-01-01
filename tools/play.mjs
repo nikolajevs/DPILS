@@ -70,7 +70,7 @@ smi.stdout?.on('data', d => { for (const l of String(d).split('\n')) { const v =
 let quitting = null; const quit = () => quitting ||= (async () => { smi.kill(); if (!ended) { await Promise.race([ask('quit', {}).catch(() => {}), sleep(8000)]); for (let i = 0; i < 20 && !ended; i++) await sleep(200); if (!ended) bench.kill(); } })();
 process.on('SIGINT', async () => { await quit(); process.exit(130); });
 
-const run = { at: stamp, sha, branch, note, page: DIST ? 'сборка' : 'исходники', hidden: !!opt.hidden, cold: !!opt.cold, gfx: GFX, sec: SEC, machine: `${os.cpus()[0].model.trim()} · ${Math.round(os.totalmem() / 2 ** 30)} ГБ`, warns, scenes: [] };
+const run = { at: stamp, sha, branch, note, page: DIST ? 'сборка' : 'исходники', hidden: !!opt.hidden, cold: !!opt.cold, trace: !!opt.trace, gfx: GFX, sec: SEC, machine: `${os.cpus()[0].model.trim()} · ${Math.round(os.totalmem() / 2 ** 30)} ГБ`, warns, scenes: [] };
 try {
   while (!/bench: ready/.test(said)) { if (ended) throw new Error('стенд не запустился:\n' + said.slice(-1500)); if (Date.now() - t0 > 420000) throw new Error('город не загрузился за 7 минут'); await sleep(300); }
   const st = await ask('status'); Object.assign(run, { chrome: st.chrome, card: st.renderer.replace(/^ANGLE \((.*)\)$/, '$1').replace(/ \(0x.*$/, ''), loaded: +(st.loaded / 1000).toFixed(1), steps: st.steps });
@@ -89,8 +89,8 @@ await quit();
 
 /* ---------- the report ---------- */
 function line({ title, sum: s }) { return `${title}: ${s.fps} FPS (худший процент ${s.low1}), кадр ${s.frame.mid}/${s.frame.p99} мс, процессор ${s.cpu.mid}, видеокарта ${s.gpu.mid}, дольше 50 мс: ${s.over50}, самый долгий ${s.longest} мс, держит ${s.held}`; }
-function moment(m) { return `${m.name}: ${m.fps} FPS, самый долгий кадр ${m.longest} мс (в первые 3 с ${m.first}), дольше 50 мс: ${m.over50}`; }
-const kind = r => JSON.stringify([r.page, r.hidden, r.cold, r.gfx, r.scenes.find(s => s.size)?.size]);
+function moment(m) { return `${m.name}: ${m.fps} FPS, самый долгий кадр ${m.longest} мс (в первые 3 с ${m.first}), дольше 50 мс: ${m.over50}${m.dark ? `, под тёмным экраном до ${m.dark} мс` : ''}`; }
+const kind = r => JSON.stringify([r.page, r.hidden, r.cold, !!r.trace, r.gfx, r.scenes.find(s => s.size)?.size]);
 function before() {   // the run to hold this one against
   if (opt.against === 'no') return null; const list = readdirSync(RUNS).filter(d => existsSync(path.join(RUNS, d, 'run.json')) && path.join(RUNS, d) !== dir).sort().reverse();
   for (const d of list) { if (typeof opt.against === 'string' && !d.includes(path.basename(opt.against))) continue; const r = JSON.parse(readFileSync(path.join(RUNS, d, 'run.json'), 'utf8')); if (typeof opt.against === 'string' || kind(r) === kind(run) && r.scenes.some(s => s.sum && scenes.includes(s.scene))) return { ...r, dir: d }; }
@@ -103,7 +103,7 @@ for (const s of ok) {
   const p = s.play, c = s.sum.card, k = s.cpu; md.push(`## ${s.title}`, '', `${s.clock} · ${s.level} · ${s.size.join('×')}, экран ${s.sum.screen} Гц · ${p.way} м${SCENES[s.scene].fight ? `, убил ${p.kills}, погиб ${p.deaths}, выстрелов ${p.shots} (попал ${p.hits}), гранат ${p.nades}, перезарядок ${p.reloads}` : ''}, в него попали ${p.struck} раз на ${p.taken} HP, застревал ${p.stuck}`,
     `Вызовов ${s.sum.calls}, треугольников ${(s.sum.tris / 1e6).toFixed(1)} млн, собрано шейдеров ${s.sum.built}, память страницы ${s.sum.heap} МБ, видеопамять игры ${s.sum.vram} МБ`,
     `Ядер процессора занято: страница ${k.page ?? 0}, процесс видеокарты ${k.card ?? 0}, сам Chrome ${k.chrome ?? 0}, сервер с ботами ${k.server}${c ? `. Видеокарта: загрузка ${c.use} %, ${c.clock} МГц, до ${c.temp} °C, ${c.power} Вт, занято ${c.mem} МБ` : ''}`, '');
-  if (s.moments.length) md.push('| Начало | FPS | Самый долгий кадр, мс | В первые 3 с, мс | > 50 мс |', '|---|---|---|---|---|', ...s.moments.map(m => `| ${m.name} | ${m.fps} | ${m.longest} | ${m.first} | ${m.over50} |`), '');
+  if (s.moments.length) md.push('| Начало | FPS | Самый долгий кадр, мс | В первые 3 с, мс | > 50 мс | Под тёмным экраном, мс |', '|---|---|---|---|---|---|', ...s.moments.map(m => `| ${m.name} | ${m.fps} | ${m.longest} | ${m.first} | ${m.over50} | ${m.dark || '—'} |`), '');
   if (s.work?.length) md.push('Дольше 20 мс в трассе Chrome:', '', '| Кто | Что | Раз | Самое долгое, мс |', '|---|---|---|---|', ...s.work.map(w => `| ${w.join(' | ')} |`), '');
   if (s.late.length) md.push(`Поздние кадры (дольше ${LATE} мс), ${s.late.length}: ` + causes(s.late).slice(0, 8).map(([w, n, ms]) => `${w} — ${n}, до ${ms} мс`).join('; ') + '.', '', '| Секунда | Кадр, мс | Процессор, мс | Место | Что происходило |', '|---|---|---|---|---|', ...[...s.late].sort((a, b) => b.ms - a.ms).slice(0, 8).sort((a, b) => a.at - b.at).map(l => `| ${l.at} | ${l.ms} | ${l.cpu} | ${l.x}, ${l.z} | ${l.doing || '—'}${l.built > 0 ? `, собрано шейдеров ${l.built}` : ''} |`), '');
   if (s.dark.frames) md.push(`Под тёмным экраном возрождения: ${s.dark.frames} кадров, самый долгий ${s.dark.longest} мс (в счёт не идут).`, ''); if (s.errs.length) md.push('Консоль:', '', '```', ...s.errs.slice(0, 10), '```', '');

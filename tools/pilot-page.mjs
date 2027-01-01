@@ -96,14 +96,14 @@ export function hands() {
 /* Every frame from now on, into window.__rec, until take() is called: when it came after the one before, the work of the processor and of
    the card, the calls; of the late ones what was going on. A frame counts when the game has drawn it: a tick of the screen may pass without one */
 export function recorder(limit) {
-  const C = window.__city, F = C.PERF, S = C.STATE, gap = [], cpu = [], gpu = [], calls = [], tris = [], late = [], long = [], marks = [], dark = { frames: 0, longest: 0 }, cover = document.getElementById('mpCover'); let on = true, no = F.frames, told = F.cards, last = 0, progs = C.renderer.info.programs.length, mark = '', before = '';
+  const C = window.__city, F = C.PERF, S = C.STATE, gap = [], cpu = [], gpu = [], calls = [], tris = [], late = [], long = [], marks = [], dark = { frames: 0, longest: 0, late: [] }, cover = document.getElementById('mpCover'); let on = true, no = F.frames, told = F.cards, last = 0, progs = C.renderer.info.programs.length, mark = '', before = '';
   const t0 = performance.now(), p0 = progs, heap0 = performance.memory?.usedJSHeapSize || 0; let heap = heap0;
   let watch = null; try { watch = new PerformanceObserver(l => { for (const e of l.getEntries()) { const s = [...(e.scripts || [])].sort((a, b) => b.duration - a.duration)[0]; long.push({ at: +((e.startTime - t0) / 1000).toFixed(2), ms: Math.round(e.duration), block: Math.round(e.blockingDuration || 0), by: s ? `${s.invoker || s.sourceFunctionName || ''} ${Math.round(s.duration)}` : '' }); } }); watch.observe({ type: 'long-animation-frame' }); } catch (e) { /* not in this browser */ }
   const over = () => (cover && !cover.hidden && !cover.classList.contains('out') ? 'темно' : S.mpDead ? 'смерть' : '');
   const step = now => {
     if (!on) return; requestAnimationFrame(step); if (told !== F.cards) { told = F.cards; gpu.push(F.card); } if (no === F.frames) return; no = F.frames;
     const d = last ? now - last : 0, o = over(), n = C.renderer.info.programs.length, doing = window.__pilot?.doing(Math.max(350, d + 100)) || ''; last = now; if (!d) return;
-    if (o === 'темно' || before === 'темно') { dark.frames++; dark.longest = Math.max(dark.longest, Math.round(d)); } else { gap.push(+d.toFixed(2)); cpu.push(+F.last.toFixed(2)); calls.push(F.calls); tris.push(F.tris); }
+    if (o === 'темно' || before === 'темно') { dark.frames++; dark.longest = Math.max(dark.longest, Math.round(d)); if (d > limit) dark.late.push([+((now - t0) / 1000).toFixed(1), Math.round(d)]); } else { gap.push(+d.toFixed(2)); cpu.push(+F.last.toFixed(2)); calls.push(F.calls); tris.push(F.tris); }
     if (d > limit) late.push({ at: +((now - t0) / 1000).toFixed(2), ms: Math.round(d), cpu: Math.round(F.last), built: n - progs, x: Math.round(C.P.x), z: Math.round(C.P.z), doing: [mark, o || (before && 'после: ' + before), doing].filter(Boolean).join(' · ') });
     progs = n; before = o; if (!(gap.length % 60)) heap = Math.max(heap, performance.memory?.usedJSHeapSize || 0);
   }; requestAnimationFrame(step);

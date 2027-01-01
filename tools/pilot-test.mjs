@@ -22,8 +22,8 @@ const raw = o => ({ gap: [], cpu: [], gpu: [], calls: [500, 510], tris: [3e6, 3e
 }
 assert.deepEqual(causes([{ ms: 40, doing: 'выстрел, прыжок', built: 0 }, { ms: 90, doing: 'смерть · выстрел', built: 2 }, { ms: 30, doing: '', built: 0 }]), [['выстрел', 2, 90], ['смерть', 1, 90], ['собирались шейдеры', 1, 90], ['прыжок', 1, 40], ['просто в пути', 1, 30]]);
 { // the beginnings of the events: each has its own frames, the first seconds apart
-  const gap = [...Array(100).fill(10), 200, ...Array(399).fill(10), ...Array(50).fill(20), 60], m = moments({ gap, marks: [['a', 100, 1], ['b', 500, 5]] });
-  assert.deepEqual(m.map(x => [x.name, x.longest, x.first, x.over50]), [['a', 200, 200, 1], ['b', 60, 60, 1]]); assert.ok(m[1].fps > 45 && m[1].fps < 50); assert.deepEqual(moments({ gap }), []);
+  const gap = [...Array(100).fill(10), 200, ...Array(399).fill(10), ...Array(50).fill(20), 60], m = moments({ gap, marks: [['a', 100, 1], ['b', 500, 5]], dark: { late: [[0.5, 900], [6, 400]] } });
+  assert.deepEqual(m.map(x => [x.name, x.longest, x.first, x.over50, x.dark]), [['a', 200, 200, 1, 0], ['b', 60, 60, 1, 400]]); assert.ok(m[1].fps > 45 && m[1].fps < 50); assert.deepEqual(moments({ gap }), []);
 }
 { // a trace: the inner work is named, not the wrapping it lies in
   const X = (name, ts, dur, tid = 1) => ({ ph: 'X', pid: 7, tid, name, ts: ts * 1000, dur: dur * 1000 }), t = heavy({ traceEvents: [{ ph: 'M', pid: 7, tid: 1, name: 'thread_name', args: { name: 'CrGpuMain' } }, { ph: 'M', pid: 7, tid: 0, name: 'process_name', args: { name: 'GPU Process' } }, X('RunTask', 0, 400), X('CreatePipeline', 10, 380), X('RunTask', 500, 30), X('small', 600, 5)] });

@@ -34,11 +34,12 @@ export function against(was, now) {
 }
 
 /* The moments of a scene (the beginnings of the events): of each, from its first frame to the next one's, the rate, the longest frame and the late
-   ones; first: the longest of its first three seconds, when all it needs is met for the first time */
+   ones; first: the longest of its first three seconds, when all it needs is met for the first time; dark: the longest under the dark screen of a respawn
+   or of the way to the fortress, which the player does not see but waits for */
 export function moments(raw) {
   return (raw.marks || []).map(([name, i, at], k, all) => {
     const g = raw.gap.slice(i, all[k + 1]?.[1] ?? raw.gap.length), ms = sum(g); let t = 0, first = 0; for (const v of g) { if ((t += v) > 3000 && first) break; first = Math.max(first, v); }
-    return { name, at, fps: r1(g.length * 1000 / (ms || 1)), longest: Math.round(g.reduce((m, v) => Math.max(m, v), 0)), first: Math.round(first), over50: g.filter(v => v > 50).length };
+    return { name, at, fps: r1(g.length * 1000 / (ms || 1)), longest: Math.round(g.reduce((m, v) => Math.max(m, v), 0)), first: Math.round(first), over50: g.filter(v => v > 50).length, dark: Math.max(0, ...(raw.dark?.late || []).filter(d => d[0] >= at && d[0] < (all[k + 1]?.[2] ?? Infinity)).map(d => d[1])) };
   });
 }
 
