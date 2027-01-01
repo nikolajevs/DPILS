@@ -84,6 +84,8 @@ RUNS.push(['bars', 1.1, [-1430.2, 1500.9, -1442.2, 1480.7, -1460.1, 1450.6, -147
    of the sports ground of the school; the clipped hedge round that lawn */
 RUNS.push(...[[-1632.3, 600.9, -1622.1, 605.3], [-1617, 607.6, -1591, 618.9, -1579.6, 623.9], [-1336, 743.3, -1341.2, 741.2, -1344.2, 748.3], [-1297.6, 759.6, -1294.7, 760.8]].map(p => ['frame', 0.9, p, GREY]),
   ['mesh', 1.7, [-1465, 698.4, -1432.4, 712.9, -1359.8, 744.4, -1352, 747.7, -1356.8, 759.3], '#8d9290', GREY_POST]);
+// Smilšu iela: the fences between its houses and its railings (tools/smilsu-fences.mjs); the hedge before the filling station is below
+RUNS.push(...require('./smilsu-fences.mjs').smFences());
 // the runs of the city (Y.city) that go for them, by their first point
 const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6], [-1473.2, 1430.9]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
@@ -101,6 +103,7 @@ HEDGES.push(...[[-1449, 870.9, -1409.1, 848], [-1399.6, 842.5, -1366.7, 823.6]].
 HEDGES.push(...[[-1446.1, 1506.3, -1463.3, 1477.5], [-1466.9, 1471.4, -1484.5, 1441.9]].map(p => ['clip', 0.8, p, 0.7]));   // Vienības iela, along the park of the university
 HEDGES.push(['clip', 1.7, [-1144.6, 1350.5, -1118.9, 1335.1], 1]);   // before Lāčplēša iela 40
 HEDGES.push(['clip', 1, [-1342.7, 747.9, -1340.3, 742.3, -1302.2, 758.4], 1.1]);   // Sporta iela, round the lawn before Kandavas iela 19
+HEDGES.push(['free', 1.8, [126.5, 299.4, 134.5, 290.6], 1.3]);   // Smilšu iela, by the filling station
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));
