@@ -5,6 +5,8 @@ import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
 import { $, hide, write } from '../core/env.js';
 import { fxClear, fxTick, fxWall } from './storm-fx.js';
+import { NET } from './net-clock.mjs';
+import { advanceStorm } from './storm-motion.mjs';
 import { ADD } from '../render/add-blend.js';
 
 /* ---------- the «Шторм»: the shrinking zone of the last twenty minutes of a match, drawn over the city ----------
@@ -15,8 +17,7 @@ import { ADD } from '../render/add-blend.js';
    (the bolts, the arcs, the motes and the rain, the light of the flashes on the city, the thunder and the hum) lives
    in storm-fx.js. The HUD keeps the phase, the countdown, the living and the way
    in (an arrow and the distance when you stand outside); the maps (STATE.mapOverlay of mp.js) draw the current circle,
-   the next one and the final point. The circle the server sends every couple of seconds is eased towards on the page,
-   so the wall glides instead of stepping. Everything here is worldSpace: the wall stands in true city coordinates,
+   the next one and the final point. The wall and maps advance together by the server's clock. The wall stands in city coordinates,
    its hem below the ground, its top above the sky, and it is depth-tested like any building — a house between you
    and the storm hides it, the ground hides its hem. */
 
@@ -154,10 +155,10 @@ function build() {
 /* ---------- the state from the server ---------- */
 export function setStorm(m) {
   if (!m) return;
-  const first = !S.on;
-  Object.assign(S, { on: true, phase: m.phase, pi: m.pi, stages: m.stages || 9, kind: m.kind, from: m.from, to: m.to, dps: m.dps, final: m.final, alive: m.alive, total: m.total, left: m.left, roundLeft: m.roundLeft || 0, cycle: m.cycle, recvAt: performance.now() });
+  const first = !S.on || S.cycle !== m.cycle;
+  Object.assign(S, { on: true, phase: m.phase, pi: m.pi, stages: m.stages || 9, kind: m.kind, from: m.from, to: m.to, dps: m.dps, final: m.final, alive: m.alive, total: m.total, left: m.left, t1: m.t1, roundLeft: m.roundLeft || 0, cycle: m.cycle, recvAt: performance.now() });
   if (m.cur) S.cur = { x: m.cur.x, z: m.cur.z, r: m.cur.r };
-  if (first) S.disp = { ...S.cur };
+  if (first) { Object.assign(S.disp, S.cur); outK = radarT = 0; }
   build();
   const fight = S.phase === 'play' || S.phase === 'sudden';
   wall.visible = S.phase !== 'end';
@@ -178,14 +179,13 @@ export function clearStorm() {
 /* ---------- the frame ---------- */
 export function stormTick(dt, now) {
   if (!S.on) return;
-  // the circle glides towards the server's own (a heartbeat every 2 s): the wall never steps
-  const k = Math.min(1, dt * 1.6);
-  S.disp.x += (S.cur.x - S.disp.x) * k; S.disp.z += (S.cur.z - S.disp.z) * k; S.disp.r += (S.cur.r - S.disp.r) * k;
+  const age = advanceStorm(S, now, NET.count ? NET.server(now) : null);
   const c = S.disp, fight = S.phase === 'play' || S.phase === 'sudden';
-  const dx = P.x - c.x, dz = P.z - c.z, dist = Math.hypot(dx, dz), outside = fight && dist > c.r;
+  const dx = P.x - c.x, dz = P.z - c.z, dist = Math.hypot(dx, dz), outside = fight && dist >= c.r;
   outK += ((outside ? 1 : 0) - outK) * Math.min(1, dt * 3);
   // the wall follows the circle
-  wall.scale.set(Math.max(1, c.r), 520, Math.max(1, c.r)); wall.position.set(c.x, 220, c.z);
+  wall.visible = fight && c.r > 0;
+  wall.scale.set(c.r, 520, c.r); wall.position.set(c.x, 220, c.z);
   const u = wall.material.uniforms;
   u.uTime.value = now / 1000; u.uOutside.value = outK; u.uCx.value = c.x; u.uCz.value = c.z;
   u.uLum.value = Math.min(1.35, Math.max(0.7, 1.05 / (renderer.toneMappingExposure || 1)));   // the exposure of the day (lighting.js) taken back
@@ -195,7 +195,7 @@ export function stormTick(dt, now) {
   fxTick(dt, now, c, S.phase); fxWall(u);
   if (beacon.visible) beacon.material.uniforms.uTime.value = now / 1000;
   // the HUD: the phase, the countdown, the living
-  const left = Math.max(0, S.left - (now - S.recvAt)), roundLeft = Math.max(0, S.roundLeft - (now - S.recvAt));
+  const left = Math.max(0, S.left - age), roundLeft = Math.max(0, S.roundLeft - age);
   const ph = $('stormPhase');
   const label = S.phase === 'end' ? 'РАУНД ЗАВЕРШЁН' : S.phase === 'sudden' ? 'ФИНАЛ · ЗОНА ИСЧЕЗАЕТ' : S.kind === 'shrink' ? 'ЗОНА СУЖАЕТСЯ' : 'ЗОНА СТАБИЛЬНА';
   if (ph.textContent !== label) { ph.textContent = label; ph.dataset.kind = S.phase === 'sudden' ? 'sudden' : S.kind; }
