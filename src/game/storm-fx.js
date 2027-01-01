@@ -123,12 +123,14 @@ function zig(ax, ay, az, bx, by, bz, levels, rough) {
   }
   return p;
 }
-// the pieces of a point list: the brightness runs from I0 to I1, the way from s0 to s1
-function chain(R, p, hw, I0, I1, s0, s1, br) {
+// The channel fades into the cloud at its upper end (both ends for a cloud-to-cloud bolt).
+function chain(R, p, hw, I0, I1, s0, s1, br, cloudEnds = 0) {
   const n = p.length / 3 - 1;
   for (let i = 0; i < n; i++) {
     const t0 = i / n, t1 = (i + 1) / n, j = i * 3;
-    seg(R, p[j], p[j + 1], p[j + 2], p[j + 3], p[j + 4], p[j + 5], hw, I0 + (I1 - I0) * t0, s0 + (s1 - s0) * t0, s0 + (s1 - s0) * t1, br);
+    let intensity = I0 + (I1 - I0) * t0;
+    if (cloudEnds) intensity *= THREE.MathUtils.smoothstep(cloudEnds === 2 ? Math.min(t0, 1 - t1) : t0, 0, 0.18);
+    seg(R, p[j], p[j + 1], p[j + 2], p[j + 3], p[j + 4], p[j + 5], hw, intensity, s0 + (s1 - s0) * t0, s0 + (s1 - s0) * t1, br);
   }
 }
 // a fork off the channel p at its point `at`: the parent's way there, bent 25–60° to a random side and a little down,
@@ -230,7 +232,7 @@ function groundBolt(B, x, z, top) {
   const R = B.R; R.n = 0;
   const gy = groundH(x, z), H = top - gy, lean = H * 0.32;
   const p = zig(x + (Math.random() - 0.5) * lean, top, z + (Math.random() - 0.5) * lean, x, gy - 0.5, z, 7, 0.24);
-  chain(R, p, 1.5, 1, 1, 0, 1, 0);   // the half-width with its glow: close by a wider ribbon blooms into a pillar
+  chain(R, p, 1.5, 1, 1, 0, 1, 0, 1);   // the half-width with its glow: close by a wider ribbon blooms into a pillar
   const n = p.length / 3, nf = 3 + Math.floor(Math.random() * 5);
   for (let f = 0; f < nf; f++) { const at = Math.floor(n * (0.05 + Math.random() * 0.6)); fork(R, p, at, H, H * (0.12 + Math.random() * 0.28), 0.75, 0.4 + Math.random() * 0.3, at / (n - 1), gy + 6, 1); }
   commit(R);
@@ -241,7 +243,7 @@ function cloudBolt(B, x, z, tx, tz, y) {
   const R = B.R; R.n = 0;
   const len = 170 + Math.random() * 330, rise = (Math.random() - 0.5) * 70;
   const p = zig(x - tx * len / 2, y - rise / 2, z - tz * len / 2, x + tx * len / 2, y + rise / 2, z + tz * len / 2, 6, 0.22);
-  chain(R, p, 1.2, 0.85, 0.85, 0, 1, 0);
+  chain(R, p, 1.2, 0.85, 0.85, 0, 1, 0, 2);
   const n = p.length / 3, nf = 4 + Math.floor(Math.random() * 5), floor = terrainH(x, z) + 60;
   for (let f = 0; f < nf; f++) { const at = Math.floor(n * (0.05 + Math.random() * 0.85)); fork(R, p, at, len, len * (0.12 + Math.random() * 0.25), 0.7, 0.35 + Math.random() * 0.3, at / (n - 1), floor, 1); }
   commit(R);
