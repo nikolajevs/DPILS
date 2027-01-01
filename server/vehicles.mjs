@@ -382,9 +382,11 @@ const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 2, CAR_E = 0.2;   // CAR_E: the bounc
    full bend at speed the engine pulls no harder than `pull` (m/s²), every car has the ABS. Off — the drift: the front tyres hold (front) better than the rear ones
    (rear), the gas breaks the rear wheels loose, four-wheel drive favours the rear; the steering key asks for the angle of the
    slide (S.beta × (angle + gas·angleK)) and the car is brought to it (beta 1/s, yaw, cap), so the slide is held, narrowed and
-   swung over by the keys and the car does not spin round; push keeps the speed of the slide up (m/s² along its way) */
+   swung over by the keys and the car does not spin round; with the key or the gas only let go the slide is not hurried
+   straight: it closes at home (on the gas) … homeOff (off it) 1/s and the tyres do the rest, the key the other way
+   catches it at the full beta; push keeps the speed of the slide up (m/s² along its way) */
 export const DSC = { lat: 1.12, yaw: 5, cap: 5, hold: 0.09, pull: 0 };
-export const DRIFT = { front: 1.3, rear: 1.0, bite: 0.16, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
+export const DRIFT = { front: 1.3, rear: 1.0, bite: 0.16, angle: 0.3, angleK: 0.5, beta: 2.6, home: 0.2, homeOff: 0.6, yaw: 6, cap: 9, push: 2.5 };
 /* Below 10 m/s the driver can hold a tight circle on the gas: more angle and quicker changes of side.
    Fade back to the road drift over the next 4 m/s. Pace is where the help against tyre scrub starts easing off.
    Use speed along the path throughout: the speed down the nose alone falls by half in a deep slide. */
@@ -1213,7 +1215,12 @@ export function driveStep(c, inp, dt, env) {
           // A powered tight turn can start the slide. Build up the angle as the car gets moving.
           const slide = Math.max(donut, clamp((Math.abs(br) - 0.09) / 0.12, 0, 1)), path = (u * Fl - vl * Fu) / (way * way);
           const want = -c.key * S.beta * (DRIFT.angle + DRIFT.angleK * Math.max(0, thr) + DONUT.angle * donut) * clamp((way - 3) / 3, 0, 1);
-          const rT = path + (DRIFT.beta + DONUT.beta * donut) * (bt - want);
+          // Let go, a wide slide closes slowly by itself (lazy), a little sooner out of a tight circle. The key the other way catches
+          // it at once; its last degrees close at the full rate too, and a circle held on the gas is left as it is.
+          const beta = DRIFT.beta + DONUT.beta * donut, home = DRIFT.homeOff + (DRIFT.home - DRIFT.homeOff) * clamp(2 * thr, 0, 1);
+          const wide = bt * want >= 0 && Math.abs(bt) > Math.abs(want) ? clamp((Math.abs(bt) - 0.14) / 0.2, 0, 1) * (1 - donut) * (1 - 0.35 * slow) : 0;
+          const lazy = wide * (1 - clamp(3 * Math.sign(bt) * (bt > 0 ? Math.max(key, str) : Math.min(key, str)), 0, 1));
+          const rT = path + (beta + (home - beta) * lazy) * (bt - want);
           c.r += slide * load * clamp(DRIFT.yaw * (rT - r), -DRIFT.cap, DRIFT.cap) * h;
           if (wheel && thr > 0 && !dry && !gasp && !c.shiftT) {
             // Replace speed lost to scrub, easing off as the circle opens so successive loops stay tight.

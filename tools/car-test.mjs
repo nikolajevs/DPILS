@@ -270,7 +270,10 @@ console.log('DSC and the drift:');
     const d = at(kind, 18), drift = { thr: 1, dsc: false }; let out = 0, lo = 9, hi = 0, spun = false;
     go(d, { ...drift, str: 1 }, 5, (k, t) => { const b = -slipOf(k); if (!out && b > 0.35) out = t; if (t > 2.5) { lo = Math.min(lo, b); hi = Math.max(hi, b); } spun ||= k.v < 0; });
     const speed = Math.hypot(d.v, d.vl); let over = 0; const s = go(structuredClone(d), { ...drift, str: -1 }, 2, (k, t) => { if (!over && slipOf(k) > 0.35) over = t; spun ||= k.v < 0; });
-    const free = go(structuredClone(d), { ...drift, str: 0 }, 1.5);
+    // let go on the gas the slide is not snapped straight: at 0.6 s most of the angle is still there; a tap of the other key catches it
+    const held0 = -slipOf(d), ease = go(structuredClone(d), { ...drift, str: 0 }, 0.6), free = go(structuredClone(ease), { ...drift, str: 0 }, 2);
+    const caught = go(go(structuredClone(d), { ...drift, str: -1 }, 0.3), { ...drift, str: 0 }, 0.3);
+    ok(-slipOf(ease) > 0.55 * held0 && Math.abs(slipOf(caught)) < 0.8 * -slipOf(ease), kind + ' closes the slide slowly with the key let go, a tap of the other key sooner', [held0, -slipOf(ease), -slipOf(caught)].map(f2).join(' / '));
     ok(out > 0 && out < 1.5 && lo > 0.4 && hi - lo < 0.1 && hi < CAR_SPEC[kind].beta && speed > 12 && !spun, kind + ' without DSC drifts on the gas and holds one angle', f2(out) + ' s to 20°, ' + f2(lo) + '…' + f2(hi) + ' rad at ' + f2(speed) + ' m/s');
     ok(over > 0 && over < 1.15 && slipOf(s) > 0.35 && Math.abs(slipOf(free)) < 0.08, kind + ' swings over on the other key and straightens with the key let go', f2(over) + ' s, then ' + f2(slipOf(free)) + ' rad');
   }
@@ -332,7 +335,7 @@ console.log('DSC and the drift:');
         if (k.v < 1 || (t >= 1.25 && -str * slipOf(k) < 0.65 * beta)) linked = false;
       });
     }
-    go(c, { ...left, str: 0 }, 1.2);
+    go(c, { ...left, str: 0 }, 2);
     ok(linked && peak < 11 && Math.abs(slipOf(c)) < 0.07 && c.v > 7,
       kind + ' switches sides under power without running wide and drives out on release',
       'peak / exit angle / exit speed ' + [peak, slipOf(c), c.v].map(f2).join(' / '));
