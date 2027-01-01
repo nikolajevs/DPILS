@@ -31,6 +31,7 @@ import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun, 
 import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './air.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { puddlePasses, puddlesFrame } from './puddles.js';
 import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
 import { OCC, occFrame } from './occlusion.js';
@@ -570,6 +571,7 @@ function renderFrame() {
   ppTargets();
   part(PART.mirror);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  puddlesFrame();   // the waves of the puddles: they go into that picture (src/render/puddles.js)
   streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass); litterFrame(q.grass);
   part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
@@ -663,6 +665,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
+PASSES.push(...puddlePasses());
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {
