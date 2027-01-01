@@ -10,7 +10,7 @@ import { P } from './player.js';
 import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
-import { edgePoint } from '../ui/hud.js';
+import { edgePoint, spots } from '../ui/hud.js';
 import { $, hide } from '../core/env.js';
 import { prop, onProps } from './props.js';
 import { ADD } from '../render/add-blend.js';
@@ -159,7 +159,7 @@ export function cargoTick(dt) {
     if (on) hide(point);
     else {
       const [px, py, rot] = edgePoint(sx, sy, w, h, 46, 46);   // clear of the score, the event panels and the thumbs (ui/hud.js)
-      point.hidden = false;
+      point.hidden = false; spots.cargo = [px, py];
       point.style.transform = 'translate(-50%,-50%) translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
       pointArr.style.transform = 'rotate(' + rot.toFixed(3) + 'rad)';
       const txt = Math.max(1, Math.round(d)) + ' м'; if (pointD.textContent !== txt) pointD.textContent = txt;

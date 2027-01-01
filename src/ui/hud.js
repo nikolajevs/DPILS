@@ -82,4 +82,7 @@ function edgePoint(sx, sy, w, h, mx, my) {
   return [cx + dx * k, cy + dy * k, Math.atan2(dy, dx), k];
 }
 
-export { updateHud, edgePoint };
+// the middles of the pointers of the events as they stand now (cargo.js, holy.js), while those show: the arrow to the mark of the map steps aside from them (guide.js)
+const spots = { cargo: [0, 0], hill: [0, 0] };
+
+export { updateHud, edgePoint, spots };

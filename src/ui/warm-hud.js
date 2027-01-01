@@ -50,6 +50,7 @@ const tags = () => {
   at(made('cargo-label', 'Груз'), 900.5); at(made('holy-label', 'Храм'), 980.5); at(made('siege-label', 'Алтарь'), 1060.5);
   box.lastChild.previousSibling.style.opacity = '.6'; return box;
 };
+const arrow = c => { c.classList.add('on'); all(c, '#guideDart, #guideWords', (e, i) => { e.style.transform = `translate(${500.5 + 60 * i}px, 380.5px) rotate(${i ? 0 : .7}rad)`; }); all(c, 'small, b', e => { e.textContent = '240 м'; }); };   // to the mark of the map (guide.js)
 const plain = cls => () => { const e = document.querySelector('.' + cls); if (!e) return null; const c = e.cloneNode(true); for (const x of [c, ...c.querySelectorAll('[hidden]')]) x.hidden = false; c.style.display = cls === 'car-hud' ? 'flex' : 'block'; return c; };
 /* The glow and the shadow of a shape (filter: drop-shadow) are blurred by a program for each width of the blur, and a mark that jumps in
    grows: every width up to the widest */
@@ -59,9 +60,9 @@ const chat = c => all(c, '#mpChatLog', e => e.append(made('line', '<b class="tf"
 /* What is on the screen at once, a set after a set. Half seen through (opacity) whatever flares up and fades: seen through it is
    painted by another program than whole */
 const LOOKS = [
-  [look('hud'), look('cross', '', { class: 'reloading' }), look('mpHud', '', {}, feedRows), look('mpChat', 'display:block', {}, chat), look('mpVoice', 'display:flex', { 'data-talk': '1' }), look('mpItemHint'), look('mpHints', '', {}, c => { c.innerHTML = '<span>G — граната</span>'; }), tags],
+  [look('hud'), look('cross', '', { class: 'reloading' }), look('mpHud', '', {}, c => { feedRows(c); all(c, '#guide', arrow); }), look('mpChat', 'display:block', {}, chat), look('mpVoice', 'display:flex', { 'data-talk': '1' }), look('mpItemHint'), look('mpHints', '', {}, c => { c.innerHTML = '<span>G — граната</span>'; }), tags],
   [look('mpHurt', 'opacity:.8', {}, c => all(c, 'i', e => { e.style.transform = 'rotate(.7rad)'; })), look('mpSupp', 'opacity:.4'), look('mpHit'), look('mpBurn')],
-  [look('mpHurt', 'opacity:.3', {}, c => all(c, 'i', e => { e.hidden = true; })), look('mpHit', '', { class: 'head' }), look('mpFlash', 'opacity:.4'), look('mpHud', '', {}, c => all(c, '#mpStat', e => { e.dataset.hp = 'low'; }))],
+  [look('mpHurt', 'opacity:.3', {}, c => all(c, 'i', e => { e.hidden = true; })), look('mpHit', '', { class: 'head' }), look('mpFlash', 'opacity:.4'), look('mpHud', '', {}, c => { all(c, '#mpStat', e => { e.dataset.hp = 'low'; }); all(c, '#guide', e => { arrow(e); e.classList.add('pale'); }); })],
   [look('nadeUi', '', {}, charge), look('nadeMenu'), look('nadeWarn', 'left:300.5px;top:200.5px;--ang:.7rad', { 'data-edge': '1' }), look('mpHit', '', { class: 'kill' })],
   [look('nadeUi', '', { 'data-full': '1' }, charge), look('nadeMenu', '', { class: 'calm' }), look('mpFlash', 'opacity:.7'), look('mpSupp', 'opacity:.8')],
   [look('nadeUi', '', { 'data-full': '1', 'data-kind': 'smoke' }, charge), look('mpCover', 'opacity:.5'), look('mpDot'), look('mpBreath')],

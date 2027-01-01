@@ -506,4 +506,4 @@ function drawSpawnMap(tile, index) {
   while (!job.next().done) { /* one fixed-size crop, only on selection */ }
 }
 
-export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, markCenter, openMap, showMe };
+export { big, closeMap, drawMini, drawSpawnMap, driveMap, mapFrame, mapTick, markCenter, openMap, showMe, target };

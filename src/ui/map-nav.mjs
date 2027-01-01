@@ -19,6 +19,18 @@ function fitPoint(x, y, w, h, inset, ox, oy) {
   return { x: ox + dx / k, y: oy + dy / k, edge: k > 1, angle: Math.atan2(dy, dx) };
 }
 
+/* Where the mark is on the screen for the arrow of the fight (guide.js): the mark in the space of the camera (x right,
+   y up, z towards the eye), f pixels per radian, from the middle of the screen. Ahead it is the picture of the mark
+   itself. Behind the back there is no picture: the arrow goes down the side to turn to, and straight behind it stands
+   under the crosshair. At the shoulder (z = 0) both give the same way, so that it never jumps while the player turns
+   round, wherever he looks, up or down. */
+function onScreen(x, y, z, f) {
+  const r = Math.hypot(x, y, z) || 1, ahead = -z > r * 0.01, k = ahead ? f / -z : 1e5 / r;
+  return { x: x * k, y: (ahead ? -y : z * (1 + 2 * Math.abs(y) / r) - y) * k, ahead };
+}
+// the digits stand still on the run: every metre only near the mark
+const stride = m => distance(m < 100 ? m : m < 995 ? Math.round(m / 5) * 5 : m);
+
 // Use a point on the actual road, even on a bend. A street split into several
 // ways in the data gets one search result, on the longest of them.
 function streetsOf(lines, names, hx, hy) {
@@ -56,4 +68,4 @@ function findPlaces(index, query, kind, from) {
   return hits.sort((a, b) => a.score - b.score || a.d - b.d);
 }
 
-export { bearing, distance, findPlaces, fitPoint, searchIndex, sector, streetsOf };
+export { bearing, distance, findPlaces, fitPoint, onScreen, searchIndex, sector, streetsOf, stride };
