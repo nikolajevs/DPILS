@@ -45,7 +45,7 @@ function along(P, x, z) {
    with the walks, without kerbs; the red band stops at it. */
 const ACROSS = [[252.4, 260.2], [303.6, 313.4], [394.4, 405]];
 const boxAt = side => side > 0 ? 3.35 : -3.65;   // where the boxes of flowers stand by "Solo"
-const START = -2.6, END = 583.9;   // the kerb of Cietokšņa iela, the kerb of Stacijas iela
+const START = -2.6, END = 578.6;   // the kerb of Cietokšņa iela, the kerb of the hatched lay-by on Stacijas iela
 // the patches of old cobbles under the trees and the benches: from, to, the near and the far edge
 const PATCH = [[8.6, 17.3, 4.6, 7.1], [21.1, 29, 4.4, 6.8], [162.1, 169, 4.1, 6.4], [176.8, 188.6, 4, 6.3], [203.1, 209.7, 4.1, 6.2],
   [222.5, 233.6, 4, 6.6], [241, 245.6, 4.5, 6.8], [275.9, 291.6, 4.1, 5.9], [352, 359, 4.2, 6.5], [372, 380, 4.2, 6.3], [486.4, 497.9, 4.8, 7],
@@ -111,7 +111,7 @@ const CANAL_WALL = 0.28, CANAL = [[562.9, 578.8, 3.2, 5.4], [562.9, 578.8, -3.2,
 const cap = (f, s0, s1, d, r) => { const a = off(f(s0), d), b = off(f(s1), d); return [a[0], a[1], b[0], b[1], r]; };
 const RG_CAPS = [...ACROSS.map(([a, b]) => cap(mid, a - 2, b + 2, 0, 8.2)), cap(mid, 121, 131, -3, 6), cap(solo, 8, 118, 3.02, 1.95), cap(solo, 119, 126, 1, 0.8), cap(solo, 1, 7, 1, 0.8)];
 for (const [W, g] of [[W_SOUTH, 1], [W_NORTH, -1]]) for (const [a, b] of W) for (let s = a + 1.6; s < b - 1.6; s += 20) RG_CAPS.push(cap(west, s, Math.min(s + 20, b - 1.6), g * 4.5, 1.65));   // the line bends: a capsule every 20 m
-for (const s of [-1.6, 582.4]) { const a = off(mid(s), 6), b = off(mid(s), -6); RG_CAPS.push([a[0], a[1], b[0], b[1], 2.1]); }
+for (const s of [-1.6, 576.7]) { const a = off(mid(s), 6), b = off(mid(s), -6); RG_CAPS.push([a[0], a[1], b[0], b[1], 2.1]); }
 
 /* The trees of the street, each [x, z, kind, radius of the crown, height] (kind 1: the broadleaf model of src/world/trees.js): the young ones in
    their grates, the old chestnuts in the beds, the ones planted by "Solo" in 2020. The lidar (2017) saw some of the same trees and some that
