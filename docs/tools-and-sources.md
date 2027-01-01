@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | chatbox/puddle-01a2d354 | Шаги персонажей в лужах, круги, брызги, след и звук | src/game/{mp,sfx,wet-tracks,vehicles,foot-splash*}, src/render/puddles.js, tools/foot-splash-test.mjs, docs/graphics.md |
 
 ## Автономный цикл улучшений
 
