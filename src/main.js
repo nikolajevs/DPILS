@@ -69,7 +69,6 @@ import './fortress/textures.js';
 import { fortGround } from './fortress/ground-height.js';
 import './fortress/index.js';
 import { buildLamps } from './world/lamps.js';
-import { WIRES, buildWires } from './world/wires.js';
 import { buildBuildings, finishBuildings, planHalls } from './buildings/buildings.js';
 import { LSTAT, buildLadders } from './buildings/ladders.js';
 import { buildBenches } from './landmarks/bench.js';
@@ -209,7 +208,7 @@ const step = (key, text, share = 1, reported = false) => {
     await startDepth(); did('глубина');   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
     litterFloors(); shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
-    did('комнаты'); await rest(); await buildLamps(); buildWires(); did('фонари и провода'); relight(); shaders(); did('свет фонарей');
+    did('комнаты'); await rest(); await buildLamps(); did('фонари'); relight(); shaders(); did('свет фонарей');
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('trees', 'Сажаю деревья…'); await buildTrees(); shaders();
     await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the models
@@ -256,6 +255,6 @@ const step = (key, text, share = 1, reported = false) => {
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); if (!TOOL.lean) { if (!TOUCH) { soundsSoon(); carSoon(); } wearSoon(); }
-    window.__city = { glass: glassState, gamepad: padProbe, GRASS, litter: LITTER, WIRES, OCC, ORDER, KEPT, PACE, UNITS, UPLOADS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, street: STREET, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    window.__city = { glass: glassState, gamepad: padProbe, GRASS, litter: LITTER, OCC, ORDER, KEPT, PACE, UNITS, UPLOADS, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, street: STREET, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();
