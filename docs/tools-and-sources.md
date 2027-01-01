@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/storm-guide-01a2d1a7` | Шторм — золотой маяк финального центра, круг регенерации ×2 и указатель пути в зону | `src/game/storm.js`, `src/game/storm-beacon.js`, `index.html`, `src/style.css`, `server/storm.mjs`, `server/game.mjs`, `tools/combat-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
