@@ -831,6 +831,16 @@ function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
     for (let i = 0, n = 2 + Math.floor(vol * 6); i < n; i++) noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2200 + Math.random() * 2600), q: 2, vol: vol * 0.12 * Math.random(), dur: 0.03 + Math.random() * 0.03, attack: 0.003, delay: d / 340 + 0.25 + Math.random() * 0.6, pan });   // the drops
   } catch (e) {}
 }
+// a wheel into a puddle (src/game/car-splash.mjs), k: how hard, 0…1 — the slap of the tread, the sheet of water torn open along the car, the drops that come down
+function puddleSound(ctx, out, vol, k, d = 0, pan = 0, dull = 0) {
+  try {
+    const lp = lpFor(d) * (1 - 0.8 * dull), at = d / 340;
+    wash(ctx, out, vol * (0.35 + 0.5 * k), d, pan, 0.55 - 0.45 * k + 0.4 * dull);
+    noisePlay(ctx, out, { type: 'lowpass', freq: Math.min(lp, 260 + 260 * k), q: 0.7, vol: vol * (0.35 + 0.5 * k), dur: 0.16, attack: 0.006, delay: at, pan });
+    noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1300 + 1700 * k), q: 0.6, vol: vol * (0.2 + 0.45 * k), dur: 0.24 + 0.3 * k, attack: 0.02, delay: at + 0.01, pan });
+    for (let i = 0, n = 1 + Math.floor(5 * k); i < n; i++) noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2400 + Math.random() * 2800), q: 2.4, vol: vol * 0.1 * (0.4 + Math.random()), dur: 0.03 + Math.random() * 0.04, attack: 0.003, delay: at + 0.3 + Math.random() * (0.3 + 0.5 * k), pan });
+  } catch (e) {}
+}
 // the water round a body moving in it (src/game/player.js, mp.js ownSteps and remoteSteps): swim — one stroke of the
 // arms, the swell of the water pushed and its wash back, a drop or two off the hand; otherwise a step in the shallows,
 // the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower).
@@ -1273,4 +1283,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, soundsSoon, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, swingSound, thunderSound };
+export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, puddleSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, soundsSoon, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, swingSound, thunderSound };

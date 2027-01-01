@@ -50,8 +50,11 @@ import { paintModel } from './car-paint.js';
 import { paintOf } from './car-paints.mjs';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { bellyFx, bellyInit, endBelly } from './car-belly.mjs';
-import { tyrePuff, waterSplash } from './nades.js';
-import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
+import { splashFx, splashInit } from './car-splash.mjs';
+import { wetBlot, wetClear, wetTick, wetTrack } from './wet-tracks.js';
+import { puddleAt, stir, stormWet } from '../render/puddles.js';
+import { tyrePuff, waterSplash, wheelSpray } from './nades.js';
+import { fenceCrash, nadeBounce, playSound, puddleSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 import { cabinSeal, doppler, roadNoise, tyreMix } from './vehicle-audio.mjs';
 import { angleDelta, updateChase } from './vehicle-camera.mjs';
@@ -378,7 +381,7 @@ function carClear() {
   asleep.clear(); for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
   raisePoles(); mendFences(); raiseHedges();   // the poles, the fences and the hedges broken in the fight stand again
-  CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
+  wetClear(); CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear', 'carstuck');
 }
@@ -891,6 +894,15 @@ function tyrePaved(x, z, y) {
 }
 // how wet the ground is under a tyre: the rain beyond the storm's wall (src/render/wet.js), as the ground is drawn
 function tyreWet(x, z) { const w = U.uWet?.value; return w && w.w > 0 && (x - w.x) ** 2 + (z - w.y) ** 2 > w.z * w.z ? w.w : 0; }
+/* the puddle under a tyre, 0…1, as the ground is drawn (src/render/puddles.js): first whether the noise has one there, which is quick, then
+   whether the ground is hard and level. The drive does not feel it: on the plain levels of the graphics the streets have no puddles */
+function puddleUnder(x, z, y) {
+  if (!puddleAt(x, z)) return 0;
+  const s = tyrePaved(x, z, y); if (!s) return 0;
+  if (Math.abs(y - terrainH(x, z)) > 0.5) return puddleAt(x, z, 0, 0, s === 2);   // the deck of a bridge is level, whatever lies under it
+  return puddleAt(x, z, (terrainH(x + 0.75, z) - terrainH(x - 0.75, z)) / 1.5, (terrainH(x, z + 0.75) - terrainH(x, z - 0.75)) / 1.5, s === 2);
+}
+const streetFilm = (x, z) => Math.max(0.55 * (U.uDamp?.value.x || 0), stormWet(x, z));   // the film of water on the whole street: the night's, the storm's
 const clamp1 = v => Math.max(-1, Math.min(1, v)), clampG = v => Math.max(-9, Math.min(9, v || 0));
 // Carry free look on the smooth heading. Mouse and touch respond immediately,
 // including while the car is changing sides. In the seat the look stays with the body.
@@ -1263,7 +1275,7 @@ function pavedShare(c) {
   c.pavT = now; const W = wheelSpots(c); let n = 0, st = 0, w = 0;
   c.tyreSurface ??= [];
   for (let k = 0; k < 4; k++) { const s = tyrePaved(W[k][0], W[k][1], c.wy?.[k] ?? c.y); c.tyreSurface[k] = s; if (s) n++; if (s === 2) st++; w += tyreWet(W[k][0], W[k][1]); }
-  c.setts = st / 4; c.wetK = w / 4;
+  c.setts = st / 4; c.wetK = Math.max(w / 4, c.wetFeet || 0, n ? 0.5 * streetFilm(c.x, c.z) : 0);
   return (c.paved = n / 4);
 }
 // silence a car: at once (out of hearing), or the key turned (shut): no spark, the crank runs down against its compressions
@@ -1471,9 +1483,20 @@ function follow(c, t, dt) {
   else c.wvx = c.wvz = 0;
   c.ox = c.x; c.oz = c.z;
 }
+// what the wheels in the water need of the page (car-splash.mjs); by the first frame, for the city is not yet there when carInit is called
+let splashSet = false;
+function splashHooks() {
+  splashSet = true;
+  splashInit({ pool: puddleUnder, film: streetFilm, paved: tyrePaved, ground: carGround, river: (x, z) => (wet(x, z) ? WB.surf : null), spray: wheelSpray, stir, track: wetTrack, blot: wetBlot, calm: reduceMotion, lean: LITE || TOUCH,
+    sound: (c, k, own) => {
+      const A = H.audio(), s = own ? { d: 0, pan: 0 } : H.spot(c.x, c.y, c.z); if (!A || s.d > 70) return;
+      const seal = own ? cabinSeal(c, CAR.view && !CAR_SPEC[c.kind].saddle) : 0; puddleSound(A.ctx, A.out, (0.16 + 0.34 * k) * (1 - 0.4 * seal) * (1 - s.d / 70) ** 2, k, s.d, s.pan, seal);
+    } });
+}
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
   const now = performance.now(), t = NET.view(now);
+  wetTick(dt); if (!splashSet) splashHooks();
   tickFences(dt); tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
   if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on
@@ -1529,7 +1552,7 @@ function carTick(dt) {
         if (c.eng) engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, doppler(c.eng, c === CAR.ride ? null : s.d, dt));
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
-    wheelFx(c, dt);
+    wheelFx(c, dt); splashFx(c, dt, c === CAR.me || c === CAR.ride, P.x, P.z);
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c, dt);
     const contact = near && c.parts?.travelScale > 0;
