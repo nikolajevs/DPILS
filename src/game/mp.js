@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { FALL, P, SWIM, flyStep, keys } from './player.js';
+import { followFoot } from './foot-camera.mjs';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
 import { floorSurface } from './acoustics.mjs';
-import { headroom } from '../buildings/roofs.js';
-import { buildingAt, waterAt } from '../world/data.js';
+import { headroom, wallBottom, wallTop } from '../buildings/roofs.js';
+import { COL, POLE_DOWN, buildingAt, waterAt } from '../world/data.js';
+import { walkLift } from '../world/terrain.js';
 import { netSample } from './perf.js';
 import { NET } from './net-clock.mjs';
 import { tableAfter } from '../../server/wire.mjs';
@@ -1182,6 +1184,7 @@ function leaveGame(again) {
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', side: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
+  MP.footCam = null;
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -2096,6 +2099,29 @@ const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT
 const handsTold = () => (driving() ? 0 : torchFlag()) || undefined;   // f of the 'state': what is in the hands beside the weapon (server/combat.mjs handFlags)
 const slowed = { at: 0, leg: false };
 function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380); return !slowed.at || t >= 1 ? 1 : 1 - (slowed.leg ? 0.5 : 0.3) * (1 - t * t); }
+// Leave space for the corners of the near plane (loop.js). Thin fences and
+// interior partitions can fall between two samples of the building footprint.
+const foot = {}, CLEARANCE = 0.26;
+function cameraBlocked(x, y, z) {
+  const floor = groundH(x, z, y), deck = walkLift(x, z);
+  if (y < floor + CLEARANCE || (deck > floor + 2.5 && deck > P.y + 0.6 && y > deck - 1.85)) return true;
+  if (y > P.y && y + CLEARANCE > headroom(x, z, P.y - 0.35)) return true;
+  const b = buildingAt(x, z, y);
+  if (b && y < (b.y ?? floor + (b.top || 12))) return true;
+  let wall = false;
+  COL.near(x, z, CLEARANCE, id => {
+    if (COL.s[id * 6 + 5] !== POLE_DOWN && y - CLEARANCE < wallTop(id) && y + CLEARANCE > wallBottom(id)) wall = true;
+  });
+  return wall;
+}
+function footView(dt, grenade) {
+  if (!SET.thirdPerson || !STATE.started || MP.dead || P.fly || driving() || P.swim || MP.zoom || MP.scope || MP.glAim || grenade || !hasChar('soldier')) {
+    foot.distance = undefined; foot.outside = false; foot.gun = null;
+    return null;
+  }
+  return followFoot(foot, P, dt, cameraBlocked, carPath);
+}
+
 /* ---------- every frame ---------- */
 function mpTick(dt) {
   if (!MP.on) return;
@@ -2204,11 +2230,13 @@ function mpTick(dt) {
   torchEnd();
   BODIES.length = nb; burnBodies(BODIES, dt, sparedBy); transitSelf(now);
   tickFx(dt);
+  MP.footCam = footView(dt, nv);
+  if (MP.footCam) gun.visible = false;
   MP.kick = Math.max(0, MP.kick - dt * 9); gun.position.z = -0.45 + MP.kick * 0.05; gun.rotation.x = MP.kick * 0.06; gun.rotation.z = punch.r * 1.6;   // the gun tilts with the flinch of the view
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
     vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
-    vm.update(dt, { show: gun.visible && (knifeOn() ? !!kv : vm.has(MP.weapon)), nade: nv, knife: kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
+    vm.update(dt, { show: gun.visible && (knifeOn() ? !!kv : vm.has(MP.weapon)), nade: nv, knife: MP.footCam ? null : kv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
   }
   flashLit(dt);
   if (hitT && now - hitT > hitDur) { hitT = 0; el('mpHit').hidden = true; }

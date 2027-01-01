@@ -71,7 +71,7 @@ function frame(now, loop = true) {
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000), now); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) { if (driving()) carDrive(dt); else step(dt); } }   // at the wheel the car moves the player (vehicles.js)
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
-  mpTick(dt); selfTick(); updateTransit(dt);   // selfTick: yourself in the car, seen from behind it (mirror-self.js)
+  mpTick(dt); selfTick(); updateTransit(dt);
   lmTick(); borderTick(dt, camera.position); ladTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
   stormLight();   // the storm's flashes and its dark over the day's own light (storm-fx.js): after dayTick, which rewrites it
   if (!reduceMotion) U.time.value = clock;
@@ -89,7 +89,12 @@ function frame(now, loop = true) {
     return;
   }
   const bob = (!P.fly && STATE.started && !reduceMotion) ? Math.sin(P.walked * 2.1) * 0.035 : 0;
-  if (!carCam(camera, dt)) { camera.position.set(P.x, P.y + bob - (reduceMotion ? 0 : P.land), P.z); camera.rotation.set(P.pitch, P.yaw, 0); } aimPunch(camera); camShake(camera);   // carCam: behind the car or from its seat (vehicles.js)   // the flinch of a hit on you, then the jolt of a grenade's blast near you; P.land: the dip of a hard landing
+  if (!carCam(camera, dt)) {
+    const view = MP.footCam;
+    if (view) { camera.position.set(view.x, view.y, view.z); camera.rotation.set(view.pitch, P.yaw, 0); }
+    else { camera.position.set(P.x, P.y + bob - (reduceMotion ? 0 : P.land), P.z); camera.rotation.set(P.pitch, P.yaw, 0); }
+  }
+  aimPunch(camera); camShake(camera);
   const far = GFX.far + Math.max(0, P.y - 2) * 9; scene.fog.far = far;
   const near = nearPlane();
   if (Math.abs(camera.far - (far + 100)) > 20 || Math.abs(camera.near - near) > near * 0.05) { camera.far = far + 100; camera.near = near; camera.updateProjectionMatrix(); }
