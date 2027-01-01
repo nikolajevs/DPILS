@@ -46,6 +46,7 @@ const WALKS_B = [
   { side: RIGHT, look: BRICK, from: 148.5, to: 257.5, edge: [[148.5, 11.3], [257.5, 11.2]], grass: [[154, 169], [209, 226], [242, 251.5]].map(wide(1.9)) },
 ];
 const SM_A = street(A, { edges: EDGES_A, walks: WALKS_A, cross: CROSS }), SM_B = street(B, { edges: EDGES_B, walks: WALKS_B, strips: BAYS, cross: CROSS_B });
+SM_A.exact = SM_B.exact = true;   // the lamps, the poles of the tram and the cars go by its own kerbs (src/world/streets.js), not by half a width along the line
 
 /* The lamps of 2018, at both kerbs: [s, d, which way the arm reaches: 1 to +d] */
 const LAMPS_W = [10.3, 48.3, 76, 108.1, 138.6, 169.2, 201.3, 232, 261.1, 292.1, 323.6, 354, 388.7, 428.1, 456.6, 491, 523, 556.4, 589.8, 617.3, 656.2, 683.9, 716.8, 748, 781.7, 817.8, 853.9, 888.1, 931, 956.4, 989.9, 1023.5, 1059, 1086.1, 1108.9, 1134.4, 1160.3, 1183.4, 1211.4, 1233.9, 1255.1, 1285.4, 1310.2, 1338.9, 1361.6, 1386.7];
