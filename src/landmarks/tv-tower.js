@@ -1,6 +1,7 @@
 import { lmDisc } from './university.js';
 import { lmBar, lmBoxL } from './helpers.js';
 import { LMT } from './tiles.js';
+import { redLights } from './red-lights.js';
 import { LMF, LMWHITE, lmW } from './core.js';
 import * as THREE from 'three';
 import { BGRID, BLD, COL } from '../world/data.js';
@@ -160,15 +161,18 @@ function lmTVTower(K) {
   const C = octagon(TOPR + 0.02); { const [u, v] = C[4]; tube(at(u, v, DECK.top - 0.3), at(u, v, TIP), 0.035, GREY, 6, 0.012); }
   for (const k of [2, 6]) { const [u, v] = C[k]; box(u * 1.02, v * 1.02, DECK.top + 0.5, DECK.top + 1.1, u, v, 0.34, 0.18, hb('#efece4')); }
 
-  // ---- obstruction lights: the lamps on the railings, and larger than life under the decks, so that they read from across the city
+  // ---- obstruction lights: the lamps on the railings and the larger ones under the decks and on the legs, each with its glow
+  const glows = [];
   const t = LMT.tvRed, T8 = Array.from({ length: 9 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), PROF = [[-1, 0.8], [-0.4, 1], [0.2, 0.95], [0.7, 0.6], [1, 0.05]], tuv = [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1];
   const light = (P, s, h = s) => { for (let j = 1; j < PROF.length; j++) for (let i = 0; i < 8; i++) {   // a dome of red glass
     const [y0, r0] = PROF[j - 1], [y1, r1] = PROF[j], a = T8[i], b = T8[i + 1], q = (c, r, y) => [P[0] + c[0] * r * s, P[1] + y * h, P[2] + c[1] * r * s], n = [(a[0] + b[0]) / 2, (r0 - r1) / (y1 - y0) * s / h, (a[1] + b[1]) / 2], l = Math.hypot(...n);
     K.det.q(q(a, r0, y0), q(b, r0, y0), q(b, r1, y1), q(a, r1, y1), n.map(v => v / l), tuv, LMWHITE, 1); } };
-  const lamp = (u, v, y) => { tube(at(u, v, y), at(u, v, y + 0.14), 0.05, DARK, 6); light(at(u, v, y + 0.24), 0.085, 0.1); };
+  const lamp = (u, v, y) => { tube(at(u, v, y), at(u, v, y + 0.14), 0.05, DARK, 6); light(at(u, v, y + 0.24), 0.085, 0.1); glows.push([at(u, v, y + 0.24), 0.45]); };
+  const big = (P, s, h) => { light(P, s, h); glows.push([P, 1.5]); };
   for (const [R, y, ks] of [[TOPR, DECK.top, [0, 3, 5, 7]], [REDR, DECK.red, [1, 3, 5, 7]], [BIG, DECK.big, [0, 2, 4, 7]]]) for (const k of ks) lamp(...octagon(R)[k], y + RAIL);
-  for (const [r, q] of [[0.95, 0], [-0.95, 0], [0, -0.95]]) light(rt(r, q, DECK.top - 1.1), 0.34, 0.45);
-  for (let k = 0; k < 4; k++) { const [a, b] = octagon(BIG - 0.5)[2 * k]; light(at(a, b, DECK.big - 0.75), 0.3); for (const y of [50, 98]) if (k) light(leg(k, y, 0.55), 0.3); }
+  for (const [r, q] of [[0.95, 0], [-0.95, 0], [0, -0.95]]) big(rt(r, q, DECK.top - 1.1), 0.34, 0.45);
+  for (let k = 0; k < 4; k++) { const [a, b] = octagon(BIG - 0.5)[2 * k]; big(at(a, b, DECK.big - 0.75), 0.3); for (const y of [50, 98]) if (k) big(leg(k, y, 0.55), 0.3); }
+  redLights(glows);
 
   // ---- for the walk, the bullets and the climb
   STATE.GBC = was;
