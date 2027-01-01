@@ -8,6 +8,8 @@
    node tools/ladders.js   — it needs a static server at the root (URL, http://127.0.0.1:8765/index.html by default:
    python -m http.server 8765 --bind 127.0.0.1) and Playwright with a Chromium, as tools/shots.js.
 
+   The ladders of a landmark (ladderAdd: the TV tower) are not in the file: the server takes them from the plan of the landmark.
+
    A ladder is 8 numbers: the foot on the face of the wall x, z (m), the outward normal nx, nz, the ground at the foot g,
    the top of the wall wt, the roof behind it yr (absolute heights in the frame of the city, as the server's ground) and
    1 for a pitched roof (the bots keep to the flat ones). */
@@ -29,7 +31,7 @@ const URL = process.env.URL || 'http://127.0.0.1:8765/index.html';
   const list = await p.evaluate(async () => {
     const m = await import('/src/buildings/ladders.js');   // the very module the page built them with
     const r = v => Math.round(v * 100) / 100, out = [];
-    for (const L of m.LAD) out.push(r(L.x), r(L.z), r(L.nx), r(L.nz), r(L.g), r(L.wt), r(L.yr), L.pitched ? 1 : 0);
+    for (const L of m.LAD) if (!L.own) out.push(r(L.x), r(L.z), r(L.nx), r(L.nz), r(L.g), r(L.wt), r(L.yr), L.pitched ? 1 : 0);
     return out;
   });
   await b.close();

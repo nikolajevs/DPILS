@@ -37,11 +37,18 @@ import { roofY } from './roofs.js';
    full ones go out to where a rail is a seventh of a pixel: 100 m for the plain eye, farther through a scope. */
 const LAD = [], WANT = [], LG = new Map(), LCELL = 32, SPACING = 25, SEC = 0.9, OFF = 0.19, HALF = 0.25, STAND = 0.6;
 const NEAR = 230, FAR = 900, CAGE_H = 12, CAGE_SHARE = 0.65, CAGE_FROM = 2.8;
+const OWN = [];   // the ladders a landmark hangs by itself (ladderAdd)
 const lkey = (i, j) => (i + 2000) * 4096 + (j + 2000);
 const LSTAT = { want: 0, built: 0, cage: 0, pitched: 0, why: {} };
 /* a house asks for ladders: opts are the places in order of preference { x, z, nx, nz } (the foot on the face of the
    wall, the outward normal), c0..c1 its own walking-collision segments, n how many it may take */
 function ladderWant(bid, opts, c0, c1, n = 1) { if (opts.length) WANT.push({ bid, opts, c0, c1, n }); }
+/* the ladder of a landmark, hung where its model has it and not looked for (the TV tower: src/landmarks/tv-tower-plan.mjs):
+   the foot x, z, the normal nx, nz, the ground g, the top wt and the floor behind it yr, absolute; over: how far behind it
+   the body is set down (0.75 m), paint(y): its colour at the absolute height y. It has a cage and no brackets and no
+   bridge over a parapet (the model holds it); its rails and rungs go on 0.9 m over the top, and it does not count among
+   the neighbours of the fire ladders nor for the bots (tools/ladders.js) */
+function ladderAdd(o) { OWN.push({ ...o, own: true, tx: o.nz, tz: -o.nx, n: Math.max(1, Math.floor((o.wt - o.g - 0.35) / SEC)), cage: true, pitched: false }); }
 /* the places of a generic house: on each wall of 4 m or more that is not busy (balconies, entrances: busy holds their
    edge numbers) the piers between bays of windows, the middle first. roof: the house's roof (roofs.js); of a gable
    (k 1) the gable ends come first, at the pier nearest the ridge — the ladder climbs to the top of the gable */
@@ -189,6 +196,7 @@ async function buildLadders() {
     }
   }
   LSTAT.built = LAD.length;
+  for (const L of OWN) { L.t0 = BAKED ? 0 : terrainH(L.x, L.z); LAD.push(L); const k = lkey(Math.floor(L.x / LCELL), Math.floor(L.z / LCELL)); let l = LG.get(k); if (!l) LG.set(k, l = []); l.push(L); }
   if (!LAD.length) return 0;
   // the reach of a ladder spans the border of a grab cell: list it in the neighbouring cells too
   for (const L of LAD) { const i = Math.floor(L.x / LCELL), j = Math.floor(L.z / LCELL);
@@ -207,7 +215,7 @@ function put(P, L, y, sy = 1) {
   if (P.n >= P.cap) return; const e = P.m.instanceMatrix.array, o = P.n * 16, c = L.nz, s = L.nx;
   e[o] = c; e[o + 1] = 0; e[o + 2] = -s; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = sy; e[o + 6] = 0; e[o + 7] = 0;
   e[o + 8] = s; e[o + 9] = 0; e[o + 10] = c; e[o + 11] = 0; e[o + 12] = L.x; e[o + 13] = y - L.t0; e[o + 14] = L.z; e[o + 15] = 1;
-  const k = P.n * 3, ca = P.m.instanceColor.array; ca[k] = L.col.r; ca[k + 1] = L.col.g; ca[k + 2] = L.col.b; P.n++;
+  const k = P.n * 3, ca = P.m.instanceColor.array, col = L.paint ? L.paint(y) : L.col; ca[k] = col.r; ca[k + 1] = col.g; ca[k + 2] = col.b; P.n++;
 }
 function ladTick(force) {
   if (!LAD.length) return;
@@ -218,8 +226,8 @@ function ladTick(force) {
   const S = { sec: { ...POOL.sec, n: 0 }, brk: { ...POOL.brk, n: 0 }, cage: { ...POOL.cage, n: 0 }, top: { ...POOL.top, n: 0 }, far: { ...POOL.far, n: 0 } };
   for (const [, L] of near) {
     if (S.sec.n + L.n > S.sec.cap || S.top.n >= S.top.cap) { far.push(L); continue; }
-    for (let k = 1; k <= L.n; k++) { const y0 = L.wt - k * SEC; put(S.sec, L, y0); if ((k - 1) % 3 === 0) put(S.brk, L, y0 + SEC / 2); if (L.cage && y0 >= L.g + CAGE_FROM) put(S.cage, L, y0); }
-    put(S.top, L, L.wt);
+    for (let k = L.own ? 0 : 1; k <= L.n; k++) { const y0 = L.wt - k * SEC; put(S.sec, L, y0); if (!L.own && (k - 1) % 3 === 0) put(S.brk, L, y0 + SEC / 2); if (k && L.cage && y0 >= L.g + CAGE_FROM) put(S.cage, L, y0); }
+    if (!L.own) put(S.top, L, L.wt);
   }
   for (const L of far) { const y0 = L.wt - L.n * SEC; put(S.far, L, y0, L.wt + 1.1 - y0); }
   for (const P of Object.values(S)) {
@@ -229,4 +237,4 @@ function ladTick(force) {
   }
 }
 
-export { LAD, LSTAT, STAND, buildLadders, ladTick, ladderEdges, ladderGrab, ladderOn, ladderWant };
+export { LAD, LSTAT, STAND, buildLadders, ladTick, ladderAdd, ladderEdges, ladderGrab, ladderOn, ladderWant };

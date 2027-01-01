@@ -25,7 +25,7 @@ import { groundH } from '../fortress/ground-height.js';
 // lad: the fire ladder held (its feet at lf, absolute), mantle: the move over its parapet, ladCool: no new hold yet;
 // vault: the move over or onto an obstacle (vaultTry), vaultCool: no new one yet
 const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0, wade: 0, ws: 0, swim: false, splash: 0, vault: null, vaultCool: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
-const JUMP = { v: 6.4, g: 21, eyeStand: 1.7, eyeCrouch: 1.1, crouchSpeed: 1.8 };
+const JUMP = { v: 6.4, g: 21, fall: 65, eyeStand: 1.7, eyeCrouch: 1.1, crouchSpeed: 1.8 };   // fall: the air holds the fastest fall, m/s (from the TV tower, 202 m; the server lets a body drop 75 m/s, ac-movement.mjs)
 // the weight of the walk, m/s²: accel — the ramp-up to the keyed speed (6 m/s in ~0.15 s, the sprint 11 in ~0.28 s),
 // decel — the brake when the keys are released (a ~0.3 m slide from the jog, ~1.1 m from the sprint),
 // air — the little authority over the jump: the momentum carries, no friction aloft
@@ -133,7 +133,7 @@ function climb(dt, wx, wz, run) {
   if (v < 0 && P.lf <= L.g) { P.lf = L.g; P.lad = null; P.ladCool = 0.3; }   // down at the foot: standing on the ground
   else if (v > 0 && P.lf >= L.wt - 1.25) {   // the head over the parapet: over it onto the roof
     P.lf = L.wt - 1.25;
-    P.mantle = { up: true, t: 0, T: 0.6, x0: P.x, z0: P.z, f0: P.lf, x1: L.x - L.nx * 0.75, z1: L.z - L.nz * 0.75, fm: Math.max(L.wt, L.yr) + 0.08, f1: L.yr, k: 0.55, h0: 0.35, h1: 1 };
+    P.mantle = { up: true, t: 0, T: 0.6, x0: P.x, z0: P.z, f0: P.lf, x1: L.x - L.nx * (L.over ?? 0.75), z1: L.z - L.nz * (L.over ?? 0.75), fm: Math.max(L.wt, L.yr) + 0.08, f1: L.yr, k: 0.55, h0: 0.35, h1: 1 };
   }
   P.y = P.lf + P.eye;
 }
@@ -315,7 +315,7 @@ function step(dt) {
     if (STATE.mp && keys.has(SET.keys.jump) && P.up <= 0.001 && !P.crouch && P.wade < 0.9) P.vy = JUMP.v * (1 - P.wade * 0.5);   // jump (space); out of the water a weaker one
     if (P.vy !== 0 || P.up > 0) {   // in the air: a jump, a blast's kick up or a fall from an edge
       P.fallTop = P.fallTop ? Math.max(P.fallTop, gNow + P.up) : gNow + P.up;   // the apex of the flight, absolute feet height (0: none yet — by the river the ground lies under 0, and max(0, …) took a hop off a kerb there for a 4 m fall)
-      P.vy -= JUMP.g * dt; P.up += P.vy * dt;
+      P.vy = Math.max(P.vy - JUMP.g * dt, -JUMP.fall); P.up += P.vy * dt;
       if (P.up <= 0) {   // landing: the height fallen is the apex over the ground met (none into water deep enough to swim)
         P.landH = deep ? 0 : Math.max(0, P.fallTop - gNow); P.up = 0; P.vy = 0; P.fallTop = 0;
         if (P.landH > FALL.safe) P.land = Math.min(0.45, 0.05 * P.landH);   // the camera dips under a hard landing
