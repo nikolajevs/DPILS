@@ -303,11 +303,13 @@ function cloud(geo, mat, max, order) {
 }
 // The alpha of the picture tells the passes after it whose shades to lay on (post.js: 1 a common thing, −1 the grass, which
 // takes next to none). They read the depth of what stands behind the smoke, so a puff brings it down to −1 by as much as it covers.
-const puffMat = map => particleMat(new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 'nade-smoke', true), smokeMat = puffMat(SMOKE_TEX);
+const puffMat = (map, cover = true) => particleMat(new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, ...(cover ? { blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor } : { blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }) }), 'nade-smoke', true), smokeMat = puffMat(SMOKE_TEX);
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, ...ADD, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
-const SPRAY = cloud(bentQuad(), puffMat(WATER_TEX), 760, 1);   // the water thrown up by the wheels (src/game/car-splash.mjs): lit as the smoke is, by the same program
+// The water thrown up by the wheels (src/game/car-splash.mjs): lit as the smoke is, by the same program. It leaves the alpha of the picture alone: a mist
+// is thin for all its life, and where it covered a quarter the alpha stood at the mark of the grass (0.5, AO_FRAG in post.js): a dark ring round every puff.
+const SPRAY = cloud(bentQuad(), puffMat(WATER_TEX, false), 760, 1);
 function emit(sys, o) {
   const p = sys.free.pop() || sys.list.shift();
   if (p.body && p.zone) p.zone.n--;   // the oldest taken from a screen: the screen makes it up
