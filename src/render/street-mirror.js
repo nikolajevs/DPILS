@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { POST, U, camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
+import { TURNS } from '../core/turns.mjs';
 import { macroTex } from './textures.js';
 
 /* ---------- the wet street as a mirror ----------
@@ -16,7 +17,9 @@ import { macroTex } from './textures.js';
    - What is drawn: the city itself, without what a puddle would not miss: the ground (all of it is under renderOrder
      0), grass, kerbs, rails, flowers. Up to FAR metres.
    - When: at night and in the rain of the storm (src/game/storm-fx.js) with a hard ground ahead, by day with a puddle ahead; on foot or not far over the
-     street, looking at it; every second frame (the lookup is by the matrix the picture was drawn with).
+     street, looking at it; every second frame, by day and on foot every third (the lookup is by the matrix the picture was drawn with), two frames running only after a jump or when
+     the look has turned by half a screen: past the edges of the picture the water shows the sky for that one frame, and a flick of the mouse used to
+     draw it in every frame, when there is the most to do.
    Your own body is not in it: you would meet it only straight under the eye, where water mirrors a twentieth of the light.
    Only with the HDR pipeline and at the levels with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
@@ -82,7 +85,7 @@ function wanted(o) {
 }
 
 /* ---------- the pass ---------- */
-const vcam = new THREE.PerspectiveCamera(), WAS = new THREE.Vector3(); let rt = null, speed = 0, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false;
+const vcam = new THREE.PerspectiveCamera(), WAS = new THREE.Vector3(); let rt = null, speed = 0, last = 0, frame = 0, drawn = -9, look = 0, hardOn = false, day = true;
 const Z0 = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3();
 const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel, the picture) before the picture is drawn, f(false) after
@@ -93,6 +96,15 @@ function target(w, h, samples) {   // → true: a new one, nothing in it yet
   rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, stencilBuffer: false, samples });
   return true;
 }
+/* By day the water shows the sky and the walls; the rooms behind the glass were a fifth of the calls and a third of the triangles of the picture, for
+   windows some centimetres high. Farther than INDOORS metres they stay out of it; by night a lit shop is what the street shines with, and they are in. */
+const ROOMS = /^(inside|shop-in|unity-room|petera-room|fort-hall|service room)$/, INDOORS = 25;
+function room(o) {   // one of those, and far
+  if (!ROOMS.test(o.name)) return false; const s = o.geometry.boundingSphere; return !!s && s.center.distanceTo(E) - s.radius > INDOORS;
+}
+const every = () => (day && speed < 12 && !TURNS.off && !extra.some(o => o.visible) ? 2 : 1);   // by day and on foot every third frame will do: the picture is looked up from where it was drawn, only what moves in it is a little behind (and the waves of a wheel, which come with it: extra)
+// whether the frame to come draws it: the other large works keep out of that frame (src/core/turns.mjs)
+const streetNext = () => STAT.on > 0 && frame + 1 - drawn > every();
 function off(free) { U.uStreet.value.x = 0; STAT.on = 0; if (free && rt) { rt.dispose(); rt = null; U.tStreet.value = BLANK; } }
 /* q: the mirror settings of the quality level ({ scale } or 0: none); w, h: the size the scene is drawn at; live: the game is on; wet, pools: of
    the hour (the keys of src/render/lighting.js); by: the city, from post.js (this module stays below its modules): sky (its dome stands round the eye), terrainH (the ground),
@@ -108,7 +120,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (dt > 0) speed += (Math.min(40, way / dt) - speed) * (1 - Math.exp(-dt / 0.3)); WAS.copy(E);
   U.uStreet.value.w = 1 - THREE.MathUtils.smoothstep(speed, 4, 10);
   const s = U.uWet.value, storm = s.w > 0.05 && Math.hypot(E.x - s.x, E.z - s.y) > s.z - REACH;   // the wet ground beyond the wall of the storm
-  let go = wet > 0.01 || pools > 0.01 || storm, top = -9;
+  let go = wet > 0.01 || pools > 0.01 || storm, top = -9; day = !(wet > 0.01 || storm);
   if (go) {
     const fl = Math.hypot(Z.x, Z.z), fx = fl > 0.05 ? -Z.x / fl : -Y.x, fz = fl > 0.05 ? -Z.z / fl : -Y.z;   // where it looks, on the ground
     if (now > look) {
@@ -125,7 +137,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   } else PLANE.set = false;
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
-  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > 1 || jump || Z.dot(Z0) < 0.985) { drawn = frame; Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn. Not by the metres since the last picture: one metre was the bound, a car at 200 km/h goes two within a frame of 30 a second, so the slower the frame, the oftener the city was drawn twice in it
+  if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > every() || jump || Z.dot(Z0) < (TURNS.off ? 0.985 : 0.82)) { drawn = frame; Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn. Not by the metres since the last picture: one metre was the bound, a car at 200 km/h goes two within a frame of 30 a second, so the slower the frame, the oftener the city was drawn twice in it
 }
 function draw(w, h, top, { sky, awake, occ }) {
   const t0 = performance.now(), d = N.y * PLANE.y + N.x * E.x + N.z * E.z;   // the plane goes through the ground under the eye
@@ -146,13 +158,15 @@ function draw(w, h, top, { sky, awake, occ }) {
   const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z;
   const ty = Math.tan(camera.fov * Math.PI / 360), texel = Math.max(ty * (top + LOW) / rt.height, 2 * ty * camera.aspect * WIDE / rt.width);
   for (const f of hooks) f(true, texel, rt);
-  list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) list.push(o);
+  list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) { if (day && !TURNS.off && o.userData.spread) { for (const c of o.children) if (c.visible && !room(c)) list.push(c); } else list.push(o); }
   for (const o of extra) if (o.visible) list.push(o);
   renderer.shadowMap.needsUpdate = false; U.tStreet.value = BLANK; sky.position.copy(Q);
+  // where everything stands the frame before has worked out, and the one after this picture does anew: a quarter of its time went into doing it twice
+  const auto = scene.matrixWorldAutoUpdate; if (!TURNS.off) { scene.matrixWorldAutoUpdate = false; sky.updateMatrixWorld(); for (const o of extra) if (o.visible) o.updateMatrixWorld(); }
   const c0 = renderer.info.render.calls, r0 = renderer.info.render.triangles;
   try { scene.children = list; occ.under = true; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vcam); }
   finally {
-    scene.children = all; occ.under = false; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
+    scene.matrixWorldAutoUpdate = auto; scene.children = all; occ.under = false; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
     for (const f of hooks) f(false);
   }
   U.tStreet.value = rt.texture; U.uStreet.value.y = rt.width; U.uStreet.value.z = rt.height;
@@ -160,4 +174,4 @@ function draw(w, h, top, { sky, awake, occ }) {
 }
 
 Object.defineProperty(STAT, 'cam', { value: vcam }); Object.defineProperty(STAT, 'list', { value: list });   // for the tools (not enumerable: the stats stay plain)
-export { DRY, LEVEL, ON as STREET_ON, REACH, STAT as STREET, inPicture, onPuddle, poolAt, streetMirror };
+export { DRY, LEVEL, ON as STREET_ON, REACH, STAT as STREET, inPicture, onPuddle, poolAt, streetMirror, streetNext };

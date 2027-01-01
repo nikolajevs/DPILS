@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { turn } from '../core/turns.mjs';
 import { camera, renderer, sun } from './renderer.js';
 
 /* ---------- the shadow maps of the sun ----------
@@ -174,7 +175,7 @@ function updateMaps(far, high, light, turns, all) {
     m.stale ||= both || m.changed && now - m.at >= 200 || m.eye.distanceToSquared(E) > d * d || plan.sight && m.look.dot(L) < Math.cos(0.8 * TURN) ||
       turns && now - m.at >= 50 && light.angleTo(m.dir) > Math.min(0.0026, m.texel * s * s / 100);
   }
-  if (!maps[0].stale && !maps[1].stale) return;
+  if (!maps[0].stale && !maps[1].stale || !both && !turn('sun', 2)) return;
   if (both) due = BOTH; else { last = maps[0].stale && maps[1].stale ? 1 - last : maps[0].stale ? 0 : 1; due = [last]; }   // both waiting: by turns
   sm.needsUpdate = true;
 }
