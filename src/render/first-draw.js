@@ -1,5 +1,6 @@
 import { STATE } from '../core/state.js';
 import { frustumOf } from './culling.js';
+import { turns } from './first-turn.mjs';
 import { camera } from './renderer.js';
 
 /* ---------- the first draw of what was built unseen ----------
@@ -25,10 +26,9 @@ function inSight(o, f) {
 }
 function sendSome() {
   going.length = 0; if (!wait.size) return;
-  let left = STATE.warmView ? COVERED : STATE.mpDead ? DEAD : ASIDE;
-  for (const [o, w] of wait) { if (left <= 0) return; if (!w.tile.visible) continue; wait.delete(o); o.visible = true; left -= w.bytes; w.shown(); }
-  const f = frustumOf(camera);
-  for (const [o, w] of wait) { if (left <= 0) return; if (inSight(o, f)) continue; wait.delete(o); o.visible = true; left -= w.bytes; going.push(o); }
+  const f = frustumOf(camera), now = turns(wait, STATE.warmView ? COVERED : STATE.mpDead ? DEAD : ASIDE, o => inSight(o, f));
+  for (const [o, w] of now.shown) { o.visible = true; w.shown(); }
+  for (const o of now.going) { o.visible = true; going.push(o); }
 }
 /* Into the list of what this picture draws. What has boxes of its own (cover, src/render/culling.js) goes out whole the first time by itself; the rest is not
    cut by the view for this once; sent(): the picture is drawn */

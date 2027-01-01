@@ -165,7 +165,7 @@ function fill(B, hidden, S, C, eye = false, near = null) {
 }
 // the batch bm asks for its ranges itself
 function byRuns(B) {
-  const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false;
+  const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false, drawn = false;
   const near = POST && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
   if (starts.length < S.length) { starts = new Int32Array(S.length); counts = new Int32Array(S.length); }
   const use = (s, c, k) => { bm._multiDrawStarts = s; bm._multiDrawCounts = c; bm._multiDrawCount = k; };
@@ -174,6 +174,7 @@ function byRuns(B) {
     if (!OCC.main && !OCC.shadow) return true;   // the mirror, the city cubes: filled when it is drawn
     planes(f);
     if (OCC.main) look(); else use(starts, counts, fill(B, null, starts, counts));
+    if (OCC.main && !drawn) { drawn = true; if (!n && S.length) { S[0] = B.at[0]; C[0] = 3; n = 1; } }   // the driver takes the buffers at the first triangle drawn from them: one goes out for the eye at the load, in view or not, or a district would send its own when the player is carried there
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
     return (OCC.main ? n : bm._multiDrawCount) > 0;
   };
