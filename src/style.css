@@ -1736,6 +1736,10 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .storm-dist svg { flex: none; width: 18px; height: 18px; fill: var(--hud-low); transition: transform .12s linear; }
 .storm-dist b { display: block; font: 600 14px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
 .storm-dist small { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--f-body); color: var(--hud-dim); }
+#stormArrow { width: 28px; height: 28px; color: var(--hud-low); transition: none; }
+.storm-hud .storm-heal { display: flex; align-items: center; gap: 8px; padding: 5px 11px 5px 8px; color: #fff9e6; border-color: #ffce727a; background: rgba(31, 23, 12, .72); font: 600 12px/1.2 var(--f-body); }
+.storm-heal svg { width: 21px; height: 21px; color: #ffcf61; }
+.storm-heal b { font-size: 15px; color: #ffda7d; }
 /* behind the line of the quarantine post (src/game/border.js): the same panel, larger */
 .edge-warn { padding: 9px 16px 9px 12px; }
 .edge-warn svg { width: 24px; height: 24px; }

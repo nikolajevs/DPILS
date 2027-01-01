@@ -359,9 +359,19 @@
   <div class="storm-top panel">
     <div class="storm-phase"><svg class="storm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><div class="storm-ph-t"><b id="stormPhase">ШТОРМ</b><small id="stormSub">зона сужается</small></div><span class="storm-timer" id="stormTimer">20:00</span></div>
     <div class="storm-alive"><b id="stormAlive">0</b><small>в живых</small></div>
-    <canvas class="storm-radar" id="stormRadar" width="120" height="120" aria-label="Радар зоны: текущий круг, следующий и вы"></canvas>
+    <canvas class="storm-radar" id="stormRadar" width="120" height="120" aria-label="Радар зоны, следующего круга, золотого маяка и вашей позиции"></canvas>
   </div>
-  <div class="storm-dist panel" id="stormDist" hidden><svg id="stormArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 15h-4.5v6h-5v-6H5z"/></svg><div><b id="stormDistN">0 м</b><small>до безопасной зоны</small></div></div>
+  <div class="storm-dist panel" id="stormDist" hidden>
+    <svg id="stormArrow" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" opacity=".42"/>
+      <path d="M16 3 26 24 16 19 6 24Z"/><path d="M16 3V19L6 24Z" fill="#fff" opacity=".65"/>
+    </svg>
+    <div><b id="stormDistN">0 м</b><small>до безопасной зоны</small></div>
+  </div>
+  <div class="storm-heal panel" id="stormHeal" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 23 12 12 23 1 12Z" stroke="currentColor" fill="none" stroke-width="1.5"/><path d="M10.5 6.5h3v4h4v3h-4v4h-3v-4h-4v-3h4Z" fill="currentColor"/></svg>
+    Восстановление HP <b>×2</b>
+  </div>
 </div>
 <div class="holy-hud" id="holyHud" hidden>
   <div class="holy-top panel">
