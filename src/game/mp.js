@@ -2132,7 +2132,7 @@ function footView(dt, grenade) {
     foot.distance = undefined; foot.outside = false; foot.gun = null;
     return null;
   }
-  return followFoot(foot, P, dt, cameraBlocked, carPath);
+  return followFoot(foot, P, dt, SET, cameraBlocked, carPath);
 }
 
 /* ---------- every frame ---------- */

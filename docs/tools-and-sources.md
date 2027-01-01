@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/high-camera-01a2d1bf` | Камера сверху и позади пешего игрока | src/game/{loop,mp,mirror-self,settings,help}.js, src/game/foot-camera.mjs, tools/foot-camera-test.mjs, docs/game.md |
+| Codex | `chatbox/high-camera-01a2d1bf` | Камера сверху и позади пешего игрока и её настройки | src/game/{loop,mp,mirror-self,settings,help}.js, src/game/foot-camera.mjs, src/style.css, tools/foot-camera-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
