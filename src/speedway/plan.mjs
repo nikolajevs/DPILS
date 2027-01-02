@@ -145,7 +145,9 @@ const PLAN_A = planOf(608, 'standA', A, {
   outline: OUT_A, roofAt: roofA, panes: PANES, navs: [...A.doors.map(A.rec), ...VOM_A.map(([a, b]) => gap(A, 'v', A.D(HALL), (a + b) / 2, b - a)), ...VOM_A.map(([a, b]) => gap(A, 'v', A.D(A.foot + 0.6), (a + b) / 2, b - a))],
   posts: [climb(A, -33.3, -35.7, 10, -44, [0, -1]), climb(A, 26.9, 24.6, 10, 18, [0, -1])]
 });
-const PLAN_B = planOf(604, 'standB', B, { outline: OUT_B, navs: VOM_B.map(([a, b]) => gap(B, 'v', B.D(B.foot + 0.6), (a + b) / 2, b - a)), posts: [climb(B, -1.7, 0.6, 12, 9, [0, 1]), climb(B, 28.2, 25.8, 12, 16, [0, 1])] });
+// under stand B the cells of the bots' routes hold a column each: ways along the middle of it and in between the columns from the car park
+const UNDER_B = [...Array.from({ length: 11 }, (_, i) => gap(B, 'u', -50 + 10 * i, B.D(10.4), 4)), gap(B, 'u', BU[0] - 0.9, B.D(9), 3), gap(B, 'u', BU[1] + 0.9, B.D(9), 3), ...Array.from({ length: 10 }, (_, i) => gap(B, 'v', B.D(COL_B[1]), (FRAMES_B[2 * i] + FRAMES_B[2 * i + 1]) / 2, 5))];
+const PLAN_B = planOf(604, 'standB', B, { outline: OUT_B, navs: [...VOM_B.map(([a, b]) => gap(B, 'v', B.D(B.foot + 0.6), (a + b) / 2, b - a)), ...UNDER_B], posts: [climb(B, -1.7, 0.6, 12, 9, [0, 1]), climb(B, 28.2, 25.8, 12, 16, [0, 1])] });
 PLAN_A.solids = solidsOf(); PLAN_A.drop = [4668, 6006, 6007, 6008];   // what stands round the track, the pits and the canopies drawn with it (yard-plan.mjs)
 // the plan of a stand, or null when its record in the data (citydata.js) is another house
 const taker = (PL, name) => { const make = (records, dec) => { const r = records && records[PL.id]; if (records && !(r && r[7])) return null; const p = r && dec(r[7]); return p && !(Math.abs(p[0] - PL.outer[0]) < 160 && Math.abs(p[1] - PL.outer[1]) < 160) ? null : PL; }; Object.defineProperty(make, 'name', { value: name }); return make; };

@@ -59,7 +59,7 @@ for (const v of [49.2, 51.5, 54.6, 56.9]) OFFICE.put('desk', 98.6, 100.2, v - 0.
 
 /* the workshop: white brick under a blue gable; a wide gate to the paddock, at its left end the first aid and the wash room */
 const WS = [-104.9, -89.4, 48.1, 55.8], RIDGE = 51.95;
-const WORK = hut({ id: 653, key: 'work', name: 'the workshop', at: WS, roof: (u, v) => 5.95 - Math.abs(v - RIDGE) * 1.45 / 3.85, top: 6, skin: ['#e9e7e1', '#2f5fa8', '#8f8c86'] });
+const WORK = hut({ id: 653, key: 'work', name: 'the workshop', at: WS, roof: (u, v) => 5.95 - Math.abs(v - RIDGE) * 1.45 / 3.85, top: 6, ridge: RIDGE, skin: ['#e9e7e1', '#2f5fa8', '#8f8c86'] });
 WORK.place('bay', 'bay', [-99.5, WS[1] - IN, WS[2] + IN, WS[3] - IN]); WORK.place('aid', 'aid', [WS[0] + IN, -99.7, WS[2] + IN, 52.1], 2.9); WORK.place('wash', 'wc', [WS[0] + IN, -99.7, 52.3, WS[3] - IN], 2.9);
 WORK.door('v', 48.22, -94.2, 3.4, WORK.floorY, 3.1, { leaf: 'roll' }); WORK.door('v', 48.22, -102.5, 1.1, WORK.floorY, 2.1, { leaf: 'steel' }); WORK.door('u', -99.6, 53.75, 1.05, WORK.floorY, 2.1, { leaf: 'white' }); WORK.door('u', WS[1] - 0.12, 50, 1.1, WORK.floorY, 2.1, { leaf: 'steel' }); WORK.door('u', -99.6, 50, 1.05, WORK.floorY, 2.1, { leaf: 'white' });
 for (const c of [-97.6, -90.8]) WORK.win('v', WS[2], -1, c, 1.6, Y(1.4), Y(2.6), 'white', [2, 1]); for (const c of [-97.4, -94.4, -91.4]) WORK.win('v', WS[3], 1, c, 1.6, Y(1.9), Y(2.9), 'white', [2, 1]); WORK.win('v', WS[2], -1, -100.9, 1, Y(1.2), Y(2.3), 'white', [1, 1]);

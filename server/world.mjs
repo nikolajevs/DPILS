@@ -29,6 +29,7 @@ import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { lmW } from '../src/landmarks/frame.mjs';
 import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
+import { spwPlates, spwPosts } from '../src/speedway/yard-plan.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { lotWalls, rgSolids } from '../src/landmarks/rigas-street.mjs';
 import { at as paradesAt } from '../src/landmarks/parades-street.mjs';
@@ -187,7 +188,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   const beside = [...homes.values()].flatMap(p => (p.solids || []).map(o => ({ ...o, f: p.f })));   // the colonnades and the bell tower beside a landmark
   for (const o of beside) addB({ ring: o.ring, top: o.y, y: o.y, base: 0, holes: null, prop: true });
   for (const o of DP_BLOCKS) addB({ ring: o.ring, top: o.y - o.base, y: o.y, base: 0, holes: null, prop: true });   // the steles, the figure of Dubrovins
-  for (const p of [...ks.plates, ...post.plates]) addB({ ...p, holes: null, canopy: true });
+  for (const p of [...ks.plates, ...post.plates, ...spwPlates()]) addB({ ...p, holes: null, canopy: true });
   const tower = tvWorld(site(TV_F[0], TV_F[1])); for (const p of tower.plates) addB({ ...p });   // the decks of the TV tower (src/landmarks/tv-tower-plan.mjs)
   for (const o of [...fuel.solids, ...repair.solids, ...depo.solids, ...ks.solids, ...post.solids]) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
   for (const p of [...fuel.shops, ...repair.halls]) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
@@ -369,6 +370,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz] of [...fuelFences(), ...depoFences()]) yard.add(ax, az, bx, bz, 0.05, 0);
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
+  for (const [ax, az, bx, bz, half] of spwPosts()) yard.add(ax, az, bx, bz, half, 0);   // the masts and the posts of the canopies of the stadium Lokomotīve
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
   for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids(), ...stSolids(), ...smSolids(), ...jnSolids(), ...vaSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta, Vienības, Stacijas, Smilšu and Varšavas iela, the supports of the heating pipes
   for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
