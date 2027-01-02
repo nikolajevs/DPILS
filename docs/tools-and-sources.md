@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/project-thread-mj3j28` | Kauņas iela целиком: дома, план улицы, заборы | `src/landmarks/kaunas*`, `citydata.js`, `street-tags.js`, `yards.js`, `gardens.js`, `poles.js` |
 
 ## Автономный цикл улучшений
 
