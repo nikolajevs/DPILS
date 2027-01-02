@@ -41,6 +41,7 @@ import { V as kandavas, kaSolids } from '../src/landmarks/kandavas-street.mjs';
 import { viSolids } from '../src/landmarks/viestura-street.mjs';
 import { N as vienibas, vnSolids } from '../src/landmarks/vienibas-street.mjs';
 import { smSolids } from '../src/landmarks/smilsu-street.mjs';
+import { kuSolids } from '../src/landmarks/kaunas-street.mjs';
 import { jnSolids } from '../src/landmarks/jatnieku-street.mjs';
 import { vaSolids } from '../src/landmarks/varsavas-street.mjs';
 import { pkSolids } from '../src/landmarks/piekrastes-street.mjs';
@@ -371,7 +372,7 @@ export function loadWorld({ pageWalls = true } = {}) {
   for (const [ax, az, bx, bz, half] of rgSolids(true)) yard.add(ax, az, bx, bz, half, 0);   // the canals, the beds and the bowls of flowers of Rīgas iela
   for (const [ax, az, bx, bz, half] of vkSolids()) yard.add(ax, az, bx, bz, half, 0);   // the tables of the market on Valkas iela
   for (const [ax, az, bx, bz, half] of saSolids()) yard.add(ax, az, bx, bz, half, 0);   // the walls along Saules iela
-  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids(), ...stSolids(), ...smSolids(), ...jnSolids(), ...vaSolids(), ...pkSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta, Vienības, Stacijas, Smilšu, Varšavas and Piekrastes iela, the supports of the heating pipes
+  for (const [ax, az, bx, bz, half] of [...kvSolids(), ...kaSolids(), ...ctSolids(), ...viSolids(), ...spSolids(), ...vnSolids(), ...stSolids(), ...smSolids(), ...jnSolids(), ...vaSolids(), ...kuSolids(), ...pkSolids()]) yard.add(ax, az, bx, bz, half, 0);   // the containers, cabinets and bins on Krišjāņa Valdemāra, Kandavas, Cietokšņa, Viestura, Sporta, Vienības, Stacijas, Smilšu, Varšavas, Kauņas and Piekrastes iela, the supports of the heating pipes
   for (const [ax, az, bx, bz, half] of DP_WALLS) yard.add(ax, az, bx, bz, half, 0);   // the fountain and the memorial of Dubrovin park
   for (const [ax, az, bx, bz, half] of lcSolids()) yard.add(ax, az, bx, bz, half, 0);   // the painted wall on Lāčplēša iela
   for (const [ax, az, bx, bz, half] of lotWalls()) yard.add(ax, az, bx, bz, half, 0);   // the fence of the vacant lot at the corner of Viestura iela

@@ -86,9 +86,11 @@ function table(T, s, i = 1) { let k = 0; while (k < T.length - 2 && s > T[k + 1]
    walks: { side, look, from, to, edge: rows [s, how far off the axis the walk ends], grass: [from s, to s, how wide] behind the kerb,
      begin: rows [s, how far off the axis it begins], where it does not begin at the kerb };
    cross: [s, how far from there, side (none: both)]: at the streets that cross it the walk is no wider than NARROW, so that theirs goes on;
-   lamps: [s, d, which way its arm reaches: 1 to +d, −1 to −d] */
+   lamps: [s, d, which way its arm reaches: 1 to +d, −1 to −d];
+   gap: how near to a point of the line one more may be set: at 0.3 an edge of the grass beside a place where the ground bends is lost,
+     and the grass runs out in a wedge */
 const NARROW = 2.7, SLANT = 0.5;
-function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
+function street(X, { edges, walks = [], strips = [], cross = [], lamps = [], gap = 0.3 }) {
   const kerbAt = (side, s) => table(edges, s, side < 0 ? 1 : 2), outer = (side, s, d) => side * (kerbAt(side, s) - d);
   const strip = (side, s) => strips.reduce((w, [g, a, b, v]) => g === side && s > a - 0.01 && s < b + 0.01 ? v : w, 0);
   const steps = (a, b) => [a - SLANT, a, b, b + SLANT];
@@ -114,7 +116,7 @@ function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
   }
   /* what the streets that cross it stop at: along a line dp of it the middle of its carriageway and half its width, piece by piece */
   const zones = dp => { const Q = pieces(dp, X.along), out = []; for (let i = 0; i + 1 < Q.length; i++) { const E = [Q[i], Q[i + 1]].map(q => { const l = kerbAt(-1, q[2]), r = kerbAt(1, q[2]); return [...X.at(q[2], (l + r) / 2), (r - l) / 2]; }); out.push([E[0][0], E[0][1], E[1][0], E[1][1], (E[0][2] + E[1][2]) / 2]); } return out; };
-  return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
+  return { along: X.along, cut: p => cutAt(p, X.along, want, gap), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
 export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street, table };
