@@ -94,6 +94,9 @@ RUNS.push(...vaFences());
 // Jelgavas iela: the same (tools/jelgavas-fences.mjs); there the runs of the city and its gates go too
 const { JE_OUT, JE_OUT_CITY, JE_OUT_SCHOOL, jeFences, jeHedges } = require('./jelgavas-fences.mjs');
 RUNS.push(...jeFences());
+// Piekrastes iela: its fences and hedges (tools/piekrastes-fences.mjs)
+const { pkFences, pkHedges } = require('./piekrastes-fences.mjs');
+RUNS.push(...pkFences());
 /* Stacijas iela (Mapillary 2020 and 2025; at(s, d) of src/landmarks/stacijas-street.mjs): the bars between piers of concrete round the
    school's grounds by 18. novembra iela, the gate beside house 3, the green wire along the sports ground; on the side of the railway the low
    green railing over the bank, the yellow wall with iron rings before house 18, the wall that holds the bank past house 40, the frames of
@@ -127,7 +130,7 @@ HEDGES.push(['clip', 1, [-1342.7, 747.9, -1340.3, 742.3, -1302.2, 758.4], 1.1]);
 HEDGES.push(['free', 1.8, [126.5, 299.4, 134.5, 290.6], 1.3]);   // Smilšu iela, by the filling station
 HEDGES.push(...[[-1145.9, 402.2, -1163.9, 380.7], [-1167.3, 376.6, -1194.6, 343.8]].map(p => ['clip', 2.4, p, 0.7]),   // Stacijas iela: of thuja before the sheds
   ...[[-1183.1, 391.6, -1210, 359.3], [-1216.3, 351.5, -1259.9, 299.4], [-1296, 255.8, -1317.9, 229.1]].map(p => ['clip', 1.1, p, 0.9]), ['clip', 1.2, [-833.4, 814, -853.1, 784, -858.8, 775.5, -869.7, 757.1], 0.9], ['free', 2.2, [-1428.8, 80.8, -1436.9, 70], 1.6], ['free', 2.2, [-1453.8, 47, -1457.1, 42.7], 1.4]);
-OUT_WORKS.push(...VA_OUT, ...JE_OUT); OUT_CITY.push(...JE_OUT_CITY); OUT.push(...JE_OUT_SCHOOL); OUT_GATES.push(...JE_OUT_SCHOOL); HEDGES.push(...vaHedges(), ...jeHedges());
+OUT_WORKS.push(...VA_OUT, ...JE_OUT); OUT_CITY.push(...JE_OUT_CITY); OUT.push(...JE_OUT_SCHOOL); OUT_GATES.push(...JE_OUT_SCHOOL); HEDGES.push(...vaHedges(), ...jeHedges(), ...pkHedges());
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));

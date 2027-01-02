@@ -9,6 +9,7 @@ import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
 import { JE } from '../landmarks/jelgavas-street.mjs';
+import { PK } from '../landmarks/piekrastes-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -325,6 +326,12 @@ const TAGS = [
   [108006788, 2376.6, 1954.5, 2531.3, 1859, { rural: true, gravel: true, hw: 2.8 }],
   [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3, lamps: 1 }],
   [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8, lamps: 1 }],
+  /* Piekrastes iela (Mapillary 2020 and 2021, the orthophoto of LGIA; OSM API, January 2027): from Vidzemes iela over its bridge and along the
+     railway to Rēzeknes iela, one carriageway of 8–9 m after a plan of its own (src/landmarks/piekrastes-street.mjs), its walks behind strips of grass.
+     The bridge is laid by src/landmarks/junction.js. front: as on Smilšu iela */
+  [23750703, -830.1, -1286.9, -1057.3, -1129.4, { hw: 4.5, noWalk: true, noCentre: true, road: PK, front: [8.5, 8.5] }],
+  [37794107, -798.4, -1360.1, -315, -2130.3, { hw: 4.6, noWalk: true, noCentre: true, road: PK, front: [6, 16.5] }],
+  [865015454, -315, -2130.3, -116.3, -2493.7, { hw: 4.4, noWalk: true, noCentre: true, road: PK, front: [7, 16.8] }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
