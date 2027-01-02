@@ -10,7 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | chatbox/puddle-traffic-01a2d354 | Живые отражения других игроков, ботов и машин в волнах луж | src/render/{street-mirror,puddle-self,puddles,wet}.js, src/game/{mp,vehicles,mirror-self}.js, docs/graphics.md, tools/puddle-self-test.mjs |
+| Codex | chatbox/puddle-traffic-01a2d354 | Живые отражения других игроков, ботов и машин в волнах луж | src/render/{street-mirror,puddle-self,puddles,post,wet}.js, src/game/{mp,vehicles,mirror-self}.js, docs/graphics.md, tools/puddle-self-test.mjs |
 
 ## Автономный цикл улучшений
 

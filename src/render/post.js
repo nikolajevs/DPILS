@@ -34,7 +34,8 @@ import { mirrorPass } from './mirror.js';
 import { puddlePasses, puddlesFrame } from './puddles.js';
 import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
-import { OCC, occFrame } from './occlusion.js';
+import { OCC, hiddenBox, occFrame } from './occlusion.js';
+import { wheelGround } from '../world/road-surface.js';
 import { awake } from './awake.js';
 import { look, offScreen, unseen } from './out-of-view.js';
 import { goNow, sent } from './first-draw.js';
@@ -559,7 +560,7 @@ function renderCity() {
 }
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;
-const CITY = { sky, terrainH, awake, occ: OCC, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
+const CITY = { sky, terrainH, awake, occ: OCC, hiddenBox, wheelGround, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)

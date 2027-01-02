@@ -10,7 +10,7 @@ const scene = new THREE.Scene(), lamp = new THREE.DirectionalLight(), model = ne
 scene.add(lamp, model, new THREE.Group());
 const p = { x: -1380, y: 2.6, z: 1226, eye: 1.7, up: 0 };
 const ground = v(p.x, 0.9, p.z), eye = camera.position, all = scene.children;
-const rt = new THREE.WebGLRenderTarget(900, 200);
+const rt = new THREE.WebGLRenderTarget(1300, 200);
 rt.viewport.z = 700;
 const renderer = {
   shadowMap: { needsUpdate: true }, getClearAlpha: () => 1, getClearColor: c => c.set(0x123456),

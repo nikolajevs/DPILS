@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { U } from './renderer.js';
 import { COVER_GLSL } from './rain-cover.js';
 import { PUDDLE_GLSL } from './puddles.js';
+import { COUNT } from './puddle-self.js';
 import { DRY, LEVEL, REACH, STREET_ON } from './street-mirror.js';
 
 /* ---------- the wet ground of the storm ----------
@@ -62,7 +63,7 @@ float groundWet(vec2 p, float y) {
    look into (`mirror` of the quality levels, src/render/lighting.js): without one the streets stay dry. */
 const TAPS = 8, NEAR = 36, END = REACH;
 const STREET_PARS = `
-uniform vec4 uSelf; uniform mat4 uSelfM;
+uniform vec4 uBodies[${COUNT}], uTiles[${COUNT}]; uniform mat4 uBodyM[${COUNT}]; uniform int uBodyCount;
 uniform sampler2D tStreet; uniform mat4 uStreetM; uniform vec3 uStreetN; uniform vec4 uStreet; uniform vec2 uDamp;   // uDamp: the film the night has left, the water in the hollows
 float gPool = 0.0, gFilm = 0.0, gSheen = 0.0, gFroth = 0.0; vec2 gWave = vec2(0.0);   // the standing water and the film at the fragment, 0…1; how much the film shines; the froth on the water and the slope of its waves
 ${PUDDLE_GLSL}void streetWater(vec2 p, vec3 nw, float film, float water, float level) {   // nw: the normal of the ground there, in the world
@@ -75,20 +76,31 @@ vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 ins
   vec2 texel = clamp(uv * uStreet.yz, vec2(0.5), uStreet.yz - 0.5);
   return vec4(textureLod(tStreet, texel / vec2(textureSize(tStreet, 0)), lod).rgb, c.w > 0.0 ? e.x * e.y : 0.0);
 }
-// Trace the very same turned ray as for the street, but only to the body.
-// The farther a point is above the water, the more a crest can bend its image.
-vec4 selfSeen(vec3 p, vec3 r) {
-  vec3 delta = p - uSelf.xyz;
-  float height = dot(delta, uStreetN);
-  if (abs(height) > 0.28 || dot(delta, delta) > 25.0) return vec4(0.0);
-  vec4 a = uSelfM * vec4(p - height * uStreetN, 1.0), b = uSelfM * vec4(r, 0.0);
-  if (b.w < 0.1 || a.w < 0.01 || a.w > uSelf.w + 1.4) return vec4(0.0);
-  vec4 hit = a + b * (max(0.0, uSelf.w - a.w) / b.w);
-  vec2 uv = hit.xy / hit.w;
-  if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return vec4(0.0);
-  vec2 size = vec2(textureSize(tStreet, 0)); float side = size.x - uStreet.y;
-  vec2 at = vec2(uStreet.y, 0.0) + clamp(uv * side, 0.5, side - 0.5);
-  return textureLod(tStreet, at / size, 0.0) * (1.0 - smoothstep(0.12, 0.28, abs(height)));
+// Follow the local wave normal to each subject's distance. Resolve overlapping
+// silhouettes by distance to the reflected eye, whatever their atlas order.
+vec4 bodiesSeen(vec3 p, vec3 r) {
+  vec4 seen = vec4(0.0);
+  float closest = 1e4;
+  vec2 size = vec2(textureSize(tStreet, 0));
+  for (int i = 0; i < ${COUNT}; i++) {
+    if (i >= uBodyCount) break;
+    vec4 obj = uBodies[i], tile = uTiles[i];
+    if (obj.w <= 0.0 || obj.w >= closest) continue;
+    vec3 delta = p - obj.xyz;
+    float height = dot(delta, uStreetN);
+    if (abs(height) > 0.36 || dot(delta, delta) > obj.w * obj.w) continue;
+    vec4 a = uBodyM[i] * vec4(p - height * uStreetN, 1.0), b = uBodyM[i] * vec4(r, 0.0);
+    if (b.w < 0.1 || a.w < 0.01 || a.w > obj.w + tile.w) continue;
+    vec4 hit = a + b * (max(0.0, obj.w - a.w) / b.w);
+    vec2 uv = hit.xy / hit.w;
+    if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) continue;
+    vec2 at = tile.xy + clamp(uv * tile.z, 0.5, tile.z - 0.5);
+    vec4 sampleBody = textureLod(tStreet, at / size, 0.0);
+    if (sampleBody.a <= 0.0) continue;
+    closest = obj.w;
+    seen = sampleBody * (1.0 - smoothstep(0.15, 0.36, abs(height)));
+  }
+  return seen;
 }
 float streetFres(float c) { float q = 1.0 - clamp(c, 0.0, 1.0); q *= q; return 0.05 + 0.95 * q * q; }   // a little more than water gives: by the lamps the dry street is brighter than a real one
 // ray: from the eye to the point; tilt: the slope of the stones there (and of the rings of the rain); sky: what is over the street, where the picture does not reach
@@ -119,8 +131,8 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
     vec3 n = normalize(up - vec3(rip.x, 0.0, rip.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
     vec3 water = mix(col, mix(sky, q.rgb, q.a * uStreet.x), f);
-    if (uSelf.w > 0.0) {
-      vec4 body = selfSeen(p, r);
+    if (uBodyCount > 0) {
+      vec4 body = bodiesSeen(p, r);
       // The figure screens the bright sky. Keep some light from the bottom
       // and lift detail in the reflected clothes even looking steeply down.
       // Colour is premultiplied by coverage at the edges of the silhouette.
@@ -174,7 +186,7 @@ ${!street ? `
 function setWet(x, z, r, k, rain) { U.uWet.value.set(x, z, r, k); U.uWetRain.value = rain; }
 // the uniforms of the wet ground, for the material's onBeforeCompile
 function wetUniforms(s) {
-  if (STREET_ON) { s.uniforms.uSelf = U.uSelf; s.uniforms.uSelfM = U.uSelfM; }
+  if (STREET_ON) { s.uniforms.uBodies = U.uBodies; s.uniforms.uBodyM = U.uBodyM; s.uniforms.uTiles = U.uTiles; s.uniforms.uBodyCount = U.uBodyCount; }
   if (STREET_ON) { s.uniforms.uBoot = U.uBoot; s.uniforms.uSole = U.uSole; s.uniforms.uBootCount = U.uBootCount; }
   s.uniforms.uWet = U.uWet; s.uniforms.uWetRain = U.uWetRain; s.uniforms.uWetT = U.time;
   if (STREET_ON) { s.uniforms.tStreet = U.tStreet; s.uniforms.uStreetM = U.uStreetM; s.uniforms.uStreetN = U.uStreetN; s.uniforms.uStreet = U.uStreet; s.uniforms.uDamp = U.uDamp; s.uniforms.uRipples = U.uRipples; }

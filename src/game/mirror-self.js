@@ -39,7 +39,7 @@ function sit([c, i]) {
 }
 let outside = false, posed = false;
 function stand() {
-  posed = true; root.userData.inPuddle = true;
+  posed = true; root.userData.inPuddle = true; root.userData.puddleSeat = null;
   root.position.set(P.x, P.y - P.eye, P.z); root.rotation.set(0, P.yaw, 0); root.visible = true;
   av.update(step(), { vx: P.vx, vz: P.vz, yaw: P.yaw, pitch: P.pitch, h: P.eye, air: P.up > 0.02, vy: P.vy, dead: false, knife: knifeView(MP.weapon, performance.now()), shotAt: MP.lastShot || 0, throwAt: MP.lastNade || 0 });
 }
@@ -51,7 +51,7 @@ function selfTick() {
   }
   const at = MP.on && !gone() && carOutside() ? carSelf() : null;
   outside = !!at && at[0].g.visible && figure();
-  if (outside) { root.userData.inPuddle = false; sit(at); } else if (root) root.visible = false;
+  if (outside) { root.userData.inPuddle = false; root.userData.puddleSeat = at[0].g; sit(at); } else if (root) root.visible = false;
 }
 function show() {
   if (outside) return root;   // it stands there already
