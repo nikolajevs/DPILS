@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { FALL, P, SWIM, flyStep, keys } from './player.js';
+import { FALL, JUMP, P, SWIM, flyStep, keys } from './player.js';
+import { boots, footSplash, soleAt, stepSide } from './foot-splash.mjs';
+import { streetPaved, puddleUnder } from './street-surface.js';
+import { bootRipple, stir } from '../render/puddles.js';
+import { STREET_ON } from '../render/street-mirror.js';
+import { wheelGround } from '../world/road-surface.js';
+import { wetBlot, wetPrint } from './wet-tracks.js';
 import { followFoot } from './foot-camera.mjs';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
@@ -32,7 +38,7 @@ import { onAway, onBack } from '../core/away.js';
 import { speaker, wakeSound } from './speaker.js';
 import { hideOver, showLost, showOver } from '../ui/over-panel.js';
 import { resumeGame } from './pointer-lock.js';
-import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
+import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, wheelSpray, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
 import { pickupName, slotSvg, itemName, bindInv, setItems, clearItems, itemBack, itemTook, ringSample, tickItems, renderInv, invTick, invOpen, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
@@ -56,7 +62,7 @@ import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, hide, reduceMotion } from '../core/env.js';
 import { MUSKET_CUES, hearReload, motionCue, passEnvelope, reloadStage, strideGear } from './combat-audio.mjs';
-import { hitCue, kitSound, gameLimiter, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, swingSound, thunderSound, waterSound } from './sfx.js';
+import { hitCue, kitSound, gameLimiter, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, wetStepSound, stormBed, stormZap, swingSound, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormSample, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { edgeClear, edgeMap, edgeSet, edgeTick } from './border.js';
@@ -1022,7 +1028,7 @@ function aimPunch(cam) {
 }
 function punchReset() {
   gear.running = 0; gear.loaded = false;
-  motion = {}; packOpen = false; mapOpen = false; rungAcc = wasUp = 0;
+  motion = {}; packOpen = false; mapOpen = false; rungAcc = wasUp = ownStride = 0; ownBoots = boots();
   punch.p = punch.y = punch.r = 0; recoil.p = recoil.y = recoil.inP = recoil.inY = 0; recoil.lastP = null; MP.supp = 0; MP.heat = 0; hold.air = 1; hold.gasp = hold.tired = 0; slowed.at = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
 // the flinch of a body that took a hit: a sharp jolt in 45 ms, then a springy decay (mp.js puts it on the group, avatar.js on the bones)
 function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a < 0 || a > 0.42) return 0; return a < 0.045 ? a / 0.045 : Math.exp(-(a - 0.045) * 8.5); }
@@ -2186,8 +2192,6 @@ function mpTick(dt) {
   if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, ' + (PAD.on ? padKey('run') : 'Shift') + ' — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!armed() && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // a passenger looks at the car from outside: no sight, no grenade there
-  if (!driving()) ownSteps(dt);
-  else { gear.running = 0; gear.loaded = false; motion = null; }
   carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   MP.burst = Math.max(0, MP.burst - dt * DECAY); heatTick(dt, now); crossTick(dt, now); autoHealTick(now);
@@ -2217,9 +2221,10 @@ function mpTick(dt) {
     if (r.fit) rebuildAvatar(r);   // its own figure is ready (wardrobe.js); not while it lies dead: it would fall again
     const p = pose(r, t);
     if (r.reloadSound) otherReload(r, p, now);
-    if (!p) { g.visible = false; continue; }
+    if (!p) { g.visible = false; r.sx = undefined; continue; }
     const inCar = carSeatOf(r.id);
     if (inCar) {   // in a car: the figure sits in it (car-crew.js); the figure of boxes is not drawn there
+      r.sx = undefined;
       const [c, i] = inCar;
       if (!r.av || !c.g.visible || (MP.dead && MP.specMode === 0 && r.id === MP.spec)) { g.visible = false; continue; }
       const fk = flinchK(now, r.flinchT); seatGroup(g, c, i); far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); }
@@ -2228,13 +2233,14 @@ function mpTick(dt) {
     }
     if (p.f & F_LIGHT) torchOf(p, MP.dead && MP.specMode === 0 && r.id === MP.spec);
     if (r.bot) transitBot(r.id, p, now);   // a tram, a bus or a train in its way (also the bot watched through its eyes, left out of BODIES)
-    remoteSteps(r, p, now);
+    const moved = remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path
     const cl = r.climb, cv = cl ? Math.abs(r.vy || 0) : 0;   // on a fire ladder: facing the wall, the legs stepping as fast as he climbs (src/buildings/ladders.js)
     // the group into its place first, the pose after it: the bones are worked out there once, and the render takes them as they are (bones.js)
     g.visible = true; g.position.set(p.x, p.y - p.h - 0.05 * fk * (r.flinchZone === 2 ? 1 : 0.3), p.z); g.scale.y = r.av ? 1 : p.h / 1.7;   // the model crouches by its pose (avatar.js), only the simple figure is squashed
     g.rotation.y = cl ? Math.atan2(cl.nx, cl.nz) : p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
     if (r.av) { far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { unseen: unseen(g), speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, knife: knifeSeen(r, p.w, now), shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
+    if (moved != null) streetStep(r.boots, p, r.vx, r.vz, moved, r.speed > 8, p.h < 1.5, r.landing, r.av, now, r);
     g.userData.head.rotation.x = p.pitch; g.userData.arm.rotation.x = p.pitch * 0.6;
     if (!r.av && r.figHead) r.figHead.rotation.x = p.pitch - 0.35 * fk;   // the simple figure's head snaps back too
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye
@@ -2317,12 +2323,49 @@ function footstep(vol, pan, low, at, run = false, d = 0, behind = 0, rear = 0) {
     s.connect(f); f.connect(g); g.connect(p); p.connect(actx.master); s.start();
   } catch (e) {}
 }
+let street;
+function bootStreet() {
+  return {
+    ground: (x, z, y) => buildingAt(x, z, null, true) ? -Infinity : wheelGround(x, z, y),
+    pool: puddleUnder, paved: streetPaved, ripple: bootRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion
+  };
+}
+// One contact for both the heel and its splash. Other people's footsteps
+// retain their range and muffling.
+function streetStep(b, p, vx, vz, moved, run, low, fall, av, now, remote = null) {
+  const side = fall ? 0 : stepSide(b, moved, run, low, av?.plant);
+  if (!fall && !side && !b.beat) return;
+  const { d, pan, rear } = remote ? spot(p.x, p.y, p.z) : { d: 0, pan: 0, rear: 0 };
+  if (d >= 40) return;
+  let splash = 0;
+  if (STREET_ON && (side || fall)) {
+    const sole = s => soleAt(p, s, vx, vz, fall, fall || av?.plant ? av : null);
+    splash = footSplash(street ??= bootStreet(), b, { sole, side, vx, vz, low, fall }, now);
+  }
+  if (fall) b.stride = 0;
+  const sound = fall ? !remote : b.beat;
+  if ((low && !fall) || (!splash && !sound)) return;
+  if (remote && (remote.losT == null || now - remote.losT > 240)) {
+    remote.losT = now;
+    remote.muffled = occluded(p.x, p.y - p.h + 0.24, p.z);
+  }
+  const behind = remote ? remote.muffled : 0;
+  const vol = remote ? 0.3 * (1 - d / 40) ** 2 * (run ? 1.5 : 1) * (1 - 0.6 * behind)
+    : fall ? 0.16 + Math.min(0.45, fall * 0.035) : run ? 0.1 : 0.05;
+  if (sound) footstep(vol * (1 - 0.45 * b.wet), pan, !!fall, p, run, d, behind, rear);
+  if (splash > 0) try { wetStepSound(ac(), actx.master, vol, splash, d, remote ? pan : 0.09 * side, behind, rear); } catch (e) {}
+}
 // your own steps (one per two metres walking, three running; crouching is silent) and the thud of a landing
 const gear = { running: 0, loaded: false };
 let motion = {}, packOpen = false, mapOpen = false;
 let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0, swimIdle = 0, swimSaid = false;
-function ownSteps(dt) {
-  if (MP.dead) { ownX = P.x; ownZ = P.z; wasUp = 0; return; }
+let ownBoots = boots();
+function ownSteps(dt, av) {
+  if (driving() || MP.dead || P.fly) {
+    if (motion) ownBoots = boots();
+    gear.running = 0; gear.loaded = false; motion = null;
+    ownX = P.x; ownZ = P.z; wasUp = 0; return;
+  }
   if (!motion) motion = {};
   const grab = P.lad && P.lad !== motion.lad;
   const cue = motionCue(motion, P, keys.has(SET.keys.jump));
@@ -2353,15 +2396,23 @@ function ownSteps(dt) {
     if (ownStride >= (run ? 2.2 : 1.6) || swimIdle > 2.6) { ownStride = 0; swimIdle = 0; try { ac(); waterSound(actx, actx.master, run ? 0.16 : 0.11, 0, 0, true); } catch (e) {} }
     return;
   }
+  if (moved > 2) { wasUp = 0; ownBoots = boots(); return; }
   if (P.up > 0.02) { wasUp = Math.max(wasUp, P.up); return; }
-  if (wasUp > 0.05) { if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, 0.2 + Math.min(0.4, wasUp * 0.04), 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, true, P); wasUp = 0; }   // the thud grows with the height fallen
-  if (moved > 2 || P.crouch) return;
-  ownStride += moved;
-  if (ownStride >= (run ? 3 : 2.1)) { ownStride = 0; if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, run ? 0.14 : 0.09, 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(run ? 0.1 : 0.05, 0, false, P, run); }   // in the shallows a slosh instead of the step
+  const fall = wasUp > 0.05 ? wasUp : 0; wasUp = 0;
+  if (P.wade > 0.15) {   // in the shallows a slosh instead of the step
+    if (!fall && (P.crouch || (ownStride += moved) < (run ? 3 : 2.1))) return;
+    ownStride = 0;
+    try { ac(); waterSound(actx, actx.master, fall ? 0.2 + Math.min(0.4, fall * 0.04) : run ? 0.14 : 0.09, 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {}
+    return;
+  }
+  streetStep(ownBoots, P, P.vx, P.vz, moved, run, P.crouch, fall, av, performance.now());
 }
 // the steps of the others, by the distance they walk: heard up to 40 m (muffled behind a house), quiet when they crouch
 function remoteSteps(r, p, now) {
-  if (r.sx === undefined) { r.sx = p.x; r.sz = p.z; r.stride = 0; r.st = now; return; }
+  if (r.sx === undefined) {
+    r.sx = p.x; r.sz = p.z; r.stride = 0; r.st = now; r.fy = p.y - p.h;
+    r.boots = boots(); r.drop = r.vy = r.vx = r.vz = r.speed = 0; r.air = false; r.climb = null; return;
+  }
   const moved = Math.hypot(p.x - r.sx, p.z - r.sz), secs = Math.max(0.001, (now - r.st) / 1000), mx = p.x - r.sx, mz = p.z - r.sz; r.sx = p.x; r.sz = p.z; r.st = now;
   // for the animation of the model: the velocity over the ground (its direction picks the steps: forward, aside, back)
   // and the vertical speed of the feet (the eyes drop 0.6 m in a crouch: that is not a fall), smoothed over ~0.08 s
@@ -2370,8 +2421,9 @@ function remoteSteps(r, p, now) {
   r.vx = warp ? 0 : (r.vx || 0) + (mx / secs - (r.vx || 0)) * k; r.vz = warp ? 0 : (r.vz || 0) + (mz / secs - (r.vz || 0)) * k;
   const vy = r.fy === undefined || warp ? 0 : (feet - r.fy) / secs; r.fy = feet;
   r.vy = (r.vy || 0) + (vy - (r.vy || 0)) * k; r.air = Math.abs(r.vy) > 2;
+  if (warp) { r.boots = boots(); r.drop = r.vy = 0; r.air = false; }
   r.climb = warp ? null : ladderOn(p.x, p.z, feet);   // on a fire ladder: no flight, a ring of the rungs every 0.6 m
-  if (r.climb) { r.air = false; r.cy = (r.cy || 0) + Math.abs(feet - (r.ly ?? feet)); r.ly = feet; r.sy = p.y;
+  if (r.climb) { r.air = false; r.cy = (r.cy || 0) + Math.abs(feet - (r.ly ?? feet)); r.ly = feet; r.drop = 0;
     if (r.cy >= 0.6) {
       r.cy = 0;
       const { d, pan } = spot(p.x, feet, p.z);
@@ -2384,19 +2436,17 @@ function remoteSteps(r, p, now) {
   if (inW) {
     const { d, pan: right } = spot(p.x, WB.surf, p.z);
     if (!wasIn && wasIn !== undefined && r.vy < -3 && d < 60) { try { ac(); splashSound(actx, actx.master, Math.min(1, 0.35 - r.vy / 16) * Math.pow(1 - d / 60, 2), d, right); } catch (e) {} }
-    r.sy = p.y; r.stride += moved; const swim = wd > SWIM.sub - 0.1;
+    r.drop = 0; r.stride += moved; const swim = wd > SWIM.sub - 0.1;
     if (moved / secs > 20 || r.stride < (swim ? 1.6 : 2.1)) return; r.stride = 0;
     if (d < 35) { try { ac(); waterSound(actx, actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, right, swim, Math.min(1, wd / SWIM.sub)); } catch (e) {} }
     return;
   }
-  if (moved / secs > 20 || moved < 0.002 || (p.h || 1.7) < 1.5 || Math.abs(p.y - (r.sy ?? p.y)) > 0.15) { r.sy = p.y; return; }   // a jump, a crouch, a teleport or standing still: no steps
-  r.sy = p.y; const run = moved / secs > 8; r.stride += moved; if (r.stride < (run ? 3 : 2.1)) return; r.stride = 0;   // the run threshold sits between the jog (6) and the sprint (11)
-  const { d, pan, rear } = spot(p.x, p.y, p.z); if (d > 40) return;
-  if (r.losT == null || now - r.losT > 240) {
-    r.losT = now;
-    r.muffled = occluded(p.x, feet + 0.24, p.z);
-  }
-  footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (1 - 0.6 * r.muffled), pan, false, p, run, d, r.muffled, rear);
+  if (inst > 20) return;
+  // The wire has no jump flag. Remember descent, including a vertical jump
+  // with no horizontal travel. Check the actual surface under each foot later.
+  if (r.air) { if (r.vy < -2.5) r.drop = Math.max(r.drop, r.vy * r.vy / (2 * JUMP.g)); return; }
+  r.landing = r.drop; r.drop = 0;
+  if (moved >= 0.002 || r.landing) return moved;
 }
 // the markers over the players, as shooters do it: a green chevron over a teammate (through walls, up to 250 m), a red one
 // over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m.
@@ -2503,4 +2553,4 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h, showStops) => {
 };
 function enablePlay() { initUi(); el('goPlay').disabled = false; seekNext(+el('mpSpawn').value); window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 
-export { MP, fighters, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, warmSamples, aimPunch };
+export { MP, fighters, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, ownSteps, warmSamples, aimPunch };

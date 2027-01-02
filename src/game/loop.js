@@ -5,7 +5,7 @@ import { guideTick } from '../ui/guide.js';
 import { renderFrame, updateLod, updateSun } from '../render/post.js';
 import { GFX, dayTick } from '../render/lighting.js';
 import { P, step } from './player.js';
-import { MP, mpLabels, mpTick, aimPunch } from './mp.js';
+import { MP, mpLabels, mpTick, ownSteps, aimPunch } from './mp.js';
 import { carCam, carDrive, driving } from './vehicles.js';
 import { selfTick } from './mirror-self.js';
 import { stormLight } from './storm-fx.js';
@@ -74,7 +74,10 @@ function frame(now, loop = true) {
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000), now); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) { if (driving()) carDrive(dt); else step(dt); } }   // at the wheel the car moves the player (vehicles.js)
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
-  mpTick(dt); selfTick(); updateTransit(dt);
+  mpTick(dt);
+  const avatar = selfTick();
+  if (MP.on) ownSteps(dt, avatar);   // after the pose, so the water meets the planted boot
+  updateTransit(dt);
   lmTick(); borderTick(dt, camera.position); ladTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
   stormLight();   // the storm's flashes and its dark over the day's own light (storm-fx.js): after dayTick, which rewrites it
   if (!reduceMotion) U.time.value = clock;

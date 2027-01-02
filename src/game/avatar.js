@@ -462,6 +462,18 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const bone = n => root.getObjectByName(n), leg = s => [bone('thigh_' + s), bone('calf_' + s), bone('foot_' + s)];
   const B = { hips: bone('Hips'), head, legs: [leg('l'), leg('r')], chain: [], bend: [], isBend: [], K: new THREE.Quaternion(), T: new THREE.Vector3(), S: 1 };
   if (!B.legs.every(l => l.every(Boolean))) B.legs = null;
+  const toes = [bone('ball_l'), bone('ball_r')];
+  let plant = null;
+  // Only requested at contact. Use the actual heel-to-toe direction even on
+  // a side step or when the upper body is turned away from the legs.
+  function sole(side) {
+    const i = side < 0 ? 0 : 1;
+    if (!B.legs || !toes[i]) return null;
+    const heel = B.legs[i][2].getWorldPosition(new THREE.Vector3()), toe = toes[i].getWorldPosition(new THREE.Vector3());
+    const x = toe.x - heel.x, z = toe.z - heel.z, len = Math.hypot(x, z);
+    if (len < 0.035) return null;
+    return { x: heel.x + 0.55 * x, z: heel.z + 0.55 * z, dx: x / len, dz: z / len };
+  }
   if (B.hips) {   // the chain from the hips to the head (2B has a fourth spine bone in it) and the stand of the hips' parent in the frame
     for (let o = head; o && o !== B.hips && o !== root; o = o.parent) B.chain.unshift(o);
     if (!head || B.chain[0].parent !== B.hips) { B.chain = []; B.head = null; }
@@ -515,7 +527,14 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
       e.a.weight += (t - e.a.weight) * ease(12, dt); if (e.a.weight < 1e-3) e.a.weight = 0;
       if (e.a.weight) { const w = e.a.weight, L = e.speed * e.dur; sf += w * L * UF[e.side]; sr += w * L * UR[e.side]; W += w; D += w * e.dur; }
     }
-    if (W) { const d = D / W; phase = (phase + dt * clamp(Math.max(v, stepW * 1.4) / Math.max(0.05, Math.hypot(sf, sr) / W), RATE[0] / d, RATE[1] / d)) % 1; }
+    if (W) {
+      const d = D / W, next = phase + dt * clamp(Math.max(v, stepW * 1.4) / Math.max(0.05, Math.hypot(sf, sr) / W), RATE[0] / d, RATE[1] / d);
+      // The plant marker is the forward limit. The sole takes the weight a
+      // little later. Count crossings, including one over the end of the clip.
+      const at = Math.floor((next - 0.075) * 2);
+      if (!s.unseen && !s.air && steps.length) plant = m > 0.2 && at !== Math.floor((phase - 0.075) * 2) ? (at & 1 ? 1 : -1) : 0;
+      phase = next % 1;
+    }
     for (const e of steps) { const ph = e.rev ? e.lift - phase : e.plant + phase; e.a.time = (ph - Math.floor(ph)) * e.dur; }
     const tgt = { [C.idle]: still * (1 - crouch), [C.crouch]: still * crouch, [C.jump]: airW, [C.death]: 0 };
     for (const n in act) { act[n].weight += ((tgt[n] || 0) - act[n].weight) * (n === C.jump ? 1 : ease(12, dt)); if (act[n].weight < 1e-3) act[n].weight = 0; }
@@ -535,6 +554,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     mvF = mvR = crouch = airW = 0; landT = -1; wasAir = turning = false; lastYaw = null; st.twist = st.lift = st.fit = 0;
   }
   function update(dt, s) {
+    plant = null;   // skipped pose: the distance travelled supplies the steps
     const seat = !s.dead && s.seat || null;
     late += dt; if (thin && far === FARTHEST && !s.dead && deadT < 0 && late < POSE) { thin.pause(true); return; }
     if (s.unseen && !s.dead && deadT < 0 && late < 0.2) return;   // nobody looks (src/render/out-of-view.js): it moves on with its group as it stands
@@ -611,7 +631,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const H = aL.every(Boolean) && aR.every(Boolean) ? { R: bones.limb(...aR.slice(1)), L: bones.limb(...aL.slice(1)), fingers: null, ofs: HOLD_OFS, bones } : null;
   const headProxy = new THREE.Object3D(), armProxy = new THREE.Object3D(); inner.userData.head = headProxy; inner.userData.arm = armProxy;   // mp.js turns these with the aim
   setGun(0);
-  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, setFar, asShade, get gun() { return gun; }, get far() { return far; } };
+  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, setFar, asShade, sole, get plant() { return plant; }, get gun() { return gun; }, get far() { return far; } };
 }
 
 // the model of a weapon as its file has it (metres, the muzzle along +z, the grip at the origin): the arms of viewmodel.js hold a clone of it
