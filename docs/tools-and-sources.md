@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/motion-01a2d7c8` | Движения оператора SWAT | `src/game/avatar.js`, `src/game/swat-motion.mjs`, `tools/swat-motion-test.mjs`, `docs/game.md` (движения в бою) |
 
 ## Автономный цикл улучшений
 
