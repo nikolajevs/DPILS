@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | chatbox/puddle-bullets-01a2d354 | Всплески, капли и волны от попаданий пуль в лужи | src/game/{impacts,mp,nades,street-surface}.js, src/game/bullet-splash.mjs, src/render/{puddles,wet}.js, docs/graphics.md, tools/bullet-splash-test.mjs |
 
 ## Автономный цикл улучшений
 
