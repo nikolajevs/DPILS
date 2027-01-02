@@ -82,8 +82,9 @@ if (!opt['no-drive'] && AGAIN) {
   for (let i = 0; i < L.length; i += 10) (await call('replayAll', L.slice(i, i + 10).map(p => [p.x, p.z]))).forEach((r, k) => { L[i + k].again = r; });
   places.sort((a, b) => score(b) - score(a)); log(`${L.length} мест проехали ещё раз: повторяется ${L.filter(p => p.again.felt).length}`);
 }
-for (const p of places) { const f = p.found[0]; p.score = +score(p).toFixed(1); p.lat = latOf(p.z); p.lon = lonOf(p.x);
-  const yaw = f.push ? Math.atan2(f.push[0], f.push[1]) : p.found.find(q => q.yaw !== undefined)?.yaw ?? 0.7; p.view = `${f.kind}:${(p.x + Math.sin(yaw) * 11).toFixed(1)},${(p.z + Math.cos(yaw) * 11).toFixed(1)},@${(p.y + 3).toFixed(1)}:${p.x},${p.z},@${p.y.toFixed(1)}:60`; }
+const yawOf = p => { const f = p.found[0]; return f.push ? Math.atan2(f.push[0], f.push[1]) : p.found.find(q => q.yaw !== undefined)?.yaw ?? 0.7; };
+const from = await call('standpoints', places.map(p => ({ x: p.x, z: p.z, y: p.y, yaw: yawOf(p) })));
+places.forEach((p, i) => { p.score = +score(p).toFixed(1); p.lat = latOf(p.z); p.lon = lonOf(p.x); p.view = `${p.found[0].kind}:${from[i].map(v => v.toFixed(1))},@${(p.y + 2.6).toFixed(1)}:${p.x},${p.z},@${(p.y + 0.3).toFixed(1)}:60`; });
 fs.mkdirSync(path.join(OUT, 'photos'), { recursive: true });
 if (!opt['no-look']) { let n = 0; for (const p of places.slice(0, PHOTOS)) { const file = `photos/${String(++n).padStart(3, '0')}.jpg`, shot = await city.shot(parseView(p.view)); fs.writeFileSync(path.join(OUT, file), shot); p.photo = file; } log(`${n} фото`); }
 

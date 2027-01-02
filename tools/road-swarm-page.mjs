@@ -92,7 +92,8 @@ function node(x, z) {
    segment in CARROAD), the ground for every other, whatever crosses over it */
 let DECK = new Uint8Array(0);
 function levelOf(x, z, dx = 0, dz = 0, deck = false) {
-  const t = terrainH(x, z), up = deck || rigasArchRoadLift(x, z, dx, dz, null) !== null ? bridgeY(x, z, dx, dz) : 0, vb = vbLift(x, z);
+  if (deck) return carEnv.ground(x, z, walkLift(x, z, null));   // asked without a height to stand at, the ground is the top of the bridge
+  const t = terrainH(x, z), up = rigasArchRoadLift(x, z, dx, dz, null) !== null ? bridgeY(x, z, dx, dz) : 0, vb = vbLift(x, z);
   return carEnv.ground(x, z, up > 0.5 ? t + up : vb > 1 && !upUnder(x, z, dx, dz) ? t + vb : t + 0.5);
 }
 function findDecks() {
@@ -400,6 +401,17 @@ async function look({ x, z, y, push, what }) {
   return all ? +(hit / all).toFixed(3) : null;
 }
 
+/* where to photograph a place from: on the asphalt, eight to twelve metres off, no house and no wall between; rather the way
+   the cars came (yaw) */
+export function standpoint({ x, z, y, yaw = 0 }) {
+  for (const far of [11, 8, 5]) for (let k = 0; k < 16; k++) {
+    const a = yaw + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 8, cx = x + Math.sin(a) * far, cz = z + Math.cos(a) * far; let clear = asphalt(cx, cz, carEnv.ground(cx, cz, y + 0.5));
+    for (let d = 1.5; clear && d <= far; d += 0.5) { const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (inBuilding(px, pz)) clear = false; else COL.near(px, pz, 0.3, id => { if (COL.s[id * 6 + 5] !== POLE_DOWN && wallTop(id) > y + 1.2 && wallBottom(id) < y + 2) clear = false; }); }
+    if (clear) return [+cx.toFixed(1), +cz.toFixed(1)];
+  }
+  return [x + Math.sin(yaw) * 11, z + Math.cos(yaw) * 11];
+}
+
 /* ---------- the report ---------- */
 function streetAt(x, z) {
   let best = null, bd = 25; for (const l of LINES) { if (l.cls > 7 || x < l.bb[0] - 25 || x > l.bb[2] + 25 || z < l.bb[1] - 25 || z > l.bb[3] + 25) continue; const p = l.pts; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = clamp(((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) + (window.CITY.names[l.name] ? 0 : 4); if (d < bd) { bd = d; best = l; } } }
@@ -409,6 +421,7 @@ export function graph(area = null) {
   AREA = area; carEnv = envOf(); asphalt = (x, z, y) => carEnv.road(x, z, y) === 1; found = new Map(); S.cars = []; const g = buildGraph();
   let near = 0; for (const [k, e] of G.edge) if (inside(...G.nodes[Math.floor(k / 1048576)])) near += e.len / 2; return { ...g, near: +(near / 1000).toFixed(1) };
 }
+export const standpoints = list => list.map(standpoint);
 export async function seenAll(list) { const out = []; for (const f of list) out.push(await seen(f)); return out; }
 export const replayAll = list => list.map(([x, z]) => replay(x, z, { kinds: ['car_vaz2107', 'car_e60'], speeds: [8, 15, 27], lanes: [0.5] }));
 const DRIVEN = new Set(['jolt', 'roll', 'launch', 'swerve', 'brake', 'shake', 'step', 'offroad', 'stuck']);
