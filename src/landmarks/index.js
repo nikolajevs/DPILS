@@ -6,6 +6,8 @@ import { lmSchools } from './schools.js';
 import { lmChurchHill } from './church-hill.js';
 import { lmPetera } from '../petera/church.js';
 import { lmPeteraSquare } from '../petera/square.js';
+import { lmLedus } from '../ledus/hall.js';
+import { lmLedusYard } from '../ledus/yard.js';
 import { lmShops } from './shops.js';
 import { lmParking, parkTick } from './parking.js';
 import { lmYards } from './yards.js';
@@ -178,7 +180,7 @@ async function buildLandmarks() {
   const solo = builders(K), was = mark(solo); let n = 0; const did = () => { for (const b of [K.plain, K.stone]) b.stuff = b.base = 0; loading.did(`№ ${++n}`); };   // how long each takes, by its place in the lists below
   loading.did('краски');
   for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmParades, lmValkas, lmSaules, lmImantas, lmValdemara, lmLacplesa, lmKandavas, lmCietoksna, lmViestura, lmSporta, lmVienibasIela, lmStacijasIela, lmSmilsuIela, lmJatniekuIela, lmVarsavasIela, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmStationBridge, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); did(); }
-  for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }
+  for (const f of [lmFuel, lmServices, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmPetera, lmPeteraSquare, lmLedus, lmLedusYard, lmShops, lmOlympic]) { await rest(); f(K, litPatch); did(); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null; did();
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel, lmBorder]) { await rest(); await f(K); did(); }
   await rest();
