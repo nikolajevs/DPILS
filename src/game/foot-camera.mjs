@@ -1,10 +1,13 @@
 // Orbit about the eyes, looking a little above them so the feet and the street ahead
-// both fit. The player's pitch stays the pitch of the weapon, including when aiming.
+// both fit. Only the look controls steer the orbit, never the depth under the reticle.
 const STEP = 0.16, MARGIN = 0.3;
 export function followFoot(state, p, dt, settings, blocked, path) {
   const { camDistance, camElevation, camSide, camReturn } = settings;
-  const angle = Math.min(1.48, camElevation * Math.PI / 180 - p.pitch);
-  const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+  // Test clearance along the original orbit even while the player is looking
+  // down the weapon. Otherwise switching views can itself reopen the camera.
+  const pitch = p.pitch - (state.shift?.pitch ?? 0), yaw = p.yaw - (state.shift?.yaw ?? 0);
+  const angle = Math.min(1.48, camElevation * Math.PI / 180 - pitch);
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
   // Sweep the entire offset, including the shoulder shift, along a unit ray.
   const side = camSide / camDistance, centre = Math.sqrt(1 - side * side), back = Math.cos(angle) * centre;
   const dx = sy * back + cy * side, dy = Math.sin(angle) * centre, dz = cy * back - sy * side;
@@ -30,4 +33,31 @@ export function followFoot(state, p, dt, settings, blocked, path) {
   state.x = p.x + dx * d; state.y = p.y + dy * d; state.z = p.z + dz * d;
   state.pitch = 0.18 - angle;
   return state;
+}
+
+// Trace the centre of the picture from the plane through the eyes. Anything
+// between the camera and that plane is behind the shooter. The shot itself
+// starts at the eyes, so cover in front of the player can still stop it.
+export function footAim(p, camera, d, trace) {
+  const ahead = (p.x - camera.x) * d[0] + (p.y - camera.y) * d[1] + (p.z - camera.z) * d[2];
+  const o = [camera.x + ahead * d[0], camera.y + ahead * d[1], camera.z + ahead * d[2]];
+  const t = Math.max(0.3, trace(o, d));
+  const x = o[0] + t * d[0] - p.x, y = o[1] + t * d[1] - p.y, z = o[2] + t * d[2] - p.z;
+  return { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) };
+}
+
+// Switch once at a sight or a tight wall. Keep mouse movement made in first
+// person and undo only the actual (possibly pitch-limited) correction.
+export function alignFoot(state, p, outside) {
+  const limit = a => Math.max(-1.5, Math.min(1.5, a));
+  if (!outside && state.aim) {
+    const pitch = limit(p.pitch + state.deltaPitch);
+    state.shift = { yaw: state.deltaYaw, pitch: pitch - p.pitch };
+    p.yaw += state.shift.yaw; p.pitch = pitch;
+    state.aim = null;
+  } else if (outside && state.shift) {
+    p.yaw -= state.shift.yaw; p.pitch = limit(p.pitch - state.shift.pitch);
+    state.shift = null;
+  } else return false;
+  return true;
 }
