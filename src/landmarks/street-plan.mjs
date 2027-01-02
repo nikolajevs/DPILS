@@ -93,10 +93,10 @@ function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
   const strip = (side, s) => strips.reduce((w, [g, a, b, v]) => g === side && s > a - 0.01 && s < b + 0.01 ? v : w, 0);
   const steps = (a, b) => [a - SLANT, a, b, b + SLANT];
   const want = [...edges.map(e => e[0]), ...strips.flatMap(([, a, b]) => [a - 0.4, a, b, b + 0.4]), ...cross.flatMap(([c, r]) => steps(c - r, c + r)), ...walks.flatMap(w => [w.from, w.to, ...w.edge.map(e => e[0]), ...(w.begin || []).map(e => e[0]), ...(w.grass || []).flatMap(([a, b]) => steps(a, b))])];
-  // how far off the axis the walk w begins and ends at s
+  // how far off the axis the walk w begins and ends at s; the millimetre: the points of the lines are rounded to 32 bits
   const reach = (w, s) => {
-    const k = w.side * kerbAt(w.side, s), g = (w.grass || []).reduce((m, [a, b, v]) => Math.max(m, s >= a - 1e-6 && s <= b + 1e-6 ? v : 0), 0.1), a = w.begin ? table(w.begin, s) : k + g;
-    const near = cross.some(([c, r, side]) => (!side || side === w.side) && Math.abs(s - c) <= r + 1e-6), b = near ? Math.min(table(w.edge, s), k + NARROW) : table(w.edge, s);
+    const k = w.side * kerbAt(w.side, s), g = (w.grass || []).reduce((m, [a, b, v]) => Math.max(m, s >= a - 1e-3 && s <= b + 1e-3 ? v : 0), 0.1), a = w.begin ? table(w.begin, s) : k + g;
+    const near = cross.some(([c, r, side]) => (!side || side === w.side) && Math.abs(s - c) <= r + 1e-3), b = near ? Math.min(table(w.edge, s), k + NARROW) : table(w.edge, s);
     return [a, Math.max(a + 0.02, b)];
   };
   // the slabs of the walks beside a line p of the street: a piece of the line and how far off it, to its own right, the slab begins and ends
@@ -117,4 +117,4 @@ function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
   return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
-export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street };
+export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street, table };
