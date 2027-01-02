@@ -83,8 +83,17 @@ async function frontGardens(check, front) {
     rows.get(key).houses.push({ id, u, left, right, r, line: front < offset + 1.8 });
   }
 
+  // Streets after a plan of their own (src/landmarks/street-plan.mjs) are wider at the corners than their lines: no fence between their kerbs.
+  const plans = new Map();
+  for (const { cls, pts } of LINES) {
+    const T = cls <= 3 && tagsOf(pts)?.road; if (!T?.kerbAt) continue;
+    const S = [T.along(pts[0], pts[1])[0], T.along(pts[pts.length - 2], pts[pts.length - 1])[0]], was = plans.get(T) || [Infinity, -Infinity];
+    plans.set(T, [Math.min(was[0], ...S), Math.max(was[1], ...S)]);
+  }
+  const betweenKerbs = (x, z) => [...plans].some(([T, [a, b]]) => { const [s, d] = T.along(x, z); return s > a && s < b && d > T.kerbAt(-1, s) - 0.5 && d < T.kerbAt(1, s) + 0.5; });
+
   function clearGround(x, z) {
-    if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || !outside(x, z)) return false;
+    if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || !outside(x, z) || betweenKerbs(x, z)) return false;
     // At a corner allow for the whole width of an end post, its cap and the letter box.
     return !(walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4));
   }
