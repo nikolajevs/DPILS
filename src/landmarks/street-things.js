@@ -1,5 +1,5 @@
 import { COL } from '../world/data.js';
-import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { terrainH } from '../world/terrain.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { polyA } from '../core/geometry.js';
@@ -46,26 +46,25 @@ function streetThings(G, { at, mid }) {
   /* A post with the signs of whats (one name or several, from the top down). look: where their faces look, degrees from the north; their backs are grey */
   function sign(s, d, whats, look) {
     const [x, z] = at(s, d), W = [whats].flat(), H = 2.75 + 0.75 * (W.length - 1), a = look * Math.PI / 180, nx = Math.sin(a), nz = -Math.cos(a);
-    addPole(x, z, 0.04); lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL); G.stuff = STUFF.paint;
-    W.forEach((what, k) => {
-      const y0 = H - 0.36 - 0.75 * k;
-      // a flat shape o before the post, [to the right of the one who reads it, up]; n −1 the back
-      const face = (o, pts, col, n = 1) => { const P = pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]); for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]], col, nx * n, 0, nz * n); };
-      const F = FACES[what]; face(0.045, F[0][0], sh(STEEL, 0.8), -1); F.forEach(([pts, col], i) => face(0.055 + 0.005 * i, pts, col));
-    }); G.stuff = STUFF.stone;
-  }
-  const cabinet = (s, d, w, h) => { G.stuff = STUFF.paint; box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); G.stuff = STUFF.stone; };
-  const bin = (s, d) => { box(s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(s, d, 0.2, 0.2, 0.62, 0.63, BLACK); };
-  const flagpole = (s, d) => { const [x, z] = at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); addPole(x, z, 0.12); };
-  // a flag on its pole, hanging in a light wind: three pieces of cloth, each turned a little from the one before
-  function flag(s, d, c) {
-    flagpole(s, d); const [x, z] = at(s, d), col = hb(c); let px = x, pz = z, top = 8.3;
-    for (let i = 0; i < 3; i++) {
-      const a = 0.5 + 0.55 * i, qx = px + 0.5 * Math.cos(a), qz = pz + 0.5 * Math.sin(a), y = top - 0.16;
-      for (const n of [1, -1]) polyA(G, [[px, top, pz], [qx, y, qz], [qx, y - 1, qz], [px, top - 1, pz]], i % 2 ? sh(col, 0.9) : col, -Math.sin(a) * n, 0, Math.cos(a) * n);
-      px = qx; pz = qz; top = y;
+    standPost(x, z, { kind: 'plate', h: H }, ({ plain: G }) => { lmLathe(G, x, z, 0, [[0.035, 0], [0.035, H], [0, H]], 8, STEEL); G.stuff = STUFF.paint; W.forEach((what, k) => {
+        const y0 = H - 0.36 - 0.75 * k;
+        // a flat shape o before the post, [to the right of the one who reads it, up]; n −1 the back
+        const face = (o, pts, col, n = 1) => { const P = pts.map(([v, h]) => [x + nx * o + nz * v, y0 + h, z + nz * o - nx * v]); for (let i = 1; i + 1 < P.length; i++) polyA(G, [P[0], P[i], P[i + 1]], col, nx * n, 0, nz * n); };
+        const F = FACES[what]; face(0.045, F[0][0], sh(STEEL, 0.8), -1); F.forEach(([pts, col], i) => face(0.055 + 0.005 * i, pts, col));
+      }); G.stuff = 0; });
     }
-  }
+    const cabinet = (s, d, w, h) => { G.stuff = STUFF.paint; box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); G.stuff = STUFF.stone; };
+    const bin = (s, d) => { box(s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(s, d, 0.2, 0.2, 0.62, 0.63, BLACK); };
+    const flagpole = (s, d, cloth = null) => { const [x, z] = at(s, d); standPost(x, z, { kind: 'flag', h: 8.55, r: 0.12 }, ({ plain: P }) => { lmLathe(P, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); cloth?.(P, x, z); }); };
+    // a flag on its pole, hanging in a light wind: three pieces of cloth, each turned a little from the one before
+    const flag = (s, d, c) => flagpole(s, d, (G, x, z) => {
+      const col = hb(c); let px = x, pz = z, top = 8.3;
+      for (let i = 0; i < 3; i++) {
+        const a = 0.5 + 0.55 * i, qx = px + 0.5 * Math.cos(a), qz = pz + 0.5 * Math.sin(a), y = top - 0.16;
+        for (const n of [1, -1]) polyA(G, [[px, top, pz], [qx, y, qz], [qx, y - 1, qz], [px, top - 1, pz]], i % 2 ? sh(col, 0.9) : col, -Math.sin(a) * n, 0, Math.cos(a) * n);
+        px = qx; pz = qz; top = y;
+      }
+  });
   return { box, sign, cabinet, bin, flagpole, flag };
 }
 // what of it stops a body: walls from (ax, az) to (bx, bz), half their thickness, their height

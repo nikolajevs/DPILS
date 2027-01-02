@@ -21,6 +21,7 @@ import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { PARK_WALL, parkWalls } from '../world/landmark-fences.mjs';
 import { wallSegment } from '../buildings/roofs.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- the parks and squares ----------
    From parks.js (OpenStreetMap, built by tools/parks.js): 21 parks and squares of the city with what is mapped in them.
@@ -116,12 +117,13 @@ function raisedLawn(under, tex, colour) {
 // ---- park furniture
 const IRON = hb('#26292b'), GRANITE = hb('#a59b8e'), GRANITE_D = hb('#3a3b3d'), BRONZE = hb('#4a5148'), STEEL = hb('#c3c8cb');
 function lamp(K, x, z, pools) {   // a black cast post with a lantern head; the glass glows at night
-  STATE.GBC = levelAt(x, z); const G = K.plain;
-  lmLathe(G, x, z, 0, [[0.17, 0], [0.17, 0.12], [0.11, 0.2], [0.11, 0.55], [0.075, 0.7], [0.06, 3.35], [0.09, 3.42], [0.09, 3.48]], 8, IRON);
-  lmLathe(K.globe, x, z, 3.48, [[0.09, 0], [0.2, 0.36], [0.18, 0.42]], 8, hb('#f3ead8'));
-  lmLathe(G, x, z, 3.9, [[0.18, 0], [0.26, 0.05], [0.24, 0.1], [0.06, 0.3], [0.03, 0.42], [0.06, 0.48], [0.01, 0.56]], 8, IRON);
-  addLight(x, 3.68, z, 1);   // the light of the globe (src/world/lamp-light.js)
-  STATE.GBC = null; pools.push(x, z);
+  standPost(x, z, { kind: 'park', h: 4.46, r: 0.1, gbc: levelAt(x, z) }, ({ plain: G, globe }) => {
+    lmLathe(G, x, z, 0, [[0.17, 0], [0.17, 0.12], [0.11, 0.2], [0.11, 0.55], [0.075, 0.7], [0.06, 3.35], [0.09, 3.42], [0.09, 3.48]], 8, IRON);
+    lmLathe(globe, x, z, 3.48, [[0.09, 0], [0.2, 0.36], [0.18, 0.42]], 8, hb('#f3ead8'));
+    lmLathe(G, x, z, 3.9, [[0.18, 0], [0.26, 0.05], [0.24, 0.1], [0.06, 0.3], [0.03, 0.42], [0.06, 0.48], [0.01, 0.56]], 8, IRON);
+    addLight(x, 3.68, z, 1);   // the light of the globe (src/world/lamp-light.js)
+  });
+  pools.push(x, z);
 }
 function binAt(G, x, z) { STATE.GBC = levelAt(x, z); lmLathe(G, x, z, 0, [[0.2, 0], [0.22, 0.7], [0.24, 0.74], [0.02, 0.74]], 10, hb('#3b3f3d')); STATE.GBC = null; }
 function benchFacing(x, z) {   // its seat towards the nearest footway

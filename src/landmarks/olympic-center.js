@@ -16,6 +16,7 @@ import { TERR, bridgeOf, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { OC_BODY, OC_WALK, ocOffset, ocWalkChain } from '../buildings/passage-holes.mjs';
 import { OCP, lmPondBridge } from '../world/olympic-pond.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---- Daugavpils Olimpiskais centrs, Stadiona iela 1 (2009–2010) ----
    The ice arena, the pools, the gyms and the conference hall under one roof, wrapped in a ribbon of brushed
@@ -332,7 +333,7 @@ function lmOlympic(K) {
   lmPondBridge(G);   // the footbridge over the pond, east of the drum (src/world/olympic-pond.js)
   // flagpoles in front of the arch (five, the national flag on the first), benches by the doors
   for (let q = 0; q < 5; q++) { const w = lmW(f, ...ptL(21, 0.05 + q * 0.22, -5.5));
-    if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }
+    standPost(w[0], w[1], { kind: 'flag', h: 11.16, r: 0.08 }, ({ plain: G }) => { if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }); }
   for (const s of [239, 244, 257]) { const i = E.findIndex(e => s >= e.s0 && s < e.s0 + e.L), k = (s - E[i].s0) / E[i].L, dk = 0.9 / E[i].L;
     hq(i, k - dk, k + dk, -2.4, -2.9, 0.45, 0.45, hb('#7a5a40'), true); for (const kk of [k - dk + 0.1 / E[i].L, k + dk - 0.1 / E[i].L]) lmBar(G, pt(i, kk, -2.65, 0), pt(i, kk, -2.65, 0.45), 0.08, hb('#55595d')); }
   // the railing of steel frames along Balvu iela (OSM 1213650027, src/world/landmark-fences.mjs) and the tiered flower

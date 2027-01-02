@@ -1,5 +1,6 @@
 import { COL } from '../world/data.js';
 import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { terrainH } from '../world/terrain.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { polyA } from '../core/geometry.js';
@@ -44,14 +45,16 @@ function lmValkas(K) {
   for (const [s, d, r, col] of UMBRELLAS) { cloth(G, s, d, Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]), 2.05, 2.45, 0.14, hb(col)); lmBar(G, P(s, 0, d), P(s, 2.45, d), 0.045, POLE); }
   {
     const [s, d, arm, way] = MAST, [x, z] = at(s, d), H = 5.6, BLACK = hb('#26282a'), WHITE = hb('#e4e4e0');
-    for (let i = 0; i < 6; i++) lmLathe(G, x, z, 0, [[0.09, i * 0.5], [0.09, i * 0.5 + 0.5]], 10, i & 1 ? WHITE : BLACK);
-    lmLathe(G, x, z, 0, [[0.085, 3], [0.07, H]], 10, STEEL); addPole(x, z, 0.1);
-    // the arm goes over the carriageway, across the street
-    const e = d - arm; lmBar(G, P(s, H - 0.15, d), P(s, H - 0.05, e), 0.07, STEEL); lmBar(G, P(s, H - 0.9, d), P(s, H - 0.12, d - 1.1), 0.045, STEEL);
-    // the sign of the crossing: a blue plate, a white triangle; its back is grey
-    const o = way * 0.05, y = H - 0.55, plate = (r, off, col, n) => { const q = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([v, h]) => P(s + off, y + h, e + v)), f = P(1, 0, 0), g = P(0, 0, 0); polyA(G, q, col, (f[0] - g[0]) * n, 0, (f[2] - g[2]) * n); };
-    plate(0.45, o, hb('#1f4fa3'), way); plate(0.45, 0, hb('#8b9094'), -way);
-    const f = P(1, 0, 0), g = P(0, 0, 0); polyA(G, [P(s + o * 1.3, y - 0.3, e - 0.33), P(s + o * 1.3, y - 0.3, e + 0.33), P(s + o * 1.3, y + 0.32, e)], WHITE, (f[0] - g[0]) * way, 0, (f[2] - g[2]) * way);
+    standPost(x, z, { kind: 'signal', h: H, r: 0.1 }, ({ plain: G }) => {
+      for (let i = 0; i < 6; i++) lmLathe(G, x, z, 0, [[0.09, i * 0.5], [0.09, i * 0.5 + 0.5]], 10, i & 1 ? WHITE : BLACK);
+      lmLathe(G, x, z, 0, [[0.085, 3], [0.07, H]], 10, STEEL);
+      // the arm goes over the carriageway, across the street
+      const e = d - arm; lmBar(G, P(s, H - 0.15, d), P(s, H - 0.05, e), 0.07, STEEL); lmBar(G, P(s, H - 0.9, d), P(s, H - 0.12, d - 1.1), 0.045, STEEL);
+      // the sign of the crossing: a blue plate, a white triangle; its back is grey
+      const o = way * 0.05, y = H - 0.55, plate = (r, off, col, n) => { const q = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([v, h]) => P(s + off, y + h, e + v)), f = P(1, 0, 0), g = P(0, 0, 0); polyA(G, q, col, (f[0] - g[0]) * n, 0, (f[2] - g[2]) * n); };
+      plate(0.45, o, hb('#1f4fa3'), way); plate(0.45, 0, hb('#8b9094'), -way);
+      const f = P(1, 0, 0), g = P(0, 0, 0); polyA(G, [P(s + o * 1.3, y - 0.3, e - 0.33), P(s + o * 1.3, y - 0.3, e + 0.33), P(s + o * 1.3, y + 0.32, e)], WHITE, (f[0] - g[0]) * way, 0, (f[2] - g[2]) * way);
+    });
   }
   for (const [ax, az, bx, bz, r, h] of vkSolids()) { const k = COL.s.length / 6; COL.add(ax, az, bx, bz, r, 0); wallTopSet(k, k + 1, terrainH((ax + bx) / 2, (az + bz) / 2) + h); }
 }

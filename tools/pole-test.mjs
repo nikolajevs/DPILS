@@ -7,7 +7,7 @@ import { Fall, POLE_KINDS, poleInCar, strikePole } from '../src/world/pole-fall.
 
 let n = 0, bad = 0;
 const ok = (what, cond, got) => { n++; if (!cond) { bad++; console.log('FAIL', what, got ?? ''); } };
-const H = { steel: 8.2, concrete: 8.2, iron: 6.5, signal: 4, sign: 2.95, plate: 2.35 };
+const H = { steel: 8.2, concrete: 8.2, iron: 6.5, signal: 4, sign: 2.95, plate: 2.35, park: 4.5, flag: 9, stub: 0.95 };
 
 // the car `kind` drives at v m/s, `off` metres beside its middle, onto a pole; T seconds of it
 function run(kind, pole, v, off = 0, T = 6, steer = 0) {

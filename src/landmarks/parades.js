@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LINES, M_ASPH, M_PAVE } from '../world/data.js';
-import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { walkH, walkSlab } from '../world/walkgrid.js';
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
@@ -59,7 +59,7 @@ function lmParades(K) {
   lay(red, M_ASPH, -33.5); lay(tact, M_PAVE, -33.9);
   // the layers of the ground write no depth: without this copy the side of the raised walk shows through its slope
   { const m = deep.mesh(new THREE.MeshBasicMaterial({ colorWrite: false })); if (m) { m.renderOrder = -33.8; m.frustumCulled = false; scene.add(m); } }
-  for (const [x, z] of FLAGPOLES) { lmLathe(K.plain, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.075, 0.3], [0.045, 9.4], [0.07, 9.45], [0, 9.55]], 10, hb('#e9e9e6')); addPole(x, z, 0.12); }
+  for (const [x, z] of FLAGPOLES) standPost(x, z, { kind: 'flag', h: 9.55, r: 0.12 }, ({ plain: G }) => lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.075, 0.3], [0.045, 9.4], [0.07, 9.45], [0, 9.55]], 10, hb('#e9e9e6')));
 }
 
 export { lmParades };

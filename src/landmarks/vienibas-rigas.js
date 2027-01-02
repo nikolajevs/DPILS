@@ -14,6 +14,7 @@ import { std } from '../render/materials.js';
 import { addLight } from '../world/lamp-light.js';
 import { ARC_E, CC, CR, FOOT, HN, HW, KERB, KN, NODE, PLAT_K, P_RING, T1, T2, TRK_A, TRK_B, at, cornerArc, dF, dN, dW, eF, eN, meet, nW, side, unit, wN } from './vienibas-paving.js';
 import { A as VN } from './vienibas-street.mjs';
+import { standPost } from '../world/street-posts.js';
 
 /* ---- Vienības iela × Rīgas iela and Vienības iela in front of the Unity House ----
    Drawn after the Mapillary panoramas of July 2021 (the newest of the place); the shapes are in
@@ -66,8 +67,10 @@ function lmVienibasRigas(K0) {
     }
     // the street-name sign on the corner: a pole with a plate for each street
     const b = at(Ko, unit(Ko, CC), 0.9, [0, 0], 0);
-    lmBar(G, [b[0], WH, b[1]], [b[0], WH + 3.1, b[1]], 0.07, STEEL);
-    for (const [d, y] of [[dN, 2.75], [dW, 2.35]]) for (const s of [1, -1]) polyA(G, [[b[0] - d[0] * 0.8, WH + y, b[1] - d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y, b[1] + d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y + 0.34, b[1] + d[1] * 0.8], [b[0] - d[0] * 0.8, WH + y + 0.34, b[1] - d[1] * 0.8]].map(([x, yy, z]) => [x - d[1] * s * 0.015, yy, z + d[0] * s * 0.015]), hb('#2b4a7b'), -d[1] * s, 0, d[0] * s);
+    standPost(b[0], b[1], { kind: 'plate', h: 3.1, by: WH }, ({ plain: G }) => {
+      lmBar(G, [b[0], WH, b[1]], [b[0], WH + 3.1, b[1]], 0.07, STEEL);
+      for (const [d, y] of [[dN, 2.75], [dW, 2.35]]) for (const s of [1, -1]) polyA(G, [[b[0] - d[0] * 0.8, WH + y, b[1] - d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y, b[1] + d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y + 0.34, b[1] + d[1] * 0.8], [b[0] - d[0] * 0.8, WH + y + 0.34, b[1] - d[1] * 0.8]].map(([x, yy, z]) => [x - d[1] * s * 0.015, yy, z + d[0] * s * 0.015]), hb('#2b4a7b'), -d[1] * s, 0, d[0] * s);
+    });
   }
 
   // yellow blister paving (a canvas of dots), one material for the crossing pads and the platform edges
@@ -85,11 +88,11 @@ function lmVienibasRigas(K0) {
      stripes 0.5 m wide and 4 m long along the street as there, a blister pad where each meets the kerb and a crossing
      sign at each end */
   // a crossing sign at p = [x, z, y]; toward: where the plate looks
-  const sign = (p, toward) => { const y0 = p[2]; lmBar(G, [p[0], y0, p[1]], [p[0], y0 + 2.75, p[1]], 0.06, STEEL);
+  const sign = (p, toward) => standPost(p[0], p[1], { kind: 'plate', h: 2.75, by: p[2] }, ({ plain: G }) => { const y0 = p[2]; lmBar(G, [p[0], y0, p[1]], [p[0], y0 + 2.75, p[1]], 0.06, STEEL);
     const s = [-toward[1], toward[0]], c = [p[0] - toward[0] * 0.05, p[1] - toward[1] * 0.05], P = (a, h) => [c[0] + s[0] * a, y0 + h, c[1] + s[1] * a];
     polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#1f56a8'), toward[0], 0, toward[1]); polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#8c9196'), -toward[0], 0, -toward[1]);
     const c2 = [c[0] + toward[0] * 0.01, c[1] + toward[1] * 0.01], Q = (a, h) => [c2[0] + s[0] * a, y0 + h, c2[1] + s[1] * a];
-    polyA(G, [Q(-0.24, 2.21), Q(0.24, 2.21), Q(0, 2.66)], hb('#f1f1ee'), toward[0], 0, toward[1]); };
+    polyA(G, [Q(-0.24, 2.21), Q(0.24, 2.21), Q(0, 2.66)], hb('#f1f1ee'), toward[0], 0, toward[1]); });
   for (const [Z, d, nA, nB, yA, yB, HK] of [[[-1543.6, 1323.5], dN, wN, eN, WH, 0, KN], [[-1546.9, 1335.2], dW, nW, [-nW[0], -nW[1]], WH, 0, KERB]]) {
     const s = (Z[0] - NODE[0]) * d[0] + (Z[1] - NODE[1]) * d[1], n = [-d[1], d[0]];
     for (let j = HK > KERB ? -2 : 0; j < (HK > KERB ? 7 : 5); j++) { const c = -2.2 + j * 1.1, v = mark.v;
@@ -144,10 +147,12 @@ function lmVienibasRigas(K0) {
   STATE.GBC = gbc;
   for (const [t, y] of [[11.5, WH], [41, WH], [70, 0]]) {
     const p = at(FOOT[0], dF, t, eF, 0.55), arm = [-eF[0], -eF[1]], h = [p[0] + arm[0] * 1.4, p[1] + arm[1] * 1.4];
-    lmLathe(G, p[0], p[1], y, [[0.15, 0], [0.11, 0.6], [0.075, 9.0], [0.06, 9.6]], 10, STEEL);
-    lmBar(G, [p[0], y + 9.3, p[1]], [h[0], y + 9.55, h[1]], 0.07, STEEL);
-    lmBoxL(K0.globe, [h[0], h[1], arm[0], arm[1]], -0.3, 0.3, -0.14, 0.14, y + 9.38, y + 9.56, hb('#f2efe6'));
-    addLight(h[0], y + 9.35, h[1], 0, Math.atan2(arm[1], arm[0]));
+    standPost(p[0], p[1], { kind: 'steel', h: 9.6, r: 0.13, by: y }, ({ plain: G, globe }) => {
+      lmLathe(G, p[0], p[1], y, [[0.15, 0], [0.11, 0.6], [0.075, 9.0], [0.06, 9.6]], 10, STEEL);
+      lmBar(G, [p[0], y + 9.3, p[1]], [h[0], y + 9.55, h[1]], 0.07, STEEL);
+      lmBoxL(globe, [h[0], h[1], arm[0], arm[1]], -0.3, 0.3, -0.14, 0.14, y + 9.38, y + 9.56, hb('#f2efe6'));
+      addLight(h[0], y + 9.35, h[1], 0, Math.atan2(arm[1], arm[0]));
+    });
   }
 
   const add = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } return m; };

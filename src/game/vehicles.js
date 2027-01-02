@@ -87,7 +87,7 @@ import { groundH } from '../fortress/ground-height.js';
    The car never leaves the garage, whoever drives it in the fight: it stays where it stood when its driver dies and goes
    with its owner when he leaves the fight (with others in it — once they are out).
    The poles by the streets are steel and concrete (src/world/poles.js, pole-fall.mjs): the energy of the knock goes into
-   the foot of the lamp, the traffic light or the sign. A weaker one bends it and stops the car, a stronger one breaks it
+   the foot of the lamp, the traffic light, the sign, the flagpole. A weaker one bends it and stops the car, a stronger one breaks it
    off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };

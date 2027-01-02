@@ -132,7 +132,7 @@ const washWalls = () => { const [a, b, c, e] = WASH.roof; return [0.03, 0.27, 0.
 // what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
 const pkSolids = () => [...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), ...BINS.map(([s, d]) => [s, d, 0.05, 0.26, 0.63]), ...BENCHES.map(([s, d]) => [s, d, 0.9, 0.25, 0.45]), ...CONTAINERS.map(([s, d]) => [s, d, 0.68, 0.55, 1.3]), ...PUMPS.map(([s, d, a, b, h]) => [s, d, a, b, h])]
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...PX.at(s - k, d), ...PX.at(s + k, d), half, h]; })
-  .concat([[...PX.at(POSTER[0], POSTER[1] - 0.6), ...PX.at(POSTER[0], POSTER[1] + 0.6), 0.1, 2.7]], washWalls().map(([a, b]) => [...PX.at(...a), ...PX.at(...b), 0.06, 2.3]),
+  .concat(washWalls().map(([a, b]) => [...PX.at(...a), ...PX.at(...b), 0.06, 2.3]),
     shedPosts().map(([s, d]) => [...PX.at(s - 0.01, d), ...PX.at(s + 0.01, d), 0.2, SHED.eaves]), washPosts().map(([s, d]) => [...PX.at(s - 0.01, d), ...PX.at(s + 0.01, d), 0.09, WASH.under]));
 // the lamps of the streets that cross it stand neither on its carriageway nor on its footways, those of the yards not under the roof of the car park
 const WAYS = OWN.filter(q => q[6] === undefined).map(([x0, z0, x1, z1, M, hw]) => ({ hw, p: M ? [[x0, z0], ...M.map(q => PX.at(...q)), [x1, z1]] : [[x0, z0], [x1, z1]] }));

@@ -5,6 +5,7 @@ import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
 import { ITILE, impTiles, treesNear } from '../world/trees.js';
 import { lampsNear } from '../world/lamps.js';
+import { postsLod } from '../world/street-posts.js';
 import { tracksNear } from '../world/tracks.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
@@ -751,6 +752,7 @@ function updateLod() {
   fuelLod(x, z, y);   // the shops and the small things of the filling stations (src/landmarks/fuel.js)
   serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
+  postsLod(x, z, y, q.det);   // the signs, the lamps of the parks, the flagpoles (src/world/street-posts.js)
   lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
   tracksNear(x, z, y);   // the sleepers of the tracks (src/world/tracks.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile

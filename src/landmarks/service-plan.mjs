@@ -198,7 +198,7 @@ function serviceWorld(ground) {
     }
     for (const o of T.stands) {
       const at = q => ground(o.cx + o.ux * o.ha * q, o.cz + o.uz * o.ha * q), ring = rect(o.cx, o.cz, o.ux, o.uz, o.ha, o.hb); o.base = Math.max(at(0), at(1), at(-1));
-      solids.push(Object.assign(o, { ring, bb: bboxOf(ring), y: o.base + o.ht }));
+      Object.assign(o, { ring, bb: bboxOf(ring), y: o.base + o.ht }); if (o.k !== 'flag' && o.k !== 'board') solids.push(o);   // those a car knocks down (src/landmarks/service.js)
     }
   }
   return { halls, solids, services: services() };

@@ -8,6 +8,7 @@ import { CUT, JN, RAILS, WALLS, WTAPER, cutBottom, cutComp, cutInward, cutProfil
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
 import { hb, rnd, sh } from '../core/util.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---- The Latgales iela junction (2009–2011) ----
    Latgales iela runs about 900 m in a cutting some 7 m deep, two lanes each way, and passes under four bridges (Latvian
@@ -142,11 +143,13 @@ function lmJunction(K) {
       }
     }
     if (J.kind === 'arch') for (const sg of [-1, 1]) for (let s = 8; s < J.L; s += 21) {
-      const lamp = (v, h) => P(s, sg * (hw - 0.3 - v), jnDeck(J, s) + h);
-      lmBar(G, lamp(0, 0), lamp(0, 8.6), 0.14, STEEL);
-      lmBar(G, lamp(0, 8.55), lamp(1.7, 8.8), 0.09, STEEL);
-      lmBar(G, lamp(1.55, 8.8), lamp(2.4, 8.8), 0.26, GREY);
-      lmBar(G, lamp(1.6, 8.7), lamp(2.35, 8.7), 0.16, WHITE);
+      const lamp = (v, h) => P(s, sg * (hw - 0.3 - v), jnDeck(J, s) + h), [x, by, z] = lamp(0, 0);
+      standPost(x, z, { kind: 'steel', h: 8.8, r: 0.12, by }, ({ plain: G }) => {
+        lmBar(G, lamp(0, 0), lamp(0, 8.6), 0.14, STEEL);
+        lmBar(G, lamp(0, 8.55), lamp(1.7, 8.8), 0.09, STEEL);
+        lmBar(G, lamp(1.55, 8.8), lamp(2.4, 8.8), 0.26, GREY);
+        lmBar(G, lamp(1.6, 8.7), lamp(2.35, 8.7), 0.16, WHITE);
+      });
     }
   }
   STATE.GBC = null;

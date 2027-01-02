@@ -6,6 +6,7 @@ import { TERR, terrainH } from '../world/terrain.js';
 import { STATE } from '../core/state.js';
 import { hash, hb } from '../core/util.js';
 import { addStaticCar } from '../world/cars.js';
+import { standPost } from '../world/street-posts.js';
 
 /* Daugavpils Regional Hospital, Vasarnīcu iela 20. LGIA's 1:2,000 topographic plan and 7th-cycle orthophoto fix the
    tower axis, entry court, parking and therapy-wing position. Ministry, hospital and city photographs guide facades. */
@@ -204,10 +205,9 @@ function grounds(K) {
   // Tree belts stay on the forest edge and open lawn around the campus.
   for (const [u, v, h] of [[-168, -73, 4.8], [-165, -30, 4.4], [-151, 28, 4.5], [-151, 74, 4.7], [95, -55, 4.8], [119, -34, 4.4], [129, 4, 4.3], [139, 38, 4.8], [118, 111, 4.5]]) LM_TREES.push([...lmW(HF, u, v), 3, h * 1.25, h * 0.26]);
   for (const [u, v] of [[-62, 40], [-42, 40], [-18, 40], [24, 59], [60, 71]]) {
-    const p = lmW(HF, u, v); lmLathe(K.plain, p[0], p[1], 0.05, [[0.12, 0], [0.1, 3.7]], 8, STEEL);
-    lmBoxL(K.plain, HF, u - 0.2, u + 0.2, v - 0.2, v + 0.2, 3.65, 3.85, hb('#eee6cf'));
+    const p = lmW(HF, u, v); standPost(p[0], p[1], { kind: 'park', h: 3.85, r: 0.12 }, ({ plain: G }) => { lmLathe(G, p[0], p[1], 0.05, [[0.12, 0], [0.1, 3.7]], 8, STEEL); lmBoxL(G, HF, u - 0.2, u + 0.2, v - 0.2, v + 0.2, 3.65, 3.85, hb('#eee6cf')); });
   }
-  for (const [u, v] of [[-63.0, 30.1], [-40.0, 30.1], [-17.0, 30.1]]) lmBoxL(K.plain, HF, u, u + 0.24, v, v + 0.24, 0.06, 0.95, hb('#687a7c'));
+  for (const [u, v] of [[-63.0, 30.1], [-40.0, 30.1], [-17.0, 30.1]]) standPost(...lmW(HF, u + 0.12, v + 0.12), { kind: 'stub', h: 0.95, r: 0.14 }, ({ plain: G }) => lmBoxL(G, HF, u, u + 0.24, v, v + 0.24, 0.06, 0.95, hb('#687a7c')));
 }
 
 function lmHospital(K) {

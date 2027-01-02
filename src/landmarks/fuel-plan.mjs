@@ -222,11 +222,11 @@ function stations() {
 }
 /* What a station is over the ground: ground(x, z) the level of the land. Sets base (the level everything of a canopy, an
    island, a shop stands at: the highest ground under it) and gives the plates of the canopies, the shops and the solid things,
-   each with its absolute top y */
+   each with its absolute top y; not the flagpoles: a car knocks them down (src/landmarks/fuel.js) */
 function fuelWorld(ground) {
   const plates = [], shops = [], solids = [], hi = (ring, step = 0) => { let y = -Infinity, b = bboxOf(ring); for (let i = 0; i < ring.length; i += 2) y = Math.max(y, ground(ring[i], ring[i + 1])); if (step) for (let x = b[0] + step / 2; x < b[2]; x += step) for (let z = b[1] + step / 2; z < b[3]; z += step) if (pip(x, z, ring)) y = Math.max(y, ground(x, z)); return y; };
   const plate = (c, base) => { c.base = base; plates.push({ ring: c.ring, H: c.H, base: c.H, y0: base + c.H, y: base + c.H + c.T }); };
-  const stand = (o, base, foot = 0) => { o.base = base; const ring = rect(o.cx, o.cz, o.ux, o.uz, o.ha, o.hb); solids.push({ ...o, ring, bb: bboxOf(ring), y: base + foot + o.ht, y0: base }); };
+  const stand = (o, base, foot = 0) => { o.base = base; const ring = rect(o.cx, o.cz, o.ux, o.uz, o.ha, o.hb); if (o.k !== 'flag') solids.push({ ...o, ring, bb: bboxOf(ring), y: base + foot + o.ht, y0: base }); };
   for (const st of stations()) {
     plate(st.canopy, hi(st.canopy.ring, 3));
     for (const g of st.gas) plate(g, hi(g.ring));

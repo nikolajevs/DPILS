@@ -164,7 +164,7 @@ const CYCLONES = [[1812.5, -27, 1.05, 7.6, 11.6], [1815.6, -26.4, 1.05, 7.6, 11.
 // what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
 const jeSolids = () => [...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), ...BINS.map(([s, d]) => [s, d, 0.05, 0.26, 0.63]), ...BENCHES.map(([s, d]) => [s, d, 0.9, 0.25, 0.45]), ...CONTAINERS.map(([s, d]) => [s, d, 0.68, 0.55, 1.3])]
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...J.at(s - k, d), ...J.at(s + k, d), half, h]; })
-  .concat(PIPES.legs.map(([s, d]) => [...J.at(s - 0.01, d), ...J.at(s + 0.01, d), 0.34, PIPES.y]), GATES.map(([s, d]) => [...J.at(s - 0.2, d), ...J.at(s + 0.2, d), 0.3, 1.3]),
+  .concat(PIPES.legs.map(([s, d]) => [...J.at(s - 0.01, d), ...J.at(s + 0.01, d), 0.34, PIPES.y]),
     STRIPED.map(([a, b]) => [...J.at(...a), ...J.at(...b), 0.07, 1]), SHELTERS.flatMap(([k, s, d, a, b]) => k === 'house' ? [[...J.at(s - a, d - b), ...J.at(s + a, d - b), 0.12, 2.6], [...J.at(s - a, d - b), ...J.at(s - a, d + b), 0.12, 2.6], [...J.at(s + a, d - b), ...J.at(s + a, d + b), 0.12, 2.6]] : k === 'round' ? [[...J.at(s - a, d - 0.8), ...J.at(s, d - b), 0.08, 2.4], [...J.at(s, d - b), ...J.at(s + a, d - 0.8), 0.08, 2.4]] : []),
     CYCLONES.map(([s, d, r, , y]) => [...J.at(s - 0.01, d), ...J.at(s + 0.01, d), r, y]));
 // the lamps of the streets that cross it do not stand on its carriageway

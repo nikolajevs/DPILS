@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COL, M_PAVE, inBuilding } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
-import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { addLight } from '../world/lamp-light.js';
 import { WH, walkSlab } from '../world/walkgrid.js';
 import { wallTopSet } from '../buildings/roofs.js';
@@ -31,13 +31,13 @@ function lmRigas(K) {
   const G = K.plain; floors(G); lmRigasLot(G);
   for (const b of BED) bed(G, b);
   for (const [s, d, gone] of YOUNG) if (!gone) cage(G, at(s, d));
-  for (const [s, d] of LAMP) lamp(K, at(s, d), off(mid(s), drawn(s, 0)));
+  for (const [s, d] of LAMP) lamp(at(s, d), off(mid(s), drawn(s, 0)));
   for (const [s, d] of BENCH) streetBench(spot(s, d));
   for (const [s, d] of BIN) bin(G, spot(s, d));
   for (const [s, d] of BOWL) bowl(G, at(s, d), s);
   canals(G);
   for (const s of M_TREE) stakes(G, soloAt(s, -4.7));
-  for (const s of M_LAMP) darkLamp(K, soloAt(s, -4.1), soloAt(s, 0));
+  for (const s of M_LAMP) darkLamp(soloAt(s, -4.1), soloAt(s, 0));
   for (const [s, side] of M_BOX) flowerBox(G, soloSpot(s, boxAt(side)), s);
   for (const s of M_RACK) for (const u of [-1, 0, 1]) rack(G, soloAt(s + u, -4.1), soloAt(s + u, -4.9));
   for (const s of M_CUBE) { const o = soloSpot(s, -5.3); block(G, o, -0.25, 0.25, -0.3, 0.3, 0, 0.42, hb('#2b2d30')); block(G, o, -0.26, 0.26, -0.3, 0.3, 0.42, 0.46, hb('#7a4a30')); stand(o, -0.25, 0.25, -0.3, 0.3, 0.4); }
@@ -189,22 +189,26 @@ function cage(G, p) {
 function stakes(G, p) { const W = hb('#a5814f'); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, x = p[0] + Math.cos(a) * 0.32, z = p[1] + Math.sin(a) * 0.32, a1 = a + 2.094; lmBar(G, [x, 0, z], [x, 1.9, z], 0.06, W); lmBar(G, [x, 1.75, z], [p[0] + Math.cos(a1) * 0.32, 1.75, p[1] + Math.sin(a1) * 0.32], 0.04, W); } }
 
 // the lamp of the pedestrian part: a grey post with a crook and a bowl hanging from it, over the walk's edge
-function lamp(K, p, m) {
-  const G = K.plain, C = hb('#a3a8a8'), l = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1, ax = (m[0] - p[0]) / l, az = (m[1] - p[1]) / l;
-  lmLathe(G, p[0], p[1], 0, [[0.16, 0], [0.16, 0.1], [0.085, 0.14], [0.08, 1.1], [0.06, 1.16], [0.045, LAMP_H]], 8, C);
-  let q = null; for (let i = 0; i <= 6; i++) { const a = Math.PI * (1 - i / 6), r = ARM / 2, u = r + Math.cos(a) * r, n = [p[0] + ax * u, LAMP_H + Math.sin(a) * r, p[1] + az * u]; if (q) lmBar(G, q, n, 0.055, C); q = n; }
-  lmBar(G, [p[0], LAMP_H - 0.5, p[1]], [p[0] + ax * 0.3, LAMP_H + 0.28, p[1] + az * 0.3], 0.03, C);
-  const x = p[0] + ax * ARM, z = p[1] + az * ARM;
-  lmLathe(G, x, z, LAMP_H - 0.36, [[0.31, 0], [0.3, 0.1], [0.2, 0.24], [0.06, 0.33], [0.04, 0.42]], 10, C);
-  lmLathe(K.globe, x, z, LAMP_H - 0.36, [[0.0, -0.16], [0.17, -0.11], [0.28, 0]], 10, hb('#f2efe6'));
-  addLight(x, LAMP_H - 0.5, z, 1); addPole(p[0], p[1], 0.1);
+function lamp(p, m) {
+  const C = hb('#a3a8a8'), l = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1, ax = (m[0] - p[0]) / l, az = (m[1] - p[1]) / l;
+  standPost(p[0], p[1], { kind: 'park', h: LAMP_H + 0.4, r: 0.1 }, ({ plain: G, globe }) => {
+    lmLathe(G, p[0], p[1], 0, [[0.16, 0], [0.16, 0.1], [0.085, 0.14], [0.08, 1.1], [0.06, 1.16], [0.045, LAMP_H]], 8, C);
+    let q = null; for (let i = 0; i <= 6; i++) { const a = Math.PI * (1 - i / 6), r = ARM / 2, u = r + Math.cos(a) * r, n = [p[0] + ax * u, LAMP_H + Math.sin(a) * r, p[1] + az * u]; if (q) lmBar(G, q, n, 0.055, C); q = n; }
+    lmBar(G, [p[0], LAMP_H - 0.5, p[1]], [p[0] + ax * 0.3, LAMP_H + 0.28, p[1] + az * 0.3], 0.03, C);
+    const x = p[0] + ax * ARM, z = p[1] + az * ARM;
+    lmLathe(G, x, z, LAMP_H - 0.36, [[0.31, 0], [0.3, 0.1], [0.2, 0.24], [0.06, 0.33], [0.04, 0.42]], 10, C);
+    lmLathe(globe, x, z, LAMP_H - 0.36, [[0.0, -0.16], [0.17, -0.11], [0.28, 0]], 10, hb('#f2efe6'));
+    addLight(x, LAMP_H - 0.5, z, 1);
+  });
 }
 // by "Solo": a slim black post with a flat head
-function darkLamp(K, p, m) {
-  const G = K.plain, C = hb('#2c2f32'), l = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1, ax = (m[0] - p[0]) / l, az = (m[1] - p[1]) / l, x = p[0] + ax * 0.55, z = p[1] + az * 0.55;
-  lmLathe(G, p[0], p[1], 0, [[0.09, 0], [0.09, 0.9], [0.06, 0.94], [0.05, 5.1]], 8, C); lmBar(G, [p[0], 5.02, p[1]], [x, 5.06, z], 0.05, C);
-  lmLathe(G, x, z, 4.95, [[0.26, 0], [0.25, 0.07], [0.05, 0.16]], 10, C); lmLathe(K.globe, x, z, 4.95, [[0, -0.02], [0.22, 0]], 10, hb('#f2efe6'));
-  addLight(x, 4.9, z, 1); addPole(p[0], p[1], 0.09);
+function darkLamp(p, m) {
+  const C = hb('#2c2f32'), l = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1, ax = (m[0] - p[0]) / l, az = (m[1] - p[1]) / l, x = p[0] + ax * 0.55, z = p[1] + az * 0.55;
+  standPost(p[0], p[1], { kind: 'park', h: 5.1, r: 0.09 }, ({ plain: G, globe }) => {
+    lmLathe(G, p[0], p[1], 0, [[0.09, 0], [0.09, 0.9], [0.06, 0.94], [0.05, 5.1]], 8, C); lmBar(G, [p[0], 5.02, p[1]], [x, 5.06, z], 0.05, C);
+    lmLathe(G, x, z, 4.95, [[0.26, 0], [0.25, 0.07], [0.05, 0.16]], 10, C); lmLathe(globe, x, z, 4.95, [[0, -0.02], [0.22, 0]], 10, hb('#f2efe6'));
+    addLight(x, 4.9, z, 1);
+  });
 }
 
 // a bench of brown planks on black iron, its back to the house

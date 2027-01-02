@@ -15,6 +15,7 @@ import { rothko } from './rothko.js';
 import { addStaticCar } from '../world/cars.js';
 import { polyA } from '../core/geometry.js';
 import { hash, hb, sh } from '../core/util.js';
+import { standPost } from '../world/street-posts.js';
 
 // a frame for one side of a building: u out of the wall, v along it from 0 to L
 function fortSideFrame(f, A, B, inside) {
@@ -178,7 +179,7 @@ function fortPolice(K) {
   // letters and the plate on the front of the centre (the front of the risalit is the plane v = 0.9, facing +v)
   const g = [...lmW(f, 0, 0.9), -f[3], f[2]];   // u' = v - 0.9 out of the wall, v' = -u along it
   standing(floorOf(B), () => { fortTile(K.cut, g, 0.06, 1, -61.6, -50.7, 4.74, 5.32, FTT.policija); fortTile(K.det, g, 0.03, 1, -54.2, -53.6, 1.3, 2.1, FTT.polplate); });   // the plate on the pier left of the door
-  for (const u of [47.5, 64.8]) { const w = lmW(f, u, 10.5); lmFlag(K.cap, w[0], w[1], 0, 8.5, [f[2], f[3]], 1.9); }
+  for (const u of [47.5, 64.8]) { const w = lmW(f, u, 10.5); standPost(w[0], w[1], { kind: 'flag', h: 8.7, r: 0.08 }, ({ plain: G }) => lmFlag(G, w[0], w[1], 0, 8.5, [f[2], f[3]], 1.9)); }
   // railing along the front, open opposite the door
   const BLK = hb('#24272a');
   for (const [u0, u1] of [[3.4, 51.7], [58.5, 108.6]]) {

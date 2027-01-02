@@ -8,7 +8,8 @@
      it, up to MAXLEAN just short of the break. Past the pole's hold it no longer stands and comes down by itself, slowly,
      about the bent foot; under it the pole stays bent and shakes. The next knock needs only what is left.
    - More: the foot breaks and the car goes on with the energy left, v' = √(v² − 2·tear/m).
-   A car of 1.4 t breaks a stop's sign off at 20 km/h, a traffic light at 32, a steel lamp at 43, a concrete one at 60.
+   A car of 1.4 t breaks a road sign off at 16 km/h, a stop's sign at 20, a park lamp at 27, a traffic light at 32, a
+   steel lamp at 43, a concrete one at 60.
 
    The fall (Fall). A pole still on its foot is a rod on a hinge that turns heavily: the pull of its weight less the
    hold of the bent steel. One broken off is a free rod: the bumper takes its foot along, its top stays behind by its
@@ -24,7 +25,10 @@ export const POLE_KINDS = {
   iron: { tear: 80, hold: 0.24, m: 140, com: 0.42, r: 0.08 },        // the lamp of the fortress
   signal: { tear: 55, hold: 0.3, m: 90, com: 0.6, r: 0.07 },         // a traffic light
   sign: { tear: 22, hold: 0.4, m: 28, com: 0.6, r: 0.045 },          // the sign of a stop
-  plate: { tear: 14, hold: 0.45, m: 20, com: 0.65, r: 0.04 },        // the P of a car park
+  plate: { tear: 14, hold: 0.45, m: 20, com: 0.65, r: 0.04 },        // a road sign, the P of a car park, a board on two legs
+  park: { tear: 40, hold: 0.28, m: 70, com: 0.5, r: 0.07 },          // the lamp of a park, a promenade, a platform
+  flag: { tear: 45, hold: 0.24, m: 60, com: 0.42, r: 0.06 },         // a flagpole
+  stub: { tear: 18, hold: 0.5, m: 25, com: 0.42, r: 0.06 },           // a bollard, a low signal of the railway
 };
 const G = 9.8, MAXLEAN = 0.8, BUMPER = 0.55, SCRAPE = 0.3, BACK = 0.12;   // BUMPER: how high the car strikes (m); SCRAPE: the friction along the metal; BACK: the bounce off a pole that stands
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -158,7 +162,8 @@ export class Fall {
     return blow > 1.2 ? blow : 0;
   }
   meetCar({ c: car, vx, vz, y }, env) {
-    const S = CAR_SPEC[car.kind], { n, c, h, K } = this, a = K.com * h; if (Math.hypot(env.x + c[0] - car.x, env.z + c[2] - car.z) > h + 3) return;
+    const S = CAR_SPEC[car.kind], { n, c, h, K } = this, a = K.com * h; if (h < 1.2) return;   // a bollard goes under the car: pushed before it, it slid on for 80 m
+    if (Math.hypot(env.x + c[0] - car.x, env.z + c[2] - car.z) > h + 3) return;
     const L = S.x1 - S.x0, r = K.r, boxes = [[S.x0, S.x1, S.hw, 0.3, S.belt]]; if (!S.saddle) boxes.push([S.x0 + 0.12 * L, S.x1 - 0.32 * L, S.hw * 0.85, S.belt - 0.1, S.h]);
     let best = 0, bs = 0, bn = null;
     for (let s = -a; s <= h - a; s += 0.2) {

@@ -7,7 +7,7 @@ import { scene } from '../render/renderer.js';
 import { M_DIRT, M_PAVE } from '../world/data.js';
 import { groundSurf } from '../world/ground.js';
 import { addLight } from '../world/lamp-light.js';
-import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { TERR, lawnLift, subTris, terrainH } from '../world/terrain.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { topSet, wallSegment } from '../buildings/roofs.js';
@@ -232,14 +232,13 @@ function memorial(G, b, flowers) {
 
 /* ---- the furniture of the park ---- */
 // a slim post with a shade like a bell on a short arm; two by the fountain
-function lamp(K, x, z, a, two) {
-  const G = K.plain, c = Math.cos(a), s = Math.sin(a), H = 4.7;
-  stand(x, z, () => {
+function lamp(x, z, a, two) {
+  const c = Math.cos(a), s = Math.sin(a), H = 4.7;
+  stand(x, z, () => standPost(x, z, { kind: 'park', h: H, r: 0.08 }, ({ plain: G, globe }) => {
     lmLathe(G, x, z, 0, [[0.19, 0], [0.19, 0.07], [0.09, 0.1]], 12, hb('#c9c8c2')); lmLathe(G, x, z, 0.06, [[0.062, 0], [0.055, 1.2], [0.034, H]], 8, POST);
     for (const g of two ? [1, -1] : [1]) { const ex = x + c * g * 0.55, ez = z + s * g * 0.55; lmBar(G, [x, H - 0.35, z], [x + c * g * 0.3, H - 0.02, z + s * g * 0.3], 0.035, POST); lmBar(G, [x + c * g * 0.3, H - 0.02, z + s * g * 0.3], [ex, H, ez], 0.035, POST);
-      lmLathe(G, ex, ez, H - 0.3, [[0.2, 0], [0.17, 0.1], [0.09, 0.22], [0.03, 0.32], [0, 0.34]], 12, POST); lmLathe(K.globe, ex, ez, H - 0.33, [[0, 0], [0.1, 0.02], [0.15, 0.08], [0.14, 0.1]], 10, hb('#f3ead8')); addLight(ex, H - 0.4, ez, 1); }
-  });
-  addPole(x, z, 0.08);
+      lmLathe(G, ex, ez, H - 0.3, [[0.2, 0], [0.17, 0.1], [0.09, 0.22], [0.03, 0.32], [0, 0.34]], 12, POST); lmLathe(globe, ex, ez, H - 0.33, [[0, 0], [0.1, 0.02], [0.15, 0.08], [0.14, 0.1]], 10, hb('#f3ead8')); addLight(ex, H - 0.4, ez, 1); }
+  }));
 }
 /* near(x, z, r): the nearest footway of the park { px, pz } or null (parks.js); The points of the map in
    this park that are drawn here: skips(kind, detail, x, z), the benches of the fountain among them */
@@ -249,12 +248,12 @@ function lmDubrovin(K, near) {
   fountain(G, b); terrace(G, b); beds(G, flowers); memorial(G, b, flowers);
   add(b, floorMat('pave', 'dp-pave'), -36.5); STATE.GBC = null; sheet([FORECOURT], M_PAVE, PAV, -36.9);
   const facing = (x, z, r) => { const p = near(x, z, r); return p ? Math.atan2(p.pz - z, p.px - x) : 0; };
-  for (const [x, z] of LAMPS) { const by = Math.hypot(x - BASIN.x, z - BASIN.z) < 34; lamp(K, x, z, by ? Math.atan2(BASIN.z - z, BASIN.x - x) : facing(x, z, 20), by); }
+  for (const [x, z] of LAMPS) { const by = Math.hypot(x - BASIN.x, z - BASIN.z) < 34; lamp(x, z, by ? Math.atan2(BASIN.z - z, BASIN.x - x) : facing(x, z, 20), by); }
   for (const [x, z] of BINS) stand(x, z, () => { lmLathe(G, x, z, 0, [[0.03, 0], [0.03, 0.35]], 6, POST); lmLathe(G, x, z, 0.3, [[0.15, 0], [0.2, 0.06], [0.22, 0.5], [0.2, 0.52], [0.19, 0.4], [0, 0.38]], 12, POST); });
   const seat = (x, z, a, o) => stand(x, z, () => bench(x, z, a + Math.PI / 2, o));
   for (let i = 0; i < RINGSIDE.length; i += 2) { const [x, z] = [RINGSIDE[i], RINGSIDE[i + 1]], q = oval(round(x, z)[1]); seat(x, z, Math.atan2(-q[3], -q[2]), { length: 2, wood: '#d9a83c' }); }
   for (const [x, z] of BENCHES) seat(x, z, facing(x, z, 12));
-  for (const [x, z] of TAPS) stand(x, z, () => { lmLathe(G, x, z, 0, [[0.16, 0], [0.13, 0.15], [0.11, 0.95], [0.14, 1.0], [0.02, 1.05]], 10, hb('#5d6366')); addPole(x, z, 0.14); });
+  for (const [x, z] of TAPS) stand(x, z, () => standPost(x, z, { kind: 'stub', h: 1.05, r: 0.14 }, ({ plain: G }) => lmLathe(G, x, z, 0, [[0.16, 0], [0.13, 0.15], [0.11, 0.95], [0.14, 1.0], [0.02, 1.05]], 10, hb('#5d6366'))));
   stand(-1746.9, 1370.5, () => box(G, -1746.9, 1370.5, Math.cos(STATUE.a), Math.sin(STATUE.a), 0.22, 0.4, 0, 1.15, hb('#d4d5d2')));   // the box of the pumps
   STATE.GBC = was; plantFlowers(flowers, rnd);
   // what a body meets, climbs over and stands on, what stops a shot (the server: the same lists, server/world.mjs)

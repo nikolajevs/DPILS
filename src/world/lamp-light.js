@@ -58,6 +58,7 @@ function addLight(x, y, z, kind = 1, dir = 0, foot = y) {
   L.push(x, y, z, kind, dir, foot);
   return L.length / LS - 1;   // its index (lampDark)
 }
+const lightCount = () => L.length / LS;   // the index the next one gets
 
 const COS = new Float32Array(ND), SIN = new Float32Array(ND);
 for (let k = 0; k < ND; k++) { COS[k] = Math.cos(k * 2 * Math.PI / ND); SIN[k] = Math.sin(k * 2 * Math.PI / ND); }
@@ -433,4 +434,4 @@ function lampsAt(x, y, z) {
   return sum * U.uLampOn.value.x;
 }
 
-export { LAMP_GLSL, STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable, lampsAt, lampsRound };
+export { LAMP_GLSL, STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lightCount, lampLight, lampMost, lampSlot, lampTable, lampsAt, lampsRound };

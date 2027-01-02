@@ -24,6 +24,7 @@ import { floorLevel, hallWalls } from '../buildings/warehouses.mjs';
 import { hallCollision } from '../buildings/warehouse-draw.js';
 import { roofSet } from '../buildings/roofs.js';
 import { glassFill } from './glass-paint.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- supermarkets: Rimi, Maxima, Mego, Lidl and Beta; the Ditton nams and Solo shopping centres ----------
    Every store of the five chains in Daugavpils that OpenStreetMap knows (shop=supermarket|convenience with their
@@ -548,7 +549,7 @@ function maximaXX(K, S, r, H, front, gbc) {
   lmBoxW(G, Fw, c0, c1, cy, cy + 0.65, -cd, 0, NB);
   for (let s = c0 + 0.8; s < c1 - 0.5; s += 1.6) lmBoxW(G, Fw, s - 0.12, s + 0.12, cy - 0.03, cy, -cd + 0.5, -cd + 0.74, hb('#fff6e0'));
   for (let d = 0.2; d < cd - 0.3; d += 0.34) lmBoxW(G, Fw, c1 - 3.4, c1, cy + 0.65, cy + 0.75, -d - 0.14, -d, hb('#1b2d5e'), false);
-  for (const q of [-2.9, 2.9]) { const [x, z] = freeAt(Fw, sc + q, -cd - 0.5); box(G, x, z, Fw.tx, Fw.tz, 0.12, 0.12, 0, 0.9, hb('#e0b020')); }
+  for (const q of [-2.9, 2.9]) { const [x, z] = freeAt(Fw, sc + q, -cd - 0.5); standPost(x, z, { kind: 'stub', h: 0.9, r: 0.13 }, ({ plain: G }) => box(G, x, z, Fw.tx, Fw.tz, 0.12, 0.12, 0, 0.9, hb('#e0b020'))); }
   // the shelter for the trolleys on the plain wall beside the glazing (the side with more room), the trolleys nested in a row; a bin and a rack for bikes by the vestibule
   { const room1 = L - (sc + gw / 2) - 1.5, room0 = sc - gw / 2 - 1.5, up = room1 >= room0, w = Math.min(7.5, Math.max(room0, room1)), a = up ? sc + gw / 2 + 0.7 : sc - gw / 2 - 0.7 - w, b = a + w;
     if (w > 3.5) {
@@ -562,7 +563,7 @@ function maximaXX(K, S, r, H, front, gbc) {
     for (const q of [-1.2, 0, 1.2]) { const [bx, bz] = freeAt(Fw, v0 - 6 + q, -dp - 0.3); lmBar(G, [bx, 0, bz], [bx, 0.85, bz], 0.05, GR); }
     lmBar(G, Fw.at(v0 - 7.2, 0.85, -dp - 0.3), Fw.at(v0 - 4.8, 0.85, -dp - 0.3), 0.05, GR); }
   // bollards along the glazing on both sides of the vestibule
-  for (let s = sc - gw / 2; s <= sc + gw / 2; s += 3) { if (Math.abs(s - sc) < vw / 2 + 2.5) continue; const [x, z] = freeAt(Fw, s, -4.6); lmLathe(G, x, z, 0, [[0.09, 0], [0.09, 0.85], [0.07, 0.9]], 8, hb('#8b9095')); }
+  for (let s = sc - gw / 2; s <= sc + gw / 2; s += 3) { if (Math.abs(s - sc) < vw / 2 + 2.5) continue; const [x, z] = freeAt(Fw, s, -4.6); standPost(x, z, { kind: 'stub', h: 0.9, r: 0.09 }, ({ plain: G }) => lmLathe(G, x, z, 0, [[0.09, 0], [0.09, 0.85], [0.07, 0.9]], 8, hb('#8b9095'))); }
   STATE.GBC = gbc;
   // steel service doors, lamps and downpipes on the other walls
   for (let i = 0; i < n; i++) {
