@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 
 /* The city can keep a picture for two or three frames, a running figure or a
-   moving car cannot. Beside it are three squares: our own, the closest other
-   subject, then four smaller views. Each is shot from under its own patch of
+   moving car cannot. Beside it are three squares, the last of which splits
+   into four in a crowd. Each subject is shot from under its own patch of
    street. No extra sampler on the ground, even with everyone in one puddle. */
 const COUNT = 6;
 const views = Array.from({ length: COUNT }, () => new THREE.Matrix4());
 const positions = Array.from({ length: COUNT }, () => new THREE.Vector4(0, 0, 0, 0));
 const tiles = Array.from({ length: COUNT }, () => new THREE.Vector4());
-const SELF = {
-  uBodies: { value: positions }, uBodyM: { value: views }, uTiles: { value: tiles }, uBodyCount: { value: 0 },
-  uSelf: { value: positions[0] }, uSelfM: { value: views[0] }
+const BODIES = {
+  uBodies: { value: positions }, uBodyM: { value: views }, uTiles: { value: tiles }, uBodyCount: { value: 0 }
 };
 const view = new THREE.PerspectiveCamera(), centre = new THREE.Vector3(), floor = new THREE.Vector3(), right = new THREE.Vector3();
 const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), bounds = new THREE.Sphere(new THREE.Vector3(), 1.35);
@@ -76,7 +75,7 @@ function pickBodies(all, camera, eye, normal, poolAt, level, by) {
     if (!strip(eye, normal, base, middle, Math.max(lift, 0), car ? Math.max(2, car.h) : 2, radius, width, poolAt, level, by.hard)) continue;
     let entry = entries.get(o);
     if (!entry) { entry = { o, radius, distance: 0 }; entries.set(o, entry); }
-    // A little hysteresis keeps neighbours from swapping resolutions every step.
+    // At the limit favour those already in the picture by a fraction of a stride.
     entry.distance = Math.sqrt(d2) - radius - (kept.has(o) ? 0.4 : 0);
     close.push(entry);
   }
@@ -87,20 +86,22 @@ function pickBodies(all, camera, eye, normal, poolAt, level, by) {
   return kept;
 }
 
-function portrait(i, o, at, mid, radius, rt, eye, normal, world, lights, w) {
+function portrait(i, o, at, mid, radius, rt, eye, normal, world, lights, w, split) {
   const { scene, renderer, camera } = world;
   view.position.copy(eye).addScaledVector(normal, -2 * (normal.dot(eye) - normal.dot(at)));
   const depth = view.position.distanceTo(mid);
   view.up.subVectors(view.position, mid).cross(right.setFromMatrixColumn(camera.matrixWorld, 0)).normalize();
   view.lookAt(mid);
   const reach = Math.max(1.45, radius);
-  view.fov = 2 * Math.atan(reach / Math.max(0.6, depth - 0.42 * reach)) * 180 / Math.PI;
+  // The edges of the view touch the bounding sphere even as the eye moves.
+  view.fov = 2 * Math.atan(reach / Math.sqrt(Math.max(0.36, depth * depth - reach * reach))) * 180 / Math.PI;
   view.updateProjectionMatrix(); view.updateMatrixWorld();
   views[i].copy(bias).multiply(view.projectionMatrix).multiply(view.matrixWorldInverse);
   positions[i].set(at.x, at.y, at.z, depth);
   const side = (rt.width - w) / 3, small = Math.floor(side / 2);
-  const size = i < 2 ? side : small, x = i < 2 ? w + i * side : w + 2 * side + (i % 2) * small;
-  const y = i < 2 ? 0 : (i - 2 >> 1) * small;
+  const big = i < 2 || !split;
+  const size = big ? side : small, x = big ? w + i * side : w + 2 * side + (i % 2) * small;
+  const y = big ? 0 : ((i - 2) >> 1) * small;
   tiles[i].set(x, y, size, reach);
   children.length = lights; children.push(o);
   if (o.userData.puddleCar) for (const s of seats) if (s.visible && s.userData.puddleSeat === o) children.push(s);
@@ -108,11 +109,14 @@ function portrait(i, o, at, mid, radius, rt, eye, normal, world, lights, w) {
   renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, view);
 }
 
-function drawSelf(rt, eye, normal, world, self = true, ground) {
-  const { scene, renderer } = world;
+function drawBodies(rt, eye, normal, world, self, ground) {
+  const { scene, renderer, mirFade } = world;
+  BODIES.uBodyCount.value = 0;
   const o = self && body.show();
   if (!o && !close.length) return;
   const w = rt.viewport.z, all = scene.children;
+  const split = close.length + (o ? 1 : 0) > 3;
+  const fadeX = mirFade.x, fadeY = mirFade.y;
   const shade = renderer.shadowMap.needsUpdate, alpha = renderer.getClearAlpha();
   renderer.getClearColor(clear);
   try {
@@ -121,22 +125,24 @@ function drawSelf(rt, eye, normal, world, self = true, ground) {
     const lights = children.length;
     scene.children = children; renderer.shadowMap.needsUpdate = false;
     rt.scissorTest = true; rt.texture.mipmapsAutoUpdate = false;
+    // Like the glass mirror, we need coverage in alpha. The ordinary pass
+    // puts the strength of the contact shadow there on car bodies (metal.js).
+    mirFade.set(40, 50);
     renderer.setClearColor(0, 0);
-    if (o) portrait(0, o, floor, centre, 1.35, rt, eye, normal, world, lights, w);
-    let count = o ? 1 : 0;
-    for (let j = 0; j < close.length; j++) {
-      const entry = close[j], g = entry.o;
-      if (!g.visible || g.parent !== scene || g.userData.puddleSeat) { positions[j + 1].w = 0; continue; }
+    let count = 0;
+    if (o) portrait(count++, o, floor, centre, 1.35, rt, eye, normal, world, lights, w, split);
+    for (const { o: g, radius } of close) {
+      if (!g.visible || g.parent !== scene || g.userData.puddleSeat) continue;
       place(g, ground);
-      portrait(j + 1, g, base, middle, entry.radius, rt, eye, normal, world, lights, w);
-      count = j + 2;
+      portrait(count++, g, base, middle, radius, rt, eye, normal, world, lights, w, split);
     }
-    SELF.uBodyCount.value = count;
+    BODIES.uBodyCount.value = count;
   } finally {
+    mirFade.set(fadeX, fadeY);
     rt.viewport.set(0, 0, w, rt.height); rt.scissorTest = false; rt.texture.mipmapsAutoUpdate = true;
     renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha); renderer.shadowMap.needsUpdate = shade;
     scene.children = all; if (o) body.hide();
   }
 }
 
-export { COUNT, SELF, drawSelf, pickBodies, puddleFigure, selfInWater };
+export { BODIES, COUNT, drawBodies, pickBodies, puddleFigure, selfInWater };

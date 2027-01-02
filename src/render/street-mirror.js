@@ -3,7 +3,7 @@ import { POST, U, camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
 import { TURNS } from '../core/turns.mjs';
 import { macroTex } from './textures.js';
-import { SELF, drawSelf, pickBodies, selfInWater } from './puddle-self.js';
+import { BODIES, drawBodies, pickBodies, selfInWater } from './puddle-self.js';
 
 /* ---------- the wet street as a mirror ----------
    By night the asphalt and the paving are wet, as after an evening's rain, and in them stand the lit windows, the signs,
@@ -24,8 +24,8 @@ import { SELF, drawSelf, pickBodies, selfInWater } from './puddle-self.js';
    Figures and cars near the water have a part of the picture kept in step with their poses (puddle-self.js).
    Only with the HDR pipeline and at the levels with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
-const world = { scene, renderer, camera };
-Object.assign(U, SELF);
+const world = { scene, renderer, camera, mirFade: U.mirFade.value };
+Object.assign(U, BODIES);
 const FAR = 120, REACH = 62, HIGH = 26;   // metres: how far the mirrored eye sees; the end of the mirror on the ground (wet.js fades it out before); the height over the street it is gone at
 const WIDE = 1.14, LOW = 1.4;   // how far past the edges of the screen the picture goes: sideways, down (of its half)
 const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
@@ -119,7 +119,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (!ON) return;
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; frame++;
   U.uDamp.value.set(q ? wet : 0, q ? pools : 0);
-  U.uSelf.value.w = U.uBodyCount.value = 0;
+  U.uBodyCount.value = 0;
   if (!q || !live) { off(true); return; }
   camera.updateMatrixWorld(); E.setFromMatrixPosition(camera.matrixWorld); camera.matrixWorld.extractBasis(X, Y, Z);
   // at the wheel a ripple of half a metre passes under the look within two or three frames: the lights in the puddles shook instead of swaying, so the water lies still then
@@ -147,7 +147,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
   if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > every() || jump || Z.dot(Z0) < (TURNS.off ? 0.985 : 0.82)) { drawn = frame; Z0.copy(Z); draw(w, h, top, by, level); }
-  drawSelf(rt, E, U.uStreetN.value, world, self, by.wheelGround);
+  drawBodies(rt, E, U.uStreetN.value, world, self, by.wheelGround);
 }
 function draw(w, h, top, by, level) {
   const { sky, awake, occ } = by;

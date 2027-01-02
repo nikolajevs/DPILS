@@ -90,12 +90,13 @@ vec4 bodiesSeen(vec3 p, vec3 r) {
   for (int i = 0; i < ${COUNT}; i++) {
     if (i >= uBodyCount) break;
     vec4 obj = uBodies[i], tile = uTiles[i];
-    if (obj.w <= 0.0 || obj.w >= closest) continue;
+    if (obj.w >= closest) continue;
     vec3 delta = p - obj.xyz;
     float height = dot(delta, uStreetN);
-    if (abs(height) > 0.36 || dot(delta, delta) > obj.w * obj.w) continue;
+    float reach = obj.w + tile.w;
+    if (abs(height) > 0.36 || dot(delta, delta) > reach * reach) continue;
     vec4 a = uBodyM[i] * vec4(p - height * uStreetN, 1.0), b = uBodyM[i] * vec4(r, 0.0);
-    if (b.w < 0.1 || a.w < 0.01 || a.w > obj.w + tile.w) continue;
+    if (b.w < 0.1 || a.w < 0.01 || a.w > reach) continue;
     vec4 hit = a + b * (max(0.0, obj.w - a.w) / b.w);
     vec2 uv = hit.xy / hit.w;
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) continue;
