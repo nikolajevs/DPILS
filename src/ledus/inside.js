@@ -74,7 +74,7 @@ function door1(P, d) {
   P.small(...at(0, T + 0.4, y + 1.3), 5); const H = d.y1 - y - 0.03;
   if (d.leaf === 'roll') bar(-h - 0.05, h + 0.05, T + 0.02, T + 0.4, d.y1 + 0.02, d.y1 + 0.42, ZINC);
   else if (d.leaf === 'glazed') for (const s of SD) { const a = s * (h - 0.05), b = s * h, D0 = -0.02 - h, D1 = -0.02; for (const [q0, q1] of [[D0, D0 + 0.09], [D1 - 0.09, D1]]) bar(a, b, q0, q1, y + 0.01, y + H, ALU); for (const [y0, y1] of [[0.01, 0.22], [1, 1.07], [H - 0.1, H]]) bar(a, b, D0, D1, y + y0, y + y1, ALU); bar(s * (h - 0.09), s * (h - 0.05), D0 + 0.12, D0 + 0.15, y + 0.9, y + 1.25, STEEL); }
-  else { const lw = d.w - 0.04, q0 = T + 0.03, k = d.leaf === 'steel' ? S('#7d8285', 'gloss', 0.5) : S('#dcdfe0', 'gloss', 0.45); bar(-h, -h + 0.045, q0, q0 + lw, y + 0.01, y + H, k); bar(-h - 0.05, -h + 0.095, q0 + lw - 0.12, q0 + lw - 0.09, y + 1, y + 1.05, STEEL); }
+  else { const lw = d.w - 0.04, q0 = T + 0.03, k = d.leaf === 'steel' ? S('#c2c6c8', 'gloss', 0.4) : S('#dcdfe0', 'gloss', 0.45); bar(-h, -h + 0.045, q0, q0 + lw, y + 0.01, y + H, k); bar(-h - 0.05, -h + 0.095, q0 + lw - 0.12, q0 + lw - 0.09, y + 1, y + 1.05, STEEL); }
   P.free();
 }
 // a word in strokes: at(s, y) a point s metres along the line from its middle, y up
