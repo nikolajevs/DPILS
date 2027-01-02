@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { followFoot, footAim } from '../src/game/foot-camera.mjs';
+import { alignFoot, followFoot, footAim } from '../src/game/foot-camera.mjs';
 
 const player = Object.freeze({ x: 10, y: 1.7, z: -16, yaw: 0, pitch: 0 });
 const settings = { camDistance: 4.8, camElevation: 26, camSide: 0, camReturn: 0.35 };
@@ -70,4 +70,27 @@ for (const camSide of [-1, 0, 1]) for (const pitch of [-0.7, 0, 0.4]) {
     close(dot(point, up), 0);
   }
 }
-console.log('foot camera: framing, shoulder offset, obstructions, recovery and centred shots');
+
+// Moving against a wall carries the weapon direction into first person once.
+// The correction must not change the collision probe or accumulate on return.
+{
+  const p = { ...player }, state = {}, s = { ...settings, camSide: 0.8, camReturn: 0 };
+  const step = path => followFoot(state, p, 0, s, open, path);
+  const c = step(unobstructed);
+  const d = [0, Math.sin(c.pitch), -Math.cos(c.pitch)];
+  const target = state.aim = footAim(p, c, d, () => 6);
+  state.deltaPitch = target.pitch - p.pitch; state.deltaYaw = target.yaw - p.yaw;
+  let probe;
+  const wall = (o, ray) => { if (probe) ray.forEach((v, i) => close(v, probe[i])); probe = ray; return 1; };
+  assert.equal(step(wall), null);
+  assert.ok(alignFoot(state, p, false));
+  close(p.pitch, target.pitch); close(p.yaw, target.yaw);
+  assert.equal(step(wall), null);
+  assert.ok(!alignFoot(state, p, false));
+  p.pitch += 0.04; p.yaw -= 0.05;
+  assert.ok(step(unobstructed));
+  assert.ok(alignFoot(state, p, true));
+  close(p.pitch, 0.04); close(p.yaw, -0.05);
+  assert.ok(!alignFoot(state, p, true));
+}
+console.log('foot camera: framing, shoulder offset, obstructions, recovery, centred shots and aim transitions');

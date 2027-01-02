@@ -8,7 +8,7 @@ import { bootRipple, shotRipple, stir } from '../render/puddles.js';
 import { REACH, STREET_ON } from '../render/street-mirror.js';
 import { wheelGround } from '../world/road-surface.js';
 import { wetBlot, wetPrint } from './wet-tracks.js';
-import { followFoot, footAim } from './foot-camera.mjs';
+import { alignFoot, followFoot, footAim } from './foot-camera.mjs';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
@@ -1212,7 +1212,7 @@ function leaveGame(again) {
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', side: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
-  MP.footCam = foot.aim = foot.sights = null;
+  MP.footCam = foot.aim = foot.shift = null;
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -2145,26 +2145,14 @@ function cameraBlocked(x, y, z) {
   return wall;
 }
 function footView(dt, grenade) {
-  const outside = SET.thirdPerson && STATE.started && !MP.dead && !P.fly && !driving() && !P.swim && hasChar('soldier');
-  const sights = MP.zoom || MP.scope || MP.glAim || grenade;
-  // Carry the point under the reticle into first-person sights. Undo only
-  // this change on lowering the gun, preserving the player's mouse movement.
-  if (!outside) foot.sights = null;
-  else if (sights && MP.footCam?.aim) {
-    foot.sights = { yaw: foot.deltaYaw, pitch: foot.deltaPitch };
-    P.yaw += foot.sights.yaw; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch + foot.sights.pitch));
-    recoil.lastP = null;
-  } else if (!sights && foot.sights) {
-    P.yaw -= foot.sights.yaw; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - foot.sights.pitch));
-    foot.sights = null; recoil.lastP = null;
-  }
-  if (!outside || sights) {
-    foot.distance = undefined; foot.outside = false; foot.gun = null;
-    foot.aim = null;
-    return null;
-  }
-  const view = followFoot(foot, P, dt, SET, cameraBlocked, carPath);
-  if (!view) foot.aim = null;
+  const enabled = SET.thirdPerson && STATE.started && !MP.dead && !P.fly && !driving() && !P.swim && hasChar('soldier');
+  let view = null;
+  if (!enabled || MP.zoom || MP.scope || MP.glAim || grenade) {
+    foot.distance = undefined; foot.outside = false;
+  } else view = followFoot(foot, P, dt, SET, cameraBlocked, carPath);
+  if (!enabled) foot.aim = foot.shift = null;
+  else if (alignFoot(foot, P, !!view)) recoil.lastP = null;   // the change of view isn't a pull against recoil
+  if (!view) foot.gun = null;
   return view;
 }
 
