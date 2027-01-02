@@ -7,7 +7,6 @@ import { townOf } from '../fortress/town-houses.mjs';
 import { townHouse, townRoof } from '../fortress/town.js';
 import { fuelDrops } from '../landmarks/fuel.js';
 import { serviceDrops } from '../landmarks/service.js';
-import { spwDrops } from '../landmarks/speedway.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
@@ -36,6 +35,7 @@ import { openLandmark } from '../landmarks/open-hand.js';
 import { finishHalls, openHalls } from '../fortress/halls.js';
 import { finishPetera } from '../petera/inside.js';
 import { finishLedus } from '../ledus/inside.js';
+import { finishSpw } from '../speedway/rooms.js';
 import { finishUnity } from '../unity/house.js';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
@@ -149,7 +149,7 @@ function building(id, late = null) {
     if (!rings.length || SHOP_DROPS.has(id)) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
     const fort = !late && fortDrops(outer, bb);   // drawn by buildFortress
-    if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || spwDrops(outer, bb) || fuelDrops(id) || serviceDrops(id) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id) && !fuelDrops(id) && !serviceDrops(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
+    if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || fuelDrops(id) || serviceDrops(id) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id) && !fuelDrops(id) && !serviceDrops(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     const hall = hallOf(id), sq = hall && (hall.ser || hall.hand) ? hall.outer : null;
@@ -449,6 +449,7 @@ function finishBuildings() {
   finishUnity();   // the rooms of Vienības nams (src/unity/house.js)
   finishPetera();   // the church of St Peter (src/petera/inside.js)
   finishLedus();   // the ice hall (src/ledus/inside.js)
+  finishSpw();   // the stadium Lokomotīve (src/speedway/rooms.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };
