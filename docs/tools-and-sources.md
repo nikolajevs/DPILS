@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/project-thread-kqo22h` | Стадион «Локомотив» целиком: трибуны, комнаты под ними, паддок, заборы | `src/speedway/`, `src/landmarks/speedway.js`, `tools/speedway-*.mjs` |
 
 ## Автономный цикл улучшений
 
