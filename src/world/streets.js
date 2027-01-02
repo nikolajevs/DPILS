@@ -1317,6 +1317,11 @@ async function buildLines() {
      A single track segment can span a whole junction. Cut the track where the centre or either
      end of a sleeper enters the road mesh. Project the cuts onto metres along the track, so the
      inset also works across OSM vertices and two neighbouring lanes share one crossing. */
+  // a roundabout's carriageway is laid after the tracks (ringArms): its band is taken by the circles (the rails stood 17 cm over the asphalt of the one on Odu iela)
+  const ringCuts = (x, z, dx, dz, iv) => { const l2 = dx * dx + dz * dz; if (l2 > 1e-9) for (const O of RINGS) {
+    if (O.li === undefined) continue; const ex = x - O.cx, ez = z - O.cz, b = (ex * dx + ez * dz) / l2, at = r => { const D = b * b - (ex * ex + ez * ez - r * r) / l2; return D > 0 ? [-b - Math.sqrt(D), -b + Math.sqrt(D)] : null; };
+    const out = at(O.R + O.hw), hole = at(O.R - O.hw); if (!out || out[1] <= 0 || out[0] >= 1) continue;
+    for (const [a, e] of hole ? [[out[0], hole[0]], [hole[1], out[1]]] : [out]) if (e > 0 && a < 1) iv.push([Math.max(0, a), Math.min(1, e)]); } };
   const flushSpans = ({ li, cls, dp: p }, s) => {
     const spans = [], iv = [], sides = [p, offPoly(p, -1.32), offPoly(p, 1.32)], total = s[s.length - 1], paved = [], more = 3;   // a level crossing takes in the sidewalks beside the carriageway
     for (let k = 0; k < p.length - 2; k += 2) {
@@ -1324,7 +1329,7 @@ async function buildLines() {
       if (cls === 9 && vrTramPaved(x, z)) { paved.push([start, start + len]); spans.push([start, start + len]); continue; }
       iv.length = 0;
       if (cls === 9) MED.near(x, z, 6, (id, d) => { if (d < MED.s[id * 6 + 4]) iv.push([0, 1]); });
-      for (const q of sides) asphalt.cuts(li, q[k], q[k + 1], q[k + 2] - q[k], q[k + 3] - q[k + 1], iv);
+      for (const q of sides) { asphalt.cuts(li, q[k], q[k + 1], q[k + 2] - q[k], q[k + 3] - q[k + 1], iv); ringCuts(q[k], q[k + 1], q[k + 2] - q[k], q[k + 3] - q[k + 1], iv); }
       for (const [a, b] of iv) spans.push([start + a * len - more, start + b * len + more]);
     }
     const merged = [], out = [];
