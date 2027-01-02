@@ -26,7 +26,7 @@ const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.flo
 const BEAM_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const BEAM_FS = [
   'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; varying vec2 vUv;',
-  'void main(){ float fall = pow(1.0 - vUv.y, 1.25); float shimmer = 0.78 + 0.22 * sin(uTime * 2.2 + vUv.y * 9.0); gl_FragColor = vec4(uColor, uOpacity * fall * shimmer); }',
+  'void main(){ float fall = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.25); float shimmer = 0.78 + 0.22 * sin(uTime * 2.2 + vUv.y * 9.0); gl_FragColor = vec4(uColor, uOpacity * fall * shimmer); }',
 ].join('\n');
 const RING_FS = [
   'uniform vec3 uColor; uniform float uProg; uniform float uTime; uniform float uContest; uniform float uOwner; uniform float uCapR; varying vec2 vUv;',
