@@ -732,6 +732,22 @@ function stepSound(ctx, out, surf = 'concrete', vol = 0.1, pan = 0, low = false,
   }
   return true;
 }
+// The slap of a sole on a shallow puddle, then the short wash past its edges.
+// The step still supplies the weight. Keep the fine returning drops close by.
+export function wetStepSound(ctx, out, vol, k, d, pan, behind, rear) {
+  const delay = d / 340, gain = vol * Math.sqrt(k), lp = shadow(Math.min(lpFor(d), 8700), 520, behind);
+  const wash = snd(ctx, out, 'river', { vol: gain * 1.7, pan, rear, spatial: d > 0 && d < 22, lp,
+    offset: 2.45 + Math.random() * 3.2, rate: 1.51 - 0.43 * k + Math.random() * 0.25,
+    delay: delay + 0.012, attack: 0.014, cut: 0.12 + 0.19 * k, send: 0.12 });
+  noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1150 + 850 * Math.random()), q: 0.72,
+    vol: gain * (wash ? 0.69 : 1), dur: 0.108 + 0.08 * k, attack: 0.004, delay, pan });
+  if (d > 12 || behind > 0.35) return;
+  for (let i = 0; i < Math.round(k * 3); i++) {
+    noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2400 + 2700 * Math.random()), q: 3.2,
+      vol: gain * (0.12 + Math.random() * 0.16), dur: 0.045, attack: 0.002, delay: delay + 0.09 + k * (0.12 + Math.random() * 0.23),
+      pan: pan + (Math.random() - 0.5) * 0.25 });
+  }
+}
 // a hand or a boot on a steel rung of a fire ladder: a short ring of metal, brighter than a hit; d the distance
 function rungSound(ctx, out, vol = 0.1, d = 0, pan = 0, occ = 0) {
   return snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * (1 - 0.62 * occ), pan, send: 0.25, lp: shadow(lpFor(d) * 0.45, 600, occ), delay: d / 340, rate: 1.25 + Math.random() * 0.35 });

@@ -14,18 +14,15 @@ import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, CITY_ID, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, flatSag, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
-import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
+import { CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
-import { pip } from '../core/util.js';
-import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleBump, poleFx, polesDown, raisePoles, tickPoles } from '../world/poles.js';
 import { hedgeUnder, pressHedge, raiseHedges } from '../landmarks/hedges.js';
 import { HEDGE_TAG } from '../world/climb-tags.mjs';
 import { SKIN } from '../world/fence-break.mjs';
 import { breakBay, breakable, hitFence, mendBay, mendFences, tickFences } from '../world/fence-fall.js';
 import { terrainH, walkLift } from '../world/terrain.js';
-import { roadHeightAt, wheelGround } from '../world/road-surface.js';
-import { walkH } from '../world/walkgrid.js';
+import { wheelGround } from '../world/road-surface.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
@@ -50,16 +47,16 @@ import { paintModel } from './car-paint.js';
 import { paintOf } from './car-paints.mjs';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { bellyFx, bellyInit, endBelly } from './car-belly.mjs';
+import { streetPaved as tyrePaved, puddleUnder } from './street-surface.js';
 import { splashFx, splashInit } from './car-splash.mjs';
 import { wetBlot, wetClear, wetTick, wetTrack } from './wet-tracks.js';
-import { puddleAt, stir, stormWet } from '../render/puddles.js';
+import { stir, stormWet } from '../render/puddles.js';
 import { tyrePuff, waterSplash, wheelSpray } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, puddleSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 import { cabinSeal, doppler, roadNoise, tyreMix } from './vehicle-audio.mjs';
 import { angleDelta, updateChase } from './vehicle-camera.mjs';
 import { groundH } from '../fortress/ground-height.js';
-import { onBridge } from '../fortress/works.mjs';
 
 /* ---------- the cars of the players: driving the car of the garage (server/vehicles.mjs, game.mjs) ----------
    The car chosen in the garage (the kit's car, hello.car) waits beside its owner when he comes into the fight: the page
@@ -877,31 +874,8 @@ function carFree(p, c) {
   });
   return !cut;
 }
-let squares;
-// the surface under a tyre (driveStep's env.road): 1 asphalt (the streets, the car parks, the decks), 2 setts and pavers
-// (the sidewalks, the paved squares), 0 off the road
-function tyrePaved(x, z, y) {
-  if (roadHeightAt(x, z, y) !== null || onBridge(x, z, y)) return 1;
-  if (walkH(x, z) > 0) return 2;
-  const lot = parkingPaved(x, z); if (lot !== null) return lot ? 1 : 0;
-  squares ??= AREAS.filter(a => a.cls === 12);
-  for (const a of squares) {
-    const [x0, z0, x1, z1] = a.bb;
-    if (x >= x0 && z >= z0 && x <= x1 && z <= z1 && pip(x, z, a.rings[0]) && !a.rings.slice(1).some(h => pip(x, z, h))) return 2;
-  }
-  // Landmark bridges draw their own decks, outside the street mesh (that of the Nicholas gate: onBridge).
-  return onCarriage(x, z) ? 1 : 0;
-}
 // how wet the ground is under a tyre: the rain beyond the storm's wall (src/render/wet.js), as the ground is drawn
 function tyreWet(x, z) { const w = U.uWet?.value; return w && w.w > 0 && (x - w.x) ** 2 + (z - w.y) ** 2 > w.z * w.z ? w.w : 0; }
-/* the puddle under a tyre, 0…1, as the ground is drawn (src/render/puddles.js): first whether the noise has one there, which is quick, then
-   whether the ground is hard and level. The drive does not feel it: on the plain levels of the graphics the streets have no puddles */
-function puddleUnder(x, z, y) {
-  if (!puddleAt(x, z)) return 0;
-  const s = tyrePaved(x, z, y); if (!s) return 0;
-  if (Math.abs(y - terrainH(x, z)) > 0.5) return puddleAt(x, z, 0, 0, s === 2);   // the deck of a bridge is level, whatever lies under it
-  return puddleAt(x, z, (terrainH(x + 0.75, z) - terrainH(x - 0.75, z)) / 1.5, (terrainH(x, z + 0.75) - terrainH(x, z - 0.75)) / 1.5, s === 2);
-}
 const streetFilm = (x, z) => Math.max(0.55 * (U.uDamp?.value.x || 0), stormWet(x, z));   // the film of water on the whole street: the night's, the storm's
 const clamp1 = v => Math.max(-1, Math.min(1, v)), clampG = v => Math.max(-9, Math.min(9, v || 0));
 // Carry free look on the smooth heading. Mouse and touch respond immediately,
