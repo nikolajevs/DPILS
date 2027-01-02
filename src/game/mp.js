@@ -262,6 +262,7 @@ function makeFigure(hue) {
 function addRemote(id, name, char) {   // no sides: every player wears a hue of his own (the golden-ratio walk over the ids)
   if (remotes.has(id) || id === MP.id) return remotes.get(id);
   const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'), nm = document.createElement('span'), mk = document.createElement('i'); tag.className = 'mp-tag'; nm.className = 'nm'; nm.textContent = name || '…'; mk.className = 'mk'; tag.append(nm, mk); tag.hidden = true; group.visible = false; group.userData.noProbe = true; group.userData.tall = 2.6; scene.add(group); addMover(group); $('mpTags').append(tag);
+  group.userData.puddleWalker = true;   // players and bots share the same reflected pose
   const r = { id, name, hue, group, buf: [], tag, nm, tagCls: '', aimT: 0, char: parseChar(char), figHead: group.userData.head, figArm: group.userData.arm }; remotes.set(id, r); attachAvatar(r); return r;
 }
 /* ---------- the models of the game, loaded with the city ----------
@@ -2212,6 +2213,7 @@ function mpTick(dt) {
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
   for (const r of remotes.values()) {
     const g = r.group;
+    g.userData.puddleSeat = null;
     // The carrier's light has to show when a building hides the figure (src/render/out-of-view.js).
     g.userData.round = r.markBeam ? undefined : r.fallT ? 30 : 2;
     if (r.fallT) {   // the killed fall by physics (ragdoll.js) and lie for three seconds
@@ -2230,6 +2232,7 @@ function mpTick(dt) {
       r.sx = undefined;
       const [c, i] = inCar;
       if (!r.av || !c.g.visible || (MP.dead && MP.specMode === 0 && r.id === MP.spec)) { g.visible = false; continue; }
+      g.userData.puddleSeat = c.g;   // the glass, body and crew share a depth buffer in the water
       const fk = flinchK(now, r.flinchT); seatGroup(g, c, i); far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); }
       seatPose(r.av, g, c, i, dt, { yaw: p.yaw, pitch: p.pitch, shotAt: r.shotAt, throwAt: r.throwAt, flinch: fk ? { k: fk, zone: r.flinchZone, side: (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) } : null });
       continue;
