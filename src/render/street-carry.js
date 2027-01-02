@@ -44,6 +44,11 @@ void main() {
       if (b > a - e + 1e-5 && (b < a + e || k == 0)) { from = cameFrom(v, b, size); found = true; break; }
     }
     if (!found) from = cameFrom(v, nearness(far), size);   // uncovered just now: beside what stood before it
+    if (nearness(from) <= 0.0) {   // the sky right beside a post has some of the post in its colour, and goes with it
+      vec2 a = max(from - 1.0, 0.5), b = min(from + 1.0, size - 0.5);
+      float i = max(max(nearness(vec2(a.x, from.y)), nearness(vec2(b.x, from.y))), max(nearness(vec2(from.x, a.y)), nearness(vec2(from.x, b.y))));
+      if (i > 0.0) from = cameFrom(v, i, size);
+    }
     col.rgb = textureLod(tCity, from / size, 0.0).rgb;
   }
   uvec3 bits = floatBitsToUint(col.rgb) & 0x7f800000u; if (any(equal(bits, uvec3(0x7f800000u)))) col.rgb = vec3(0.0);
