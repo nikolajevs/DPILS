@@ -65,6 +65,6 @@ function show() {
 }
 function hide() { if (root) root.visible = outside; }
 onMirror(on => on ? show() : hide());
-puddleFigure({ get player() { return P; }, onFoot: () => !gone() && !P.swim && !P.lad && !carSelf(), show, hide });
+puddleFigure({ get player() { return P; }, onFoot: () => !gone() && !P.swim && !(P.wade > 0.15) && !P.lad && !carSelf(), show, hide });
 
 export { selfTick };

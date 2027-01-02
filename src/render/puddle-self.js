@@ -29,6 +29,7 @@ function selfInWater(camera, eye, normal, poolAt, level, hard) {
   const l = p.up / (p.up + h), u = (p.up + 2) / (p.up + 2 + h);
   const n = Math.max(1, Math.ceil(r * (u - l) / 0.5));
   const a = r > 0.1 ? -0.46 * dz / r : 0.46, b = r > 0.1 ? 0.46 * dx / r : 0;
+  if (r <= 0.1 && Math.max(poolAt(p.x, p.z + 0.4), poolAt(p.x, p.z - 0.4)) > level - 0.035 && hard(p.x, p.z)) return true;
   for (let i = 0; i <= n; i++) {
     const t = l + (u - l) * i / n, x = p.x + t * dx, z = p.z + t * dz;
     if (Math.max(poolAt(x, z), poolAt(x + a, z + b), poolAt(x - a, z - b)) > level - 0.035 && hard(x, z)) return true;

@@ -118,14 +118,15 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
     }
     vec3 n = normalize(up - vec3(rip.x, 0.0, rip.y)), r = reflect(v, n); r.y = max(r.y, 0.01);
     vec4 q = streetSeen(uStreetM * vec4(p + 14.0 * r, 1.0), 0.0); float f = streetFres(-dot(v, n)), k = gPool * near;
-    vec3 image = mix(sky, q.rgb, q.a * uStreet.x);
+    vec3 water = mix(col, mix(sky, q.rgb, q.a * uStreet.x), f);
     if (uSelf.w > 0.0) {
       vec4 body = selfSeen(p, r);
-      image = image * (1.0 - body.a) + body.rgb;
-      // The body also screens some of the skylight from the shallow bottom.
-      col *= 1.0 - 0.23 * body.a * k * (1.0 - f);
+      // The figure screens the bright sky. Keep some light from the bottom
+      // and lift detail in the reflected clothes even looking steeply down.
+      // Colour is premultiplied by coverage at the edges of the silhouette.
+      water += (col * (0.48 * (1.0 - f)) - water) * body.a + body.rgb * mix(0.65, 1.0, f);
     }
-    col = mix(col, col * (1.0 - f) + image * f, k);
+    col = mix(col, water, k);
   }
   return col;
 }
