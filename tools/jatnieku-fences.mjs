@@ -28,7 +28,7 @@ const A_LEFT = [['boards', 1.75, 200.3, 217, '#9aa0a4'], ['block', 1.5, 226, 236
 /* Those that do not follow the walk: [kind, height, [s, d]…, colour, pier, plinth], s of the whole axis: the wall of rough blocks before the
    houses at the bend, the low one with bars that goes on from it, the mesh along the yards at the houses 46, the railings of steel tube */
 const b = s => s + B0, a = s => s + A0;
-const ALONG = [['block', 1.9, [[0.5, 5.35], [8, 5.35]], '#8f8478', ['block', '#9a8e80', 0.2]], ['block', 1.9, [[14.5, 5.35], [17, 5.35]], '#8f8478', ['block', '#9a8e80', 0.2]], ['block', 1.9, [[24.6, 5.35], [31.5, 5.6], [33.5, 5.9]], '#8f8478', ['block', '#9a8e80', 0.2]],
+const ALONG = [['block', 2.2, [[23.8, 4.95], [28, 5.3], [31.5, 5.6], [33.5, 5.9]], '#a89a80', ['block', '#9c8e75', 0.24]],
   ['bars', 1.8, [[33.7, 6.1], [40, 7], [50, 8.5]], '#26282a', ['block', '#8a4a3e', 0.2], [0.75, 'block', '#8a4a3e']],
   ['frame', 0.95, [[b(596.5), 6.95], [b(618), 6.95], [b(654.5), 7.1]], '#8a6250']];
 

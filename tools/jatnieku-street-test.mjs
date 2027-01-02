@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { streetTags } from '../src/world/street-tags.js';
-import { B0, BENCHES, BINS, C as AXIS, CABINETS, CE, CROSSINGS, CW, D, DT, FEET, J, JN_BARE, JT, LAMPS_E, LAMPS_J, LAMPS_W, OWN, PLATFORMS, SIGNS, STOPS, TAILS, WALKS_D, WALKS_J, WALL, WALL_D, jnSolids, jnWalk } from '../src/landmarks/jatnieku-street.mjs';
+import { B0, BENCHES, BINS, C as AXIS, CABINETS, CE, CROSSINGS, CW, D, DT, FEET, J, JN_BARE, JT, LAMPS_E, LAMPS_J, LAMPS_W, OWN, PLATFORMS, SIGNS, STOPS, TAILS, WALKS_D, WALKS_J, WALL, WALL_D, jnSolids, jnWalk, platformAt } from '../src/landmarks/jatnieku-street.mjs';
 import { jnFences } from './jatnieku-fences.mjs';
 
 const { C } = loadBuildingPlans(), world = loadWorld(), STEP = 0.25;
@@ -52,7 +52,7 @@ for (const q of [...FEET, ...TAILS, ...OWN]) for (const l of lines) {
 for (const [x, z] of CROSSINGS) if (!world.walkable(x, z) && !world.walkable(x + 0.8, z) && !world.walkable(x, z + 0.8)) bad.push(`a crossing is shut at ${x.toFixed(1)}, ${z.toFixed(1)}`);
 
 // what stands along the street
-const lamps = [...LAMPS_J.map(([s, g]) => [J, s, JT.kerbAt(g, s) + g * 0.62]), ...LAMPS_W.map(s => [AXIS, s, CW.kerbAt(-1, s) - 0.62]), ...LAMPS_E.map(q => q.length ? [AXIS, ...q] : [AXIS, q, CE.kerbAt(1, q) + 0.62])];
+const lamps = [...LAMPS_J.map(([s, g]) => [J, s, JT.kerbAt(g, s) + g * 0.62]), ...LAMPS_W.map(q => q.length ? [AXIS, ...q] : [AXIS, q, CW.kerbAt(-1, q) - 0.62]), ...LAMPS_E.map(q => q.length ? [AXIS, ...q] : [AXIS, q, CE.kerbAt(1, q) + 0.62])];
 const things = [...lamps.map(q => ['a lamp', ...q, 0.1]), ...SIGNS.map(([X, s, d]) => ['a sign', X, s, d, 0.06]), ...BINS.map(([X, s, d]) => ['a bin', X, s, d, 0.26]), ...CABINETS.map(([X, s, d, w]) => ['a cabinet', X, s, d, w]), ...BENCHES.map(([X, s, d]) => ['a bench', X, s, d, 0.9])];
 const roads = X => STREETS.filter(t => t.X === X).map(t => t.T);
 things.forEach(([what, X, s, d, r], i) => {
@@ -68,7 +68,7 @@ for (const q of lamps) if (free(...q)) bad.push(`no lamp at ${say(...q)}`);
 for (const [x, z] of JN_BARE) if (![[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => world.walkable(x + a, z + b)) && !world.buildingAt(x, z)) bad.push(`a tree at ${x.toFixed(1)}, ${z.toFixed(1)}`);
 for (const [ax, az, bx, bz] of jnSolids()) if (world.walkable((ax + bx) / 2, (az + bz) / 2)) bad.push(`one walks through a thing at ${ax.toFixed(1)}, ${az.toFixed(1)}`);
 // the platforms: room to stand between the railing and the rails; a feed stop of every shelter and pole is in the city
-for (const [s0, s1, d0, d1, g] of PLATFORMS) { let k = 0; for (let s = s0 + 1; s < s1; s += 1) { n++; if (!free(AXIS, s, g < 0 ? d1 - 0.5 : d0 + 0.5)) k++; } if (k > 9) bad.push(`the platform at C ${s0} is shut on ${k} m`); }
+for (const [s0, s1, w, g] of PLATFORMS) { let k = 0; for (let s = s0 + 1; s < s1; s += 1) { n++; if (!free(platformAt(g), s, -g * (w - 0.5))) k++; } if (k > 9) bad.push(`the platform at C ${s0} is shut on ${k} m`); }
 assert.equal(STOPS.length, 13);
 // the wall: a body stays before it, and gets along the path between its railing and the houses
 for (let s = WALL[1][0]; s < WALL[WALL.length - 2][0]; s += 0.5) { n++; if (free(J, s, WALL_D + 0.3)) bad.push(`one walks into the concrete wall at ${say(J, s, WALL_D)}`); if (s > B0 + 604 && s < B0 + 652 && !free(J, s, 8.4) && !free(J, s, 9.2)) bad.push(`the path over the wall is shut at ${say(J, s, 8.4)}`); }

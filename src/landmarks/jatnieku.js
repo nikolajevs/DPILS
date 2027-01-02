@@ -7,7 +7,7 @@ import { lmBar } from './helpers.js';
 import { bench } from './bench.js';
 import { solidThings, streetThings } from './street-things.js';
 import { streetPatches } from './street-patches.js';
-import { BENCHES, BINS, C, CABINETS, J, PLATFORMS, RAIL_H, SIGNS, WALL, WALL_D, jnSolids, platformRails } from './jatnieku-street.mjs';
+import { BENCHES, BINS, CABINETS, J, PLATFORMS, RAIL_H, SIGNS, WALL, WALL_D, jnSolids, platformAt, platformRails } from './jatnieku-street.mjs';
 
 /* ---------- Jātnieku iela ----------
    Its houses are described in src/landmarks/jatnieku-data.mjs and built with the houses of the city (src/fortress/town.js). The street is
@@ -35,7 +35,7 @@ function lmJatniekuIela(K) {
   const G = K.plain, made = new Map(), of = X => made.get(X) || made.set(X, streetThings(G, X)).get(X), each = (L, what) => { for (const [X, ...q] of L) of(X)[what](...q); };
   each(SIGNS, 'sign'); each(CABINETS, 'cabinet'); each(BINS, 'bin');
   for (const [X, s, d, side] of BENCHES) { const [x, z] = X.at(s, d), [, , ux, uz] = X.mid(s); bench(x, z, Math.atan2(-uz * side, -ux * side), { length: 1.9, floor: walkH(x, z), wood: '#5a4636' }); }
-  const { patch, done } = streetPatches(); for (const [s0, s1, d0, d1] of PLATFORMS) patch(C.at, s0, s1, d0, d1, STONE, LAY.FLAT, WH); done();
+  const { patch, done } = streetPatches(); for (const [s0, s1, w, g] of PLATFORMS) patch(platformAt(g).at, s0, s1, g < 0 ? 0 : -w, g < 0 ? w : 0, STONE, LAY.FLAT, WH); done();
   for (const q of platformRails()) rails(G, q);
   retaining(G); solidThings(jnSolids());
 }

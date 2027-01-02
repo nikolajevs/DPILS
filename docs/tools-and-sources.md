@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (облако) | `claude/project-thread-19hbk7` | Jātnieku iela целиком: дома, улица, деревья, заборы | `src/landmarks/jatnieku*`, `citydata.js`, `lidar.js`, `src/world/street-tags.js`, `streets.js`, `trees.js` |
 
 ## Автономный цикл улучшений
 
