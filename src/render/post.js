@@ -10,6 +10,7 @@ import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
 import { peteraLod } from '../petera/inside.js';
+import { ledusLod } from '../ledus/inside.js';
 import { unityLod } from '../unity/house.js';
 import { shopLod } from '../buildings/shop-draw.js';
 import { fuelLod } from '../landmarks/fuel.js';
@@ -731,6 +732,7 @@ function updateLod() {
   shopLod(x, z, y);   // the shops (src/buildings/shop-draw.js)
   unityLod(x, z, y);   // the rooms of Vienības nams (src/unity/house.js)
   peteraLod(x, z, y);   // the church of St Peter from within (src/petera/inside.js)
+  ledusLod(x, z, y);   // the ice hall from within (src/ledus/inside.js)
   fuelLod(x, z, y);   // the shops and the small things of the filling stations (src/landmarks/fuel.js)
   serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)

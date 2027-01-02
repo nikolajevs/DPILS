@@ -14,7 +14,7 @@ const TOWERS = [[-54.2, -2.9], [-47.6, -5.7], [-47.8, 1.5]];
 const POTS = [[-20.2, -9.4], [-20.9, -5.2], [-21.2, 2.6], [-20.6, 6.9]];
 const LAMPS = [[-24.6, -4.6], [-24.6, 0.4], [-22.5, -18.5], [-34.4, -3.6], [-34.4, 0.4], [-20.6, 13.6]];
 const FLAGS = Array.from({ length: 6 }, (_, i) => [-27.5 - 1.9 * i, 17.4 + 2.2 * i]);
-const TREE = [-13.6, 21.4];   // the maple in its round kerb by the southern corner
+const TREE = [-13, 19];   // the maple in its round kerb by the southern corner
 const SOLIDS = [
   ...FENCE.flatMap(L => L.slice(1).map((q, i) => { const p = L[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), a = -(q[1] - p[1]) / l * 0.12, b = (q[0] - p[0]) / l * 0.12; return { ring: [[p[0] + a, p[1] + b], [q[0] + a, q[1] + b], [q[0] - a, q[1] - b], [p[0] - a, p[1] - b]], y: FENCE_TOP, fence: true }; })),
   ...[CABIN, COOLER, TANK, SUB].map(o => ({ ring: box(...o.at), y: o.y })),

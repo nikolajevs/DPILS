@@ -10,7 +10,7 @@ import { F } from './plan.mjs';
    kind of surface (KIN), how much of it, —]. The light is worked out while the rooms are drawn (light.js) and lies in
    the vertices: aRm [the daylight from the windows of the room, the light of its lamps (both as the root of a quarter),
    how warm the lamps are, a seed]. The sun itself comes in by the shadow map. */
-const KIN = { paint: 0, parquet: 1, boards: 2, tiles: 3, cloth: 4, wood: 5, lamp: 6, gloss: 7, metal: 8, books: 9, canvas: 10, photo: 11, velvet: 12, goods: 13, screen: 14, marble: 15, lino: 16, sky: 17, bottles: 18, ceil: 19, brick: 20, singer: 21, mirror: 22, leaf: 23, terrazzo: 24, map: 25, cement: 26, saint: 27 };
+const KIN = { paint: 0, parquet: 1, boards: 2, tiles: 3, cloth: 4, wood: 5, lamp: 6, gloss: 7, metal: 8, books: 9, canvas: 10, photo: 11, velvet: 12, goods: 13, screen: 14, marble: 15, lino: 16, sky: 17, bottles: 18, ceil: 19, brick: 20, singer: 21, mirror: 22, leaf: 23, terrazzo: 24, map: 25, cement: 26, saint: 27, ice: 28 };
 // a look: the colour, the kind of surface, how much of it
 const S = (c, kind = 'paint', much = 0.5) => ({ c: hb(c), i: KIN[kind], m: Math.round(255 * much) });
 
@@ -48,6 +48,16 @@ vec3 uCement(vec2 p, float fw, vec3 c) {
   if (a < 1.4) { vec2 q = abs(fract(p / (2.0 * s)) - 0.5); float d = q.x + q.y; col = mix(vec3(0.20, 0.09, 0.08), g * 0.75, step(d, 0.30)); col = mix(col, ink, step(d, 0.13)); col = mix(col, red * 0.6, step(min(q.x, q.y), 0.035)); col = mix(col, vec3(0.17, 0.12, 0.105), far); if (a > 1.2) col = red * 0.8; }
   else { vec2 k = vec2(mod(t.x, 8.0) - 3.5, abs(t.y + 0.5) - 11.5); float d = abs(k.x) + abs(k.y); col = d < 1.5 ? g * 1.1 : d < 3.5 ? ink : g; float z = abs(mod(t.x + 4.0, 8.0) - 3.5) + abs(k.y); if (z < 2.5 || a < 1.6) col = red; if (a > 3.3) col = mix(g, ink, 0.55 * step(0.5, fract((t.x + t.y) * 0.5))); }
   return col * 1.9 * c * (0.86 + 0.2 * h12(t)) * (0.9 + 0.2 * wvn(p * 5.0)) * (1.0 - 0.5 * uLine(min(e.x, e.y), 0.0015, fw));
+}
+// the ice of a rink, p from its middle (metres): the red line, the blue lines, the goal lines, the circles, the creases; the tracks of skates
+float uMark(float d, float h, float fw) { return 1.0 - smoothstep(h - 0.3 * fw, h + 0.7 * fw + 0.004, abs(d)); }
+vec3 uIce(vec2 p, float fw, vec3 c) {
+  vec2 a = abs(p), g = vec2(26.0 - a.x, p.y), k = a - vec2(20.0, 7.0), m = a - vec2(6.0, 7.0); float near = 1.0 - smoothstep(0.01, 0.06, fw), q = wvn(p * 0.5 + 3.0) * 6.283, s = wvn(vec2(dot(p, vec2(cos(q), sin(q))) * 1.3, dot(p, vec2(-sin(q), cos(q))) * 34.0));
+  vec3 red = vec3(0.50, 0.03, 0.04), blue = vec3(0.03, 0.10, 0.42), col = c * (0.90 + 0.06 * wvn(p * 0.35) + 0.04 * wvn(p * 2.1)); float r = length(g);
+  col = mix(col, vec3(0.38, 0.62, 0.82), 0.75 * step(0.0, g.x) * step(r, 1.8)); col = mix(col, red, uMark(r - 1.8, 0.025, fw) * step(0.0, g.x));
+  col = mix(col, red, max(uMark(a.x - 26.0, 0.025, fw), max(uMark(length(k) - 4.5, 0.025, fw), max(1.0 - smoothstep(0.28, 0.3 + fw, length(k)), 1.0 - smoothstep(0.28, 0.3 + fw, length(m))))));
+  col = mix(col, red, uMark(p.x, 0.15, fw) * (1.0 - 0.9 * uMark(fract(p.y) - 0.5, 0.06, fw) * uMark(p.x, 0.09, fw))); col = mix(col, blue, max(uMark(a.x - 7.5, 0.15, fw), max(uMark(length(p) - 4.5, 0.025, fw), 1.0 - smoothstep(0.14, 0.15 + fw, length(p)))));
+  return mix(col, vec3(0.86, 0.90, 0.93), 0.05 + 0.30 * near * smoothstep(0.66, 0.9, s));
 }
 // a saint on a dark ground, p from 0 to 1: the head in its nimbus, the robe (c) with a mantle over it, a hand
 vec3 uSaint(vec2 p, float sd, vec3 c) {
@@ -106,6 +116,7 @@ function roomMaterial(frame = F, boxes = WALLS) {
       }
       else if (kind < 23.5) { col *= 0.6 + 0.7 * wvn(p * 24.0 + sd * 50.0); hRough = 0.75; }
       else if (kind < 24.5) { float a = h12(floor(p * 95.0)), b = h12(floor(p * 57.0 + 7.0)); col *= mix(1.0, a > 0.86 ? 0.62 : b > 0.88 ? 1.25 : 1.0, 1.0 - smoothstep(0.004, 0.016, fw)) * (0.94 + 0.1 * wvn(p * 2.0)); hRough = 0.3; sheen = 0.8; }
+      else if (kind > 27.5) { col = uIce(p, fw, col); hRough = 0.14; sheen = 1.0; }
       else if (kind > 25.5) { col = kind < 26.5 ? uCement(p, fw, col) : uSaint(p, sd, col); hRough = kind < 26.5 ? 0.42 : 0.55; sheen = kind < 26.5 ? 0.7 : 0.0; }
       else {   // a map of the town: the streets, the river, a pin
         vec2 q = p * vec2(11.0, 8.0); vec2 e = min(fract(q), 1.0 - fract(q)); float river = abs(p.y - 0.24 - 0.10 * sin(p.x * 5.0)) - 0.055; col = mix(vec3(0.80, 0.78, 0.70), vec3(0.52, 0.66, 0.42), step(0.8, h12(floor(q)))); col = mix(col, vec3(0.93), step(min(e.x, e.y), 0.07)); col = mix(col, vec3(0.30, 0.52, 0.70), 1.0 - smoothstep(0.0, 0.006, river)); col = mix(col, vec3(0.75, 0.08, 0.06), 1.0 - smoothstep(0.018, 0.022, length((p - vec2(0.52, 0.6)) * vec2(1.6, 1.0)))); hRough = 0.35;
