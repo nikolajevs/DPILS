@@ -128,10 +128,10 @@ vec3 streetShine(vec3 col, vec3 ray, vec2 stones, vec2 rings, vec3 sky, float t)
   if (gPool > 0.0) {
     vec2 rip = 0.0016 * uStreet.w * (sin(dot(w, vec2(7.1, 2.6)) + t * 1.7) * vec2(0.94, 0.34) + sin(dot(w, vec2(-3.9, 10.3)) - t * 2.1) * vec2(-0.35, 0.94) + sin(dot(w, vec2(13.7, -9.4)) + t * 2.9) * vec2(0.82, -0.57)) * (1.0 - smoothstep(8.0, 30.0, d));
     rip += rings + gWave;
-    if ((uBootCount > 0 && d < 15.0) || (uShotCount > 0 && d < 32.0)) {
+    if ((uBootCount > 0 && d < 15.0) || uShotCount > 0) {
       vec3 crest = vec3(0.0);
       if (uBootCount > 0 && d < 15.0) crest += bootWaves(w) * (1.0 - smoothstep(7.0, 15.0, d));
-      if (uShotCount > 0 && d < 32.0) crest += shotWaves(w) * (1.0 - smoothstep(12.0, 32.0, d));
+      if (uShotCount > 0) crest += shotWaves(w) * (1.0 - 0.85 * smoothstep(12.0, 40.0, d));
       rip += crest.xy;
       col *= 1.0 + clamp(crest.z, -0.5, 0.85) * gPool;   // light focused on the bottom, most visible looking straight down
       col += sky * (0.12 * dot(crest.xy, crest.xy) + 0.065 * max(0.0, crest.z)) * gPool;

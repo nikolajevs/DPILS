@@ -5,7 +5,7 @@ import { boots, footSplash, soleAt, stepSide } from './foot-splash.mjs';
 import { bulletSplash } from './bullet-splash.mjs';
 import { streetPaved, puddleUnder } from './street-surface.js';
 import { bootRipple, shotRipple, stir } from '../render/puddles.js';
-import { STREET_ON } from '../render/street-mirror.js';
+import { REACH, STREET_ON } from '../render/street-mirror.js';
 import { wheelGround } from '../world/road-surface.js';
 import { wetBlot, wetPrint } from './wet-tracks.js';
 import { followFoot } from './foot-camera.mjs';
@@ -49,7 +49,7 @@ import { quietNet } from './quiet.js';
 import { setSiege, siegeSample, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
-import { setCycle } from '../render/lighting.js';
+import { GFX, setCycle } from '../render/lighting.js';
 import { big, closeMap, drawMini, mapTick } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
@@ -2335,13 +2335,13 @@ let street;
 function splashStreet() {
   return {
     ground: (x, z, y) => buildingAt(x, z, null, true) ? -Infinity : wheelGround(x, z, y),
-    pool: puddleUnder, paved: streetPaved, ripple: bootRipple, shotRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion
+    pool: puddleUnder, paved: streetPaved, ripple: bootRipple, shotRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion, reach: REACH
   };
 }
 // Every pellet displaces water. Only the ones with a sound callback play
 // the muted tap on the road under it and the splash.
 function puddleImpact(hit, dir, speed, pellet, audible) {
-  if (!STREET_ON) return false;
+  if (!STREET_ON || !GFX.mirror) return false;
   const { d, pan, rear } = spot(hit.x, hit.y, hit.z);
   const k = bulletSplash(street ??= splashStreet(), hit, dir, speed, pellet, d);
   if (!k) return false;

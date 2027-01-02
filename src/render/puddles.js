@@ -43,7 +43,6 @@ const SHOTS = 8, SHOT_LIFE = 1.55;
 const shots = Array.from({ length: SHOTS }, () => new THREE.Vector4()), fired = new Float64Array(SHOTS);
 U.uShots = { value: shots }; U.uShotCount = { value: 0 };
 function shotRipple(x, z, k) {
-  if (!STREET_ON || (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 > 32 ** 2) return;
   const now = performance.now() / 1000, count = U.uShotCount.value;
   for (let i = 0; i < count && now - fired[i] < 0.025; i++) {
     const b = shots[i];
@@ -187,6 +186,9 @@ vec3 shotWaves(vec2 p) {
     x += 0.28 * bed.x;
     float amp = b.w * (1.0 + 0.48 * bed.y) * smoothstep(0.0, 0.075, r)
       * (1.0 - age) * (1.0 - age * age) * exp(-x * x * (x > 0.0 ? 3.2 : 0.24));
+    // Let older rings fade into the slower field before a burst displaces
+    // them. Pellets arriving together keep the same envelope.
+    amp *= 1.0 - smoothstep(4.0, 8.0, float(i)) * smoothstep(0.08, 0.3, t - uShots[0].z);
     float ph = x * (4.6 - 0.48 * x);
     sum += amp * vec3(-q / max(r, 0.001) * (0.155 * sin(ph)), 0.48 * cos(ph));
   }

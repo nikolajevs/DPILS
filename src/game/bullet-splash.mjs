@@ -1,6 +1,6 @@
 /* Shallow water over a hard street. The particles use the same lit atlas and
    ballistic step as a splash off a tyre or a boot (nades.js). Distances in m. */
-const G = 9.8, LIFT = 0.016, WATER = [0.83, 0.91, 0.99], GLINT = [1.12, 1.24, 1.36];
+const G = 9.8, LIFT = 0.016, WATER = [0.56, 0.65, 0.74], GLINT = [0.97, 1.07, 1.18];
 const unit = x => Math.min(1, Math.max(0, x)), rnd = (lo, hi) => lo + Math.random() * (hi - lo);
 
 // Follow a few of the heavy drops back to the surface. Never throw a ring
@@ -20,7 +20,7 @@ function fall(H, p, k) {
 // one throws a taller, nearly symmetric crown. The middle springs back last.
 export function bulletSplash(H, hit, dir, speed, pellet, distance) {
   const { x, y, z, n } = hit;
-  if (distance > 48 || n[1] < 0.9) return 0;
+  if (distance > H.reach || n[1] < 0.9) return 0;
   const depth = H.pool(x, z, y);
   if (depth < 0.015) return 0;
   const floor = H.ground(x, z, y);
@@ -41,8 +41,8 @@ export function bulletSplash(H, hit, dir, speed, pellet, distance) {
     const reach = (0.75 + 1.46 * k) * rnd(0.53, 1.04);
     const up = (0.8 + (1.76 + 0.94 * down) * k) * rnd(0.63, 1.15);
     const p = { ...base, vx: dx * drift + reach * Math.cos(a), vz: dz * drift + reach * Math.sin(a), vy: up };
-    H.spray({ ...p, frame: i & 1, vy: up * 0.78, w: rnd(0.09, 0.16) * size, len: rnd(0.14, 0.24) * size,
-      life: 0.09 + 0.1 * k, s0: 0.26, s1: 1.38, op: rnd(0.65, 0.95), fin: 0.012, fout: 0.4 });
+    H.spray({ ...p, frame: i & 1, c0: WATER, vy: up * 0.85, w: rnd(0.072, 0.125) * size, len: rnd(0.11, 0.18) * size,
+      life: 0.09 + 0.1 * k, s0: 0.16, s1: 1.24, op: rnd(0.48, 0.74), fin: 0.012, fout: 0.4 });
     if (!near && i % 2) continue;
     const life = 2 * up / G + 0.04;
     H.spray({ ...p, frame: 4, len: 0.014 * size, w: rnd(0.01, 0.021) * size,
@@ -54,12 +54,12 @@ export function bulletSplash(H, hit, dir, speed, pellet, distance) {
   if (!pellet) {
     // A dense jet, then the fine spray that hangs over it as the sheets fall.
     const lift = 1.16 + (1.86 + 1.3 * down) * k;
-    H.spray({ ...base, vx: dx * drift, vz: dz * drift, vy: lift, frame: 1, w: 0.14 * size, len: 0.34 * size,
-      life: 0.17 + 0.09 * k, fin: 0.055, fout: 0.28, s0: 0.28, s1: 1.5, op: 0.9 });
+    H.spray({ ...base, vx: dx * drift, vz: dz * drift, vy: lift, frame: 1, w: 0.13 * size, len: 0.28 * size,
+      life: 0.17 + 0.09 * k, fin: 0.055, fout: 0.28, s0: 0.18, s1: 1.34, op: 0.74 });
     H.spray({ ...base, vx: dx * drift, vz: dz * drift, vy: lift * 0.76, frame: 3, roll: angle,
       life: lift * 1.52 / G + 0.02, fin: 0.04, fout: 0.46, s0: 0.12, s1: 0.46 * size, op: 0.8 });
     H.spray({ ...base, vx: dx * drift, vz: dz * drift, vy: lift * 0.45, frame: 2, drag: 3,
-      life: 0.24 + 0.16 * k, fin: 0.025, fout: 0.1, s0: 0.18, s1: 0.9 * size, op: 0.6 });
+      life: 0.24 + 0.16 * k, fin: 0.025, fout: 0.1, s0: 0.18, s1: 0.9 * size, op: 0.42 });
   }
   return k;
 }
