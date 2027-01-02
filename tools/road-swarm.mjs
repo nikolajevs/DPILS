@@ -62,7 +62,7 @@ if (!opt['no-drive']) {
 const F = await call('findings'), sum = await call('summary');
 
 /* ---------- the places: what was found within a few steps is one place ---------- */
-const WEIGHT = { nan: 120, fall: 110, house: 35, wall: 40, stuck: 30, jolt: 60, roll: 80, launch: 60, swerve: 45, brake: 45, shake: 30, step: 12, steep: 15, water: 40, offroad: 5, deadend: 4, island: 3 }, FELT = new Set(['jolt', 'roll', 'launch', 'swerve', 'brake', 'shake', 'offroad', 'stuck', 'step']);
+const WEIGHT = { nan: 120, fall: 110, house: 35, wall: 40, pole: 25, stuck: 30, jolt: 60, roll: 80, launch: 60, swerve: 45, brake: 45, shake: 30, step: 12, steep: 15, water: 40, offroad: 5, deadend: 4, island: 3 }, FELT = new Set(['jolt', 'roll', 'launch', 'swerve', 'brake', 'shake', 'offroad', 'stuck', 'step']);
 if (!opt['no-look']) {   // the walls nobody sees
   const W = F.filter(f => f.kind === 'wall' && f.push).sort((a, b) => Math.round(a.x / 300) - Math.round(b.x / 300) || a.z - b.z);
   for (let i = 0; i < W.length; i += 20) { const got = await call('seenAll', W.slice(i, i + 20).map(f => ({ x: f.x, z: f.z, y: f.y, push: f.push, what: { top: f.what?.top } }))); got.forEach((v, k) => { W[i + k].seen = v; }); }

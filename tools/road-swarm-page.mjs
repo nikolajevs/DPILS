@@ -45,6 +45,7 @@ export const KINDS = {
   fall: [1, 'машина провалилась сквозь дорогу'],
   house: [2, 'дом на проезжей части'],
   wall: [3, 'стена или предмет на проезжей части'],
+  pole: [3.5, 'столб на проезжей части'],
   stuck: [4, 'машина застряла: газ есть, хода нет'],
   jolt: [5, 'машину переносит рывком'],
   roll: [6, 'машина переворачивается'],
@@ -224,6 +225,10 @@ export function squeeze(from = 0, count = Infinity, step = 2) {
       }
     }
   }
+  if (from === 0) for (let id = 0, c = COL.s; id < c.length / 6; id++) {   // the poles: a car knocks them down, so they push nobody; more than a hand inside the kerb
+    if (c[id * 6 + 5] !== POLE_TAG) continue; const x = c[id * 6], z = c[id * 6 + 1]; if (!onCarriage(x, z, -0.3)) continue;
+    let in_ = 0; CARROAD.near(x, z, 16, (k, d) => { in_ = Math.max(in_, s[k * 6 + 4] - d); }); const y = levelOf(x, z); if (asphalt(x, z, y)) note('pole', x, z, in_, `в ${in_.toFixed(1)} м от края, высота ${(wallTop(id) - y).toFixed(1)} м`, null, y);
+  }
   return { at: end, of: s.length / 6, pts };
 }
 
@@ -365,9 +370,15 @@ export function replay(x, z, { R = 14, kinds = FOUR, speeds = AGAIN, lanes = [0.
    The camera stands where the car came from, 5 m before the place, at the eyes of its driver, and the video card draws
    the city into a depth texture: whether anything drawn stands there, from a hand over the road to the roof of a car,
    is counted in the pixels. A wall with nothing in them is a wall nobody sees. f: a finding with push (the way the car
-   was pushed, off the wall). Returns the share of its pixels that hold something (0 — an invisible wall). */
+   was pushed, off the wall). Returns the share of its pixels that hold something (0 — an invisible wall), the most of
+   three looks: straight and from either side, each from a place outside the houses; null — there is none. */
+export async function seen(f) {
+  const a0 = Math.atan2(f.push[0], f.push[1]); let most = null;
+  for (const turn of [0, 1, -1]) { const a = a0 + turn, dx = Math.sin(a), dz = Math.cos(a); if (inBuilding(f.x + dx * 5, f.z + dz * 5) || inBuilding(f.x + dx * 2.5, f.z + dz * 2.5)) continue; most = Math.max(most ?? 0, await look({ ...f, push: [dx, dz] }) ?? 0); if (most > 0.25) break; }
+  return most;
+}
 let RT = null, FLAT = null;
-export async function seen({ x, z, y, push, what }) {
+async function look({ x, z, y, push, what }) {
   const c = window.__city, st = c.STATE, l = Math.hypot(...push) || 1, px = push[0] / l, pz = push[1] / l, FAR = 5, W = 64, tick = () => new Promise(r => requestAnimationFrame(r));
   c.P.fly = true; c.P.x = x + px * FAR; c.P.z = z + pz * FAR; c.P.y = y + 1.3; c.P.yaw = Math.atan2(px, pz); c.P.pitch = Math.atan2(-0.6, FAR); st.lodTimer = 0;
   for (let calm = 0, until = performance.now() + 4000; calm < 3 && performance.now() < until;) { await tick(); calm = lazyLeft() ? 0 : calm + 1; }
