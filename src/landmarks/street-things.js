@@ -30,6 +30,7 @@ const FACES = {
   thirty: [[disc(0.32), RED], [disc(0.25), WHITE], ...[0.1, 0, -0.1].map(h => [quad(0.055, 0.016).map(([v, y]) => [v - 0.085, y + h]), BLACK]), [quad(0.016, 0.116).map(([v, y]) => [v - 0.04, y]), BLACK], ...[0.1, -0.1].map(h => [quad(0.06, 0.016).map(([v, y]) => [v + 0.085, y + h]), BLACK]), ...[0.04, 0.13].map(e => [quad(0.016, 0.116).map(([v, y]) => [v + e, y]), BLACK])],   // no faster than 30
   kids: [[tri(0.42).map(([v, h]) => [v, -h]), RED], [tri(0.27).map(([v, h]) => [v, -h]), WHITE], ...[-0.07, 0.06].flatMap(e => [[quad(0.022, 0.07).map(([v, h]) => [v + e, h - 0.03]), BLACK], [disc(0.028).map(([v, h]) => [v + e, h + 0.075]), BLACK]])],   // children
   path: [[disc(0.32), WHITE], [disc(0.3), BLUE], [disc(0.032).map(([v, h]) => [v, h + 0.2]), WHITE], [[[-0.045, 0.02], [0.045, 0.02], [0.03, 0.16], [-0.03, 0.16]], WHITE], ...[-0.11, 0.11].flatMap(e => [[0.075, WHITE], [0.05, BLUE]].map(([r, c]) => [disc(r).map(([v, h]) => [v + e, h - 0.13]), c])), [[[-0.11, -0.14], [-0.11, -0.12], [0.05, -0.035], [0.05, -0.055]], WHITE], [[[0.1, -0.13], [0.12, -0.13], [0.06, -0.03], [0.04, -0.03]], WHITE]],   // a way for walkers and bicycles
+  rail: [[tri(0.42).map(([v, h]) => [v, -h]), RED], [tri(0.27).map(([v, h]) => [v, -h]), WHITE], ...[-0.1, 0, 0.1].map(e => [quad(0.016, 0.07).map(([v, h]) => [v + e, h - 0.06]), BLACK]), ...[-0.03, -0.1].map(h => [quad(0.135, 0.014).map(([v, y]) => [v, y + h]), BLACK])],   // a level crossing with a barrier
   stop: [[disc(0.36).filter((_, i) => i % 3 === 1), RED], [quad(0.24, 0.07), WHITE]],
 };
 function streetThings(G, { at, mid }) {
@@ -56,7 +57,16 @@ function streetThings(G, { at, mid }) {
   const cabinet = (s, d, w, h) => { G.stuff = STUFF.paint; box(s, d, w, 0.22, 0, h, hb('#7b807f')); box(s, d, w + 0.04, 0.26, h, h + 0.05, hb('#5f6463')); G.stuff = STUFF.stone; };
   const bin = (s, d) => { box(s, d, 0.26, 0.26, 0, 0.62, CONCRETE); box(s, d, 0.2, 0.2, 0.62, 0.63, BLACK); };
   const flagpole = (s, d) => { const [x, z] = at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.25], [0.06, 0.3], [0.04, 8.4], [0.06, 8.45], [0, 8.55]], 10, WHITE); addPole(x, z, 0.12); };
-  return { box, sign, cabinet, bin, flagpole };
+  // a flag on its pole, hanging in a light wind: three pieces of cloth, each turned a little from the one before
+  function flag(s, d, c) {
+    flagpole(s, d); const [x, z] = at(s, d), col = hb(c); let px = x, pz = z, top = 8.3;
+    for (let i = 0; i < 3; i++) {
+      const a = 0.5 + 0.55 * i, qx = px + 0.5 * Math.cos(a), qz = pz + 0.5 * Math.sin(a), y = top - 0.16;
+      for (const n of [1, -1]) polyA(G, [[px, top, pz], [qx, y, qz], [qx, y - 1, qz], [px, top - 1, pz]], i % 2 ? sh(col, 0.9) : col, -Math.sin(a) * n, 0, Math.cos(a) * n);
+      px = qx; pz = qz; top = y;
+    }
+  }
+  return { box, sign, cabinet, bin, flagpole, flag };
 }
 // what of it stops a body: walls from (ax, az) to (bx, bz), half their thickness, their height
 function solidThings(L) { for (const [ax, az, bx, bz, r, h] of L) { const k = COL.s.length / 6; COL.add(ax, az, bx, bz, r, 0); wallTopSet(k, k + 1, terrainH((ax + bx) / 2, (az + bz) / 2) + h); } }

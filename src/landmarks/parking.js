@@ -33,7 +33,7 @@ import { pkNoLamp } from './piekrastes-street.mjs';   // no lamp of a lot under 
    The car parks that a landmark draws itself are left to it: by Vienības laukums and the Culture Palace (by their OSM
    ids), behind the police in the fortress, at the hospital and in the speedway's paddock (by where they are); only the
    lidar trees are kept off them, as off the others. */
-const OWN_ID = new Set([818019767, 366845896, 1456515895, 841891558, 841891559, 841891561]);   // unity-square.js, culture-palace.js, the bay of Sporta iela (sporta-street.mjs), those of Varšavas iela (varsavas-street.mjs)
+const OWN_ID = new Set([818019767, 366845896, 1456515895, 841891558, 841891559, 841891561, 372169400]);   // unity-square.js, culture-palace.js, the bay of Sporta iela (sporta-street.mjs), those of Varšavas iela (varsavas-street.mjs), the turning place of Jelgavas iela (jelgavas-street.mjs)
 const KOM = [-2804.8, -352.4, -0.8720, -0.4895];   // the Commandant's house in the fortress (FORT_CLASSIC 'kom' in src/fortress/arsenals.js): fortPolice draws its car park
 function owned(x, z) {
   const inF = (f, u0, u1, v0, v1) => { const [u, v] = lmL(f, x, z); return u > u0 - 6 && u < u1 + 6 && v > v0 - 6 && v < v1 + 6; };

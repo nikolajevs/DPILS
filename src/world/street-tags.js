@@ -9,6 +9,7 @@ import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 import { KU } from '../landmarks/kaunas-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
+import { JE } from '../landmarks/jelgavas-street.mjs';
 import { PK } from '../landmarks/piekrastes-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
@@ -310,6 +311,22 @@ const TAGS = [
   [22939650, -362.2, 616.1, -367.9, 553.7, { hw: 7.5, noWalk: true, noCentre: true, road: VA, front: [11, 14.2] }],
   [1598080126, -362.2, 616.1, -118.6, 1243.7, { hw: 4, noWalk: true, noCentre: true, road: VA, front: [13.9, 12.8] }],
   [1001752647, -118.6, 1243.7, -20.9, 1323.7, { hw: 4.5, noWalk: true, noCentre: true, road: VA, front: [12.9, 12.2] }],
+  /* Jelgavas iela (Mapillary 2016–2024, the orthophoto of LGIA; OSM API, December 2026): from Jātnieku iela to Nometņu iela, 3.3 km of a single
+     carriageway after a plan of its own (src/landmarks/jelgavas-street.mjs): kerbs and walks behind grass to Kūdras iela, past it a road
+     with shoulders of gravel. The lines of the map run from its far end to Jātnieku iela. front: as on Smilšu iela */
+  [0, 545, 639, -28.9, 101.5, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 583.3, 675.2, 545, 639, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 626.5, 715.7, 583.3, 675.2, { hw: 5.3, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 1192.1, 1248.6, 626.5, 715.7, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.1, 10.2] }],
+  [0, 2175.4, 1870, 1192.1, 1248.6, { hw: 4.8, noWalk: true, noCentre: true, road: JE, front: [9.9, 10.3] }],
+  [0, 2598, 1997.2, 2175.4, 1870, { hw: 3.5, noWalk: true, noCentre: true, road: JE, front: [9.4, 8.6] }],
+  // what runs into it past Stiklu iela: Mazā Rasas and Rasas iela and the ways by Graftio iela of gravel and earth, Graftio iela of asphalt without kerbs
+  [109361650, 1622.7, 1871.9, 1837.1, 1710.2, { rural: true, gravel: true, hw: 2.6 }],
+  [181647403, 1849.9, 1718.1, 1856.2, 1823.5, { rural: true, gravel: true, hw: 2.6 }],
+  [107658485, 2185.3, 2078.8, 2370.4, 1951.9, { rural: true, gravel: true, hw: 2.5 }],
+  [108006788, 2376.6, 1954.5, 2531.3, 1859, { rural: true, gravel: true, hw: 2.8 }],
+  [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3, lamps: 1 }],
+  [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8, lamps: 1 }],
   /* Piekrastes iela (Mapillary 2020 and 2021, the orthophoto of LGIA; OSM API, January 2027): from Vidzemes iela over its bridge and along the
      railway to Rēzeknes iela, one carriageway of 8–9 m after a plan of its own (src/landmarks/piekrastes-street.mjs), its walks behind strips of grass.
      The bridge is laid by src/landmarks/junction.js. front: as on Smilšu iela */

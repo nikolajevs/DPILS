@@ -1,4 +1,5 @@
 import { BEAMS } from '../landmarks/imantas-street.mjs';
+import { BEAMS as BEAMS_JEL } from '../landmarks/jelgavas-street.mjs';
 
 /* ---- Steel guard rails along the streets ----
    Placed by Mapillary and Google Street View (June 2026), not in OSM: Daugavas iela along the Daugava, W-beams on
@@ -65,6 +66,8 @@ const GUARD_RAILS = [
   { f: 1, osm: 1450417705, p: [528.5, -177.8, 531.9, -174.8] },
   // Imantas iela by Daugavas iela (Mapillary 2019–2020): behind the north kerb, in the grass between the carriageways, before the houses
   ...BEAMS,
+  // Jelgavas iela on its bank past Graftio iela (Mapillary 2020–2023): both sides
+  ...BEAMS_JEL,
 ];
 
 const RAIL_RADIUS = 0.2;

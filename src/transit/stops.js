@@ -20,6 +20,7 @@ import { STOPS as STOPS_SMI } from '../landmarks/smilsu-street.mjs';
 import { STOPS as STOPS_KAU } from '../landmarks/kaunas-street.mjs';
 import { STOPS as STOPS_JAT } from '../landmarks/jatnieku-street.mjs';
 import { STOPS as STOPS_VAR } from '../landmarks/varsavas-street.mjs';
+import { STOPS as STOPS_JEL } from '../landmarks/jelgavas-street.mjs';
 import { STOPS as STOPS_PIE } from '../landmarks/piekrastes-street.mjs';
 import { SHELTERS } from '../petera/square-plan.mjs';
 
@@ -157,7 +158,7 @@ function buildStops(ctx) {
       const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
     else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
     const rx = -tz, rz = tx, tram = pat.kind === 0, sign = tram ? SIGNT : SIGNB, name = st[0];
-    const mine = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB, ...STOPS_STA, ...STOPS_SMI, ...STOPS_JAT, ...STOPS_VAR, ...STOPS_KAU, ...STOPS_PIE].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5); if (mine) [cx, cz] = mine.pole || mine.at[0];
+    const mine = [SHELTERS, ...STOPS_CIE, ...STOPS_VNB, ...STOPS_STA, ...STOPS_SMI, ...STOPS_JAT, ...STOPS_VAR, ...STOPS_JEL, ...STOPS_KAU, ...STOPS_PIE].find(({ stop: [x, z] }) => Math.hypot(sx - x, sz - z) < 5); if (mine) [cx, cz] = mine.pole || mine.at[0];
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
     // which shelter: every tram stop and two bus stops in five the new one
     const own = mine?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
