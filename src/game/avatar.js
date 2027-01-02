@@ -14,7 +14,7 @@ import { clipBank, clipPlayer, clipPose } from './clips.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
 import { makeSeated } from './seated.js';
-import { fitStock, swatMotion } from './swat-motion.mjs';
+import { fitStock, swatGrip, swatKnee, swatMotion } from './swat-motion.mjs';
 import { bladePose, inFist, poseOut } from './knife-pose.js';
 import { W_KNIFE, isKnife } from '../../server/combat.mjs';
 
@@ -228,8 +228,9 @@ function hold(H, inner, holder, pitch, kick = 0, { yaw, rise, side, fore, roll =
   at(H.R[0], holder.position).add(H.ofs); holder.rotation.set(-pitch - 0.035 * kick, yaw, roll, 'YXZ'); holder.scale.setScalar(1);
   VT.set(0, -Math.sin(pitch), -Math.cos(pitch)).multiplyScalar(0.022 * kick); if (yaw || grip) VT.x += side; if (yaw) VT.applyAxisAngle(AY, yaw);
   holder.position.add(VT); holder.position.y += rise; holder.position.z += fore;
-  const hs = holder.userData.hands;
+  const hs = grip ? grip.hands : holder.userData.hands;
   if (grip && hs.L) fitStock(holder, hs.L.w, at(H.L[0], VT), grip.reach);
+  if (grip && hs.R) fitStock(holder, hs.R.w, at(H.R[0], VT), grip.reach);
   holder.updateMatrix();
   if (hs.R) reach(H.R, VT.copy(hs.R.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.R).applyAxisAngle(AY, yaw) : POLE.R);
   if (hs.L) reach(H.L, VT.copy(hs.L.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.L).applyAxisAngle(AY, yaw) : POLE.L);
@@ -375,7 +376,7 @@ function body(B, inner, st, dt, far, swat) {
   if (swat && st.crouch > 0.02) {
     // Soldier's low walk: clear the rifle with the head by bending the knees.
     const height = VH.copy(h.position).multiplyScalar(B.S).applyQuaternion(B.K).add(B.T).y;
-    drop = clamp(height - (0.945 - 0.42 * st.crouch), 0, 0.34);
+    drop = 0.94 * clamp(height - (0.94 - 0.46 * st.crouch), 0, 0.38);
   } else if (B.head && st.crouch > 0.02) {
     let s = B.S; VH.copy(h.position).multiplyScalar(s).applyQuaternion(B.K).add(B.T); s *= h.scale.x;
     for (let i = 0; i < n; i++) { VH.add(VP.copy(ch[i].position).multiplyScalar(s).applyQuaternion(CW[i])); s *= ch[i].scale.x; }
@@ -384,11 +385,21 @@ function body(B, inner, st, dt, far, swat) {
   if (!swat && st.fit > 0.005) { drop = Math.min(0.2, st.fit * 0.6) * st.moving; hunch = clamp((st.fit - drop) / 0.5, 0, 0.6); }   // a kneel only bends over: its knee is on the ground
   if (drop > 0.005 && B.legs) {   // the hips go down, the feet stay where the clip put them: the knees bend (two-bone IK)
     setFrame(inner);
-    for (let k = 0; k < 2; k++) { at(B.legs[k][2], FT[k]); turnOf(B.legs[k][2], FQ[k]); }
-    moveBy(h, VH.set(0, -drop, 0));
-    for (let k = 0; k < 2; k++) { reach(B.legs[k], FT[k]); turnOf(B.legs[k][2], QC); turnBy(B.legs[k][2], QB.copy(FQ[k]).multiply(QC.invert())); }   // the knee bends where the clip bent it, the foot keeps its turn
+    for (let k = 0; k < 2; k++) {
+      const leg = B.legs[k], foot = at(leg[2], FT[k]); turnOf(leg[2], FQ[k]);
+      if (swat) {
+        swat.knees[k].copy(swatKnee(k, tw, drop, at(leg[0], VH), at(leg[1], VP), foot));
+        const sole = Math.min(foot.y - 0.102, at(swat.toes[k], VP).y - 0.019);
+        if (sole < 0) foot.y -= sole;
+      }
+    }
+    moveBy(h, VH.set(0, -drop, swat ? -0.33 * drop : 0));
+    for (let k = 0; k < 2; k++) {
+      reach(B.legs[k], FT[k], swat ? swat.knees[k] : null);
+      turnOf(B.legs[k][2], QC); turnBy(B.legs[k][2], QB.copy(FQ[k]).multiply(QC.invert()));
+    }
   }
-  if (swat) return;   // the operator's spine and grip are posed together from CW below
+  if (swat) return swat.pose(CW, st);
   // the spine: the twist of the legs undone, the lean with the aim (back to aim up, over to aim down), the hunch, the
   // kick; the same turn q about each spine bone's joint. Each bone's local turn takes q seen from its parent as the clip
   // had it, and everything above it rides along, so the head's parent ends up turned by q^(number of spine bones)
@@ -488,12 +499,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     B.bend = ['Spine', 'Spine1', 'Spine2'].map(bone).filter(o => o && B.chain.includes(o)); B.isBend = B.chain.map(o => B.bend.includes(o));
     inner.updateMatrixWorld(true); setFrame(inner); const s = new THREE.Vector3(); relMatrix(B.hips.parent, new THREE.Matrix4()).decompose(B.T, B.K, s); B.S = s.x || 1;
   }
-  const swat = cc === CHARS.soldier && B.chain.length === 5 && armBones.length === 8 ? swatMotion() : null;
-  if (swat) {
-    const fingers = s => ['middle', 'index', 'pinky'].map(n => bone(n + '_01_' + s));
-    const reach = 0.96 * (bone('LowerArmL').position.length() + bone('FistL').position.length()) * B.S;
-    swat.grip = { L: fingers('l'), R: fingers('r'), reach };
-  }
+  const swat = cc === CHARS.soldier && armBones.length === MODEL.arms.length ? swatMotion(B, bone, toes) : null;
   let deadT = -1, tied = null, ragdoll = null, seated = null; const shot = { at: 0, w: 0, dt: 0 };
   // the state of the legs: the velocity in the frame of the figure (f forward, r to its right), the direction weights,
   // the phase of the steps, the crouch, the heading of the legs against the aim, the flight and the landing
@@ -504,7 +510,6 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     const vx = s.vx ?? -sy * (s.speed || 0), vz = s.vz ?? -cy * (s.speed || 0);
     const f = -(vx * sy + vz * cy), r = vx * cy - vz * sy;
     mvF += (f - mvF) * k; mvR += (r - mvR) * k;
-    if (swat) swat.step(dt, f, r, mvF, mvR);
     const v = Math.hypot(mvF, mvR), m = sstep(0.2, 0.7, v);
     if (v > 0.05) { dirF = mvF / v; dirR = mvR / v; }   // nearly still: the last direction
     for (const set in STRIDE) {   // the two neighbours of the direction, each by its share of the way over its stride
@@ -520,7 +525,8 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     } else {
       if (wasAir) landT = 0;
       if (landT >= 0) { landT += dt; jumpT = J.land + landT; if (landT > 0.5) landT = -1; }
-      airW = landT >= 0 ? Math.min(airW, (1 - landT / 0.5) * (1 - 0.55 * m)) : airW * (1 - ease(12, dt));   // a run lands through it quicker
+      if (swat && landT >= 0) airW = Math.min(airW, Math.max(0, 1 - landT / (0.5 - 0.28 * m)));
+      else airW = landT >= 0 ? Math.min(airW, (1 - landT / 0.5) * (1 - 0.55 * m)) : airW * (1 - ease(12, dt));   // a run lands through it quicker
     }
     wasAir = !!s.air;
     // the legs against the aim: standing, they keep their heading while the chest turns, and step round after it
@@ -553,8 +559,9 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     }
     for (const e of steps) { const ph = e.rev ? e.lift - phase : e.plant + phase; e.a.time = (ph - Math.floor(ph)) * e.dur; }
     const tgt = { [C.idle]: still * (1 - crouch), [C.crouch]: still * crouch, [C.jump]: airW, [C.death]: 0 };
-    for (const n in act) { act[n].weight += ((tgt[n] || 0) - act[n].weight) * (n === C.jump ? 1 : ease(12, dt)); if (act[n].weight < 1e-3) act[n].weight = 0; }
+    for (const n in act) { act[n].weight += ((tgt[n] || 0) - act[n].weight) * (n === C.jump && !swat ? 1 : ease(12, dt)); if (act[n].weight < 1e-3) act[n].weight = 0; }
     if (act[C.jump]) act[C.jump].time = jumpT;
+    if (swat) swat.step(dt, f, r, mvF, mvR, phase, W, airW, landT);
     st.crouch = crouch; st.moving = m;
   }
   function flinch(s) {
@@ -607,14 +614,13 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     if (seated) seated.stand();
     st.pitch = s.pitch ?? headProxy.rotation.x;
     st.lift = s.air && asset.jumpLift && act[C.jump] ? act[C.jump].weight * Math.max(0, asset.jumpLift(jumpT)) : 0;   // the flight lifts the body, not the clip
-    const operator = swat && !s.lod && kind < 0 && gun.userData.both;
+    const operator = !s.lod && kind < 0 && gun.userData.both ? swat : null;
     if (B.hips) body(B, inner, st, dt, !!s.lod, operator);
-    if (operator) swat.pose(B.chain, CW, st, mvF, mvR, phase, airW, landT);
     // the flinch of a hit (the bhit of mp.js), on top of the clip: the clips rewrote the bones this frame, so the
     // offset is fresh every frame
     flinch(s);
     bones.touch();
-    if (blade) holdKnife(H, inner, blade, s.knife || { kind, t: 9, k: '', side: 0, ms: 0 }, st.pitch); else if (H && kind < 0 && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick, operator ? swat : STAND);
+    if (blade) holdKnife(H, inner, blade, s.knife || { kind, t: 9, k: '', side: 0, ms: 0 }, st.pitch); else if (H && kind < 0 && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick, operator || STAND);
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
@@ -633,7 +639,9 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     kind = isKnife(i) ? i - W_KNIFE : -1; if (kind >= 0) { late = POSE; return; }   // the gun stays as it was, out of sight (update)
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
-    guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
+    guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh();
+    if (swat) swat.grip.hands = swatGrip(gun.userData.hands);
+  }
   const knives = []; let blade = null;   // the knives it has held (KNIVES); the model of the one in the hand now, in place of the gun
   function takeKnife(k) {
     if (k >= 0 && !knives[k]) { knives[k] = heldKnife(k, fight); if (knives[k]) inner.add(whenSeen(knives[k])); }
