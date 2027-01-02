@@ -6,6 +6,7 @@ import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vieni
 import { ST } from '../landmarks/stacijas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
 import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
+import { KU } from '../landmarks/kaunas-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
 
@@ -318,6 +319,17 @@ const TAGS = [
   [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
   [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, half: true, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
   [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
+  /* Kauņas iela (Mapillary 2016–2022, the orthophoto of LGIA; OSM API, January 2027): from Siguldas iela to the roundabout at its northern end a
+     single carriageway of 8–12 m after a plan of its own (src/landmarks/kaunas-street.mjs), with grass between the kerb and the walk */
+  [0, 550.4, 1397.3, 466.1, 1317.3, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 466.1, 1317.3, 395.1, 1250.3, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 395.1, 1250.3, 388.6, 1243.9, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 388.6, 1243.9, 29.8, 906.2, { hw: 4.2, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 29.8, 906.2, -46.4, 834.4, { hw: 4.3, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, -46.4, 834.4, -111.8, 594.6, { hw: 4.6, noWalk: true, noCentre: true, road: KU, front: [10.2, 10.9] }],
+  [0, -111.8, 594.6, -127, 428.2, { hw: 4.7, noWalk: true, noCentre: true, road: KU, front: [9.6, 11] }],
+  [0, -127, 428.2, -268.1, -1064.7, { hw: 4.8, noWalk: true, noCentre: true, road: KU, front: [10.8, 11.2] }],
+  [0, -294.8, -1138.2, -268.1, -1064.7, { hw: 6.2, noWalk: true, noCentre: true, road: KU, front: [11, 10.2] }],
   /* Jātnieku iela (Mapillary 2016–2025, the orthophoto of LGIA; OSM API, January 2027): from Varšavas iela to Smilšu iela a single carriageway
      of 6–9 m, from there to Vaiņodes iela two with the trams between them, all after a plan of their own (src/landmarks/jatnieku-street.mjs), and
      the way along the houses 73–87. half: lines that were drawn as one of a pair before */
