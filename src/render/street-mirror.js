@@ -3,7 +3,7 @@ import { POST, U, camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
 import { TURNS } from '../core/turns.mjs';
 import { macroTex } from './textures.js';
-import { drawSelf, selfInWater } from './puddle-self.js';
+import { SELF, drawSelf, selfInWater } from './puddle-self.js';
 
 /* ---------- the wet street as a mirror ----------
    By night the asphalt and the paving are wet, as after an evening's rain, and in them stand the lit windows, the signs,
@@ -24,6 +24,8 @@ import { drawSelf, selfInWater } from './puddle-self.js';
    The local figure has its own part of the picture, kept in step with the pose (puddle-self.js).
    Only with the HDR pipeline and at the levels with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
+const world = { scene, renderer, camera };
+Object.assign(U, SELF);
 const FAR = 120, REACH = 62, HIGH = 26;   // metres: how far the mirrored eye sees; the end of the mirror on the ground (wet.js fades it out before); the height over the street it is gone at
 const WIDE = 1.14, LOW = 1.4;   // how far past the edges of the screen the picture goes: sideways, down (of its half)
 const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
@@ -138,13 +140,13 @@ function streetMirror(q, w, h, live, wet, pools, by) {
     // the horizon of the plane on the screen: over it none of the ground is seen
     const ty = Math.tan(camera.fov * Math.PI / 360), tx = ty * camera.aspect, un = Y.dot(N), fn = -Z.dot(N), xn = Math.abs(X.dot(N)) * tx * WIDE;
     top = un > 0.05 ? Math.min(1, (xn - fn) / (ty * un) + 0.015) : 1;
-    if (top > -1 && (pools > 0 || storm)) self = selfInWater(E, N, poolAt, LEVEL + DRY * (1 - (storm ? 1 : pools)), by.hard);
+    if (top > -1 && (pools > 0 || storm)) self = selfInWater(camera, E, N, poolAt, LEVEL + DRY * (1 - (storm ? 1 : pools)), by.hard);
     go = (hardOn || self) && top > -1 && E.y - PLANE.y < HIGH && E.y - PLANE.y > 0.15;
   } else PLANE.set = false;
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
   if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > every() || jump || Z.dot(Z0) < (TURNS.off ? 0.985 : 0.82)) { drawn = frame; Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn. Not by the metres since the last picture: one metre was the bound, a car at 200 km/h goes two within a frame of 30 a second, so the slower the frame, the oftener the city was drawn twice in it
-  if (self) drawSelf(rt, E, U.uStreetN.value);
+  if (self) drawSelf(rt, E, U.uStreetN.value, world);
 }
 function draw(w, h, top, { sky, awake, occ }) {
   const t0 = performance.now(), d = N.y * PLANE.y + N.x * E.x + N.z * E.z;   // the plane goes through the ground under the eye

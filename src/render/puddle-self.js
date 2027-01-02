@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { U, camera, renderer, scene } from './renderer.js';
 
 /* The street can hold its picture for two or three frames. The figure standing
    in the water cannot: at a run even a frame of delay detaches it from the feet.
    The square beside the street holds just that figure, at every frame, from
    the eye mirrored across the water under it. No extra sampler on the ground. */
-U.uSelf = { value: new THREE.Vector4(0, 0, 0, 0) };   // ground underfoot; distance from the mirrored eye to the body (0: out)
-U.uSelfM = { value: new THREE.Matrix4() };
-const view = new THREE.PerspectiveCamera(), centre = new THREE.Vector3(), floor = new THREE.Vector3();
+const SELF = { uSelf: { value: new THREE.Vector4(0, 0, 0, 0) }, uSelfM: { value: new THREE.Matrix4() } };
+const view = new THREE.PerspectiveCamera(), centre = new THREE.Vector3(), floor = new THREE.Vector3(), right = new THREE.Vector3();
 const frustum = new THREE.Frustum(), bounds = new THREE.Sphere(new THREE.Vector3(), 1.35);
 const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const children = [], clear = new THREE.Color();
@@ -17,7 +15,7 @@ function puddleFigure(actor) { body = actor; }
 // From the reflected feet to the reflected head, test a strip wide enough
 // for a stride and its waves. In first person it is right under the eye,
 // nearer than the first test for the distant city.
-function selfInWater(eye, normal, poolAt, level, hard) {
+function selfInWater(camera, eye, normal, poolAt, level, hard) {
   if (!body || !body.onFoot()) return false;
   const p = body.player;
   floor.set(p.x, p.y - p.eye - p.up, p.z);
@@ -25,7 +23,7 @@ function selfInWater(eye, normal, poolAt, level, hard) {
   if (h < 0.15 || h > 12) return false;
   centre.set(p.x, p.y - p.eye * 0.48, p.z);
   bounds.center.copy(centre).addScaledVector(normal, -2 * (normal.dot(centre) - normal.dot(floor)));
-  frustum.setFromProjectionMatrix(U.uSelfM.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  frustum.setFromProjectionMatrix(SELF.uSelfM.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (!frustum.intersectsSphere(bounds)) return false;
   const dx = eye.x - p.x, dz = eye.z - p.z, r = Math.hypot(dx, dz);
   const l = p.up / (p.up + h), u = (p.up + 2) / (p.up + 2 + h);
@@ -38,7 +36,7 @@ function selfInWater(eye, normal, poolAt, level, hard) {
   return false;
 }
 
-function drawSelf(rt, eye, normal) {
+function drawSelf(rt, eye, normal, { scene, renderer, camera }) {
   const o = body.show();
   if (!o) return;
   const w = rt.viewport.z, side = rt.width - w, all = scene.children;
@@ -48,11 +46,11 @@ function drawSelf(rt, eye, normal) {
     view.position.copy(eye).addScaledVector(normal, -2 * (normal.dot(eye) - normal.dot(floor)));
     const depth = view.position.distanceTo(centre);
     // Keep the frame stable even looking straight down.
-    view.up.subVectors(view.position, centre).cross(bounds.center.setFromMatrixColumn(camera.matrixWorld, 0)).normalize();
+    view.up.subVectors(view.position, centre).cross(right.setFromMatrixColumn(camera.matrixWorld, 0)).normalize();
     view.lookAt(centre); view.fov = 2 * Math.atan(1.45 / Math.max(0.7, depth - 0.6)) * 180 / Math.PI;
     view.updateProjectionMatrix(); view.updateMatrixWorld();
-    U.uSelfM.value.copy(bias).multiply(view.projectionMatrix).multiply(view.matrixWorldInverse);
-    U.uSelf.value.set(floor.x, floor.y, floor.z, depth);
+    SELF.uSelfM.value.copy(bias).multiply(view.projectionMatrix).multiply(view.matrixWorldInverse);
+    SELF.uSelf.value.set(floor.x, floor.y, floor.z, depth);   // zero depth switches it off
     // Only the actor and the same lights as the main frame. Leave the city's
     // mip chain alone: the actor is read at level zero, the streaks use the city.
     children.length = 0;
@@ -68,4 +66,4 @@ function drawSelf(rt, eye, normal) {
   }
 }
 
-export { drawSelf, puddleFigure, selfInWater };
+export { SELF, drawSelf, puddleFigure, selfInWater };

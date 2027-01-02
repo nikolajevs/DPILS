@@ -72,7 +72,7 @@ ${PUDDLE_GLSL}void streetWater(vec2 p, vec3 nw, float film, float water, float l
 }
 vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 inside it, less at its edges
   vec2 uv = c.xy / max(c.w, 1e-3), e = smoothstep(vec2(0.0), vec2(0.035), min(uv, 1.0 - uv));
-  vec2 texel = clamp(uv * uStreet.yz, 0.5, uStreet.yz - 0.5);
+  vec2 texel = clamp(uv * uStreet.yz, vec2(0.5), uStreet.yz - 0.5);
   return vec4(textureLod(tStreet, texel / vec2(textureSize(tStreet, 0)), lod).rgb, c.w > 0.0 ? e.x * e.y : 0.0);
 }
 // Trace the very same turned ray as for the street, but only to the body.
