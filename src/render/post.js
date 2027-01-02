@@ -34,7 +34,8 @@ import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './a
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { puddlePasses, puddlesFrame } from './puddles.js';
-import { streetMirror } from './street-mirror.js';
+import { STREET_ON, streetMirror } from './street-mirror.js';
+import { matCarry } from './street-carry.js';
 import { lookIn } from './culling.js';
 import { OCC, hiddenBox, occFrame } from './occlusion.js';
 import { wheelGround } from '../world/road-surface.js';
@@ -681,7 +682,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
-PASSES.push(...puddlePasses());
+PASSES.push(...puddlePasses()); if (STREET_ON) PASSES.push([matCarry, () => PP.rt, 'mirror']);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {

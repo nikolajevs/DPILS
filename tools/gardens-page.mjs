@@ -16,6 +16,7 @@ export async function planYards({ box = null } = {}) {
   const { SegGrid } = await import('/src/core/geometry.js');
   const { AREAS, COL, ROAD, inBuilding, wetTree } = await import('/src/world/data.js');
   const { walkH } = await import('/src/world/walkgrid.js');
+  const { kuStrip } = await import('/src/landmarks/kaunas-street.mjs');
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
   const { ENTRY_WIDTH, GATE_TAG } = await import('/src/landmarks/fences.js');
@@ -105,7 +106,7 @@ export async function planYards({ box = null } = {}) {
     });
     return m;
   }
-  const sidewalk = (x, z, m) => walkH(x, z) || walkH(x + m, z) || walkH(x - m, z) || walkH(x, z + m) || walkH(x, z - m);
+  const sidewalk = (x, z, m) => kuStrip(x, z) || walkH(x, z) || walkH(x + m, z) || walkH(x - m, z) || walkH(x, z + m) || walkH(x, z - m);
   function roadGap(x, z) { let m = 99; ROAD.near(x, z, 14, (i, d) => { const v = d - ROAD.s[i * 6 + 4]; if (v < m) m = v; }); return m; }
 
   const items = [], drives = [], stats = { houses: 0, plots: 0 };
