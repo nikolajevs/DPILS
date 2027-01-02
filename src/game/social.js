@@ -27,7 +27,7 @@ function connect() {
   if (ws) { const old = ws; ws = null; try { old.close(); } catch (e) {} }
   SOC.on = false; SOC.team = null; SOC.invites = []; SOC.log = []; SOC.online = [];
   const a = account();
-  if (!a || SOC.off) { emit('state'); return; }
+  if (!a || !a.name || SOC.off) { emit('state'); return; }   // the teams know a player by his nick
   let s; try { s = new WebSocket(serverUrl() + '/social'); } catch (e) { retry(); return; }
   ws = s;
   s.onopen = () => s.send(JSON.stringify({ t: 'auth', key: a.key, where: SOC.where, srv: srvOf(SOC.where) }));
@@ -43,7 +43,7 @@ function onMsg(m) {
     case 'online': SOC.online = Array.isArray(m.list) ? m.list : []; emit('online', m); break;
     case 'invited': case 'came': case 'note': case 'err': emit(m.t, m); break;
     case 'off': SOC.off = true; emit('state'); break;   // the server keeps no teams: nothing to come back for
-    case 'auth-required': SOC.off = true; emit('state'); break;   // the key is not an account here any more (auth.js asks to sign in again)
+    case 'auth-required': case 'nick-required': SOC.off = true; emit('state'); break;   // the key is not an account here any more (auth.js asks to sign in again)
   }
 }
 // back on the page, or back on the net: at once, not after the pause of the retries. A phone that was away for a minute has a dead connection even if it does not know yet

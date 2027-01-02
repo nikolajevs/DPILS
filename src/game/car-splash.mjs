@@ -56,7 +56,7 @@ function land(x, z, y, vx, vz, T, f) {
   if (H.pool(x, z, g) > 0) { H.stir(x, z, x, z, rnd(0.07, 0.11), rnd(0.25, 0.55), 0, T); return; }
   if (!H.paved(x, z, g)) return;
   const l = Math.hypot(vx, vz) || 1, r = rnd(0.1, 0.24) * (0.7 + 0.8 * f), dx = vx / l, dz = vz / l;
-  if (Math.abs(H.ground(x + dx * r, z + dz * r, g) - H.ground(x - dx * r, z - dz * r, g)) > 0.05) return;   // over a kerb
+  const step = (a, b) => Math.abs(H.ground(x + a, z + b, g) - H.ground(x - a, z - b, g)) > 0.05; if (step(dx * r, dz * r) || step(-dz * r, dx * r)) return;   // over a kerb, along the blot or across it
   H.blot(x, g + 0.014, z, r, dx, dz, rnd(1, 1.9), rnd(0.35, 0.8), T);
 }
 const dropWheels = c => { if (c.splash) for (const t of c.splash) t.on = false; };

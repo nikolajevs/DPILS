@@ -229,6 +229,11 @@ nav button[data-tab="bots"] { margin-top: 9px; }
   .tuning .tab-head h2 { font-size: 20px; }
 }
 
+/* ---- the keys of the sign-in ---- */
+.keys-steps { margin: 10px 0 0; padding-left: 20px; color: #a7b6ca; font-size: 13.5px; line-height: 1.6; max-width: 88ch; }
+.keys-steps a { color: #7ff0ff; } .keys-steps code { user-select: all; overflow-wrap: anywhere; padding: 1px 6px; border-radius: 4px; background: #070b11; color: var(--text); font: 12.5px var(--f-mono); }
+.keys-form { margin-top: 14px; } .keys-form .controls { margin-top: 14px; }
+
 /* ---- teams ---- */
 .team-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .team-card { background: linear-gradient(180deg, #0e1520, #0c1119); border: 1px solid var(--seam); border-radius: 10px; padding: 14px 16px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025), 0 8px 24px rgba(0, 0, 0, .28); }
@@ -400,6 +405,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
       <button data-tab="economy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="9" ry="3"/><path d="M3 6v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0"/></svg><span>Экономика</span></button>
       <button data-tab="balance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17m-6 1h12M3 6h18M6 6l-4 9h8zm12 0-4 9h8z"/></svg><span>Игровой баланс</span></button>
       <button data-tab="server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h2m-2 11h2"/></svg><span>Настройки сервера</span></button>
+      <button data-tab="auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.5 11.5 8-8M16 7l3 3M13.5 9.5l2 2"/></svg><span>Вход и почта</span></button>
       <button data-tab="debug"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10.5" y="10.5" width="3" height="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span>Отладка</span></button>
       <button data-tab="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span>Журнал</span><span class="badge" id="logBadge" hidden>0</span></button>
     </nav>
@@ -507,11 +513,11 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 
     <section class="tab" id="tab-accounts" hidden>
       <div class="tab-head"><h2>Аккаунты</h2><span class="hint" id="accHint"></span><div class="grow"></div>
-        <div class="controls" style="flex:1;max-width:340px"><input type="search" id="accQ" placeholder="Поиск по нику…"></div>
+        <div class="controls" style="flex:1;max-width:340px"><input type="search" id="accQ" placeholder="Поиск по нику или email…"></div>
         <button class="btn btn-sm" data-act="refresh">Обновить</button>
       </div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>Ник</th><th>Команда</th><th class="num">Ls</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th class="acts"></th></tr></thead>
+        <thead><tr><th>Ник</th><th>Email</th><th>Команда</th><th class="num">Ls</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th class="acts"></th></tr></thead>
         <tbody id="accBody"></tbody>
       </table></div>
     </section>
@@ -725,6 +731,64 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     <section class="tab tuning" id="tab-economy" hidden></section>
     <section class="tab tuning" id="tab-balance" hidden></section>
     <section class="tab tuning" id="tab-server" hidden></section>
+    <section class="tab" id="tab-auth" hidden>
+      <div class="tab-head"><h2>Вход и почта</h2><span class="hint">ключи действуют сразу, без перезапуска</span></div>
+      <p class="tune-info">Ключи хранятся только на сервере, в файле рядом с аккаунтами. Сохранённый секрет здесь не показывается: его можно лишь заменить.</p>
+      <div class="card">
+        <h3>Вход через Google <span class="chip" id="keysGoogleOn"></span></h3>
+        <ol class="keys-steps">
+          <li>Откройте <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Auth Platform</a>, создайте проект, укажите название и почту, аудитория — External.</li>
+          <li>В разделе <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noreferrer">Branding</a> впишите адрес сайта, <code data-at="/privacy"></code> и <code data-at="/terms"></code>.</li>
+          <li>В разделе <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Audience</a> нажмите Publish app.</li>
+          <li>В разделе Clients создайте клиента типа Web application. В поле Authorized redirect URIs впишите <code id="keysBack"></code></li>
+          <li>Скопируйте Client ID и Client secret сюда. Секрет Google показывает один раз.</li>
+        </ol>
+        <form class="keys-form" id="keysGoogle" autocomplete="off">
+          <div class="tune-group">
+            <label>Адрес сайта<input type="text" name="site" spellcheck="false" required></label>
+            <label>Client ID<input type="text" name="id" spellcheck="false" placeholder="….apps.googleusercontent.com" required></label>
+            <label>Client secret<input type="password" name="secret" autocomplete="new-password"></label>
+          </div>
+          <div class="controls"><button class="btn btn-plate" type="submit">Сохранить</button><button class="btn btn-danger" type="button" data-act="keys-off" data-kind="google">Выключить</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Кто отвечает за сайт <span class="chip" id="keysOwnerOn"></span></h3>
+        <ol class="keys-steps">
+          <li>Имя и email увидят все на страницах <a href="/privacy" target="_blank">/privacy</a> и <a href="/terms" target="_blank">/terms</a>: закон требует назвать, кто хранит данные игроков. Номер и адрес нужны, если сайтом владеет фирма.</li>
+          <li>На этот email будут писать об удалении аккаунта. Можно завести отдельный ящик.</li>
+        </ol>
+        <form class="keys-form" id="keysOwner" autocomplete="off">
+          <div class="tune-group">
+            <label>Имя или название<input type="text" name="name" maxlength="120" required></label>
+            <label>Email для связи<input type="text" name="email" inputmode="email" spellcheck="false" required></label>
+            <label>Регистрационный номер<input type="text" name="reg" maxlength="60" placeholder="не обязательно"></label>
+            <label>Адрес<input type="text" name="address" maxlength="200" placeholder="не обязательно"></label>
+          </div>
+          <div class="controls"><button class="btn btn-plate" type="submit">Сохранить</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Письма с кодами <span class="chip" id="keysMailOn"></span></h3>
+        <ol class="keys-steps">
+          <li>Подойдёт любая почта с SMTP. Поля заполнены для <a href="https://resend.com/domains" target="_blank" rel="noreferrer">Resend</a>: добавьте там домен сайта и внесите DNS-записи, которые он покажет, там, где куплен домен.</li>
+          <li>Создайте <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">API key</a> с правом отправки и вставьте его в поле «Пароль».</li>
+          <li>Сохраните и отправьте проверочное письмо себе. Пока почта выключена, игроки регистрируются без подтверждения email и не могут восстановить пароль.</li>
+        </ol>
+        <form class="keys-form" id="keysMail" autocomplete="off">
+          <div class="tune-group">
+            <label>Сервер SMTP<input type="text" name="host" spellcheck="false" required></label>
+            <label>Порт<input type="number" name="port" min="1" max="65535" required></label>
+            <label>Пользователь<input type="text" name="user" spellcheck="false" autocomplete="off" required></label>
+            <label>Пароль<input type="password" name="pass" autocomplete="new-password"></label>
+            <label>Адрес отправителя<input type="text" name="from" spellcheck="false" required></label>
+          </div>
+          <div class="controls"><button class="btn btn-plate" type="submit">Сохранить</button><button class="btn btn-danger" type="button" data-act="keys-off" data-kind="smtp">Выключить</button></div>
+        </form>
+        <form class="keys-form" id="keysTest" autocomplete="off"><div class="controls"><input type="text" name="to" inputmode="email" spellcheck="false" placeholder="ваш@email" aria-label="Куда отправить проверочное письмо"><button class="btn" type="submit">Отправить проверочное письмо</button><span class="hint" id="keysTestMsg" role="status"></span></div></form>
+      </div>
+    </section>
+
     <section class="tab" id="tab-debug" hidden>
       <div class="tab-head"><h2>Отладка</h2><span class="hint">живой снимок процесса и боя · обновление каждые 3 с</span><div class="grow"></div>
         <button class="btn btn-sm" data-act="dump">Дамп JSON</button>
@@ -798,6 +862,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', drones: 'Идёт налёт дронов — ивент недоступен', holy: 'Идёт «Царь горы» — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', 'save-failed': 'Не удалось сохранить файл. Настройки не изменены.', 'stale-settings': 'Другой администратор изменил параметры. Обновите вкладку и повторите правки.', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
 Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт', 'bad-coins': 'Сумма: число, например 5000, -200 или =10000', 'bad-count': 'Количество: число, например 5, -1 или =30', 'bad-item': 'Такой вещи нет в каталоге склада' });
+Object.assign(ERR, { 'bad-owner-name': 'Укажите имя или название', 'bad-site': 'Адрес сайта: https://…', 'bad-google-id': 'Client ID заканчивается на .apps.googleusercontent.com', 'bad-google-secret': 'Вставьте Client secret', 'bad-smtp-host': 'Сервер SMTP: имя, например smtp.resend.com', 'bad-smtp-port': 'Порт: число, обычно 465 или 587',
+  'bad-smtp-user': 'Укажите пользователя и пароль SMTP', 'bad-smtp-from': 'Адрес отправителя: email, например no-reply@dvinsk.lat', 'not-saved': 'Не удалось записать файл на сервере', 'mail-off': 'Сначала сохраните настройки почты', 'bad-email': 'Это не email', 'mail-failed': 'Письмо не ушло' });
 const WHERE = { lobby: 'лобби', game: 'бой', storm: 'шторм' };
 const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false,
   playersAll: false, chatKind: 'say,team,squad', chatSrv: 0, chatCursor: 0, chatPaused: false, chatSeen: -1, chatTotal: 0, chatServers: 0 };
@@ -818,7 +884,7 @@ async function api(path, opts = {}) {
   catch (e) { throw new Error('Сервер недоступен'); }
   let j = null; try { j = await r.json(); } catch (e) { /* not json */ }
   if (r.status === 401) { showLogin(); throw new Error(ERR['no-session']); }
-  if (!r.ok || !j || j.ok === false) { const code = j && j.error; throw new Error(ERR[code] || (code === 'bad-pass' && path.startsWith('accounts') ? ERR['bad-pass-account'] : 'Ошибка сервера (' + r.status + ')')); }
+  if (!r.ok || !j || j.ok === false) { const code = j && j.error; throw new Error((ERR[code] && j.why ? ERR[code] + ': ' + j.why : ERR[code]) || (code === 'bad-pass' && path.startsWith('accounts') ? ERR['bad-pass-account'] : 'Ошибка сервера (' + r.status + ')')); }
   return j;
 }
 function toast(text, kind) {
@@ -1063,6 +1129,7 @@ function refresh() {
   else if (state.tab === 'teams') run(loadTeams);
   else if (state.tab === 'events') run(loadEvents);
   else if (isTuning(state.tab)) run(loadTuning);
+  else if (state.tab === 'auth') run(loadKeys);
   else if (state.tab === 'debug') run(loadDebug);
   else if (state.tab === 'logs') run(() => loadLogs(true));
 }
@@ -1295,14 +1362,15 @@ $('#playersScope').addEventListener('click', e => {
 async function loadAccounts() {
   const j = await api('accounts', { q: '?q=' + encodeURIComponent($('#accQ').value.trim()) });
   $('#accHint').textContent = 'всего ' + j.total + (j.rows.length < j.total ? ' · показано ' + j.rows.length : '');
-  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="7" class="empty">Аккаунтов нет</td></tr>'; return; }
+  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="8" class="empty">Аккаунтов нет</td></tr>'; return; }
   $('#accBody').innerHTML = j.rows.map(u => '<tr>'
-    + '<td><b>' + esc(u.name) + '</b>' + modChips(u) + '</td>'
+    + '<td>' + (u.name ? '<b>' + esc(u.name) + '</b>' : '<span class="hint">ник не выбран</span>') + modChips(u) + '</td>'
+    + '<td>' + (u.email ? esc(u.email) + (u.google ? ' <span class="chip">Google</span>' : u.verified ? '' : ' <span class="chip mute">не подтверждён</span>') : '<span class="hint">—</span>') + '</td>'
     + '<td>' + (u.tag ? '<span class="chip tag">' + esc(u.tag) + '</span>' : '<span class="hint">—</span>') + '</td>'
     + '<td class="num">' + (u.coins == null ? '<span class="hint">—</span>' : '<b>' + u.coins.toLocaleString('ru-RU') + '</b>') + '</td>'
     + '<td class="num hint">' + fmtDate(u.created) + '</td><td class="num hint">' + fmtAgo(u.seen) + '</td>'
     + '<td>' + (u.fight ? '<span class="chip where">в бою</span>' : u.where ? '<span class="chip where">' + esc(WHERE[u.where] || u.where) + '</span>' : '<span class="hint">—</span>') + '</td>'
-    + '<td class="r acts">' + modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) + (j.stash ? '<button class="btn btn-sm btn-plate" data-act="stash" data-name="' + esc(u.name) + '" title="Вещи, патроны, гараж и комплект — выдать или забрать">Склад</button><button class="btn btn-sm" data-act="coins" data-name="' + esc(u.name) + '" data-coins="' + u.coins + '" title="Начислить или списать монеты">Ls ±</button>' : '') + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
+    + '<td class="r acts">' + (u.name ? modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) : '') + (j.stash && u.name ? '<button class="btn btn-sm btn-plate" data-act="stash" data-name="' + esc(u.name) + '" title="Вещи, патроны, гараж и комплект — выдать или забрать">Склад</button><button class="btn btn-sm" data-act="coins" data-name="' + esc(u.name) + '" data-coins="' + u.coins + '" title="Начислить или списать монеты">Ls ±</button>' : '') + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name || u.email) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name || u.email) + '">Удалить</button></td></tr>').join('');
 }
 // the state of an account in the moderation book: the ban and the mute, with the time left and the reason on hover
 function modChips(u) {
@@ -1312,6 +1380,32 @@ function modChips(u) {
 }
 let accTimer = 0;
 $('#accQ').addEventListener('input', () => { clearTimeout(accTimer); accTimer = setTimeout(() => run(loadAccounts), 300); });
+
+/* ---- the keys of the sign-in (auth-settings.mjs): the secrets go to the server and never come back ---- */
+const fill = (form, v) => { for (const [k, x] of Object.entries(v)) form.elements[k].value = x; };
+function paintKeys(j) {
+  const here = location.origin, mark = (el, on) => { el.textContent = on ? 'включено' : 'выключено'; el.className = 'chip' + (on ? ' where' : ' mute'); };
+  const kept = on => on ? 'сохранён, оставьте пустым' : '';
+  mark($('#keysGoogleOn'), j.google); mark($('#keysMailOn'), j.smtp); mark($('#keysOwnerOn'), j.owner); $('#keysOwnerOn').textContent = j.owner ? 'указано' : 'не указано';
+  fill($('#keysOwner'), { name: '', email: '', reg: '', address: '', ...j.owner });
+  fill($('#keysGoogle'), { site: j.site || here, id: j.google ? j.google.id : '', secret: '' });
+  fill($('#keysMail'), { pass: '', ...(j.smtp ? { host: j.smtp.host, port: j.smtp.port, user: j.smtp.user, from: j.smtp.from } : { host: 'smtp.resend.com', port: 465, user: 'resend', from: 'no-reply@' + location.hostname }) });
+  $('#keysGoogle').elements.secret.placeholder = kept(j.google); $('#keysMail').elements.pass.placeholder = kept(j.smtp);
+  for (const b of document.querySelectorAll('[data-act="keys-off"]')) b.disabled = !j[b.dataset.kind];
+  $('#keysTest button').disabled = !j.smtp; backOf();
+}
+const backOf = () => { const at = $('#keysGoogle').elements.site.value.trim().replace(/\/+$/, ''); $('#keysBack').textContent = at + '/auth/google/callback'; for (const c of document.querySelectorAll('[data-at]')) c.textContent = at + c.dataset.at; };
+$('#keysGoogle').elements.site.oninput = backOf;
+async function loadKeys() { paintKeys(await api('auth')); }
+async function saveKeys(body, done) { paintKeys(await api('auth', { method: 'POST', body })); toast(done); }
+const valuesOf = form => Object.fromEntries(new FormData(form));
+$('#keysGoogle').onsubmit = e => { e.preventDefault(); const { site, id, secret } = valuesOf(e.target); run(() => saveKeys({ site, google: { id, secret } }, 'Вход через Google включён')); };
+$('#keysOwner').onsubmit = e => { e.preventDefault(); run(() => saveKeys({ owner: valuesOf(e.target) }, 'Контакт появился на /privacy и /terms')); };
+$('#keysMail').onsubmit = e => { e.preventDefault(); run(() => saveKeys({ smtp: valuesOf(e.target) }, 'Почта сохранена. Отправьте проверочное письмо')); };
+$('#keysTest').onsubmit = e => {
+  e.preventDefault(); const b = e.target.querySelector('button'), msg = $('#keysTestMsg'); b.disabled = true; msg.textContent = 'Отправляю…';
+  run(async () => { try { const j = await api('auth/test', { method: 'POST', body: valuesOf(e.target) }); msg.textContent = 'Отправлено на ' + j.to + '. Проверьте и папку «Спам».'; } catch (err) { msg.textContent = err.message; throw err; } finally { b.disabled = false; } });
+};
 
 /* ---- the leaderboard ---- */
 async function loadBoard() {
@@ -1614,6 +1708,11 @@ document.addEventListener('click', e => {
     if (!ok) return;
     await api('accounts/delete', { method: 'POST', body: { name } }); toast('Аккаунт удалён: ' + name); loadAccounts();
   });
+  if (act === 'keys-off') return run(async () => {
+    const google = b.dataset.kind === 'google';
+    if (!await ask({ title: google ? 'Выключить вход через Google' : 'Выключить почту', text: google ? 'Ключи Google будут удалены с сервера. Игроки, которые входили через Google, смогут войти по паролю, если зададут его через «Забыли пароль?».' : 'Настройки почты будут удалены с сервера. Новые игроки будут регистрироваться без подтверждения email, восстановить пароль будет нельзя.', okText: 'Выключить', danger: true })) return;
+    await saveKeys({ [b.dataset.kind]: null }, google ? 'Вход через Google выключен' : 'Почта выключена');
+  });
   if (act === 'resetrow') return run(async () => {
     const ok = await ask({ title: 'Сброс результатов', text: 'Обнулить ' + (state.period === 'week' ? 'недельные' : 'все') + ' результаты «' + name + '»?', okText: 'Обнулить' });
     if (!ok) return;
@@ -1832,7 +1931,7 @@ $('#logPause').onclick = () => {
 })();
 
 /* ---- deck chrome: the section title in the status bar and the live clock ---- */
-const TAB_TITLE = { dac: 'Античит', overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', bots: 'Боты', economy: 'Экономика', balance: 'Игровой баланс', server: 'Настройки сервера', debug: 'Отладка', logs: 'Журнал' };
+const TAB_TITLE = { dac: 'Античит', overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', bots: 'Боты', economy: 'Экономика', balance: 'Игровой баланс', server: 'Настройки сервера', auth: 'Вход и почта', debug: 'Отладка', logs: 'Журнал' };
 const baseSetTab = setTab;
 setTab = function (t) { baseSetTab(t); $('#pageTitle').textContent = TAB_TITLE[t] || t; };
 const tickClock = () => { const d = new Date(); $('#clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };

@@ -33,6 +33,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { AIM, FIRE, PAD, ctl, padKey, padName, padOk } from './pad-hint.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
+import { withNick } from '../ui/nick.js';
 import { comeBack, gameUrl, lastServer, noteLeft, noteServer, pageId, serverPick, serverUrl } from './server.js';
 import { onAway, onBack } from '../core/away.js';
 import { speaker, wakeSound } from './speaker.js';
@@ -1733,6 +1734,7 @@ function onMsg(m) {
     case 'duplicate': el('mpMsg').textContent = 'Этот аккаунт уже в игре. Закройте другую вкладку.'; break;
     case 'full': el('mpMsg').textContent = 'На сервере нет мест.'; break;
     case 'auth-required': el('mpMsg').textContent = 'Сервер пускает только игроков с аккаунтом: войдите или зарегистрируйтесь.'; requireAccount(); break;
+    case 'nick-required': el('mpMsg').textContent = 'Чтобы играть, выберите ник на главном экране.'; break;
     case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
       const left = +m.left || 0, term = left ? ' ещё на ' + (left < 7200000 ? Math.ceil(left / 60000) + ' мин' : left < 172800000 ? Math.round(left / 3600000) + ' ч' : Math.round(left / 86400000) + ' дн') : ' навсегда';
       const text = m.t === 'kicked' ? 'Вас исключил администратор' + (m.why ? ': ' + m.why : '') + '.' : 'Аккаунт заблокирован администратором' + term + (m.why ? ': ' + m.why : '') + '.';
@@ -1848,6 +1850,7 @@ window.addEventListener('dpils-picture-lost', () => {   // the page will be load
 });
 function join() {
   if (!account()) { requireAccount(); return; }   // an account is mandatory for any game, the gate is already over the card
+  if (!account().name) { withNick(join); return; }
   const name = el('mpName').value.trim(), url = serverUrl(), msg = el('mpMsg');
   try { localStorage.setItem('dpils.mp', JSON.stringify({ name, spawn: el('mpSpawn').value, char: el('mpChar').value })); } catch (e) {}
   try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight

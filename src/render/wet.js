@@ -71,10 +71,15 @@ ${PUDDLE_GLSL}void streetWater(vec2 p, vec3 nw, float film, float water, float l
   gPool = smoothstep(0.008, 0.024, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); 
   float rim = 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water); gSheen = film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)); gFilm = max(gSheen, rim);   // round a puddle the ground is damp by day too: darker, without shine (with it the rim was a blue stain under a clear sky)
 }
+bool streetBad(vec3 v) { uvec3 b = floatBitsToUint(v) & 0x7f800000u; return any(equal(b, uvec3(0x7f800000u))); }
 vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 inside it, less at its edges
   vec2 uv = c.xy / max(c.w, 1e-3), e = smoothstep(vec2(0.0), vec2(0.035), min(uv, 1.0 - uv));
   vec2 texel = clamp(uv * uStreet.yz, vec2(0.5), uStreet.yz - 0.5);
-  return vec4(textureLod(tStreet, texel / vec2(textureSize(tStreet, 0)), lod).rgb, c.w > 0.0 ? e.x * e.y : 0.0);
+  vec2 at = texel / vec2(textureSize(tStreet, 0)); vec3 s = textureLod(tStreet, at, lod).rgb;
+  // one point that is not a number spoils every smaller picture over it, a block of texels at a time: there the full picture is read, and
+  // at the point itself nothing (by the bits: src/render/post.js, BAD_GLSL)
+  if (streetBad(s)) { s = textureLod(tStreet, at, 0.0).rgb; if (streetBad(s)) return vec4(0.0); }
+  return vec4(s, c.w > 0.0 ? e.x * e.y : 0.0);
 }
 // Follow the local wave normal to each subject's distance. Resolve overlapping
 // silhouettes by distance to the reflected eye, whatever their atlas order.
@@ -96,7 +101,7 @@ vec4 bodiesSeen(vec3 p, vec3 r) {
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) continue;
     vec2 at = tile.xy + clamp(uv * tile.z, 0.5, tile.z - 0.5);
     vec4 sampleBody = textureLod(tStreet, at / size, 0.0);
-    if (sampleBody.a <= 0.0) continue;
+    if (sampleBody.a <= 0.0 || streetBad(sampleBody.rgb)) continue;
     closest = obj.w;
     seen = sampleBody * (1.0 - smoothstep(0.15, 0.36, abs(height)));
   }

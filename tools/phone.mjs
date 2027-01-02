@@ -51,7 +51,8 @@ server.on('exit', code => { if (code) { console.error('the server did not start:
 try {
   for (let i = 0; ; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) { /* not yet */ } if (i > 100) throw new Error('no answer from the server'); await sleep(200); }
   const name = 'T' + Math.random().toString(36).slice(2, 9);
-  const acc = await (await fetch(BASE + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: 'test1234' }) })).json();
+  const auth = async (door, body) => (await fetch(BASE + '/auth/' + door, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const acc = await auth('nick', { key: (await auth('register', { email: name + '@example.com', pass: 'test1234' })).key, name });
   const { browser: b, gpu } = await launchBrowser(); browser = b;
   const phone = await b.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   const errs = new Set();

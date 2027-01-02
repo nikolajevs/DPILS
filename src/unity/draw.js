@@ -199,4 +199,4 @@ function steps(P, room, light, { set = things, tread = LOOK[room.look].floor, si
 // a rail with bars between two points of a floor
 function guard(P, a, b, y, h = 0.95) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.13)); P.bar([...a, y + h], [...b, y + h], 0.055, HAND, 6); for (let i = 0; i <= n; i++) { const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; P.bar([...p, y], [...p, y + h], i % 8 ? 0.018 : 0.035, RAIL); } }
 
-export { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, door1, folds, guard, lightOf, pictures, shell, steps, uniq, window1, winsOf };
+export { BRASS, GILT, HAND, LAMP, OPAL, PEARL, RAIL, STEEL, cutsOf, door1, folds, guard, lightOf, pictures, plane, shell, steps, uniq, window1, winsOf };
