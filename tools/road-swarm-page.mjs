@@ -14,7 +14,7 @@
    back every time is a fault of the road, what does not was the car's own.
    The cars are ghosts: not in VEH, so they meet neither each other nor the player. */
 import * as THREE from 'three';
-import { CAR_SPEC, toWorld } from '../server/vehicles.mjs';
+import { CAR_SPEC, toLocal, toWorld } from '../server/vehicles.mjs';
 import { wallBottom, wallTop } from '../src/buildings/roofs.js';
 import { carEnv as envOf } from '../src/game/vehicles.js';
 import { frame } from '../src/game/loop.js';
@@ -167,6 +167,18 @@ function whatAt(x, z, y) {
   return { what: best.tg === POLE_TAG ? 'столб' : 'стена', id: best.id, tag: best.tg, seg: [s[o], s[o + 1], s[o + 2], s[o + 3]].map(v => +v.toFixed(2)), r: s[o + 4], top: Number.isFinite(top) ? +top.toFixed(2) : null, low: Number.isFinite(low) ? +low.toFixed(2) : null,
     text: `${best.tg === POLE_TAG ? 'столб' : 'стена'} №${best.id}${best.tg ? ` (вид ${best.tg})` : ''}, ${L < 0.05 ? 'точка' : L.toFixed(1) + ' м'}, верх ${Number.isFinite(top) ? top.toFixed(1) + ' м' : 'без предела'}${Number.isFinite(low) ? `, низ ${low.toFixed(1)} м` : ''}` };
 }
+/* what a standing car stands in: the piece of wall or the trunk nearest to the middle of its body among those that reach
+   the body, as [x, z, the way from it to the car]. The point of the push is a mean of all that met the body and may lie far
+   from any wall; the look for the unseen ones (seen) has to be aimed at the thing itself */
+function aimOf(c, y) {
+  const S = CAR_SPEC[c.kind]; let best = null;
+  const put = (x, z, r) => { const [l, t] = toLocal(c, x, z), off = Math.hypot(Math.max(S.x0 - l, 0, l - S.x1), Math.max(0, Math.abs(t) - S.hw)) - r; if (off > 0.12) return; const d = Math.hypot(Math.max(0, Math.abs(l) - 1.5), t); if (!best || d < best.d) best = { d, x, z }; };
+  COL.near(c.x, c.z, 3.2, id => { const o = id * 6, s = COL.s, tg = s[o + 5]; if (tg === POLE_DOWN || tg === POLE_TAG || wallTop(id) <= y + 0.2 || wallBottom(id) >= y + 1.5) return;
+    const dx = s[o + 2] - s[o], dz = s[o + 3] - s[o + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2)); for (let i = 0; i <= n; i++) put(s[o] + dx * i / n, s[o + 1] + dz * i / n, s[o + 4]); });
+  trunksNear(c.x, c.z, 3, (x, z, r) => put(x, z, r));
+  if (!best) return null; const l = Math.hypot(c.x - best.x, c.z - best.z); if (l < 0.05) return null;
+  return [best.x, best.z, (c.x - best.x) / l, (c.z - best.z) / l].map(v => +v.toFixed(3));
+}
 // the layers of the ground under a wheel: which of them jumps between two points
 function layers(x, z, y) { const t = terrainH(x, z), a = roadHeightAt(x, z, walkLift(x, z, y)); return { земля: t, асфальт: a === null ? null : a - t, мост: bridgeY(x, z, 0, 0, y), тротуар: walkH(x, z), рельс: carEnv.rail(x, z, a ?? walkLift(x, z, y)), 'земля города': walkLift(x, z, y) - t - bridgeY(x, z, 0, 0, y) - walkH(x, z) }; }
 function whyStep(x0, z0, x1, z1, y) {
@@ -226,9 +238,9 @@ export function squeeze(from = 0, count = Infinity, step = 2) {
         // the whole car on the asphalt, or its corner is over a kerb by the bend of the street
         if (![[S.x1, -S.hw], [S.x1, S.hw], [S.x0, -S.hw], [S.x0, S.hw]].every(([a, b]) => { const [wx, wz] = toWorld(c, a, b); return asphalt(wx, wz, y); })) continue;
         if (carEnv.blocked(c)) { const w = whatAt(x, z, y); note(w.what === 'дерево' ? 'wall' : 'house', x, z, 1, w.what === 'ничего' ? 'здание не пускает стоящую машину' : w.text, null, y); continue; }
-        const p = carEnv.collide(c); if (!p) continue;
+        const aim = aimOf(c, y), p = carEnv.collide(c); if (!p) continue;
         const m = Math.hypot(p[0], p[1]), px = p[2] ?? x, pz = p[3] ?? z; if (m < 0.05 || !asphalt(px, pz, y)) continue;
-        const f = note('wall', px, pz, m, `сдвигает стоящую машину на ${(100 * m).toFixed(0)} см`, null, y); if (f && f.worst === m) f.push = [+p[0].toFixed(3), +p[1].toFixed(3)];
+        const f = note('wall', px, pz, m, `сдвигает стоящую машину на ${(100 * m).toFixed(0)} см`, null, y); if (f && f.worst === m) { f.push = [+p[0].toFixed(3), +p[1].toFixed(3)]; f.aim = aim; }
       }
     }
   }
@@ -376,12 +388,12 @@ export function replay(x, z, { R = 14, kinds = FOUR, speeds = AGAIN, lanes = [0.
 /* ---------- is the obstacle seen? ----------
    The camera stands where the car came from, 5 m before the place, at the eyes of its driver, and the video card draws
    the city into a depth texture: whether anything drawn stands there, from a hand over the road to the roof of a car,
-   is counted in the pixels. A wall with nothing in them is a wall nobody sees. f: a finding with push (the way the car
-   was pushed, off the wall). Returns the share of its pixels that hold something (0 — an invisible wall), the most of
+   is counted in the pixels. A wall with nothing in them is a wall nobody sees. f: a finding with aim (the wall, the way
+   from it to the car). Returns the share of its pixels that hold something (0 — an invisible wall), the most of
    three looks: straight and from either side, each from a place outside the houses; null — there is none. */
 export async function seen(f) {
-  const a0 = Math.atan2(f.push[0], f.push[1]); let most = null;
-  for (const turn of [0, 1, -1]) { const a = a0 + turn, dx = Math.sin(a), dz = Math.cos(a); if (inBuilding(f.x + dx * 5, f.z + dz * 5) || inBuilding(f.x + dx * 2.5, f.z + dz * 2.5)) continue; most = Math.max(most ?? 0, await look({ ...f, push: [dx, dz] }) ?? 0); if (most > 0.25) break; }
+  if (!f.aim) return null; const [x, z, nx, nz] = f.aim, a0 = Math.atan2(nx, nz); let most = null;
+  for (const turn of [0, 1, -1]) { const a = a0 + turn, dx = Math.sin(a), dz = Math.cos(a); if (inBuilding(x + dx * 5, z + dz * 5) || inBuilding(x + dx * 2.5, z + dz * 2.5)) continue; most = Math.max(most ?? 0, await look({ ...f, x, z, push: [dx, dz] }) ?? 0); if (most > 0.25) break; }
   return most;
 }
 let RT = null, FLAT = null;
