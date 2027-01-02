@@ -21,10 +21,10 @@ const EDGES = [[0, -3.7, 3.8], [30, -3.7, 4], [110, -3.8, 4.2], [150, -3.9, 4.4]
   [1005, -4, 4.1], [1017, -3.9, 4.1], [1023, -3.9, 6.6], [1046, -3.9, 6.6], [1050, -6.5, 6.6], [1062, -6.5, 6.6], [1064, -6.5, 4], [1068, -3.9, 4], [1118, -3.9, 4], [1124, -3.9, 6.6], [1130, -3.9, 6.6], [1142, -5.6, 6.6], [1185, -5.8, 6.6], [1196, -4, 6.6], [1199, -4, 6.6], [1200.5, -4, 4], [1245, -4, 4.1], [1290, -5.4, 5.9], [1330, -5.6, 6], [1350.8, -5.7, 6.2]];
 const kerb = (side, s) => table(EDGES, s, side < 0 ? 1 : 2);
 // the bays of the parked cars, paved with grey pavers where the asphalt stops: [side, from s, to s, how wide]
-const BAYS = [[LEFT, 620.2, 646, 2.8], [LEFT, 829.6, 845.4, 3], [LEFT, 854.6, 867.4, 3], [LEFT, 1048, 1066, 2.6], [RIGHT, 711, 753, 2.9], [RIGHT, 1020, 1063, 2.5], [RIGHT, 1121, 1199.8, 2.6]];
+const BAYS = [[LEFT, 621, 645, 2.8], [LEFT, 830.5, 844.5, 3], [LEFT, 855.5, 866, 3], [LEFT, 1050, 1062, 2.6], [RIGHT, 712, 752, 2.9], [RIGHT, 1023, 1062, 2.5], [RIGHT, 1124, 1199, 2.6]];
 
 /* ---- the walks ---- how far off the axis each ends. grass: behind the kerb, from s, to s, how wide */
-const EAST_A = [[508.5, 521, 2.2], [567, 574.5, 2.4], [580, 590, 2.7], [593.5, 610, 2.7], [614, 619.6, 2.7], [648, 656, 2.7], [680, 687, 4]];
+const EAST_A = [[508.5, 521, 2.2], [567, 574.5, 2.4], [580, 588.6, 2.7], [593.5, 610, 2.7], [614, 619.6, 2.7], [648, 656, 2.7], [680, 687, 4]];
 const EAST_B = [[714, 729, 4.2], [736, 754, 4.2], [761, 774.4, 6], [775, 785.5, 4.8], [806, 820.5, 5], [827.5, 829.2, 6.4], [830.7, 844.3, 3.4], [845.8, 847, 6.4], [853, 854.2, 6.4], [855.7, 866, 3.4], [868.5, 874, 6], [879, 905.5, 6.2], [910, 947, 6.7], [953.5, 981, 5.5]];
 /* on the west side a strip of grass lies between the kerb and the walk; ways paved across it lead to the kerb. lawn: the edge of the walk on the
    side of the street, LINKS: where it comes up to the kerb [from s, to s] */
@@ -38,7 +38,7 @@ const WALKS = [
   { side: LEFT, look: BRICK, from: 324, to: 337.8, edge: [[324, 18], [337.8, 18]] },
   { side: LEFT, look: BRICK, from: 345.5, to: 496, edge: [[345.5, 16.5], [349, 14.5], [354, 12.6], [360, 11.4], [400, 11], [495, 10.6]] },
   { side: LEFT, look: BRICK, from: 507.5, to: 688, edge: [[507.5, 9], [536, 9], [537, 11.2], [552, 11.2], [553, 9], [580, 9.3], [600, 9.6], [660, 9.6], [688, 10.5]], grass: EAST_A },
-  { side: LEFT, look: BRICK, from: 704, to: 985, edge: [[704, 11], [750, 11], [760, 11.2], [820, 12], [832, 13], [985, 12.7]], grass: EAST_B },
+  { side: LEFT, look: BRICK, from: 704, to: 985, edge: [[704, 10.8], [730, 10.8], [730.6, 20.8], [763, 20.8], [763.6, 12.2], [820, 12.2], [832, 13], [985, 12.7]], grass: EAST_B },
   { side: LEFT, look: BRICK, from: 999, to: 1030, edge: [[999, 12.5], [1030, 12.5]], grass: [[1000, 1029.4, 5.6]] },
   { side: LEFT, look: BRICK, from: 1039, to: 1100, edge: [[1039, 12.5], [1100, 12.5]], grass: [[1039.6, 1046.5, 5.8], [1067.5, 1072, 5.6], [1075.5, 1099.4, 5.6]] },
   { side: LEFT, look: BRICK, from: 1116, to: 1216, edge: [[1116, 12.2], [1216, 12.2]], grass: [[1116.6, 1130, 5.6], [1130.5, 1143, 4.5], [1158, 1171, 4], [1175, 1194, 4], [1198, 1215.4, 5.4]] },
@@ -46,14 +46,17 @@ const WALKS = [
   { side: RIGHT, look: ASPH, from: 197, to: 320, edge: [[197, 8.2], [250, 8.5], [320, 8]] },
   { side: RIGHT, look: BRICK, from: 328, to: 434, edge: [[328, 9.1], [405, 9.1], [432, 16.8], [434, 16.8]], begin: [[328, 7.1], [405, 6.9], [432, 13.9], [434, 13.9]] },
   { side: RIGHT, look: BRICK, from: 449, to: 503, edge: [[449, 14], [503, 14]], begin: [[449, 11.2], [484, 11.2], [485, 10], [503, 10.1]] }, { side: RIGHT, look: BRICK, from: 511, to: 532, edge: [[511, 14.5], [532, 14.5]], begin: [[511, 11.7], [532, 11.7]] },
-  { side: RIGHT, look: BRICK, from: 541, to: 677, edge: [[541, 14], [546, 11], [550, 10.6], [588, 10.5], [598, 8], [604, 7.1], [665, 7.1], [675, 9], [677, 14]] },
-  { side: RIGHT, look: BRICK, from: 684, to: 776, edge: [[684, 13.8], [776, 13.8]], begin: lawn([[684, 11.2], [776, 11.3]], [[690, 696.5], [701, 708.5], [729, 736], [762, 767]]) },
+  { side: RIGHT, look: BRICK, from: 541, to: 677, edge: [[541, 14], [546, 11], [550, 10.6], [588, 10.5], [598, 8], [604, 7.1], [665, 7.1], [672, 8.3], [677, 9.6]] },
+  { side: RIGHT, look: BRICK, from: 684, to: 776, edge: [[684, 13.8], [776, 13.8]], begin: lawn([[684, 11.2], [776, 11.3]], [[690, 696.5], [701, 708.5], [729.8, 736.8], [750.8, 753.2], [761.5, 767.2]]) },
   { side: RIGHT, look: BRICK, from: 791, to: 822, edge: [[791, 13.8], [822, 13.8]], begin: [[791, 11.3], [822, 11.4]] },
-  { side: RIGHT, look: BRICK, from: 836, to: 1092, edge: [[836, 13.8], [903, 13.8], [905, 12.7], [1092, 12.7]], begin: lawn([[836, 11.3], [903, 11.3], [905, 10.1], [1092, 10.1]], [[843, 852], [878, 893.5], [905, 908.5], [929, 934.5], [1010, 1016.5], [1025, 1027], [1043, 1046]]) },
+  { side: RIGHT, look: BRICK, from: 836, to: 1092, edge: [[836, 13.8], [903, 13.8], [905, 12.7], [1092, 12.7]], begin: lawn([[836, 11.3], [903, 11.3], [905, 10.1], [1092, 10.1]], [[843, 852], [878, 893.5], [905, 908.5], [929, 934.5], [1010, 1016.5], [1024.9, 1027.1], [1043.5, 1045.9], [1063.1, 1065.5], [1071, 1075.5]]) },
   { side: RIGHT, look: BRICK, from: 1105, to: 1217, edge: [[1105, 12.7], [1217, 12.7]], begin: lawn([[1105, 10.2], [1217, 10.2]], [[1124, 1126], [1161, 1163], [1197, 1199]]) },
   { side: RIGHT, look: BRICK, from: 1234, to: 1334, edge: [[1234, 12.7], [1334, 12.7]], begin: lawn([[1234, 10], [1334, 10]], [[1238, 1241.5], [1311, 1317]]) },
   // beside the parked cars a second walk, at the kerb
-  ...[[709.5, 728.5, 8.5], [736.5, 753.5, 8.5], [1018, 1062, 8.1], [1118, 1200, 8.1]].map(([from, to, e]) => ({ side: RIGHT, look: BRICK, from, to, edge: [[from, e], [to, e]] })),
+  ...[[709.5, 729.2, 8.4], [737.4, 750.2, 8.4], [1017.5, 1024.3, 8.2], [1027.7, 1042.9, 8.2], [1046.5, 1062.5, 8.2], [1118, 1123.4, 8.1], [1126.6, 1160.4, 8.1], [1163.6, 1196.4, 8.1], [1199.6, 1201, 8.1]].map(([from, to, e]) => ({ side: RIGHT, look: BRICK, from, to, edge: [[from, e], [to, e]] })),
+  // the paved ways from the walks to the yards, the doors and the garages: [side, from s, to s, from d (0: the kerb), to d]
+  ...[[RIGHT, 504.5, 510, 0, 24], [RIGHT, 534.4, 540.2, 0, 21], [RIGHT, 677.5, 683.5, 0, 17.3], [RIGHT, 730, 736.8, 13.7, 21.9], [RIGHT, 761.5, 767.2, 13.7, 20], [RIGHT, 1071, 1075.5, 12.6, 21], [RIGHT, 1218, 1233.6, 0, 22],
+    [LEFT, 575, 579.6, 9, 13], [LEFT, 588.8, 593.2, 9.2, 17.5], [LEFT, 610.4, 614, 9.5, 15], [LEFT, 1071.4, 1074.8, 12.4, 18], [LEFT, 1085, 1086.6, 12.4, 18.5]].map(([side, from, to, a, b]) => ({ side, look: BRICK, from, to, edge: [[from, b], [to, b]], ...a && { begin: [[from, a], [to, a]] } })),
 ];
 const VA = street(V, { edges: EDGES, walks: WALKS, strips: BAYS });
 VA.exact = true;   // its kerbs lie off the line of the map: what stands beside the street goes by them
@@ -113,6 +116,8 @@ const STROKES = [line(1, 32, 0), line(34, 138, 0, DASH), line(140, 158.5, 0), li
   // the place that is not driven on before the car park, hatched
   [[[533, 7.3], [547, 4], [600, 4]], 0.06], ...Array.from({ length: 17 }, (_, i) => 548 + i * 2.9).map(s => [[[s, 4.1], [s + 2.6, Math.min(7.4, kerb(RIGHT, s + 2.6) - 0.3)]], 0.1]),
   line(705, 774.5, 0), line(776, 848, 0, DASH), line(854, 990, 0, DASH), line(996, 1095, 0, BROKEN), line(1116, 1236, 0), line(776, 822, -3.6, BAY), line(1133, 1198, -3.6, BAY), line(858, 905, 3.75, BAY),
+  // between the parked cars
+  ...[[712.8, 752, 3.75, 6.3], [1025, 1065, 3.95, 6.4], [1124.5, 1199, 3.9, 6.4], [1049.5, 1066, -3.9, -6.3], [832.5, 845, -4.1, -6.8], [857, 866.5, -4.1, -6.8], [622.5, 646, -3.95, -6.5]].flatMap(([a, b, d, e]) => [line(a, b, d, BAY), ...Array.from({ length: Math.floor((b - a) / 5.75) + 1 }, (_, i) => [[[a + 5.75 * i, d], [a + 5.75 * i, e]], 0.05])]),
   line(705, 774, -3.5), line(1003, 1030, -3.6), line(1068, 1096, -3.6), line(1000, 1020, 3.7), line(1066, 1096, 3.7),
   [[[1243, 0], [1290, -1.5], [1331, -1.5]], 0.06], [[[1250, 0.3], [1285, 1.9], [1330, 1.9]], 0.06, DASH], [[[1331.5, -1.4], [1331.5, 5.8]], 0.2],
   // where one gives way: the mouths of Arodu, Ludzas, Miera iela, the street to the school, Puškina and Tautas iela
@@ -121,7 +126,7 @@ const vaStrokes = () => STROKES.map(([pts, hw, dash]) => ({ p: V.way(pts).flatMa
 
 /* The trees: [s, d, the radius of the crown, height], those the lidar of the city does not have: the old limes and maples over the gardens in
    the north, the young firs before house 50, the low apples and rowans in the grass of the walks */
-const TREES = [[76, -7.2, 3.6, 12], [106, -6.5, 3.4, 11], [171, -9.5, 4, 13], [194, -7.3, 3.4, 12], [207, -7.9, 3.8, 13], [216, -8.3, 3.4, 12], [225, -7.9, 3.8, 13.5], [234, -8.5, 3.6, 12], [262, -8.5, 4, 14], [268, -7.5, 3.4, 12],
+const TREES = [[75.1, -9.4, 3.6, 12], [106, -6.5, 3.4, 11], [171, -9.5, 4, 13], [194, -7.3, 3.4, 12], [207, -7.9, 3.8, 13], [216, -8.3, 3.4, 12], [225, -7.9, 3.8, 13.5], [234, -8.5, 3.6, 12], [262, -8.5, 4, 14], [268, -7.5, 3.4, 12],
   [448, -13, 1.6, 4.5], [456, -13, 1.6, 4.2], [461, -13, 1.5, 4.6], [467, -13, 1.6, 4.4], [560, -14.6, 3, 8], [586, -13.8, 3, 8], [664, -11.9, 4.5, 11], [796.5, -14.5, 2, 5.5], [810, -15, 2.2, 6], [836.5, -14.8, 3.4, 9], [846.3, -8.8, 1.7, 4.8], [853.6, -8.7, 1.6, 4.6], [858.5, -8.7, 1.7, 5], [921, -7.6, 1.5, 4.6], [925.5, -7.6, 1.6, 4.8], [936.5, -8.2, 1.5, 4.4], [1007, -7.4, 3, 9],
   ...[113, 122, 132, 140].map((s, i) => [s, 8, 1.7 + 0.1 * (i % 3), 4.8 + 0.3 * (i % 2)]), [757, 9.3, 1.8, 6], [1021.5, 14.6, 3, 9], [1036, 14.5, 4.5, 16], [1048.5, 14.3, 4.5, 16]];
 const VA_TREES = TREES.map(([s, d, r, h]) => [...V.at(s, d), 1, r, h]);
@@ -129,7 +134,7 @@ const VA_TREES = TREES.map(([s, d, r, h]) => [...V.at(s, d), 1, r, h]);
 /* The small things, where the photographs and the map features of Mapillary show them (src/landmarks/street-things.js). The signs:
    [s, d, what from the top down, the side of the world their faces look to, degrees from the north] */
 const KEEP = -2.65;
-const SIGNS = [[69, 5.3, 'nostop', 5], [164, -11, 'yield', 93], [158.5, -6.4, 'nostop', 185], [161, 5.9, 'walk', 5], [167, -6.3, 'walk', 185], [346.2, KEEP, 'keep', 352], [430.8, KEEP, 'keep', 177], [402.5, 7.6, 'walk', 3], [408, -8, 'walk', 183], [411, 8.1, 'lanes', 7], [419, 9.6, 'main', 10], [441.5, -8.1, 'main', 183], [467, -8, 'lanes', 182], [484, 10.5, 'main', 8],
+const SIGNS = [[69, 5.3, 'nostop', 5], [164, -11, 'yield', 93], [158.5, -6.4, 'nostop', 185], [161, 5.9, 'walk', 5], [167, -6.3, 'walk', 185], [346.2, KEEP, 'keep', 352], [430.8, KEEP, 'keep', 177], [402.5, 7.6, 'walk', 3], [408, -8, 'walk', 183], [411, 8.1, 'lanes', 7], [419, 9.6, 'main', 10], [441.5, -8.1, 'main', 183], [467, -8, 'lanes', 182], [482.6, 10.5, 'main', 8],
   [490.5, -11.2, 'path', 175], [497, -15.6, 'yield', 94], [513, -9.4, 'path', 10], [514, -5, 'main', 185], [523, 9.2, 'lanes', 5], [652.5, -5, 'park', 184], [684, -11.2, 'path', 170], [686, 5, 'main', 5], [689.2, -7.7, 'yield', 96], [709.6, -5.2, 'main', 184], [710, -11.9, 'path', 350], [824, 9, 'no', 48], [837, 7, 'yield', 275], [841, 14.6, 'park', 107], [847.6, 5.2, 'walk', 4], [853.6, -5, 'walk', 184],
   [976, 5, 'main', 4], [981, -13.6, 'path', 160], [985, -9.5, 'yield', 67], [1004, -13.4, 'path', 320], [1005, -5.2, 'main', 130], [1020, 8.2, 'main', 309], [1029.4, -9.4, 'yield', 40], [1042, -5.6, 'main', 129], [1086, 4.9, 'main', 309], [1096.5, -13.3, 'path', 129], [1099.4, -8.8, 'yield', 45], [1106.5, 8.4, 'yield', 240], [1119.5, -13, 'path', 309], [1120, -5.2, 'main', 129],
   [1211, 5, 'main', 309], [1213, -13.2, 'path', 129], [1215.4, -8.6, 'yield', 45], [1236.6, 5.1, 'walk', 309], [1239, -12.9, 'path', 309], [1243.4, -5.1, ['main', 'walk'], 129], [1280, 7, 'lanes', 309], [1329, -6.9, 'kids', 129], [1331.5, -12.6, 'path', 129], [338.6, -12, 'thirty', 275], [412, -11.6, 'park', 183]];
@@ -145,10 +150,23 @@ const ISLANDS = [[345.4, 349.5, -2.9, -2.4, -4.4, -0.9], [349.5, 402.4, -4.4, -0
 /* Where the stops are, in place of what the rule of src/transit/stops.js gives: the stop of the feed (x, z), its shelters */
 const STOPS = [{ stop: [-373.6, 593.6], at: [V.at(498.2, 11.4)] }, { stop: [-347.6, 675.2], at: [V.at(543.6, -8.8)] }, { stop: [-327.8, 892.2], at: [V.at(788, -9.3)] }, { stop: [-343.4, 972], at: [V.at(888, 10)] }, { stop: [-149.9, 1203.8], at: [V.at(1151.1, -8.5)] }];
 
+/* The old works west of the street. The tower of the villa: [s, d of its middle, half its side, the top of its walls]. The yards that one sees
+   over their fences: HULKS, what is left of walls and roofs there [from s, to s, from d, to d, from, to the height, the colour]; the runways of
+   the cranes, of concrete by the empty shops and of steel nearer to Jātnieku iela: GANTRY { concrete, top: the height of the beam, legs: the
+   places (s, d) of its columns in a row }; BRIDGES, the girders of the cranes that lie across two runways [from (s, d), to (s, d), the height, the colour] */
+const TOWER = [867.4, 19.8, 1.75, 10.5];
+const HULKS = [[196, 203.6, 11.6, 23.4, 0, 7.6, '#8d867c'], [203.6, 243, 16.4, 20.6, 0, 3.5, '#7d6f62'], [203.6, 243.4, 15.9, 21.1, 3.5, 3.75, '#54433b'], [250.8, 262.4, 17.3, 25, 0, 4.3, '#8a7c66'], [250.4, 262.8, 25.2, 49, 3.6, 4.1, '#9a968d'], [250.8, 262.4, 47.5, 48.6, 0, 3.6, '#8a7c66'],
+  [250.8, 251.6, 25, 47.5, 0, 3.6, '#a39d92'], [261.6, 262.4, 25, 47.5, 0, 3.6, '#a39d92']];
+const GANTRIES = [{ concrete: 1, top: 9.6, legs: [[227.5, 27.4], [238.5, 26.6], [249.8, 25.7]] }, { concrete: 1, top: 9.6, legs: [[263.6, 25.6], [275, 25.1], [285.4, 24.7], [296.8, 24.2]] }, { concrete: 1, top: 9.6, legs: [[209, 47.5], [220, 47], [231, 46.6], [242, 46.2], [264, 45.6], [275, 45.3], [286, 45], [297, 44.7]] },
+  { top: 8.8, legs: [[28.5, 13.6], [41, 10.7], [53.6, 8.2]] }, { top: 8.8, legs: [[30, 22.9], [42.4, 20.8], [54.6, 18.8]] }, { top: 8.2, legs: [[91.3, 14.2], [91.3, 24.5], [91.6, 34.6], [91.9, 44.5]] }, { top: 8.2, legs: [[106.6, 14], [107, 24.5], [107.4, 34.6], [107.8, 44.5]] }];
+const BRIDGES = [[[47.6, 8.6], [49.3, 21], 9.5, '#7f8d97'], [[90.4, 29.6], [108, 28.6], 8.9, '#8e4440']];
+
 // what of it stops a body: a wall from (ax, az) to (bx, bz), half its thickness, its height
 const vaSolids = () => [...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), ...BINS.map(([s, d]) => [s, d, 0.05, 0.26, 0.63]), ...BENCHES.map(([s, d]) => [s, d, 0.9, 0.25, 0.45]), ...CONTAINERS.map(([s, d]) => [s, d, 0.68, 0.55, 1.3])]
-  .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...V.at(s - k, d), ...V.at(s + k, d), half, h]; });
+  .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...V.at(s - k, d), ...V.at(s + k, d), half, h]; })
+  .concat([[...V.at(TOWER[0] - 0.01, TOWER[1]), ...V.at(TOWER[0] + 0.01, TOWER[1]), TOWER[2], 16]], HULKS.filter(q => !q[4]).map(([a, b, c, e, , h]) => { const t = Math.min(b - a, e - c) / 2; return b - a > e - c ? [...V.at(a + t, (c + e) / 2), ...V.at(b - t, (c + e) / 2), t, h] : [...V.at((a + b) / 2, c + t), ...V.at((a + b) / 2, e - t), t, h]; }),
+    GANTRIES.flatMap(({ concrete, top, legs }) => legs.map(([s, d]) => [...V.at(s - 0.5, d), ...V.at(s + 0.5, d), concrete ? 0.4 : 0.3, top])));
 // the lamps of the streets that cross it do not stand on its carriageway
 const vaNoLamp = (x, z) => { if (!near(x, z)) return false; const [s, d] = V.along(x, z); return s > 1 && s < 1350 && d > kerb(LEFT, s) - 0.4 && d < kerb(RIGHT, s) + 0.4; };
 
-export { BAYS, BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES, ENDS, FEET, FIELD, FLAGS, ISLANDS, LAMPS, LEFT, PATHS, RIGHT, SIGNS, STOPS, STROKES, TREES, V, VA, VA_TREES, WALKS, vaNoLamp, vaPaths, vaSolids, vaStrokes, vaWalk };
+export { BAYS, BENCHES, BINS, BRIDGES, CABINETS, CONTAINERS, CROSSINGS, EDGES, ENDS, FEET, FIELD, FLAGS, GANTRIES, HULKS, ISLANDS, LAMPS, LEFT, PATHS, RIGHT, SIGNS, STOPS, STROKES, TOWER, TREES, V, VA, VA_TREES, WALKS, vaNoLamp, vaPaths, vaSolids, vaStrokes, vaWalk };
