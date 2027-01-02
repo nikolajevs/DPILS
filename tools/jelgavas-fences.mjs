@@ -6,12 +6,11 @@ import { table } from '../src/landmarks/street-plan.mjs';
    and the front gardens of tools/fences.mjs give way to them.
    row: [from s, to s, kind, height, colour, pier, plinth], along the back of the walk; free: the same with its places [(s, d)…] in place of from and to.
    s along the street, d off its axis, + to the south-west (src/landmarks/jelgavas-street.mjs) */
-const CONC = ['plaster', '#a29f98', 0.1], LOW = [0.35, 'plaster', '#8f8b84'], SILL = [0.2, 'plaster', '#8f8b84'], BLACK = '#26292a', TAN = ['block', '#b3a07c', 0.24], GREY = ['block', '#8a8680', 0.24], BROWN_BLOCK = ['block', '#6f5a4a', 0.24], CREAM = ['brick', '#d8c49a', 0.24], WHITE = ['brick', '#dcd8ce', 0.24], OCHRE = ['plaster', '#c29a4a', 0.24], RED_BRICK = ['brick', '#86503f', 0.24], STADIUM = ['block', '#a39274', 0.24];
+const CONC = ['plaster', '#a29f98', 0.1], LOW = [0.35, 'plaster', '#8f8b84'], SILL = [0.2, 'plaster', '#8f8b84'], BLACK = '#26292a', TAN = ['block', '#b3a07c', 0.24], GREY = ['block', '#8a8680', 0.24], BROWN_BLOCK = ['block', '#6f5a4a', 0.24], CREAM = ['brick', '#d8c49a', 0.24], WHITE = ['brick', '#dcd8ce', 0.24], OCHRE = ['plaster', '#c29a4a', 0.24], RED_BRICK = ['brick', '#86503f', 0.24];
 const LEFT_ROWS = [
   [60.3, 63.5, 'sheet', 1.9, '#6a3632', CONC], [83.5, 86.5, 'sheet', 1.9, '#754038', CONC], [86.5, 104, 'sheet', 1.9, '#4a2226'], [133.5, 142.5, 'sheet', 1.9, '#6b2a24'], [142.5, 160, 'boards', 1.6, '#7f8a6e'], [175, 180, 'sheet', 1.5, '#7d3a2e', CONC], [200, 203.6, 'sheet', 1.9, '#5d2a32'], [205.3, 212, 'boards', 1.5, '#6f6a50'], [212, 213.8, 'sheet', 1.5, '#7fa03a'],
   [248, 272.5, 'sheet', 1.7, '#2c2624', BROWN_BLOCK, [0.4, 'block', '#6f5a4a']], [272.5, 276, 'pickets', 1.6, '#4f7a4a', CONC], [277, 299.5, 'pickets', 1.5, '#4a2a26', CONC, LOW], [306, 309, 'sheet', 1.5, '#a9a294', CONC], [309, 322, 'pickets', 1.5, '#2f2522', CONC],
-  // the wall of the stadium Lokomotīve, with bars on it, and bars between its piers
-  [371.5, 430, 'bars', 2.4, '#a9aeae', null, [1.9, 'block', '#a39274']], [430, 484, 'bars', 1.9, '#a9aeae', STADIUM, [0.4, 'block', '#a39274']], [484.4, 489.6, 'bars', 2, '#8f9595', STADIUM], [490, 541, 'bars', 1.9, '#a9aeae', STADIUM, [0.4, 'block', '#a39274']], [549.5, 571.5, 'bars', 2.4, '#a9aeae', null, [1.9, 'block', '#a39274']],
+  // the fence of the stadium Lokomotīve, from 371 to 572: tools/speedway-fences.mjs
   [622.6, 627.3, 'sheet', 2, '#6a2a2d', ['plaster', '#dcd8d0', 0.24]], [643, 653, 'sheet', 1.7, '#3a2a22', TAN],
   // the low wall of the park of the house of culture, open at its steps
   [731, 747, 'stone', 0.7, '#b5a684'], [750, 765, 'stone', 0.7, '#b5a684'], [777.5, 806, 'stone', 0.7, '#b5a684'], [809, 819, 'stone', 0.7, '#b5a684'],

@@ -7,7 +7,6 @@ import { rest } from '../core/pause.js';
 import { readyAt } from '../core/ready-at.js';
 import { fortGround, fortReady } from '../fortress/ground-height.js';
 import { gfCarve } from '../landmarks/griva-fortress.js';
-import { spwGround } from '../landmarks/speedway.js';
 import { RAIL_ENDS, detailKeep, levelGround } from './terrain-level.mjs';
 import { VB, vbGround, vbLocal, vbP } from './bridge-vienibas.js';
 import { latgalesPatch } from './latgales-profile.mjs';
@@ -389,7 +388,7 @@ function walkLift(x, z, prev = null) {
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
   const y = fortGround(x, z, prev) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
-    + floor + bridge + spwGround(x, z) + lawnLift(x, z) + (underArch ? 0 : walkH(x, z, bridge));
+    + floor + bridge + lawnLift(x, z) + (underArch ? 0 : walkH(x, z, bridge));
   const hall = whFloor(x, z);   // the floor of a hollow warehouse (src/buildings/wh-floor.js), level over the ground inside
   return hall > y ? hall : y;
 }

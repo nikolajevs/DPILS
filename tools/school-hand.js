@@ -113,6 +113,9 @@ RUNS.push(...[[-390.2, 1392, -437, 1309.4, -439.7, 1309.2, -505.8, 1348.5], [-35
   ['bars', 1.8, [-1106.2, 483.6, -1119.5, 467.3, -1123.3, 462.8], GREEN], ['panel', 2.3, [-1359.2, 176.3, -1370.6, 160.3]]);
 // the fences of panels of the yards behind Balvu iela: the lines of the map ran on through the houses that stand in them (OUT_WORKS)
 RUNS.push(...[[-1439, 255.3, -1430.2, 249.5], [-1388.5, 221.9, -1386.4, 220.6], [-1375.3, 213.3, -1365.6, 206.9], [-1433.7, 85.9, -1462.6, 46.2], [-1464.4, 43.7, -1477, 26.5], [-1479.8, 22.6, -1484.2, 16.6], [-1504.8, -11.7, -1510.3, -19.2], [-1524.5, -38.7, -1533, -50.3], [-1580.4, -114.6, -1616.6, -162.1], [-1628, -177, -1676.6, -240.7, -1722.8, -144.1, -1725.3, -120.5, -1671.8, -34.8, -1714.8, -5.8, -1684, 38.3]].map(p => ['panel', 2.5, p]));
+// the stadium «Lokomotīve»: the walls and bars round it (tools/speedway-fences.mjs), in place of those of the map
+const { SPW_GATES_CITY, spwFences, spwOutGate, spwOutRun } = require('./speedway-fences.mjs');
+RUNS.push(...spwFences());
 // the runs of the city (Y.city) that go for them, by their first point
 const OUT_CITY = [[-840.8, 1162.7], [-887, 1332.5], [-782.9, 1496.6], [-1473.2, 1430.9]];
 // the fences of the works: gone (a boundary of the map along the front of the shops at Valkas iela 1), and of another make, by their first point
@@ -141,8 +144,8 @@ function byHand(Y) {
   Y.schoolWorks = Y.schoolWorks.filter(e => !ours(e) && !OUT.some(([x, z]) => near(e[2], x, z))).concat(RUNS);
   if (Y.works) Y.works = Y.works.filter(e => !OUT_WORKS.some(([x, z]) => near(e[2], x, z))).map(e => WORKS.some(([x, z]) => near(e[2], x, z)) ? [LIME[0], LIME[1], e[2], LIME[2], LIME[3]] : e);
   if (Y.workGates) Y.workGates = Y.workGates.filter(g => !VA_OUT_GATES.some(([x, z]) => near(g, x, z)));
-  if (Y.city) Y.city = Y.city.filter(e => !OUT_CITY.some(([x, z]) => near(e[2], x, z)));
-  if (Y.cityGates) Y.cityGates = Y.cityGates.filter(g => !JE_OUT_CITY.some(([x, z]) => near(g, x, z)));
+  if (Y.city) Y.city = Y.city.filter(e => !OUT_CITY.some(([x, z]) => near(e[2], x, z)) && !spwOutRun(e));
+  if (Y.cityGates) Y.cityGates = Y.cityGates.filter(g => !JE_OUT_CITY.some(([x, z]) => near(g, x, z)) && !spwOutGate(g)).concat(SPW_GATES_CITY);
   Y.schoolGates = Y.schoolGates.filter(g => !OUT_GATES.concat(GATES).some(([x, z]) => near(g, x, z))).concat(GATES);
 }
 module.exports = { byHand };
