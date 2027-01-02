@@ -553,7 +553,7 @@ function renderCity() {
     if (keep && o.userData.spread) { for (const c of o.children) if (c.visible) forEye(c, keep); } else forEye(o, keep);
   }
   if (keep) settle();
-  orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null);   // what covers the most is drawn first (src/render/order.js)
+  orderFrame(keep ? opaque => { into(opaque); scene.children = casters; } : null, waterSsr());   // what covers the most is drawn first (src/render/order.js)
   goNow(drawList);   // what has been built unseen, to the video card (src/render/first-draw.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; sent(); }

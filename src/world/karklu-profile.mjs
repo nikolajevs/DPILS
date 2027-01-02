@@ -37,7 +37,8 @@ function karkluPatch(ground) {
     const bed = floor + (railH(z) - floor) * ease((edge - 0.15) / 1.05);
     d[j * nx + i] = w * (slope + (bed - slope) * fill(offset) - h);
   }
-  return { x0, z0, nx, nz, s, d, ds: 1, dm: 0.25 };
+  // mt: the ground cut down to triangles of 0.5 m: one of 1.5 m over the step behind the concrete came out through the foot of the wall
+  return { x0, z0, nx, nz, s, d, ds: 1, dm: 0.25, mt: 0.5 };
 }
 
 export { faceZ, fill, karkluPatch, karkluTrack, railH, railOffset, roadH, southApproach };
