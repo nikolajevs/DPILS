@@ -2202,6 +2202,12 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 .nick-box input { box-sizing: border-box; width: 100%; height: 50px; padding: 0 14px; color: white; font: 500 16px/1.35 var(--f-body); background: #0a1e2c; border: 1px solid #aaced646; border-radius: 10px; outline: 0; }
 .nick-box input:focus { border-color: #ffc15b; }
 .nick-box input[aria-invalid="true"] { border-color: #ff9182; }
+.nick-box button { min-height: 42px; padding: 8px 16px; color: var(--ink); font: 500 15px/1.3 var(--f-body); background: #c2e9ff08; border: 1px solid #c1e6f438; border-radius: 8px; cursor: pointer; }
+.nick-box button:hover { background-color: #b7e5ff16; border-color: #d3efff77; }
+.nick-box button:focus-visible { outline: 2px solid #ffc15b; outline-offset: 2px; }
+.nick-box button[type="submit"] { font-weight: 600; color: #101f27; background: linear-gradient(110deg, #ffd17a, #ffae3c); border-color: #ffd47c; }
+.nick-box button:disabled { opacity: .6; cursor: default; }
+.nick-box .tm-actions { margin-top: 20px; }
 .nick-msg { margin-top: 8px; color: #ffb4a6; font-size: 14px; line-height: 1.45; }
 .nick-msg:empty { display: none; }
 .ops-prompt .tm-danger { color: #240d08; font-weight: 600; background: #ff9886; }
@@ -3509,6 +3515,9 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
 .auth-form .go:disabled svg { display: none; }
 .auth-privacy { justify-content: center; margin: 19px 0 0; font-size: 13px; color: var(--pale); }
 .auth .auth-privacy svg { width: 17px; height: 17px; }
+.auth-rules { margin: 10px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--pale); text-wrap: balance; }
+.auth-rules a { color: inherit; text-underline-offset: 2px; }
+.auth-rules a:hover { color: #ffd287; }
 .auth .auth-link { min-height: 32px; margin-top: 4px; color: var(--pale); font-size: 14px; text-decoration: underline; text-decoration-color: #aec4d066; text-underline-offset: 4px; }
 .auth .auth-link:hover:enabled { color: white; }
 .auth .auth-link:disabled { cursor: default; text-decoration: none; }

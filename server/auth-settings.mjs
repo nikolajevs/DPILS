@@ -6,7 +6,8 @@
    without the keys of Google there is no button of it (GET /auth/config, auth.mjs).
      site    the address of the page as the players open it, https://dvinsk.lat: Google brings the player back there
      google  { id, secret } of the OAuth client (console.cloud.google.com)
-     smtp    { host, port, user, pass, from }: 465 and 2465 speak TLS from the start, the others must go over to it */
+     smtp    { host, port, user, pass, from }: 465 and 2465 speak TLS from the start, the others must go over to it
+     owner   { name, email, reg, address }: who answers for the site, shown to everybody on /privacy and /terms (legal.mjs) */
 import fs from 'node:fs';
 import path from 'node:path';
 import { cleanEmail } from './accounts.mjs';
@@ -28,8 +29,9 @@ export function createAuthSettings({ file } = {}) {
     site: data.site || '',
     google: data.google ? { id: data.google.id, secret: true } : null,
     smtp: data.smtp ? { host: data.smtp.host, port: data.smtp.port, user: data.smtp.user, from: data.smtp.from, pass: true } : null,
+    owner: data.owner || null,
   });
-  /* A patch from the panel: { site, google, smtp }, null switches a part off. A secret left empty stays as it was, but
+  /* A patch from the panel: { site, google, smtp, owner }, null switches a part off. A secret left empty stays as it was, but
      only for the same client or the same server and user: else the old one would be sent to a stranger. */
   function update(m) {
     const next = { ...data };
@@ -51,10 +53,17 @@ export function createAuthSettings({ file } = {}) {
       if (!from) return { error: 'bad-smtp-from' };
       next.smtp = { host, port, user, pass, from };
     }
+    if (m.owner === null) delete next.owner;
+    else if (m.owner) {
+      const name = str(m.owner.name, 120), email = cleanEmail(m.owner.email);
+      if (!name) return { error: 'bad-owner-name' };
+      if (!email) return { error: 'bad-email' };
+      next.owner = { name, email, reg: str(m.owner.reg, 60), address: str(m.owner.address, 200) };
+    }
     if (next.google && !next.site) return { error: 'bad-site' };
     const before = data; data = next;
     try { save(); } catch (e) { data = before; console.error('auth settings not saved:', e.message); return { error: 'not-saved' }; }
     return { ok: true };
   }
-  return { update, view, get site() { return data.site || ''; }, get google() { return data.google || null; }, get smtp() { return data.smtp || null; } };
+  return { update, view, get site() { return data.site || ''; }, get google() { return data.google || null; }, get smtp() { return data.smtp || null; }, get owner() { return data.owner || null; } };
 }

@@ -44,6 +44,7 @@ import { createBoard } from './leaderboard.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createAuth } from './auth.mjs';
 import { createAuthSettings } from './auth-settings.mjs';
+import { createLegal } from './legal.mjs';
 import { createTeams } from './teams.mjs';
 import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
@@ -78,6 +79,7 @@ const ACC = process.env.ACCOUNTS === 'off' ? null : createAccounts({ file: ACC_F
 // the keys of the sign-in (auth-settings.mjs) and its doors /auth/… (auth.mjs)
 const AUTH_SETTINGS = createAuthSettings({ file: process.env.AUTH || path.join(ACC ? path.dirname(ACC_FILE) : DATA, 'auth.json') });
 const AUTH = createAuth({ accounts: ACC, settings: AUTH_SETTINGS });
+const LEGAL = createLegal({ settings: AUTH_SETTINGS });   // /privacy and /terms
 // the teams of the players (teams.mjs) live on the accounts: a fight reads the tag and the allies of a nick through clans
 const TM = !ACC || process.env.TEAMS === 'off' ? null : createTeams({ file: TM_FILE });
 // the stashes of the accounts (stash.mjs): the fights take the kit out at the join and put the things back on leaving alive
@@ -207,6 +209,7 @@ const server = http.createServer((req, res) => {
   res.on('finish', () => ADMIN.note(res.statusCode));   // the admin panel's http counters
   if (ADMIN.route(req, res)) return;
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(health())); return; }
+  if (LEGAL.route(req, res)) return;
   if (req.url.split('?')[0].startsWith('/auth/')) { AUTH.route(req, res); return; }
   if (req.url.split('?')[0] === '/stash') { stashRoute(req, res); return; }
   if (LB && req.url.startsWith('/leaderboard')) {   // ?period=all|week&sort=kills|kd|acc|wins&limit=50&me=<id: sha256 of the key, 32 hex>

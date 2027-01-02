@@ -166,7 +166,7 @@ function setMode(m) {
   const s = STEPS[mode], first = mode === 'login' || mode === 'register';
   tabLogin.setAttribute('aria-pressed', String(mode === 'login'));
   tabReg.setAttribute('aria-pressed', String(mode === 'register'));
-  tabLogin.parentNode.hidden = !first;
+  tabLogin.parentNode.hidden = !first; $('authRules').hidden = !first;   // the links to /terms and /privacy: an account may be made from both (Google)
   title.textContent = s.title;
   hint.textContent = typeof s.hint === 'function' ? s.hint() : s.hint;
   $('authAction').textContent = s.go;

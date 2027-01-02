@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { createAccounts } from '../server/accounts.mjs';
 import { createAuth } from '../server/auth.mjs';
 import { createAuthSettings } from '../server/auth-settings.mjs';
+import { createLegal } from '../server/legal.mjs';
 import { idOf } from '../server/leaderboard.mjs';
 
 let pass = 0, fail = 0;
@@ -165,6 +166,14 @@ try {
   const B = createAccounts({ file: path.join(dir, 'b.json') }), fresh = B.google({ sub: 'g-9', email: 'fox@example.com' }), fox = B.attach('b'.repeat(32), 'fox@example.com');
   ok(fox.name === 'Лиса' && B.count() === 1 && !B.byKey(fresh.key) && B.google({ sub: 'g-9', email: 'fox@example.com' }).key === fox.key, 'the one without a nick goes into the old one, Google with it');
   ok(B.remove('fox@example.com').name === 'Лиса' && B.count() === 0 && !B.hasEmail('fox@example.com') && !B.byKey(fox.key), 'an account removed by its email leaves nothing');
+
+  console.log('the pages of the rules:');
+  const legal = createLegal({ settings }), page = at => { let out = null; const taken = legal.route({ url: at, method: 'GET' }, { writeHead: (code, h) => { out = { code, type: h['content-type'] }; }, end: b => { out.text = b; } }); return taken ? out : null; };
+  const blank = page('/privacy'); ok(blank.code === 200 && /html/.test(blank.type) && /скоро появятся/.test(blank.text) && !/\{\{|undefined|null/.test(blank.text + page('/terms/').text), 'both open before the owner is named, nothing is left unfilled');
+  ok(!page('/') && !page('/privacy.html') && !page('/constructor'), 'every other address goes on to the game');
+  ok(settings.update({ owner: { name: '', email: 'a@b.lv' } }).error === 'bad-owner-name' && settings.update({ owner: { name: 'X', email: 'nope' } }).error === 'bad-email', 'a name and an email are needed');
+  ok(settings.update({ owner: { name: 'SIA <b>Лис</b>', email: 'Hello@Example.lv', reg: '4000', address: 'Rīgas iela 1' } }).ok && createAuthSettings({ file: path.join(dir, 'auth.json') }).owner?.email === 'hello@example.lv' && settings.google, 'the owner is kept in the file, the keys stay');
+  const named = ['/privacy', '/terms'].map(p => page(p).text); ok(named.every(t => t.includes('mailto:hello@example.lv') && t.includes('SIA &#60;b&#62;Лис') && t.includes('Rīgas iela 1') && !/\{\{|undefined|скоро/.test(t)), 'both pages name the owner at once, as plain text');
 
   console.log('the limits:');
   ip++; const many = []; for (let k = 0; k < 31; k++) many.push((await post('login', { name: 'nobody', pass: 'x' })).status);

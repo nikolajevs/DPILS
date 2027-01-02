@@ -29,6 +29,8 @@
    accounts are a book of their own (moderation.mjs): /ban puts out whoever plays with the account on every server and
    keeps it out, /mute closes its fight and team chat; both for a term or forever, with a reason the player reads;
    /unban and /unmute lift them, /moderation lists the live ones and the history.
+   Keys (the «Вход и почта» tab): /admin/api/auth reads and saves the keys of the sign-in with Google and of the SMTP
+   server, and who answers for the site on /privacy and /terms (auth-settings.mjs, legal.mjs), /auth/test sends a trial letter. A saved secret never comes back: only that it is there.
    Restart: POST /admin/api/restart saves the books, warns the fight in the chat and lets the process exit (code 0)
    after a short grace — the supervisor brings it back (pm2 autorestart, systemd Restart=always); a bare `node
    server/index.mjs` without a supervisor just stops. The sessions and the login tries live in the process memory,
