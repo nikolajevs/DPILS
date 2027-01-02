@@ -70,10 +70,15 @@ ${PUDDLE_GLSL}void streetWater(vec2 p, vec3 nw, float film, float water, float l
   gPool = smoothstep(0.008, 0.024, n) * (1.0 - smoothstep(0.025, 0.055, max(length(nw.xz - uStreetN.xz), 0.6 * length(nw.xz)))); 
   float rim = 0.8 * smoothstep(-0.05, 0.0, n) * step(0.001, water); gSheen = film * (0.5 + 0.5 * smoothstep(-0.25, 0.0, n)); gFilm = max(gSheen, rim);   // round a puddle the ground is damp by day too: darker, without shine (with it the rim was a blue stain under a clear sky)
 }
+bool streetBad(vec3 v) { uvec3 b = floatBitsToUint(v) & 0x7f800000u; return any(equal(b, uvec3(0x7f800000u))); }
 vec4 streetSeen(vec4 c, float lod) {   // what the picture shows there; a: 1 inside it, less at its edges
   vec2 uv = c.xy / max(c.w, 1e-3), e = smoothstep(vec2(0.0), vec2(0.035), min(uv, 1.0 - uv));
   vec2 texel = clamp(uv * uStreet.yz, vec2(0.5), uStreet.yz - 0.5);
-  return vec4(textureLod(tStreet, texel / vec2(textureSize(tStreet, 0)), lod).rgb, c.w > 0.0 ? e.x * e.y : 0.0);
+  vec2 at = texel / vec2(textureSize(tStreet, 0)); vec3 s = textureLod(tStreet, at, lod).rgb;
+  // one point that is not a number spoils every smaller picture over it, a block of texels at a time: there the full picture is read, and
+  // at the point itself nothing (by the bits: src/render/post.js, BAD_GLSL)
+  if (streetBad(s)) { s = textureLod(tStreet, at, 0.0).rgb; if (streetBad(s)) return vec4(0.0); }
+  return vec4(s, c.w > 0.0 ? e.x * e.y : 0.0);
 }
 // Trace the very same turned ray as for the street, but only to the body.
 // The farther a point is above the water, the more a crest can bend its image.
@@ -88,7 +93,8 @@ vec4 selfSeen(vec3 p, vec3 r) {
   if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return vec4(0.0);
   vec2 size = vec2(textureSize(tStreet, 0)); float side = size.x - uStreet.y;
   vec2 at = vec2(uStreet.y, 0.0) + clamp(uv * side, 0.5, side - 0.5);
-  return textureLod(tStreet, at / size, 0.0) * (1.0 - smoothstep(0.12, 0.28, abs(height)));
+  vec4 s = textureLod(tStreet, at / size, 0.0); if (streetBad(s.rgb)) return vec4(0.0);
+  return s * (1.0 - smoothstep(0.12, 0.28, abs(height)));
 }
 float streetFres(float c) { float q = 1.0 - clamp(c, 0.0, 1.0); q *= q; return 0.05 + 0.95 * q * q; }   // a little more than water gives: by the lamps the dry street is brighter than a real one
 // ray: from the eye to the point; tilt: the slope of the stones there (and of the rings of the rain); sky: what is over the street, where the picture does not reach
