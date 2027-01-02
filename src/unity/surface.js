@@ -57,7 +57,7 @@ vec3 uIce(vec2 p, float fw, vec3 c) {
   col = mix(col, vec3(0.38, 0.62, 0.82), 0.75 * step(0.0, g.x) * step(r, 1.8)); col = mix(col, red, uMark(r - 1.8, 0.025, fw) * step(0.0, g.x));
   col = mix(col, red, max(uMark(a.x - 26.0, 0.025, fw), max(uMark(length(k) - 4.5, 0.025, fw), max(1.0 - smoothstep(0.28, 0.3 + fw, length(k)), 1.0 - smoothstep(0.28, 0.3 + fw, length(m))))));
   col = mix(col, red, uMark(p.x, 0.15, fw) * (1.0 - 0.9 * uMark(fract(p.y) - 0.5, 0.06, fw) * uMark(p.x, 0.09, fw))); col = mix(col, blue, max(uMark(a.x - 7.5, 0.15, fw), max(uMark(length(p) - 4.5, 0.025, fw), 1.0 - smoothstep(0.14, 0.15 + fw, length(p)))));
-  return mix(col, vec3(0.86, 0.90, 0.93), 0.05 + 0.30 * near * smoothstep(0.66, 0.9, s));
+  return mix(col, vec3(0.86, 0.90, 0.93), 0.04 + 0.20 * near * smoothstep(0.66, 0.9, s));
 }
 // a saint on a dark ground, p from 0 to 1: the head in its nimbus, the robe (c) with a mantle over it, a hand
 vec3 uSaint(vec2 p, float sd, vec3 c) {
