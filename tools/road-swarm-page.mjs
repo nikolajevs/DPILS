@@ -26,7 +26,7 @@ import { lazyLeft } from '../src/landmarks/lazy-tiles.js';
 import { renderer, scene, camera } from '../src/render/renderer.js';
 import { roadHeightAt } from '../src/world/road-surface.js';
 import { rigasArchRoadLift } from '../src/world/rigas-arch.js';
-import { bridgeY, terrainH, vbLift, walkLift } from '../src/world/terrain.js';
+import { BRIDGES, BRSEG, bridgeY, terrainH, vbLift, walkLift } from '../src/world/terrain.js';
 import { upUnder } from '../src/world/underpass.js';
 import { walkH } from '../src/world/walkgrid.js';
 
@@ -91,8 +91,14 @@ function node(x, z) {
 /* the level a road lies on here: the deck of a bridge for a road that the map carries over it (DECK, by the number of the
    segment in CARROAD), the ground for every other, whatever crosses over it */
 let DECK = new Uint8Array(0);
+// a deck that runs on the way of the road: the overpass of 18. novembra iela is longer than the bridge of the map
+function alongDeck(x, z, dx, dz) {
+  let on = false; const l = Math.hypot(dx, dz), S = BRSEG.s;
+  if (l) BRSEG.near(x, z, 16, (id, d) => { const o = id * 6, B = BRIDGES[S[o + 4]], ex = S[o + 2] - S[o], ez = S[o + 3] - S[o + 1]; if (d < (B.hws ? B.hws[S[o + 5]] : B.hw) && Math.abs(ex * dx + ez * dz) > 0.93 * l * Math.hypot(ex, ez)) on = true; });
+  return on;
+}
 function levelOf(x, z, dx = 0, dz = 0, deck = false) {
-  if (deck) return carEnv.ground(x, z, walkLift(x, z, null));   // asked without a height to stand at, the ground is the top of the bridge
+  if (deck || alongDeck(x, z, dx, dz)) return carEnv.ground(x, z, walkLift(x, z, null));   // asked without a height to stand at, the ground is the top of the bridge
   const t = terrainH(x, z), up = rigasArchRoadLift(x, z, dx, dz, null) !== null ? bridgeY(x, z, dx, dz) : 0, vb = vbLift(x, z);
   return carEnv.ground(x, z, up > 0.5 ? t + up : vb > 1 && !upUnder(x, z, dx, dz) ? t + vb : t + 0.5);
 }

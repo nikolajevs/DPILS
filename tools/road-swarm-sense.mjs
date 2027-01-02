@@ -57,6 +57,8 @@ export class Sense {
     if (house && road) this.tell('house', c.x, c.z, 1, `здание не пускает, ехала ${kmh(sp0)}`);
     if (push || house) { this.hits++; return this.soil(knock); }
     if (!road) return this.soil(knock);
+    // stopped dead with nothing to push it: the ground before a wheel rises more than the car can climb (S.step)
+    const sp1 = Math.hypot(c.v, c.vl || 0); if (clean && sp0 - sp1 > SENSE.BRAKE && moved < 0.3 * sp0 * dt) { this.tell('brake', c.x, c.z, sp0, `упёрлась в ступень выше колеса, ехала ${kmh(sp0)}`); return this.soil(knock); }
 
     // the tyre's own thud (kerbStrike in server/vehicles.mjs): an edge of 5 cm and more under it, up or down, not a slope
     if (clean && c.kerb > SENSE.THUD) { let k = 0; if (c.wy && this.wy) for (let i = 1; i < 4; i++) if (Math.abs(c.wy[i] - this.wy[i]) > Math.abs(c.wy[k] - this.wy[k])) k = i; this.tell('step', at[k][0], at[k][1], c.kerb, `удар колеса ${c.kerb.toFixed(2)} на ${kmh(sp0)}`); }

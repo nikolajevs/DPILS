@@ -37,32 +37,32 @@ function laySheets(pos, idx, ni, lift, hx, hz) {
   for (let t = 0; t < n; t++) { const a = root(idx[3 * t]); up[root(idx[3 * t + 1])] = a; up[root(idx[3 * t + 2])] = a; }
   const sheet = new Int32Array(n); for (let t = 0; t < n; t++) sheet[t] = root(idx[3 * t]);
 
-  /* the rims of the sheets in a cell, [x1, z1, x2, z2, sheet]: the edges that one triangle only has. An edge that touches
-     the cell has both its triangles in the list of the cell. Made when a wheel first comes there */
+  /* the rims of the sheets in a cell, for each sheet [x1, z1, x2, z2, …]: the edges that one triangle only has. An edge
+     that touches the cell has both its triangles in the list of the cell. Made when a wheel first comes there */
   const rims = new Map();
   function rimsOf(cell) {
     let r = rims.get(cell); if (r) return r;
-    const once = new Map();
+    const once = new Map(), by = new Map();
     for (let q = cnt[cell]; q < cnt[cell + 1]; q++) {
       const t = list[q], k = t * 10;
       for (let e = 0; e < 3; e++) {
         const a = k + 2 * e, b = k + 2 * ((e + 1) % 3), first = D[a] < D[b] || D[a] === D[b] && D[a + 1] < D[b + 1], i = first ? a : b, j = first ? b : a;
-        const key = `${sheet[t]},${D[i]},${D[i + 1]},${D[j]},${D[j + 1]}`; once.set(key, once.has(key) ? null : [D[i], D[i + 1], D[j], D[j + 1], sheet[t]]);
+        const key = `${sheet[t]},${D[i]},${D[i + 1]},${D[j]},${D[j + 1]}`; once.set(key, once.has(key) ? null : [sheet[t], D[i], D[i + 1], D[j], D[j + 1]]);
       }
     }
-    r = []; for (const e of once.values()) if (e) r.push(...e);
-    rims.set(cell, r = Float64Array.from(r)); return r;
+    for (const e of once.values()) if (e) { const l = by.get(e[0]); if (l) l.push(e[1], e[2], e[3], e[4]); else by.set(e[0], e.slice(1)); }
+    r = new Map(); for (const [k, l] of by) r.set(k, Float64Array.from(l));
+    rims.set(cell, r); return r;
   }
   // how far the point lies inside the rim of a sheet, RIM at most
   function inRim(px, pz, of) {
     let best = RIM * RIM;
     for (let j = inZ(row(pz - RIM)); j <= inZ(row(pz + RIM)); j++) for (let i = inX(col(px - RIM)); i <= inX(col(px + RIM)); i++) {
-      const r = rimsOf(j * NX + i);
-      for (let k = 0; k < r.length; k += 5) {
-        if (r[k + 4] !== of) continue;
-        const ax = r[k], az = r[k + 1], dx = r[k + 2] - ax, dz = r[k + 3] - az, l2 = dx * dx + dz * dz;
-        let t = l2 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = ax + t * dx - px, ez = az + t * dz - pz, d = ex * ex + ez * ez; if (d < best) best = d;
+      const r = rimsOf(j * NX + i).get(of); if (!r) continue;
+      for (let k = 0; k < r.length; k += 4) {
+        const ax = r[k] - px, az = r[k + 1] - pz, dx = r[k + 2] - r[k], dz = r[k + 3] - r[k + 1], l2 = dx * dx + dz * dz;
+        let t = l2 ? -(ax * dx + az * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = ax + t * dx, ez = az + t * dz, d = ex * ex + ez * ez; if (d < best) best = d;
       }
     }
     return Math.sqrt(best);
