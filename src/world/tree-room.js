@@ -1,5 +1,7 @@
 import { AREAS, BGRID, BLD, ROAD, inBuilding } from './data.js';
 import { PARKING_LOTS } from '../landmarks/parking.js';
+import { services } from '../landmarks/service-plan.mjs';
+import { bboxOf, rect } from '../buildings/warehouses.mjs';
 import { trunkSite } from './tree-sites.mjs';
 import { pip } from '../core/util.js';
 
@@ -20,6 +22,7 @@ function obstacles() {
   OB = new Map(); const put = (r, bb, isl) => { for (let i = Math.floor(bb[0] / 50); i <= Math.floor(bb[2] / 50); i++) for (let j = Math.floor(bb[1] / 50); j <= Math.floor(bb[3] / 50); j++) { const k = i * 100000 + j; let l = OB.get(k); if (!l) OB.set(k, l = []); l.push({ r, bb, isl }); } };
   for (const a of AREAS) if (a.cls === 10 || a.cls === 13) put(a.rings[0], a.bb);   // pitches, playgrounds
   for (const p of PARKING_LOTS) put(p.r, p.bb, p.isl);   // the car parks
+  for (const T of services()) for (const o of T.stands) if (o.k === 'board') { const r = rect(o.cx, o.cz, o.ux, o.uz, o.ha, o.hb); put(r, bboxOf(r)); }   // the boards of the car services
   stamp = new Int32Array(BLD.length + 16);
 }
 // the nearest point on the edges of a ring
