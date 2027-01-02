@@ -10,6 +10,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | chatbox/puddle-self-01a2d354 | Отражение своего персонажа в лужах и его искажение волнами | src/render/{street-mirror,mirror,puddles,wet}.js, src/game/mirror-self.js, docs/graphics.md, tools/puddle-self-test.mjs |
 
 ## Автономный цикл улучшений
 
