@@ -7,6 +7,7 @@ import { ST } from '../landmarks/stacijas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
 import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
+import { VA } from '../landmarks/varsavas-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -298,6 +299,15 @@ const TAGS = [
   [23747954, -1752, 1053.7, -1837.6, 558.5, { hw: 4.2, noWalk: true, noCentre: true, road: VN_P }],
   [1009348672, -1837.6, 558.5, -1818.5, 537, { hw: 2.7, noWalk: true, noCentre: true, way: true, road: VN_UP }],
   [1009348678, -1829.5, 530.4, -1837.6, 558.5, { hw: 2.3, half: true, noWalk: true, noCentre: true, way: true, road: VN_DOWN }],
+  /* Varšavas iela (Mapillary 2019–2024, the orthophoto of LGIA; OSM API, December 2026): from Jātnieku iela past the works of the locomotives
+     and under the overpass to Arodu iela, through the quarter of the blocks of flats to 18. novembra iela, one carriageway of 7.5–17 m after a
+     plan of its own (src/landmarks/varsavas-street.mjs) with bays for the stops and the parked cars. front: as on Smilšu iela */
+  [22939651, -360.9, 117.3, -373.6, 282.5, { hw: 3.8, noWalk: true, noCentre: true, road: VA, front: [6.5, 5.7] }],
+  [1296418399, -373.6, 282.5, -378.6, 441.5, { hw: 5.5, noWalk: true, noCentre: true, road: VA, front: [9.3, 7.1] }],
+  [23049830, -378.6, 441.5, -367.9, 553.7, { hw: 7, noWalk: true, noCentre: true, road: VA, front: [14.2, 11.2] }],
+  [22939650, -362.2, 616.1, -367.9, 553.7, { hw: 7.5, noWalk: true, noCentre: true, road: VA, front: [11, 14.2] }],
+  [1598080126, -362.2, 616.1, -118.6, 1243.7, { hw: 4, noWalk: true, noCentre: true, road: VA, front: [13.9, 12.8] }],
+  [1001752647, -118.6, 1243.7, -20.9, 1323.7, { hw: 4.5, noWalk: true, noCentre: true, road: VA, front: [12.9, 12.2] }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on

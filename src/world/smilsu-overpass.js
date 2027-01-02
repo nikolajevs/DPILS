@@ -139,7 +139,8 @@ function lmSmilsu(K) {
         polyA(G, [[x0 - nx * 0.1, 4, z0 - nz * 0.1], [x1 - nx * 0.1, 4, z1 - nz * 0.1], [x1 + nx * 0.1, 4, z1 + nz * 0.1], [x0 + nx * 0.1, 4, z0 + nz * 0.1]], sh(WG, 1.05), 0, 1, 0);
         box(G, x0, z0, tx, tz, 0.1, 0.16, -0.4, 4.15, WP); }
       COL.add(ax, az, bx, bz, 0.15, 0); } }
-  // ---- the piers: three columns under a cap beam across the deck, every ~30 m, off the tracks
+  // ---- the piers: three columns under a cap beam across the deck, every ~30 m, off the tracks; east of the tracks two, and on
+  // either side of them a road under the deck (Mapillary, spring 2020; src/landmarks/varsavas-street.mjs PATHS)
   const rails = []; for (const l of C.l) if (l[0] === 8) { const p = dec(l[2]); for (let i = 0; i < p.length - 2; i += 2) if (Math.max(p[i], p[i + 2]) > SM.xW - 5 && Math.min(p[i], p[i + 2]) < SM.xE + 5) rails.push(p.slice(i, i + 4)); }
   const offRail = (x, z) => rails.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > 3.2; });
   const span = (SM.xE - SM.xW) / 11;
@@ -149,7 +150,7 @@ function lmSmilsu(K) {
     if (clr(x) < 3.4) continue;
     const n = smN(x), s = smS(x), zc = (n + s) / 2, top = H(x) - 1.7, tz = (smN(x + 1) - smN(x - 1) + smS(x + 1) - smS(x - 1)) / 4, l = Math.hypot(1, tz), ux = 1 / l, uz = tz / l;
     box(G, x, zc, ux, uz, 0.8, (s - n) / 2 - 0.3, top - 1.2 - terrainH(x, zc), top - terrainH(x, zc), CON);
-    for (const u of [0.18, 0.5, 0.82]) { const z = n + (s - n) * u, g = terrainH(x, z);
+    for (const u of x > -412 ? [0.27, 0.6] : [0.18, 0.5, 0.82]) { const z = n + (s - n) * u, g = terrainH(x, z);
       lmLathe(G, x, z, 0, [[0.75, -0.3], [0.65, 0.3], [0.6, top - 1.2 - g]], 14, sh(CON, 0.95));
       wallSegment(x, z, x, z, 0.65, top - 1.2); } }
   // Only close an exposed abutment. A buried face drawn after the asphalt
