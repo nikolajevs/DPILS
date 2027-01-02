@@ -58,6 +58,9 @@ function buildingRecords(records) {
   if (startsAt(28599, -28277, -22709) && startsAt(28597, -28265, -22676)) result[28597] = [];
   // Rīgas iela 57: the house is gone, a vacant lot behind a painted fence (src/landmarks/rigas-lot.js)
   if (startsAt(5038, -11017, 10371)) result[5038] = [];
+  // the car wash and the roofed car park on Piekrastes iela: roofs on posts, no houses (src/landmarks/piekrastes.js)
+  if (startsAt(9069, -8042, -14350)) result[9069] = [];
+  if (startsAt(17657, -5180, -18032)) result[17657] = [];
   // Valkas 58. The east wing of 2938 is also a separate, more detailed
   // footprint (15312). Keep the west wing up to the link between the two.
   if (startsAt(2938, 1840, -8481) && startsAt(15312, 2214, -8023)) {

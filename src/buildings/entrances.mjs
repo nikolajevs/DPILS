@@ -2,7 +2,7 @@
    entrance, addr:flats and footpaths. Where doors aren't mapped, the side
    is inferred from paths to the porches, drives, parking and the pattern of
    stair projections on LĢIA cycle 6 orthophotos, with Mapillary street checks.
-   See docs/city-districts.md. The photographed Ķīmija blocks are in kimija.mjs.
+   See docs/city-districts.md. The blocks of Ķīmija and Piekrastes iela, photographed, are in kimija.mjs.
 
    City id → centre of the outer bounding box in metres (guards against
    reindexing), compass direction looking OUT, section count, optional flat
@@ -11,7 +11,6 @@
 const ENTRIES = {
   6: [-2664, -291, 'NW', 4],  // Imperatora 3
   9: [-2553, -452, 'NE', 3],  // Aleksandra 10
-  13: [-588, -1921, 'NE', 4, '', [-25.1, -9, 9, 23.2]],  // Raipoles 2
   15: [1415, 169, 'NE', 4],  // Bauskas 109
   17: [1292, 187, 'NW', 4],  // Strādnieku 88
   18: [1291, 105, 'SE', 6],  // 18. novembra 188
@@ -159,18 +158,14 @@ const ENTRIES = {
   745: [-1348, 1827, 'NW', 1],  // Raiņa 1
   801: [956, 536, 'NE', 4, '1-15 16-30 31-45 46-60'],  // Tukuma 15
   805: [-704, -1932, 'SW', 4],  // Raipoles 5
-  806: [-585, -1816, 'NW', 4],  // Piekrastes 27
   807: [-683, -1806, 'NW', 8],  // Minskas 2
   808: [-774, -1877, 'NW', 6],  // Minskas 6A
   809: [-756, -2036, 'NW', 2],  // Raipoles 10
   810: [-685, -1875, 'NW', 4],  // Raipoles 3
   811: [-763, -1811, 'SE', 8],  // Minskas 4
-  812: [-655, -1768, 'NW', 6],  // Piekrastes 25
-  813: [-605, -1875, 'SW', 4],  // Raipoles 1
   814: [-823, -1793, 'NW', 6],  // Minskas 6
   815: [-821, -1915, 'NW', 3],  // Raipoles 7
   816: [-389, -2536, 'SW', 5],  // Rēzeknes 9
-  817: [-195, -2498, 'SW', 5],  // Rēzeknes 1
   818: [-292, -2517, 'SW', 5],  // Rēzeknes 3
   819: [-807, -2442, 'NE', 6],  // Aveņu 37
   820: [-571, -2057, 'NW', 6],  // Tartu 7A
@@ -188,26 +183,19 @@ const ENTRIES = {
   832: [-717, -2093, 'NW', 2],  // Raipoles 10A
   833: [-506, -2136, 'NW', 6],  // Tartu 7
   834: [-670, -2225, 'E', 1, '', [-0.8]],  // Tartu 21
-  835: [-382, -2094, 'NW', 5],  // Piekrastes 35
   836: [-942, -2447, 'W', 4],  // Telts 3
   837: [-367, -2364, 'SE', 6, '1-15 16-30 31-45 46-60 61-75 76-90'],  // Rēzeknes 5A
   838: [-866, -2624, 'N', 9, '', [-67.5, -51.4, -30.9, -15, 1.3, 17.1, 32.9, 48.8, 69.7]],  // Rēzeknes 15
   839: [-914, -2403, 'N', 3],  // Aveņu 35A
   840: [-302, -2444, 'SE', 6, '1-15 16-30 31-45 46-60 61-75 76-90'],  // Rēzeknes 5
-  841: [-304, -2230, 'NW', 3, '1-39 40-78 -', [-33, 2, 34]],  // Piekrastes 41
-  842: [-496, -1940, 'SE', 4],  // Piekrastes 31
   843: [-1022, -2497, 'N', 3],  // Stāvā 22
   844: [-850, -2571, 'W', 4],  // Rēzeknes 15A
   845: [-830, -2393, 'N', 4],  // Aveņu 35
-  846: [-517, -1995, 'NW', 4, '', [-24.5, -8.5, 7.5, 25.2]],  // Piekrastes 33A
-  847: [-304, -2317, 'NW', 8, '1-15 16-30 31-45 46-60 61-75 76-90 91-105 106-120'],  // Piekrastes 41A
   848: [-415, -2133, 'NW', 4],  // Tartu 1
-  849: [-191, -2419, 'NW', 6, '1-10 11-25 26-40 41-55 56-70 71-85', [-40.4, -24.7, -8, 7.8, 24, 40.6]],  // Piekrastes 45
   850: [-951, -2367, 'W', 4],  // Telts 5
   851: [-1012, -2641, 'S', 7],  // Rēzeknes 17
   852: [-783, -2352, 'NW', 6],  // Aveņu 33
   853: [-1031, -2417, 'N', 3],  // Stāvā 22A
-  854: [-241, -2429, 'NW', 6, '1-15 16-30 31-45 46-60 61-75 76-90'],  // Piekrastes 47
   855: [-487, -2087, 'NW', 6],  // Tartu 3
   856: [-424, -2470, 'SE', 6, '1-15 16-30 31-45 46-60 61-75 76-90'],  // Rēzeknes 11
   857: [-1055, -2594, 'E', 4],  // Rēzeknes 17A
@@ -219,7 +207,6 @@ const ENTRIES = {
   863: [-373, -2442, 'NW', 8, '1-15 16-30 31-45 46-60 61-75 76-90 91-105 106-120'],  // Rēzeknes 7
   864: [-1052, -2325, 'N', 7],  // Ezeru 59
   865: [-583, -2129, 'NW', 8],  // Tartu 11
-  866: [-245, -2325, 'NW', 6, '1-15 16-30 31-45 46-60 61-75 76-90', [-39.5, -24, -7.6, 7.7, 24.5, 41.3]],  // Piekrastes 43
   867: [-386, -2229, 'NE', 5, '1-15 16-25 26-40 41-55 56-70', [-34, -16.9, -1.8, 14.3, 29.8]],  // Tartu 2
   872: [-2230, -1516, 'SW', 5],  // Cēsu 16B
   873: [-2373, -1444, 'SW', 5],  // Cēsu 14
@@ -325,8 +312,6 @@ const ENTRIES = {
   2941: [-521, -2302, 'NE', 4, '1-15 16-30 31-45 46-60'],  // Tartu 6
   2942: [-1002, -1941, 'NW', 7],  // Aveņu 21
   2943: [-879, -1805, 'SW', 3],  // Minskas 8
-  2944: [-421, -2037, 'NW', 3],  // x -421 z -2037
-  2952: [-452, -1999, 'NW', 4],  // Piekrastes 33
   2992: [-691, -76, 'N', 3],  // 2. Preču 25A
   2993: [-685, -34, 'N', 3],  // 2. Preču 25
   2995: [-683, 75, 'N', 4],  // 2. Preču 17
