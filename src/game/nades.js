@@ -874,6 +874,9 @@ function stepCloud(sys, dt) {
       const e = Math.exp(-p.drag * dt), wk = p.wind * Math.min(1, p.t / 1.5), tx = WIND[0] * wk, tz = WIND[1] * wk;
       p.vx = tx + (p.vx - tx) * e; p.vy = p.rise + (p.vy - p.rise) * e; p.vz = tz + (p.vz - tz) * e;
     }
+    // Ballistic drops meet the rings scheduled by foot-splash.mjs at the
+    // same point even when the frame is long. Use the mid-step velocity.
+    if (p.drop && !p.drag) p.y -= 0.5 * p.grav * dt * dt;
     p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.roll += p.spin * dt;
     if (p.drop && p.vy < 0 && p.y < p.floor) { p.life = p.t; continue; }   // a drop back in the water
     if (p.clod) {

@@ -155,13 +155,16 @@ vec3 bootWaves(vec2 p) {
     // At first the wave wraps the toe and heel. The front rounds out,
     // the crests behind it separate and the short ones die away first.
     float t = b.z, a = t / ${LIFE}, front = 0.075 + t * (1.02 - 0.16 * t);
-    q -= uSole[i] * clamp(dot(q, uSole[i]), -0.084, 0.084) * (1.0 - a);
+    q -= uSole[i] * dot(q, uSole[i]) * (0.084 / (0.084 + front)) * (1.0 - a);
     float r = length(q), x = (r - front) / (0.054 + 0.045 * t);
-    if (x > 1.0 || x < -3.8) continue;
-    float amp = b.w * (1.0 - a) * (1.0 - a * a) * smoothstep(0.0, 0.09, r)
+    if (x > 1.3 || x < -3.8) continue;
+    // The shallow bottom breaks up a perfectly even front by a few millimetres.
+    vec2 bed = textureLod(uMacro, p * 0.15, 0.0).ba - 0.5;
+    x += dot(bed, vec2(0.25, 0.09));
+    float amp = b.w * (1.0 + 0.5 * bed.x) * (1.0 - a) * (1.0 - a * a) * smoothstep(0.0, 0.09, r)
       * exp(-x * x * (x > 0.0 ? 3.8 : 0.3));
     float ph = x * (4.4 - 0.5 * x);
-    sum += amp * vec3(-q / max(r, 0.001) * (0.21 * sin(ph)), 0.62 * cos(ph));
+    sum += amp * vec3(-q / max(r, 0.001) * (0.19 * sin(ph)), 0.52 * cos(ph));
   }
   return sum;
 }

@@ -2339,7 +2339,7 @@ function streetStep(b, p, vx, vz, moved, run, low, fall, av, now, remote = null)
   if (d >= 40) return;
   let splash = 0;
   if (STREET_ON && (side || fall)) {
-    const sole = s => soleAt(p, s, vx, vz, fall, av);
+    const sole = s => soleAt(p, s, vx, vz, fall, fall || av?.plant ? av : null);
     splash = b.wet = footSplash(street ??= bootStreet(), b, { sole, side, vx, vz, low, fall }, now);
   }
   if (fall) b.stride = 0;
@@ -2362,6 +2362,7 @@ let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0, swimIdl
 let ownBoots = boots();
 function ownSteps(dt, av) {
   if (driving() || MP.dead || P.fly) {
+    if (motion) ownBoots = boots();
     gear.running = 0; gear.loaded = false; motion = null;
     ownX = P.x; ownZ = P.z; wasUp = 0; return;
   }
@@ -2410,7 +2411,7 @@ function ownSteps(dt, av) {
 function remoteSteps(r, p, now) {
   if (r.sx === undefined) {
     r.sx = p.x; r.sz = p.z; r.stride = 0; r.st = now; r.fy = p.y - p.h;
-    r.boots = boots(); r.drop = r.vy = 0; return;
+    r.boots = boots(); r.drop = r.vy = r.vx = r.vz = r.speed = 0; r.air = false; r.climb = null; return;
   }
   const moved = Math.hypot(p.x - r.sx, p.z - r.sz), secs = Math.max(0.001, (now - r.st) / 1000), mx = p.x - r.sx, mz = p.z - r.sz; r.sx = p.x; r.sz = p.z; r.st = now;
   // for the animation of the model: the velocity over the ground (its direction picks the steps: forward, aside, back)
