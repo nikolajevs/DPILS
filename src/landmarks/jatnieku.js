@@ -13,7 +13,7 @@ import { BENCHES, BINS, CABINETS, J, PLATFORMS, RAIL_H, SIGNS, WALL, WALL_D, jnS
    Its houses are described in src/landmarks/jatnieku-data.mjs and built with the houses of the city (src/fortress/town.js). The street is
    laid by src/world/streets.js after the plan of src/landmarks/jatnieku-street.mjs. Here is what stands on it: the signs, the cabinets of
    the cables, the bins, the benches, the platforms of the trams with their railings, the concrete wall under the houses 46 and 46A. */
-const STONE = '#8b8880', TUBE = hb('#8f9496'), GREY = hb('#8e8a81'), LAWN = hb('#4a5f24');
+const STONE = '#8b8880', TUBE = hb('#8f9496'), GREY = hb('#8e8a81'), LAWN = hb('#34481b');
 // a railing of steel tube from (s0, d) to (s1, d): frames of 2 m, a rail half way up
 function rails(G, [X, s0, s1, d]) {
   const n = Math.round((s1 - s0) / 2.1), at = (s, y) => { const [x, z] = X.at(s, d); return [x, y, z]; };
