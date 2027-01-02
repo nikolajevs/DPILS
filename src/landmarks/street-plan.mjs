@@ -117,4 +117,4 @@ function street(X, { edges, walks = [], strips = [], cross = [], lamps = [] }) {
   return { along: X.along, cut: p => cutAt(p, X.along, want, 0.3), kerbAt, outer, strip, slabs, zones, reach, lamps: () => lamps.map(([s, d, g]) => { const [x, z] = X.at(s, d), m = X.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; }) };
 }
 
-export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street };
+export { ASPH, BRICK, FIELD, FLAT, HALF, NARROW, SETT, SLAB, axis, pair, road, street, table };
