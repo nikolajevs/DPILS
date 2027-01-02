@@ -52,7 +52,7 @@ for (const q of [...FEET, ...TAILS, ...OWN]) for (const l of lines) {
 for (const [x, z] of CROSSINGS) if (!world.walkable(x, z) && !world.walkable(x + 0.8, z) && !world.walkable(x, z + 0.8)) bad.push(`a crossing is shut at ${x.toFixed(1)}, ${z.toFixed(1)}`);
 
 // what stands along the street
-const lamps = [...LAMPS_J.map(([s, g]) => [J, s, JT.kerbAt(g, s) + g * 0.62]), ...LAMPS_W.map(s => [AXIS, s, CW.kerbAt(-1, s) - 0.62]), ...LAMPS_E.map(s => [AXIS, s, CE.kerbAt(1, s) + 0.62])];
+const lamps = [...LAMPS_J.map(([s, g]) => [J, s, JT.kerbAt(g, s) + g * 0.62]), ...LAMPS_W.map(s => [AXIS, s, CW.kerbAt(-1, s) - 0.62]), ...LAMPS_E.map(q => q.length ? [AXIS, ...q] : [AXIS, q, CE.kerbAt(1, q) + 0.62])];
 const things = [...lamps.map(q => ['a lamp', ...q, 0.1]), ...SIGNS.map(([X, s, d]) => ['a sign', X, s, d, 0.06]), ...BINS.map(([X, s, d]) => ['a bin', X, s, d, 0.26]), ...CABINETS.map(([X, s, d, w]) => ['a cabinet', X, s, d, w]), ...BENCHES.map(([X, s, d]) => ['a bench', X, s, d, 0.9])];
 const roads = X => STREETS.filter(t => t.X === X).map(t => t.T);
 things.forEach(([what, X, s, d, r], i) => {
@@ -60,6 +60,9 @@ things.forEach(([what, X, s, d, r], i) => {
   const room = what === 'a lamp' ? 0.4 : 0.05; for (const T of roads(X)) if (d > T.kerbAt(-1, s) - room && d < T.kerbAt(1, s) + room) bad.push(`${what} stands on the carriageway, ${say(X, s, d)}`);
   for (const [other, X2, s2, d2, r2] of things.slice(i + 1)) if (X === X2 && Math.hypot(s - s2, d - d2) < Math.min(0.5, r + r2 + 0.1)) bad.push(`${what} and ${other} in one place, ${say(X, s, d)}`);
 });
+// a tram (1.25 m to either side of the middle of its track) passes them all
+const tracks = lines.filter(l => l.cls === 9).map(l => l.pts);
+for (const [what, X, s, d] of things) { const [x, z] = X.at(s, d); if (tracks.some(p => { for (let i = 0; i + 3 < p.length; i += 2) { const ux = p[i + 2] - p[i], uz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ux + (z - p[i + 1]) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(p[i] + ux * t - x, p[i + 1] + uz * t - z) < 1.45) return true; } return false; })) bad.push(`${what} stands by the rails, ${say(X, s, d)}`); }
 // the lamps are in the city as they stand in the plan, and no tree where the lidar took a lamp for one
 for (const q of lamps) if (free(...q)) bad.push(`no lamp at ${say(...q)}`);
 for (const [x, z] of JN_BARE) if (![[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => world.walkable(x + a, z + b)) && !world.buildingAt(x, z)) bad.push(`a tree at ${x.toFixed(1)}, ${z.toFixed(1)}`);
