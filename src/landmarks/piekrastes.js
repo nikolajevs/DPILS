@@ -6,6 +6,7 @@ import { std } from '../render/materials.js';
 import { scene } from '../render/renderer.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { addPole } from '../world/poles.js';
+import { standPost } from '../world/street-posts.js';
 import { walkH } from '../world/walkgrid.js';
 import { bench } from './bench.js';
 import { lmBar, lmLathe } from './helpers.js';
@@ -49,7 +50,7 @@ function board(name, a, b, y0, y1, e = 0.03) {
 }
 function hangBoards() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(boards.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(boards.nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(boards.uv, 2)); g.setIndex(boards.idx);
-  const m = new THREE.Mesh(g, std({ map: paint(), roughness: 0.7, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide }, 'lm-pie-boards')); m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, std({ map: paint(), roughness: 0.7, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide }, 'lm-pie-boards')); m.receiveShadow = true; m.userData.moves = true; boards.mesh = m; scene.add(m);   // moves: the pictures of the poster fall with it
 }
 
 // a place u metres along the line from (s, d) a to b and v metres to its right, as (x, y, z)
@@ -118,18 +119,20 @@ function carWash(G, box) {
   });
   for (const [s, d, a, b, h, c] of PUMPS) { box(s, d, a, b, 0, h, hb(c)); box(s, d, a + 0.04, b + 0.04, h, h + 0.06, sh(hb(c), 0.75)); }
   { const [s, d, , , h] = PUMPS[0]; for (const e of [-0.28, 0.28]) { const q = (u, y) => { const p = PX.at(s + e, d + u); return [p[0], y, p[1]]; }, R = [[0, h], [0.05, h + 0.75], [0.3, h + 1.15], [0.65, h + 1.05], [0.85, h + 0.5], [0.9, 0.9]]; for (let i = 1; i < R.length; i++) lmBar(G, q(...R[i - 1]), q(...R[i]), 0.07, hb('#c8281f')); } }
-  for (const [s, d] of MASTS) { const [x, z] = PX.at(s, d); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.06], [0.075, 0.08], [0.05, 9], [0.08, 9.03], [0, 9.12]], 8, hb('#3a3d40')); addPole(x, z, 0.1); }
+  for (const [s, d] of MASTS) { const [x, z] = PX.at(s, d); standPost(x, z, { kind: 'flag', h: 9.12, r: 0.1 }, ({ plain: G }) => lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.06], [0.075, 0.08], [0.05, 9], [0.08, 9.03], [0, 9.12]], 8, hb('#3a3d40'))); }
   G.stuff = STUFF.stone;
 }
 // the advertisement between two posts under a small arched hat, the same on both its sides
-function poster(G) {
-  const [s, d] = POSTER, A = PX.at(s, d - 0.66), B = PX.at(s, d + 0.66), [, , ux, uz] = PX.mid(s); G.stuff = STUFF.paint;
-  for (const q of [A, B]) { lmBar(G, [q[0], -0.2, q[1]], [q[0], 2.6, q[1]], 0.13, FRAME); addPole(q[0], q[1], 0.08); }
+function poster() {
+  const v0 = boards.pos.length / 3;   // the two pictures, in the mesh of the boards
+  const [s, d] = POSTER, A = PX.at(s, d - 0.66), B = PX.at(s, d + 0.66), [, , ux, uz] = PX.mid(s);
+  standPost(...PX.at(s, d), { kind: 'plate', h: 2.82, r: 0.08, legs: [A, B], also: () => [{ geo: boards.mesh.geometry, v0, v1: v0 + 8, nrm: true }] }, ({ plain: G }) => { G.stuff = STUFF.paint;
+  for (const q of [A, B]) { lmBar(G, [q[0], -0.2, q[1]], [q[0], 2.6, q[1]], 0.13, FRAME); }
   for (const y of [0.45, 2.38]) lmBar(G, [A[0], y, A[1]], [B[0], y, B[1]], 0.14, FRAME);
   const m = PX.at(s, d); for (let i = 0; i < 6; i++) { const at = k => { const t = k / 6, y = 2.6 + 0.22 * Math.sin(Math.PI * t), e = -0.1 + 1.2 * t; return [A[0] + (B[0] - A[0]) * e, y, A[1] + (B[1] - A[1]) * e]; }; lmBar(G, at(i), at(i + 1), 0.2, sh(FRAME, 1.1)); }
-  const P = (q, o) => [q[0] + ux * o, q[1] + uz * o]; for (const g of [1, -1]) polyA(G, [A, B, B, A].map((q, i) => { const p = P(q, 0.03 * g); return [p[0], i < 2 ? 0.45 : 2.38, p[1]]; }), sh(FRAME, 0.9), ux * g, 0, uz * g);
-  const e = 0.08, L = [m[0] + (A[0] - m[0]) * (1 - e), m[1] + (A[1] - m[1]) * (1 - e)], R = [m[0] + (B[0] - m[0]) * (1 - e), m[1] + (B[1] - m[1]) * (1 - e)];
-  board('ad', L, R, 0.55, 2.3, 0.05); board('ad', R, L, 0.55, 2.3, 0.05); G.stuff = STUFF.stone;
+  const P = (q, o) => [q[0] + ux * o, q[1] + uz * o]; for (const g of [1, -1]) polyA(G, [A, B, B, A].map((q, i) => { const p = P(q, 0.03 * g); return [p[0], i < 2 ? 0.45 : 2.38, p[1]]; }), sh(FRAME, 0.9), ux * g, 0, uz * g); G.stuff = 0; });
+  const m = PX.at(s, d), e = 0.08, L = [m[0] + (A[0] - m[0]) * (1 - e), m[1] + (A[1] - m[1]) * (1 - e)], R = [m[0] + (B[0] - m[0]) * (1 - e), m[1] + (B[1] - m[1]) * (1 - e)];
+  board('ad', L, R, 0.55, 2.3, 0.05); board('ad', R, L, 0.55, 2.3, 0.05);
 }
 // on the office No. 23: the mast on its roof with two horns and its stays, the wreath with a star on the bevelled wall
 function office(G) {
@@ -150,7 +153,7 @@ function lmPiekrastesIela(K) {
     if (bell) { lmLathe(G, x, z, 0, [[0.72, 0], [0.74, 0.12], [0.68, 0.18], [0.66, 0.9], [0.52, 1.3], [0.28, 1.52], [0, 1.58]], 16, col); continue; }
     box(s, d, 0.64, 0.5, 0.14, 1.12, col); box(s, d, 0.69, 0.55, 1.12, 1.22, sh(col, 0.8)); box(s, d, 0.5, 0.4, 0, 0.14, BLACK);
   }
-  carPark(G); carWash(G, box); poster(G); office(G); hangBoards();
+  carPark(G); carWash(G, box); poster(); office(G); hangBoards();
   solidThings(pkSolids());
 }
 

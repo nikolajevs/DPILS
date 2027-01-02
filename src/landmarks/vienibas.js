@@ -37,8 +37,10 @@ function bay(G, F, s, { wide, front, deep, h, foot }) {
 }
 function lmVienibasIela(K) {
   const G = K.plain, on = new Map(), of = X => on.get(X) || on.set(X, streetThings(G, X)).get(X), each = (L, what) => { for (const [X, ...q] of L) of(X)[what](...q); };
-  each(SIGNS, 'sign'); each(CABINETS, 'cabinet'); each(BINS, 'bin'); for (const [X, s, d] of FLAGPOLES) of(X).flagpole(s, d);
-  for (const [X, s, d, col] of FLAGPOLES) for (const g of [1, -1]) { const [, , ux, uz] = X.mid(s), P = (u, y) => { const q = X.at(s + u, d); return [q[0], y, q[1]]; }; polyA(G, [P(0.06, 2.6), P(0.66, 2.75), P(0.72, 7.6), P(0.06, 8.2)], sh(hb(col), g > 0 ? 1 : 0.88), -uz * g, 0, ux * g); }
+  each(SIGNS, 'sign'); each(CABINETS, 'cabinet'); each(BINS, 'bin');
+  // each of these with its banner, which falls with it
+  for (const [X, s, d, col] of FLAGPOLES) of(X).flagpole(s, d, G => { const [, , ux, uz] = X.mid(s), P = (u, y) => { const q = X.at(s + u, d); return [q[0], y, q[1]]; };
+    for (const g of [1, -1]) polyA(G, [P(0.06, 2.6), P(0.66, 2.75), P(0.72, 7.6), P(0.06, 8.2)], sh(hb(col), g > 0 ? 1 : 0.88), -uz * g, 0, ux * g); });
   for (const [X, s, d, n, cols] of CONTAINERS) for (let i = 0; i < n; i++) {
     const { box } = of(X), u = s + (i - (n - 1) / 2) * 1.4, c = hb(cols[i % cols.length]); box(u, d, 0.6, 0.45, 0.2, 1.05, c); box(u, d, 0.66, 0.52, 1.05, 1.2, sh(c, 0.82));
     for (const q of [-0.5, 0.5]) for (const v of [-0.35, 0.35]) box(u + q, d + v, 0.05, 0.05, 0, 0.2, BLACK);

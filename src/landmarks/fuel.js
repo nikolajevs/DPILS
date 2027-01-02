@@ -20,6 +20,7 @@ import { shopLod, shopTiles } from './fuel-shop.js';
 import { fuelSigns } from './fuel-signs.js';
 import { lazyLod, speck, SPECK } from './lazy-tiles.js';
 import { spwFlag } from './speedway.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- the filling stations ----------
    What stands where: fuel-plan.mjs, the same for the page and the game server; how it looks, brand by brand: fuel-brands.js
@@ -108,7 +109,7 @@ function lmFuel(K0) {
     }
     for (const w of st.washes) level(w.base, () => wash(B, w, S.wb ? BR[S.wb] : A, (x, y, z) => addLight(x, y, z, 2)));
     for (const p of st.shops) { const Q = p.brand = p.sp.by ? lookOf(S, p.sp.by) : A; openShop(p, Q); level(p.floor, () => { shop(B, FAR, p, Q); const d = p.doors[0]; addLight(d.x + d.nx * 0.5, 2.95, d.z + d.nz * 0.5, 2); }); shopTiles(p); }
-    for (const o of st.stands) level(o.base, () => { stand(B, o, A); if (o.k === 'flag') spwFlag(K0.plain, o.cx, o.cz, 8.5, [0.94, 0.34], A.flag); });
+    for (const o of st.stands) level(o.base, () => { if (o.k === 'flag') standPost(o.cx, o.cz, { kind: 'flag', h: o.ht, r: 0.08 }, P => { stand(P.of(MAT, true), o, A); spwFlag(P.plain, o.cx, o.cz, 8.5, [0.94, 0.34], A.flag); }); else stand(B, o, A); });
     if (st.fence) level(Math.max(...Array.from({ length: st.fence.length / 2 }, (_, i) => terrainH(st.fence[2 * i], st.fence[2 * i + 1]))), () => fence(B, st.fence, A));
     TILES.push({ x0: bb[0], z0: bb[1], s: Math.max(bb[2] - bb[0], bb[3] - bb[1]), m: null, st });
   }

@@ -17,6 +17,7 @@ import { grassCut } from '../world/grass.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { polyA } from '../core/geometry.js';
 import { hash, hb, sh } from '../core/util.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- what stands in the yards, on the squares and on the slopes of the fortress ----------
    The exhibits of yard-plan.mjs (the tram, the crane truck, the well and the beds in the yard of the engineering arsenal;
@@ -290,24 +291,24 @@ function board(G, [x, z, dx, dz]) {
 
 /* Flags on white poles: a cloth hanging a little open in a light wind, in folds. bands: [its share of the height, colour]
    from the top; stars: the ring of the European flag */
-function flag(G, x, z, h, w, t, dir, bands, stars) {
+function flag(x, z, h, w, t, dir, bands, stars) {
   const f = [x, z, Math.cos(dir), Math.sin(dir)];
-  on(f, P => {
+  on(f, P => standPost(x, z, { kind: 'flag', h: h + 0.14, r: 0.08 }, ({ plain: G }) => {
     lmLathe(G, x, z, 0, [[0.06, 0], [0.045, h], [0.07, h + 0.02], [0.05, h + 0.12], [0, h + 0.14]], 8, hb('#d8d8d4')); lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.06], [0.06, 0.08]], 10, STEEL);
     const n = 7, at = (k, e) => { const s = k / n; return P(0.05 + w * s * 0.94, Math.sin(s * 5.2 + x) * 0.11 * s, h - 0.12 - e * t - s * 0.22 * w); }; let e0 = 0;
     for (const [share, c] of bands) { for (let k = 0; k < n; k++) { const q = [at(k, e0), at(k + 1, e0), at(k + 1, e0 + share), at(k, e0 + share)], m = Math.cos(k / n * 5.2 + x) * 0.5, nu = -m, L = Math.hypot(1, m); for (const s of [1, -1]) polyA(G, q, sh(c, 0.92 + 0.1 * Math.cos(k * 1.7)), s * (nu * f[2] - f[3]) / L, 0, s * (nu * f[3] + f[2]) / L); } e0 += share; }
     if (stars) for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * Math.PI, s = 0.5 + Math.cos(a) * 0.3 * t / w, e = 0.5 + Math.sin(a) * 0.3, p = at(s * n, e); for (const o of [-0.025, 0.025]) lmBoxL(G, [p[0] - f[3] * o, p[2] + f[2] * o, f[2], f[3]], -0.035, 0.035, -0.006, 0.006, p[1] - 0.035, p[1] + 0.035, hb('#d9b52c')); }
-  });
+  }));
 }
 // what is left of the Jesuit church on its mound by the Michael gate: two pieces of its white cornice
 function churchStones(G) {
   const W = hb('#bdb9ad');
   for (const [x, z, k] of [[-2575.8, -169.8, 1], [-2563.5, -172, 0.75]]) { const f = [x, z, 0.8713, 0.4907]; on(f, () => { for (const [a, b, y0, y1] of [[1.25, 0.8, -0.4, 0.95], [1.4, 0.95, 0.95, 1.1], [1.6, 1.15, 1.1, 1.24], [1.75, 1.3, 1.24, 1.5]]) lmBoxL(G, f, -a * k, a * k, -b * k, b * k, y0 * k, y1 * k, sh(W, 0.95 + 0.1 * hash(y1 * 7 + x))); }); }
 }
-function flags(G) {
+function flags() {
   const RED = hb('#6e1f2b'), BLUE = hb('#24417f'), W = hb('#e9e8e2');
-  for (let k = 0; k < 5; k++) flag(G, -2682 + 2.5 * k, -92 + 1.5 * k, 9, 1.05, 2.1, -0.35, [[0.3, W], [0.7, BLUE]]);   // the banners of the art centre
-  flag(G, -2772.3, -130.4, 9, 2, 1, -0.35, [[0.4, RED], [0.2, W], [0.4, RED]]); flag(G, -2769.4, -128.7, 9, 1.7, 1.1, -0.35, [[1, BLUE]], true); flag(G, -2767.4, -127.2, 9, 1.8, 1.1, -0.35, [[0.5, W], [0.5, BLUE]]);
+  for (let k = 0; k < 5; k++) flag(-2682 + 2.5 * k, -92 + 1.5 * k, 9, 1.05, 2.1, -0.35, [[0.3, W], [0.7, BLUE]]);   // the banners of the art centre
+  flag(-2772.3, -130.4, 9, 2, 1, -0.35, [[0.4, RED], [0.2, W], [0.4, RED]]); flag(-2769.4, -128.7, 9, 1.7, 1.1, -0.35, [[1, BLUE]], true); flag(-2767.4, -127.2, 9, 1.8, 1.1, -0.35, [[0.5, W], [0.5, BLUE]]);
 }
 
 /* before the artillery arsenal: a line of white bowls with cannas along the edge of the paving, drums of white concrete
@@ -338,7 +339,7 @@ function forecourt(K) {
 function fortFurnish(K) {
   museumTram(K); craneTruck(K); fireEngine(K); southYard(K); gallery(K); stairTower(K); gazTruck(K, wheel, prism); cafe(K); yardBeds(K); whiteHorse(K); steelMortar(K);
   for (const s of FLIGHTS) flight(K, s); for (const b of BENCHES) bench(K.cap, b); for (const [x, z] of BINS) bin(K.cap, x, z); for (const b of BOARDS) board(K.cap, b);
-  churchStones(K.cap); flags(K.cap); forecourt(K);
+  churchStones(K.cap); flags(); forecourt(K);
   // what stops the body (yard-plan.mjs), in pieces of 2 m, each to its height over the ground under it: the low ones are
   // climbed onto (slabs), the tall ones are not, or one would land inside the tram
   for (const [u0, u1, v0, v1] of BEDS) walkSlab([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].flatMap(([u, v]) => lmW(YARD, u, v)), KERB.h);

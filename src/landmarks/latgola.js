@@ -8,6 +8,7 @@ import { STATE } from '../core/state.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { ANNEX, FLOOR, FRAME, HEAD, LOW, LV, MALL, MOD, NW_ROOF, PIERS, PLANT, PLAZA, PODIUM, SHOP_DOORS, SHOP_HEAD, SHOP_SILL, SILL, TOP, TOWER as T, V0, WAVE_T, latgola, wave } from './latgola-plan.mjs';
+import { standPost } from '../world/street-posts.js';
 
 /* ---- Park Hotel Latgola (hotel "Latvija", 1975–85, reconstructed in the 2000s) and the Latgola shopping centre ----
    The outside of the hotel after its plan (latgola-plan.mjs): the outer walls with every window and door cut through them,
@@ -190,9 +191,9 @@ function podium(K, { f, G, at, bx, bar, face, outer, box, patch, tiles, plaster,
   // ---- the flags before the hotel: the Union, Latvia, Lithuania, Estonia, the city
   const FLAGS = [['#1f3f94'], ['#8c2130', '#f2f0ea', '#8c2130'], ['#e8b52e', '#2f7a4d', '#b8303a'], ['#3b7fc4', '#22262a', '#f0f0ec'], ['#2a5aa8', '#f0f0ec']];
   FLAGS.forEach((cols, i) => {
-    const v = 15.5 + i * 3.4, u = -5.2, [x, z] = lmW(f, u, v), g = TERR.on ? terrainH(x, z) : 0; lmLathe(G, x, z, g, [[0.13, 0], [0.13, 0.25], [0.055, 0.26], [0.035, 9.2], [0, 9.3]], 8, hb('#eceeed'));
+    const v = 15.5 + i * 3.4, u = -5.2, [x, z] = lmW(f, u, v), g = TERR.on ? terrainH(x, z) : 0; standPost(x, z, { kind: 'flag', h: 9.3, r: 0.08, by: g }, ({ plain: G }) => { lmLathe(G, x, z, g, [[0.13, 0], [0.13, 0.25], [0.055, 0.26], [0.035, 9.2], [0, 9.3]], 8, hb('#eceeed'));
     for (let c = 0; c < cols.length; c++) for (let s = 0; s < 4; s++) for (const e of [1, -1]) { const q = k => { const a = 0.05 + k * 0.42, w = Math.sin(k * 1.5 + i) * 0.13 * (k / 4 + 0.2), dr = k * k * 0.035, y = h => g + 9 - dr - h * 1.05; return [h => { const p = lmW(f, u + w, v + a); return [p[0], y(h), p[1]]; }]; }, [A] = q(s), [B] = q(s + 1), lo = (c + 1) / cols.length, hi = c / cols.length; polyA(G, [A(lo), B(lo), B(hi), A(hi)], hb(cols[c]), U[0] * e, 0, U[1] * e); }
-  });
+  }); });
 }
 
 /* ---- the shopping centre ---- its walls follow the ground, its openings are those of its plan (src/buildings/shops-plan.mjs) */

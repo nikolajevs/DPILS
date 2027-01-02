@@ -13,6 +13,7 @@ import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
 import { glassFill, roomUp } from './glass-paint.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- Miera iela 57: Daugavpils Tirdzniecības profesionālā vidusskola ----------
    The college of 1962 (OSM way 130274810, one cadastre part of four storeys) is really three volumes, measured on
@@ -195,10 +196,12 @@ function lmMiera57(K, b, litPatch) {
   LM_TREES.push([bx[0], bz, 2, 8.7, 1.9]);   // the birch
   for (const [dx, dz, w, h] of [[0.9, 0.5, 2, 1.1], [-1.3, 1, 1.8, 1.2], [0.2, -1.5, 1.7, 1]]) shrub(bx[0] + dx, bz + dz, w, h, { y: 0.16 });
   const ib = Fst.at(u(23), 0, -5.6);
-  for (const t of [-0.55, 0.55]) lmBar(G, [ib[0] + t * Fst.tx, 0, ib[2] + t * Fst.tz], [ib[0] + t * Fst.tx, 1.5, ib[2] + t * Fst.tz], 0.07, hb('#8a9096'));
-  polyA(G, [Fst.at(u(23) - 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 1.8, -5.62), Fst.at(u(23) - 0.7, 1.8, -5.62)], hb('#e9e7e0'), Fst.nx, 0, Fst.nz);
+  standPost(ib[0], ib[2], { kind: 'plate', h: 1.8, r: 0.06, legs: [-0.55, 0.55].map(t => [ib[0] + t * Fst.tx, ib[2] + t * Fst.tz]) }, ({ plain: G }) => {
+    for (const t of [-0.55, 0.55]) lmBar(G, [ib[0] + t * Fst.tx, 0, ib[2] + t * Fst.tz], [ib[0] + t * Fst.tx, 1.5, ib[2] + t * Fst.tz], 0.07, hb('#8a9096'));
+    polyA(G, [Fst.at(u(23) - 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 1.8, -5.62), Fst.at(u(23) - 0.7, 1.8, -5.62)], hb('#e9e7e0'), Fst.nx, 0, Fst.nz);
+  });
   const fp = Fst.at(u(13.5), 0, -6.0);
-  lmFlag(G, fp[0], fp[2], 0, 8.5, [Fst.tx, Fst.tz], 1.6);
+  standPost(fp[0], fp[2], { kind: 'flag', h: 8.7, r: 0.08 }, ({ plain: G }) => lmFlag(G, fp[0], fp[2], 0, 8.5, [Fst.tx, Fst.tz], 1.6));
 
   /* ---- the cracked asphalt of the inner courtyard ---- */
   const yard = ring([[218.9, 426.1], [250.3, 455.7], [262.2, 443.1], [255.6, 421.2], [240, 407], [219, 419.4]]);

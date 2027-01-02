@@ -11,6 +11,7 @@ import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { glaze } from './glazing.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---- the square in front: paving, flower beds, candelabra, benches ---- */
 const sphereProf = r => { const p = []; for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + k * Math.PI / 8; p.push([Math.abs(Math.cos(a)) * r, r + Math.sin(a) * r]); } return p; };
@@ -117,7 +118,7 @@ function lmKP(K) {
     lmBlock(K, f, { poly: [[51.1, 44.8], [56.4, 44.8], [56.4, 49.2], [51.1, 49.2]], top: 3.2, st: { tex: 5, col: PAN2, plinth: 0.3, pcol: BASE }, cornice: coping(3.2), roof: ROOF, roofY: 3.2 }, o); }
   // in front: three flagpoles by the canopy, round concrete planters along the front
   for (const [k, u] of [76.2, 79.4, 82.6].entries()) { const [x, z] = lmW(f, u, -6.5);
-    if (k === 1) lmFlag(G, x, z, 0, 10.5, [f[2], f[3]], 2.2); else { lmBar(G, [x, 0, z], [x, 10.5, z], 0.1, PLANT); lmLathe(G, x, z, 10.5, [[0.06, 0], [0.08, 0.05], [0, 0.14]], 8, PLANT); } }
+    standPost(x, z, { kind: 'flag', h: 10.64, r: 0.08 }, ({ plain: G }) => { if (k === 1) lmFlag(G, x, z, 0, 10.5, [f[2], f[3]], 2.2); else { lmBar(G, [x, 0, z], [x, 10.5, z], 0.1, PLANT); lmLathe(G, x, z, 10.5, [[0.06, 0], [0.08, 0.05], [0, 0.14]], 8, PLANT); } }); }
   for (const u of [50.5, 56.0, 61.5, 85.0, 90.0]) { const [x, z] = lmW(f, u, -5.2);
     lmLathe(G, x, z, 0, [[0.4, 0], [0.62, 0.1], [0.82, 0.5], [0.74, 0.55], [0.7, 0.48]], 14, hb('#b3b0a8')); lmLathe(G, x, z, 0, [[0.7, 0.48], [0.5, 0.78], [0, 0.88]], 10, hb('#4f6b34')); }
   lmRegisterOutline(f, OUT);

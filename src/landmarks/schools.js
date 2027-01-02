@@ -15,6 +15,7 @@ import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 import { paneBar, paneMark, tilePanes } from './glazing.js';
 import { glassFill, roomUp, roomsIn } from './glass-paint.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- schools ----------
    The school and college buildings of the city (schools.js, from OpenStreetMap through tools/schools.js) are taken
@@ -591,19 +592,21 @@ function schSignOf(b) {
 }
 
 /* ---- flagpoles: Latvia in the middle, the European Union and the city on either side ---- */
-function schFlags(G) {
+function schFlags() {
   if (!SD) return;
   const poles = SD.points.filter(p => p[1] === 'flagpole');
   const bySchool = new Map(); for (const p of poles) { if (!bySchool.has(p[0])) bySchool.set(p[0], []); bySchool.get(p[0]).push(p); }
   for (const list of bySchool.values()) list.forEach((p, k) => {
     const x = p[2], z = p[3], dir = [1, 0];
-    if (k === 1 || list.length === 1) { lmFlag(G, x, z, 0, 9, dir, 1.8); return; }
-    lmBar(G, [x, 0, z], [x, 9, z], 0.09, hb('#d9d9d6')); lmLathe(G, x, z, 9, [[0, 0], [0.09, 0.05], [0, 0.15]], 8, hb('#c9cdd1'));
-    const eu = k === 0, A = [x, 8.9, z], B = [x + 1.8, 8.85, z], Cc = [x + 1.8, 7.7, z], D = [x, 7.75, z];
-    for (const s of [1, -1]) polyA(G, [A, B, Cc, D], hb(eu ? '#1f3f99' : '#2a5aa8'), 0, 0, s);
-    if (eu) for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2, cx = x + 0.9 + Math.cos(t) * 0.36, cy = 8.3 + Math.sin(t) * 0.36;
-      for (const s of [1, -1]) polyA(G, [[cx - 0.04, cy - 0.04, z + s * 0.01], [cx + 0.04, cy - 0.04, z + s * 0.01], [cx + 0.04, cy + 0.04, z + s * 0.01], [cx - 0.04, cy + 0.04, z + s * 0.01]], hb('#f2c83a'), 0, 0, s); }
-    else polyA(G, [[x, 8.3, z + 0.01], [x + 1.8, 8.27, z + 0.01], [x + 1.8, 7.7, z + 0.01], [x, 7.75, z + 0.01]], hb('#f2f1ec'), 0, 0, 1);
+    standPost(x, z, { kind: 'flag', h: 9.15, r: 0.08 }, ({ plain: G }) => {
+      if (k === 1 || list.length === 1) { lmFlag(G, x, z, 0, 9, dir, 1.8); return; }
+      lmBar(G, [x, 0, z], [x, 9, z], 0.09, hb('#d9d9d6')); lmLathe(G, x, z, 9, [[0, 0], [0.09, 0.05], [0, 0.15]], 8, hb('#c9cdd1'));
+      const eu = k === 0, A = [x, 8.9, z], B = [x + 1.8, 8.85, z], Cc = [x + 1.8, 7.7, z], D = [x, 7.75, z];
+      for (const s of [1, -1]) polyA(G, [A, B, Cc, D], hb(eu ? '#1f3f99' : '#2a5aa8'), 0, 0, s);
+      if (eu) for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2, cx = x + 0.9 + Math.cos(t) * 0.36, cy = 8.3 + Math.sin(t) * 0.36;
+        for (const s of [1, -1]) polyA(G, [[cx - 0.04, cy - 0.04, z + s * 0.01], [cx + 0.04, cy - 0.04, z + s * 0.01], [cx + 0.04, cy + 0.04, z + s * 0.01], [cx - 0.04, cy + 0.04, z + s * 0.01]], hb('#f2c83a'), 0, 0, s); }
+      else polyA(G, [[x, 8.3, z + 0.01], [x + 1.8, 8.27, z + 0.01], [x + 1.8, 7.7, z + 0.01], [x, 7.75, z + 0.01]], hb('#f2f1ec'), 0, 0, 1);
+    });
   });
 }
 
@@ -637,7 +640,7 @@ function lmSchools(K, litPatch) {
     }
   }
   STATE.GBC = null;
-  schFlags(K.plain); schGrounds(K.plain);
+  schFlags(); schGrounds(K.plain);
   KS.det.mesh(LMM.schDet); KS.txt.mesh(LMM.schTxt, false);
 }
 

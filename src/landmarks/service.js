@@ -17,6 +17,7 @@ import { SERVICE_DROP, serviceWorld, services } from './service-plan.mjs';
 import { room, roomLod } from './service-room.js';
 import { serviceSigns } from './service-signs.js';
 import { spwFlag } from './speedway.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- the car services ----------
    What stands where: service-plan.mjs, the same for the page and the game server; how it looks: service-looks.js and
@@ -50,7 +51,11 @@ function lmServices(K0) {
   }
   for (const { S, halls, stands } of world.services) {
     for (const p of halls) { openShop(p, { shop: { wall: [LOOKS[p.key].tint] } }); level(p.floor, () => hall(B, FAR, p, (x, y, z) => addLight(x, y, z, 2))); room(p, mat); }
-    for (const o of stands) level(o.base, () => { stand(B, o, S); if (o.k === 'flag') spwFlag(K0.plain, o.cx, o.cz, 7.9, [0.94, 0.34], FLAGS[S.k]); });
+    for (const o of stands) level(o.base, () => {
+      if (o.k === 'flag') standPost(o.cx, o.cz, { kind: 'flag', h: o.ht, r: 0.08 }, P => { stand(P.of(mat, true), o, S); spwFlag(P.plain, o.cx, o.cz, 7.9, [0.94, 0.34], FLAGS[S.k]); });
+      else if (o.k === 'board') standPost(o.cx, o.cz, { kind: 'plate', h: o.ht, r: 0.06, legs: [-0.9, 0.9].map(e => [o.cx + o.ux * o.ha * e, o.cz + o.uz * o.ha * e]) }, P => stand(P.of(mat, true), o, S));
+      else stand(B, o, S);
+    });
   }
   for (const { wall: [x1, z1, x2, z2], y: [y0, y1], panels, signs } of BOARDS) {
     const l = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / l, uz = (z2 - z1) / l, W = new Pen(B, x1, z1, ux, uz, -uz, ux);

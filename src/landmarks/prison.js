@@ -6,6 +6,7 @@ import { TERR, terrainH } from '../world/terrain.js';
 import { STATE } from '../core/state.js';
 import { hb, sh, triangulate } from '../core/util.js';
 import { rest } from '../core/pause.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- Daugavgrīvas cietums, the «White Swan» (Baltais gulbis), 18. novembra iela 66A ----------
    The Daugavpils branch of Daugavgrīvas cietums, the prison built in 1863 on the town edge (its architect was its
@@ -178,7 +179,7 @@ function yard(K) {
   for (let i = 0; i < flat.length; i += 2) K.plain.vert(flat[i], TH(flat[i], flat[i + 1]) + 0.12, flat[i + 1], 0, 1, 0, ASPH);
   for (let i = 0; i < tris.length; i += 3) K.plain.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
   for (const [x, z, h] of [[-380, 1600, 7], [-372, 1630, 8], [-300, 1560, 7.5], [-272, 1580, 7], [-270, 1610, 8], [-330, 1655, 7], [-350, 1640, 6.5]]) LM_TREES.push([x, z, 1, h, h * 0.32]);   // rounded deciduous crowns, as on the street photographs
-  for (const [x, z] of [[-390, 1583], [-320, 1551]]) { const g = TH(x, z); lmLathe(K.plain, x, z, g + 0.06, [[0.07, 0], [0.06, 3.6]], 8, STEEL); lmLathe(K.globe, x, z, g + 3.6, [[0.16, 0], [0.16, 0.2]], 8, hb('#fff2cf')); }
+  for (const [x, z] of [[-390, 1583], [-320, 1551]]) { const g = TH(x, z); standPost(x, z, { kind: 'park', h: 3.8, r: 0.08, by: g }, ({ plain: G, globe }) => { lmLathe(G, x, z, g + 0.06, [[0.07, 0], [0.06, 3.6]], 8, STEEL); lmLathe(globe, x, z, g + 3.6, [[0.16, 0], [0.16, 0.2]], 8, hb('#fff2cf')); }); }
 }
 
 async function lmPrison(K) {

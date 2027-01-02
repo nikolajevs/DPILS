@@ -220,7 +220,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   });
   roundabouts(sorted, ZB, quad, reserve);
   // both meshes keep their own geometry (not batched: userData.moves), so a knocked post can turn its vertices
-  layPosts(...[post, lens].map(b => { const m = b.mesh(null); return m && snapGeo(m.geometry); }), posts, addPole);
+  layPosts(...[post, lens].map(b => { const m = b.mesh(null); return m && snapGeo(m.geometry); }), posts, (x, z, r, fall) => addPole(x, z, r, fall));
   return groups.size;
 }
 // the meshes of the posts and of the lenses, and each post as a pole a car can knock down: pole(x, z, its radius, how it falls), or its number of before (signalsReady)

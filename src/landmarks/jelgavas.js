@@ -10,6 +10,7 @@ import { bench } from './bench.js';
 import { lmBar, lmLathe } from './helpers.js';
 import { BENCHES, BINS, BOARDS, CABINETS, CONTAINERS, CYCLONES, FLAGS, GATES, J, MURAL, PIPES, SHELTERS, SIGNS, STRIPED, jeSolids } from './jelgavas-street.mjs';
 import { BLACK, WHITE, solidThings, streetThings } from './street-things.js';
+import { standPost } from '../world/street-posts.js';
 
 /* ---------- Jelgavas iela ----------
    Its houses are described in src/landmarks/jelgavas-data.mjs and built with the houses of the city (src/fortress/town.js). The street is
@@ -48,16 +49,17 @@ function shelter(G, [kind, s, d, a, b]) {
   }
 }
 /* ---- the level crossing ---- face −1: the lamps look to those who come from Jātnieku iela */
-function gate(G, [s, d, look]) {
-  const { P, u } = place(s, d), { box } = streetThings(G, J), side = Math.sign(d), n = u.map(q => q * look), LAMP = hb('#8e1f22');
+function gate([s, d, look]) {
+  const { P, u } = place(s, d), side = Math.sign(d), n = u.map(q => q * look), LAMP = hb('#8e1f22');
   // the box of the drive, yellow, and the arm with its weight, raised; its stripes white and red
-  G.stuff = STUFF.paint; box(s, d, 0.28, 0.24, 0, 1.05, hb('#d9a02c')); const foot = P(0, -side * 0.32, 1.1), tip = P(0, -side * 1.1, 6.7), on = t => foot.map((q, k) => q + (tip[k] - q) * t);
-  lmBar(G, on(-0.16), on(0), 0.2, BLACK); for (let i = 0; i < 9; i++) lmBar(G, on(i / 9), on((i + 1) / 9), 0.1 - 0.004 * i, i % 2 ? RED : WHITE);
+  standPost(...J.at(s, d), { kind: 'signal', h: 6.7, r: 0.3 }, ({ plain: G }) => { const { box } = streetThings(G, J); G.stuff = STUFF.paint; box(s, d, 0.28, 0.24, 0, 1.05, hb('#d9a02c')); const foot = P(0, -side * 0.32, 1.1), tip = P(0, -side * 1.1, 6.7), on = t => foot.map((q, k) => q + (tip[k] - q) * t);
+  lmBar(G, on(-0.16), on(0), 0.2, BLACK); for (let i = 0; i < 9; i++) lmBar(G, on(i / 9), on((i + 1) / 9), 0.1 - 0.004 * i, i % 2 ? RED : WHITE); G.stuff = 0; });
   // the mast: the cross of St Andrew, under it the board with the two lamps
-  const m = 1.3 * side, Q = (a, y, o = 0) => { const q = P(0, m + a, y); return [q[0] + n[0] * o, y, q[2] + n[2] * o]; }; lmBar(G, Q(0, 0), Q(0, 4), 0.09, WHITE);
+  const m = 1.3 * side, Q = (a, y, o = 0) => { const q = P(0, m + a, y); return [q[0] + n[0] * o, y, q[2] + n[2] * o]; }, [x, , z] = Q(0, 0);
+  standPost(x, z, { kind: 'sign', h: 4, r: 0.06 }, ({ plain: G }) => { G.stuff = STUFF.paint; lmBar(G, Q(0, 0), Q(0, 4), 0.09, WHITE);
   for (const g of [-1, 1]) { lmBar(G, Q(-0.55 * g, 3.35, 0.08), Q(0.55 * g, 3.95, 0.08), 0.13, WHITE); for (const e of [-1, 1]) lmBar(G, Q(e * 0.55 * g, 3.65 + e * 0.3, 0.085), Q(e * 0.4 * g, 3.65 + e * 0.22, 0.085), 0.135, RED); }
   lmBar(G, Q(-0.42, 2.62, 0.06), Q(0.42, 2.62, 0.06), 0.09, BLACK); const disc = (e, r, o, col) => { const R = Array.from({ length: 16 }, (_, i) => Q(e + r * Math.cos(i * Math.PI / 8), 2.62 + r * Math.sin(i * Math.PI / 8), o)), c = Q(e, 2.62, o); R.forEach((p, i) => plate(G, [p, R[(i + 1) % 16], c], col, n)); };
-  for (const e of [-0.4, 0.4]) { disc(e, 0.27, 0.12, BLACK); G.stuff = STUFF.gloss; disc(e, 0.11, 0.15, LAMP); G.stuff = STUFF.paint; lmLathe(G, ...[Q(e, 0, 0.2)].flatMap(q => [q[0], q[2]]), 2.72, [[0.13, 0], [0.13, 0.04]], 8, BLACK); } G.stuff = STUFF.stone;
+  for (const e of [-0.4, 0.4]) { disc(e, 0.27, 0.12, BLACK); G.stuff = STUFF.gloss; disc(e, 0.11, 0.15, LAMP); G.stuff = STUFF.paint; lmLathe(G, ...[Q(e, 0, 0.2)].flatMap(q => [q[0], q[2]]), 2.72, [[0.13, 0], [0.13, 0.04]], 8, BLACK); } G.stuff = 0; });
 }
 function striped(G, A, B) {
   const a = J.at(...A), b = J.at(...B), L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 0.9), at = (t, y) => [a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t]; G.stuff = STUFF.paint;
@@ -129,8 +131,8 @@ function lmJelgavasIela(K) {
   for (const q of SIGNS) sign(...q); for (const q of CABINETS) cabinet(...q); for (const q of BINS) bin(...q); for (const q of FLAGS) flag(...q);
   for (const [s, d, side] of BENCHES) { const [x, z] = J.at(s, d), [, , ux, uz] = J.mid(s); bench(x, z, Math.atan2(-uz * side, -ux * side), { length: 1.9, floor: walkH(x, z), wood: '#6b4a33' }); }
   for (const [s, d, c] of CONTAINERS) { const col = hb(c); box(s, d, 0.64, 0.5, 0.14, 1.12, col); box(s, d, 0.69, 0.55, 1.12, 1.22, sh(col, 0.8)); box(s, d, 0.5, 0.4, 0, 0.14, BLACK); }
-  for (const [s, d, w, y, c, look] of BOARDS) { const h = w / 2 * (w > 4 ? 0.5 : 0.62); G.stuff = STUFF.paint; for (const e of [-0.36, 0.36]) box(s, d + e * w, 0.05, 0.05, 0, y, STEEL); box(s, d, 0.06, w / 2, y - h, y + h, hb('#8b9091')); box(s - 0.07 * look, d, 0.01, w / 2 - 0.08, y - h + 0.08, y + h - 0.08, hb(c)); G.stuff = STUFF.stone; }
-  for (const q of SHELTERS) shelter(G, q); for (const q of GATES) gate(G, q); for (const [a, b] of STRIPED) striped(G, a, b);
+  for (const [s, d, w, y, c, look] of BOARDS) { const h = w / 2 * (w > 4 ? 0.5 : 0.62); standPost(...J.at(s, d), { kind: w > 4 ? 'signal' : 'plate', h: y + h, r: 0.07, legs: [-0.36, 0.36].map(e => J.at(s, d + e * w)) }, ({ plain: G }) => { const { box } = streetThings(G, J); G.stuff = STUFF.paint; for (const e of [-0.36, 0.36]) box(s, d + e * w, 0.05, 0.05, 0, y, STEEL); box(s, d, 0.06, w / 2, y - h, y + h, hb('#8b9091')); box(s - 0.07 * look, d, 0.01, w / 2 - 0.08, y - h + 0.08, y + h - 0.08, hb(c)); G.stuff = 0; }); }
+  for (const q of SHELTERS) shelter(G, q); for (const q of GATES) gate(q); for (const [a, b] of STRIPED) striped(G, a, b);
   pipes(G); cyclones(G); tent(G); painted(); solidThings(jeSolids());
 }
 

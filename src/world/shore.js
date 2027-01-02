@@ -16,6 +16,7 @@ import { hb, sh, hash, noise2 } from '../core/util.js';
 import { scene } from '../render/renderer.js';
 import { rest } from '../core/pause.js';
 import { HX, HY } from '../core/env.js';
+import { standPost } from './street-posts.js';
 
 /* ---------- the shore of the Daugava ----------
    The river used to meet a flat lawn: the water faded in over the grass and the bank stood bare. This gives the
@@ -143,12 +144,12 @@ function wildShore(ring, N) {
 
 /* ---- the fortress promenade ---- */
 function lampPost(x, z) {
-  STATE.GBC = groundGBC(x, z);
-  lmLathe(PLAIN, x, z, 0, [[0.16, 0], [0.16, 0.12], [0.1, 0.2], [0.1, 0.55], [0.07, 0.7], [0.055, 3.3], [0.085, 3.38], [0.085, 3.44]], 8, IRON);
-  lmLathe(GLOBE, x, z, 3.44, [[0.085, 0], [0.19, 0.34], [0.17, 0.4]], 8, hb('#f3ead8'));
-  lmLathe(PLAIN, x, z, 3.84, [[0.17, 0], [0.24, 0.05], [0.22, 0.1], [0.05, 0.3], [0.02, 0.42], [0.05, 0.48], [0.01, 0.55]], 8, IRON);
-  addLight(x, 3.64, z, 1);
-  STATE.GBC = null;
+  standPost(x, z, { kind: 'park', h: 4.39, r: 0.1, gbc: groundGBC(x, z) }, ({ plain: G, globe }) => {
+    lmLathe(G, x, z, 0, [[0.16, 0], [0.16, 0.12], [0.1, 0.2], [0.1, 0.55], [0.07, 0.7], [0.055, 3.3], [0.085, 3.38], [0.085, 3.44]], 8, IRON);
+    lmLathe(globe, x, z, 3.44, [[0.085, 0], [0.19, 0.34], [0.17, 0.4]], 8, hb('#f3ead8'));
+    lmLathe(G, x, z, 3.84, [[0.17, 0], [0.24, 0.05], [0.22, 0.1], [0.05, 0.3], [0.02, 0.42], [0.05, 0.48], [0.01, 0.55]], 8, IRON);
+    addLight(x, 3.64, z, 1);
+  });
 }
 function railing(pts) {
   const n = pts.length >> 1; STATE.GBC = ABS;
