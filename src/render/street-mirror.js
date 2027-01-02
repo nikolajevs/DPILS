@@ -3,6 +3,7 @@ import { POST, U, camera, renderer, scene } from './renderer.js';
 import { LITE } from './device.js';
 import { TURNS } from '../core/turns.mjs';
 import { macroTex } from './textures.js';
+import { drawSelf, selfInWater } from './puddle-self.js';
 
 /* ---------- the wet street as a mirror ----------
    By night the asphalt and the paving are wet, as after an evening's rain, and in them stand the lit windows, the signs,
@@ -20,7 +21,7 @@ import { macroTex } from './textures.js';
      street, looking at it; every second frame, by day and on foot every third (the lookup is by the matrix the picture was drawn with), two frames running only after a jump or when
      the look has turned by half a screen: past the edges of the picture the water shows the sky for that one frame, and a flick of the mouse used to
      draw it in every frame, when there is the most to do.
-   Your own body is not in it: you would meet it only straight under the eye, where water mirrors a twentieth of the light.
+   The local figure has its own part of the picture, kept in step with the pose (puddle-self.js).
    Only with the HDR pipeline and at the levels with the mirror of the glass (src/render/mirror.js). */
 const ON = POST && !LITE;
 const FAR = 120, REACH = 62, HIGH = 26;   // metres: how far the mirrored eye sees; the end of the mirror on the ground (wet.js fades it out before); the height over the street it is gone at
@@ -75,6 +76,7 @@ function poolAhead(ex, ez, fx, fz, half, level, hard) {   // within REACH, in th
 /* ---------- what is drawn ---------- */
 const NOT = /grass|litter|skid|flower|kerb|\brail$|seat|spray|jets|bench|ladder/, known = new WeakMap(), list = [];
 function wanted(o) {
+  if (o.userData.inPuddle) return false;   // never leave the old pose in the slower picture of the street
   let k = known.get(o);
   if (k === undefined) {
     const m = o.material ? (Array.isArray(o.material) ? o.material[0] : o.material) : null;
@@ -91,9 +93,11 @@ const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4()
 const hooks = [], onPuddle = f => { hooks.push(f); };   // f(true, the angle of its texel, the picture) before the picture is drawn, f(false) after
 const extra = [], inPicture = o => { extra.push(o); };   // drawn into the picture alone, over all of it (src/render/puddles.js: the waves, in its alpha)
 function target(w, h, samples) {   // → true: a new one, nothing in it yet
-  if (rt && rt.width === w && rt.height === h && rt.samples === samples) return false;
+  if (rt && rt.viewport.z === w && rt.height === h && rt.samples === samples) return false;
   if (rt) rt.dispose();
-  rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, stencilBuffer: false, samples });
+  const side = Math.min(h, samples ? 288 : 192);
+  rt = new THREE.WebGLRenderTarget(w + side, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, stencilBuffer: false, samples });
+  rt.viewport.z = w;   // the square at the right takes the figure
   return true;
 }
 /* By day the water shows the sky and the walls; the rooms behind the glass were a fifth of the calls and a third of the triangles of the picture, for
@@ -113,6 +117,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (!ON) return;
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; frame++;
   U.uDamp.value.set(q ? wet : 0, q ? pools : 0);
+  U.uSelf.value.w = 0;
   if (!q || !live) { off(true); return; }
   camera.updateMatrixWorld(); E.setFromMatrixPosition(camera.matrixWorld); camera.matrixWorld.extractBasis(X, Y, Z);
   // at the wheel a ripple of half a metre passes under the look within two or three frames: the lights in the puddles shook instead of swaying, so the water lies still then
@@ -120,7 +125,7 @@ function streetMirror(q, w, h, live, wet, pools, by) {
   if (dt > 0) speed += (Math.min(40, way / dt) - speed) * (1 - Math.exp(-dt / 0.3)); WAS.copy(E);
   U.uStreet.value.w = 1 - THREE.MathUtils.smoothstep(speed, 4, 10);
   const s = U.uWet.value, storm = s.w > 0.05 && Math.hypot(E.x - s.x, E.z - s.y) > s.z - REACH;   // the wet ground beyond the wall of the storm
-  let go = wet > 0.01 || pools > 0.01 || storm, top = -9; day = !(wet > 0.01 || storm);
+  let go = wet > 0.01 || pools > 0.01 || storm, top = -9, self = false; day = !(wet > 0.01 || storm);
   if (go) {
     const fl = Math.hypot(Z.x, Z.z), fx = fl > 0.05 ? -Z.x / fl : -Y.x, fz = fl > 0.05 ? -Z.z / fl : -Y.z;   // where it looks, on the ground
     if (now > look) {
@@ -133,11 +138,13 @@ function streetMirror(q, w, h, live, wet, pools, by) {
     // the horizon of the plane on the screen: over it none of the ground is seen
     const ty = Math.tan(camera.fov * Math.PI / 360), tx = ty * camera.aspect, un = Y.dot(N), fn = -Z.dot(N), xn = Math.abs(X.dot(N)) * tx * WIDE;
     top = un > 0.05 ? Math.min(1, (xn - fn) / (ty * un) + 0.015) : 1;
-    go = hardOn && top > -1 && E.y - PLANE.y < HIGH && E.y - PLANE.y > 0.15;
+    if (top > -1 && (pools > 0 || storm)) self = selfInWater(E, N, poolAt, LEVEL + DRY * (1 - (storm ? 1 : pools)), by.hard);
+    go = (hardOn || self) && top > -1 && E.y - PLANE.y < HIGH && E.y - PLANE.y > 0.15;
   } else PLANE.set = false;
   if (!go) { off(frame - drawn > 3600); return; }
   STAT.on = U.uStreet.value.x = 1 - THREE.MathUtils.smoothstep(E.y - PLANE.y, HIGH * 0.6, HIGH);
   if (target(Math.max(64, Math.round(w * q.scale * WIDE)), Math.max(64, Math.round(h * q.scale * 0.62)), q.scale >= 0.5 ? 4 : 0) || frame - drawn > every() || jump || Z.dot(Z0) < (TURNS.off ? 0.985 : 0.82)) { drawn = frame; Z0.copy(Z); draw(w, h, top, by); }   // every second frame, or at once after a jump or a quick turn. Not by the metres since the last picture: one metre was the bound, a car at 200 km/h goes two within a frame of 30 a second, so the slower the frame, the oftener the city was drawn twice in it
+  if (self) drawSelf(rt, E, U.uStreetN.value);
 }
 function draw(w, h, top, { sky, awake, occ }) {
   const t0 = performance.now(), d = N.y * PLANE.y + N.x * E.x + N.z * E.z;   // the plane goes through the ground under the eye
@@ -156,7 +163,7 @@ function draw(w, h, top, { sky, awake, occ }) {
   e[2] = CL.x; e[6] = CL.y; e[10] = CL.z + 1; e[14] = CL.w; vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
   // the scene of the picture; all that it changes is put back before the frame
   const all = scene.children, nu = renderer.shadowMap.needsUpdate, sx = sky.position.x, sy = sky.position.y, sz = sky.position.z;
-  const ty = Math.tan(camera.fov * Math.PI / 360), texel = Math.max(ty * (top + LOW) / rt.height, 2 * ty * camera.aspect * WIDE / rt.width);
+  const ty = Math.tan(camera.fov * Math.PI / 360), texel = Math.max(ty * (top + LOW) / rt.height, 2 * ty * camera.aspect * WIDE / rt.viewport.z);
   for (const f of hooks) f(true, texel, rt);
   list.length = 0; for (const o of awake(all)) if (o === sky || o.visible && wanted(o)) { if (day && !TURNS.off && o.userData.spread) { for (const c of o.children) if (c.visible && !room(c)) list.push(c); } else list.push(o); }
   for (const o of extra) if (o.visible) list.push(o);
@@ -169,7 +176,7 @@ function draw(w, h, top, { sky, awake, occ }) {
     scene.matrixWorldAutoUpdate = auto; scene.children = all; occ.under = false; renderer.setRenderTarget(null); sky.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = nu;
     for (const f of hooks) f(false);
   }
-  U.tStreet.value = rt.texture; U.uStreet.value.y = rt.width; U.uStreet.value.z = rt.height;
+  U.tStreet.value = rt.texture; U.uStreet.value.y = rt.viewport.z; U.uStreet.value.z = rt.height;
   STAT.kept = list.length; STAT.calls = renderer.info.render.calls - c0; STAT.tris = renderer.info.render.triangles - r0; STAT.ms = +(performance.now() - t0).toFixed(2); STAT.size = rt.width + '×' + rt.height; STAT.plane = [+PLANE.y.toFixed(2), +PLANE.gx.toFixed(3), +PLANE.gz.toFixed(3)];
 }
 

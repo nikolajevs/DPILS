@@ -126,8 +126,8 @@ function puddlesFrame() {
 // the picture is about to be drawn: where in it the tiles go. The ground is told at the same moment, for the picture holds for two frames
 if (STREET_ON) onPuddle((on, texel, rt) => {
   if (!on || !tile.visible) return;
-  const side = Math.min(N, rt.height, Math.floor(rt.width / 3));
-  matTile.uniforms.tNow.value = now.texture; matTile.uniforms.uTile.value.set(side, rt.width, rt.height);
+  const side = Math.min(N, rt.height, Math.floor(rt.viewport.z / 3));
+  matTile.uniforms.tNow.value = now.texture; matTile.uniforms.uTile.value.set(side, rt.viewport.z, rt.height);
   U.uRipples.value.set(ix * CELL, iz * CELL, 1 / SIDE, side);
 });
 
@@ -170,7 +170,7 @@ vec3 bootWaves(vec2 p) {
 }
 vec3 puddleWaves(vec2 p) {
   if (uRipples.w < 1.0) return vec3(0.0);
-  vec2 q = (p - uRipples.xy) * uRipples.z, e = min(q, 1.0 - q), px = 1.0 / uStreet.yz; float k = smoothstep(0.0, 0.08, min(e.x, e.y));
+  vec2 q = (p - uRipples.xy) * uRipples.z, e = min(q, 1.0 - q), px = 1.0 / vec2(textureSize(tStreet, 0)); float k = smoothstep(0.0, 0.08, min(e.x, e.y));
   if (k <= 0.0) return vec3(0.0);
   q = clamp(q * uRipples.w, 0.5, uRipples.w - 0.5);
   return k * vec3(textureLod(tStreet, q * px, 0.0).a, textureLod(tStreet, (q + vec2(uRipples.w, 0.0)) * px, 0.0).a, textureLod(tStreet, (q + vec2(2.0 * uRipples.w, 0.0)) * px, 0.0).a);
