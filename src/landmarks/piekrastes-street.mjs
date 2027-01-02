@@ -33,7 +33,7 @@ PK.lamps = () => LAMPS.map(([s, d, g]) => { const [x, z] = PX.at(s, d), m = PX.m
 
 /* ---- the footways ---- level with the ground, of light old asphalt. The map has them: here is where each runs, between its two ends, and how
    wide it is: [the two ends on the map, the (s, d) between them (null: as the map has it), half the width, the colour] */
-const ASPHALT = '#8d8982', CONC = '#a5a29a', EARTH = '#857a5f', ROAD = '#77767a', PAVERS = '#a39c90';
+const ASPHALT = '#8d8982', CONC = '#a5a29a', EARTH = '#857a5f', ROAD = '#5b5b5e', PAVERS = '#a39c90';
 const OWN = [
   // on the side of the blocks, from the junction to the bridge and on to Rēzeknes iela, over the mouths of the streets
   [-1058.1, -1137.1, -835.9, -1288, [[6, -7.3], [141, -7.3], [200, -7], [255, -6.9], [271, -6.2]], 1], [-804.1, -1362.5, -783.4, -1440.3, [[372, -6.1], [430, -6.1], [434, -8.4], [438.5, -12]], 0.9], [-790.8, -1402.4, -778.9, -1417.8, null, 0.8], [-783.4, -1440.3, -776.1, -1446.1, null, 1.5],
@@ -134,7 +134,10 @@ const pkSolids = () => [...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), .
   .map(([s, d, w, half, h]) => { const k = Math.max(0.01, w - half); return [...PX.at(s - k, d), ...PX.at(s + k, d), half, h]; })
   .concat([[...PX.at(POSTER[0], POSTER[1] - 0.6), ...PX.at(POSTER[0], POSTER[1] + 0.6), 0.1, 2.7]], washWalls().map(([a, b]) => [...PX.at(...a), ...PX.at(...b), 0.06, 2.3]),
     shedPosts().map(([s, d]) => [...PX.at(s - 0.01, d), ...PX.at(s + 0.01, d), 0.2, SHED.eaves]), washPosts().map(([s, d]) => [...PX.at(s - 0.01, d), ...PX.at(s + 0.01, d), 0.09, WASH.under]));
-// the lamps of the streets that cross it do not stand on its carriageway
-const pkNoLamp = (x, z) => { if (!near(x, z)) return false; const [s, d] = PX.along(x, z); return s > 1 && s < PX.length && d > kerb(LEFT, s) - 0.4 && d < kerb(RIGHT, s) + 0.4; };
+// the lamps of the streets that cross it stand neither on its carriageway nor on its footways, those of the yards not under the roof of the car park
+const WAYS = OWN.filter(q => q[6] === undefined).map(([x0, z0, x1, z1, M, hw]) => ({ hw, p: M ? [[x0, z0], ...M.map(q => PX.at(...q)), [x1, z1]] : [[x0, z0], [x1, z1]] }));
+const onWay = (x, z) => WAYS.some(({ p, hw }) => p.some(([ax, az], i) => { if (!i) return false; const dx = p[i - 1][0] - ax, dz = p[i - 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t) < hw + 0.2; }));
+const underRoof = (s, d) => { const [a, b] = SHED.front, t = (s - a[0]) * 0.99 + (d - a[1]) * 0.142, e = (d - a[1]) * 0.99 - (s - a[0]) * 0.142; return t > -1 && t < Math.hypot(b[0] - a[0], b[1] - a[1]) + 1 && e > -1 && e < SHED.deep + 1; };
+const pkNoLamp = (x, z) => { if (!near(x, z)) return false; const [s, d] = PX.along(x, z); return s > 1 && s < PX.length && d > kerb(LEFT, s) - 0.4 && d < kerb(RIGHT, s) + 0.4 || underRoof(s, d) || onWay(x, z); };
 
 export { BENCHES, BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES, LAMPS, LEFT, MASTS, OWN, PATHS, PK, PK_TREES, POSTER, PUMPS, PX, RIGHT, SHED, SIGNS, STOPS, STROKES, TREES, WALKS, WASH, pkNoLamp, pkPaths, pkSolids, pkStrokes, pkWalk, shedPosts, washPosts, washWalls };
