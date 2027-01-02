@@ -104,7 +104,7 @@ function target(w, h, samples) {   // → true: a new one, nothing in it yet
 }
 /* By day the water shows the sky and the walls; the rooms behind the glass were a fifth of the calls and a third of the triangles of the picture, for
    windows some centimetres high. Farther than INDOORS metres they stay out of it; by night a lit shop is what the street shines with, and they are in. */
-const ROOMS = /^(inside|shop-in|unity-room|petera-room|ledus-room|fort-hall|service room)$/, INDOORS = 25;
+const ROOMS = /^(inside|shop-in|unity-room|petera-room|ledus-room|spw-room|fort-hall|service room)$/, INDOORS = 25;
 function room(o) {   // one of those, and far
   if (!ROOMS.test(o.name)) return false; const s = o.geometry.boundingSphere; return !!s && s.center.distanceTo(E) - s.radius > INDOORS;
 }

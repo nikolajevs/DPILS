@@ -130,11 +130,11 @@ for (const [a, b, h0, h1] of BOARDS) { B.block(a, b, ...B.across(15.3, 15.5), Y(
 const gap = (K, ax, at, c, w) => K.rec({ ax, lo: at - 0.05, hi: at + 0.05, c, w, y0: 0, y1: 0, out: 0 });
 const roofOf = (K, roofAt) => (x, z) => { const [u, v] = [(x - F[0]) * F[2] + (z - F[1]) * F[3], -(x - F[0]) * F[3] + (z - F[1]) * F[2]], r = roofAt ? roofAt(u, v) : SKY; if (r < SKY) return r; const y = K.stand(x, z, Infinity); return y > -Infinity ? y : null; };
 function planOf(id, key, K, { outline, roofAt, panes = [], navs, posts }) {
-  const outer = K.world(outline), wins = K.wins.map(K.pane), PL = {
+  const outer = K.world(outline), wins = K.wins.map(K.pane), glass = panes.map(K.pane), PL = {
     id, key, house: true, hand: true, landmark: true, tight: true, f: F, floor: FL, yb: 0, h: Y(K.top), ceil: 2.6, fh: 3, floors: 1, outer, inner: outer, drop: [], solids: [],
-    doors: [], navs, wins, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, ways: [], posts
+    doors: [], navs, wins, glass, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, ways: [], posts
   };
-  PL.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: 2.6, doors: [], props: [], pf: null, fh: 3, slabs: [], ramps: [], ways: [], top: Y(K.top), floor: FL, house: true, at: K.at, stand: K.stand, over: K.over, roof: roofOf(K, roofAt), wins: [...wins, ...panes.map(K.pane)], gb: 0, ser: true });
+  PL.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: 2.6, doors: [], props: [], pf: null, fh: 3, slabs: [], ramps: [], ways: [], top: Y(K.top), floor: FL, house: true, at: K.at, stand: K.stand, over: K.over, roof: roofOf(K, roofAt), wins: [...wins, ...glass], gb: 0, ser: true });
   return PL;
 }
 /* where a marksman of the bots goes up (server/world.mjs stairPosts): [u, d, over the floor]: in by a way from below, along the
