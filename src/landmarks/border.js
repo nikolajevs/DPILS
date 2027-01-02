@@ -151,12 +151,14 @@ function moving(W) {
     if (p.kind === 'live') { const o = w.things.find(q => q.k === 'rgate'), k = o.a.toFixed(2); if (!leaves.has(k)) leaves.set(k, own(q => gateLeaf(q, -o.a, o.a, o.h), 'rail gate')); const m = twin(leaves.get(k), o.cx, o.base, o.cz); m.rotation.y = Math.atan2(-o.az, o.ax); L.leaf = { m, o, open: 0, x: m.position.x, z: m.position.z }; L.all.push(m); }
     LIVE.posts.push(L);
   }
-  // light added to what is behind it: soft where the cone turns its side to the eye. Two of them serve the nearest towers
+  // light added to what is behind it: soft where the cone turns its side to the eye. Two of them serve the nearest towers.
+  // The clamp: with multisampling vUv.y goes past 1 at the rim of the cone, pow() of a negative number is NaN on a video card, and one
+  // such point in the picture of the wet street (src/render/street-mirror.js) lay on the road as a black patch of blocks
   const glow = frag => new THREE.ShaderMaterial({ uniforms: { k: { value: 0 } }, transparent: true, depthWrite: false, ...ADD, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; varying float vN; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = dot(normalize(normalMatrix * normal), normalize(p.xyz)); gl_Position = projectionMatrix * p; }',
     fragmentShader: `uniform float k; varying vec2 vUv; varying float vN; void main() { ${frag} gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a * k, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   const cone = new THREE.CylinderGeometry(1, 0.03, 1, 32, 1, true); cone.translate(0, 0.5, 0); cone.rotateZ(-Math.PI / 2);   // from the lamp along +x
-  const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2); const beamMat = glow('float a = pow(1.0 - vUv.y, 1.8) * 0.12 * smoothstep(0.0, 0.7, abs(vN));'), spotMat = glow('float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r * r), 1.5) * 0.24;');
+  const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2); const beamMat = glow('float a = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * 0.12 * smoothstep(0.0, 0.7, abs(vN));'), spotMat = glow('float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r * r), 1.5) * 0.24;');
   for (let i = 0; i < 2; i++) { const beam = new THREE.Mesh(cone, beamMat), spot = new THREE.Mesh(disc, spotMat); beam.rotation.order = 'YZX'; for (const m of [beam, spot]) { m.renderOrder = 30; m.userData.moves = true; m.visible = m.frustumCulled = false; scene.add(m); } LIVE.beams.push({ beam, spot }); }
 }
 /* Whom the nearest sentry looks at: [x, y, z], or null — then the searchlights go to and fro over their roads */

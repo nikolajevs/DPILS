@@ -330,6 +330,11 @@ function lmTiles() {
   // the church of St Peter, from afar (src/petera/church.js): small panes in dark frames, a leaf of its doors
   T('pkWin', 1.5, 1.95, () => sash(0, 0, 1.5, 1.95, '#4a4b4a', 0.045, 3, 3, 0));
   T('pkDoor', 0.8, 1.7, () => { R(0, 0, 0.8, 1.7, '#8c3d28', 4); for (const [y, h] of [[0.1, 0.62], [0.86, 0.3], [1.28, 0.32]]) { R(0.12, y, 0.56, h, '#6f2d1d', 4); R(0.15, y + 0.03, 0.5, h - 0.06, '#97462f', 4); } });
+  // the ice hall, from afar (src/ledus/hall.js): a pane in silver, in red, in pale blue bars, a leaf of the front doors, of the side doors, a roller gate; a poster on its glass
+  T('lhPane', 0.8, 0.6, () => sash(0, 0, 0.8, 0.6, '#d4d8d9', 0.035, 1, 1, 4)); T('lhRed', 0.8, 0.6, () => sash(0, 0, 0.8, 0.6, '#93302a', 0.045, 1, 1, 4)); T('lhBlue', 0.8, 0.6, () => sash(0, 0, 0.8, 0.6, '#c3d6de', 0.035, 1, 1, 1));
+  T('lhDoor', 0.5, 1.5, () => { sash(0, 0, 0.5, 1.5, '#a02f29', 0.07, 1, 1, 4); R(0.14, 0.42, 0.22, 0.2, '#eef0f0', 4); }); T('lhLeaf', 0.5, 1.3, () => { R(0, 0, 0.5, 1.3, '#8a2430', 1); for (const [y, h] of [[0.07, 0.62], [0.76, 0.47]]) R(0.07, y, 0.36, h, '#e9ebeb', 1); });
+  T('lhRoll', 1, 1, () => { R(0, 0, 1, 1, '#7b7f83', 1); for (let y = 0.04; y < 1; y += 0.1) R(0, y, 1, 0.025, '#5c6064', 1); });
+  T('lhSharp', 0.9, 0.8, () => { R(0, 0, 0.9, 0.8, '#17181b', 1); txt('SLIDU ASMEŅU', 0.45, 0.14, 0.1, '#f0f1f1', '800'); txt('ASINĀŠANA', 0.45, 0.27, 0.1, '#f0f1f1', '800'); for (let i = 0; i < 16; i++) line(0.12, 0.68, 0.12 + 0.72 * Math.cos(i * 0.06 - 0.35), 0.68 + 0.5 * Math.sin(i * 0.06 - 0.62) * (0.5 + 0.5 * ((i * 7) % 5) / 4), 0.012, i % 3 ? '#e8852a' : '#ffd27a'); R(0.06, 0.66, 0.5, 0.03, '#b9bec2', 1); });
   // shelf packing, tallest first
   defs.sort((a, b) => b.h - a.h);
   // shelves as tall as their first tile; a later tile goes into the first shelf with room, stacked under a narrower

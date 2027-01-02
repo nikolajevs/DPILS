@@ -29,6 +29,8 @@
    accounts are a book of their own (moderation.mjs): /ban puts out whoever plays with the account on every server and
    keeps it out, /mute closes its fight and team chat; both for a term or forever, with a reason the player reads;
    /unban and /unmute lift them, /moderation lists the live ones and the history.
+   Keys (the «Вход и почта» tab): /admin/api/auth reads and saves the keys of the sign-in with Google and of the SMTP
+   server, and who answers for the site on /privacy and /terms (auth-settings.mjs, legal.mjs), /auth/test sends a trial letter. A saved secret never comes back: only that it is there.
    Restart: POST /admin/api/restart saves the books, warns the fight in the chat and lets the process exit (code 0)
    after a short grace — the supervisor brings it back (pm2 autorestart, systemd Restart=always); a bare `node
    server/index.mjs` without a supervisor just stops. The sessions and the login tries live in the process memory,
@@ -46,6 +48,8 @@ import util from 'node:util';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
+import { cleanEmail } from './accounts.mjs';
+import { sendMail, trialLetter } from './mail.mjs';
 import { CARGO, CARS, DRONES, ECON, HOLY, SIEGE } from './combat.mjs';
 import { catalog } from './settings.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
@@ -56,7 +60,7 @@ const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, settings = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, settings = null, events = null, mod = null, stash = null, auth = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
@@ -298,7 +302,22 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.list({ q: q.get('q') || '', limit: +q.get('limit') || 200 });
       const inFight = new Set(humans().map(p => p.acct));
-      return { total: r.total, moderation: !!mod, stash: !!stash, rows: r.rows.map(u => ({ ...u, coins: stash ? stash.coinsOf(u.name) : null, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null, ban: mod ? modView(mod.banOf(u.name)) || null : null, mute: mod ? modView(mod.muteOf(u.name)) || null : null })) };
+      return { total: r.total, moderation: !!mod, stash: !!stash, rows: r.rows.map(u => !u.name ? { ...u, coins: null, tag: '', fight: false, where: null, ban: null, mute: null } : ({ ...u, coins: stash ? stash.coinsOf(u.name) : null, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null, ban: mod ? modView(mod.banOf(u.name)) || null : null, mute: mod ? modView(mod.muteOf(u.name)) || null : null })) };
+    },
+    // the keys of the sign-in (auth-settings.mjs): what is set, never the secrets; a change works at once
+    'GET /auth': () => auth ? auth.view() : { code: 501, error: 'off' },
+    'POST /auth': m => {
+      if (!auth) return { code: 501, error: 'off' };
+      const r = auth.update(m);
+      return r.error ? { code: 400, error: r.error } : auth.view();
+    },
+    // a trial letter: the answer of the SMTP server comes back in words when it does not go
+    'POST /auth/test': async m => {
+      const to = cleanEmail(m.to);
+      if (!auth || !auth.smtp) return { code: 409, error: 'mail-off' };
+      if (!to) return { code: 400, error: 'bad-email' };
+      try { await sendMail(auth.smtp, to, trialLetter()); } catch (e) { return { code: 502, error: 'mail-failed', why: String(e.message).slice(0, 300) }; }
+      return { ok: true, to };
     },
     'POST /accounts/pass': m => {
       if (!accounts) return { code: 501, error: 'off' };
@@ -340,10 +359,10 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       const r = accounts.remove(m.name);
       if (!r) return { code: 404, error: 'no-user' };
       for (const g of games) for (const p of [...g.players.values()]) if (p.key === r.key) g.kick(p.id, 'аккаунт удалён');   // whoever plays with it now goes too, on any server
-      if (teams && teams.of(r.name)) teams.leave(r.name);   // the team seat goes, the lead passes on
+      if (teams && r.name && teams.of(r.name)) teams.leave(r.name);   // the team seat goes, the lead passes on
       games[0]?.dacForget?.(idOf(r.key));
       if (board) board.remove(idOf(r.key));   // and the results of the key
-      if (stash) { stash.remove(r.name); stash.save(); }   // and the stash (after the kick: leaving alive put the things back into it)
+      if (stash && r.name) { stash.remove(r.name); stash.save(); }   // and the stash (after the kick: leaving alive put the things back into it)
       refreshAll(); saveAll();
       return { ok: true, name: r.name };
     },
@@ -454,11 +473,11 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   const clampMs = (v, def) => { const n = +v; return Number.isFinite(n) ? Math.max(0, Math.min(86400000, n)) : def; };
 
   function finish(res, r) {
-    if (r && r.code) reply(res, r.code, { ok: false, error: r.error || 'error' });
+    if (r && r.code) reply(res, r.code, { ok: false, error: r.error || 'error', why: r.why });
     else reply(res, 200, { ok: true, ...r });
   }
-  // the audit line of an action: the body without the passwords, short
-  const audit = (name, m, ip) => { const c = { ...m }; delete c.pass; push('info', 'admin: ' + name + ' ' + JSON.stringify(c).slice(0, 200) + ' ip=' + ip); };
+  // the audit line of an action: the body without the passwords and the keys, short
+  const audit = (name, m, ip) => { const c = name.startsWith('auth') ? Object.fromEntries(Object.keys(m).map(k => [k, m[k] === null ? 'off' : 'set'])) : { ...m }; delete c.pass; push('info', 'admin: ' + name + ' ' + JSON.stringify(c).slice(0, 200) + ' ip=' + ip); };
 
   // true when the request is one of ours and has been answered; false — let the server go on as usual
   function route(req, res) {
@@ -503,9 +522,9 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       let r; try { r = h({}, url.searchParams); } catch (e) { console.error('admin:', e); reply(res, 500, { ok: false, error: 'internal' }); return true; }
       finish(res, r); return true;
     }
-    body(req).then(m => {
+    body(req).then(async m => {
       if (!m) { reply(res, 400, { ok: false, error: 'bad-request' }); return; }
-      let r; try { r = h(m, url.searchParams); } catch (e) { console.error('admin:', e); reply(res, 500, { ok: false, error: 'internal' }); return; }
+      let r; try { r = await h(m, url.searchParams); } catch (e) { console.error('admin:', e); reply(res, 500, { ok: false, error: 'internal' }); return; }
       if (!(r && r.code)) audit(name + (games.length > 1 ? ' srv=' + (games.indexOf(srv) + 1) : ''), m, ip);
       finish(res, r);
     });

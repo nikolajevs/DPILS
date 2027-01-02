@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { FALL, JUMP, P, SWIM, flyStep, keys } from './player.js';
 import { boots, footSplash, soleAt, stepSide } from './foot-splash.mjs';
+import { bulletSplash } from './bullet-splash.mjs';
 import { streetPaved, puddleUnder } from './street-surface.js';
-import { bootRipple, stir } from '../render/puddles.js';
-import { STREET_ON } from '../render/street-mirror.js';
+import { bootRipple, shotRipple, stir } from '../render/puddles.js';
+import { REACH, STREET_ON } from '../render/street-mirror.js';
 import { wheelGround } from '../world/road-surface.js';
 import { wetBlot, wetPrint } from './wet-tracks.js';
 import { followFoot } from './foot-camera.mjs';
@@ -33,6 +34,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { AIM, FIRE, PAD, ctl, padKey, padName, padOk } from './pad-hint.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
+import { withNick } from '../ui/nick.js';
 import { comeBack, gameUrl, lastServer, noteLeft, noteServer, pageId, serverPick, serverUrl } from './server.js';
 import { onAway, onBack } from '../core/away.js';
 import { speaker, wakeSound } from './speaker.js';
@@ -47,7 +49,7 @@ import { quietNet } from './quiet.js';
 import { setSiege, siegeSample, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
-import { setCycle } from '../render/lighting.js';
+import { GFX, setCycle } from '../render/lighting.js';
 import { big, closeMap, drawMini, mapTick } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
@@ -85,7 +87,7 @@ import { TX, transitHit } from '../transit/transit.js';   // the timetable's tra
 import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
-import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
+import { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, onPuddleHit, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke } from './impacts.js';
 import { WEAPONS as WSRV, RULES, RELOAD_MS, AMMO_BOX, AMMO_NAME, DRONE_KINDS, F_LIGHT, GL, MUSKET, NAPALM, PACK, REGEN, SMOKE, W_BUS, W_CAR, W_CRASH, W_DRONE, W_EDGE, W_TRAIN, W_TRAM, ammoKey, armOf, bulletAt, bulletDrop, bulletSpeed, flightTime, isKnife, rayHit } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { applyCombatRules, DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread, seatOf } from '../../server/vehicles.mjs';
@@ -261,6 +263,7 @@ function makeFigure(hue) {
 function addRemote(id, name, char) {   // no sides: every player wears a hue of his own (the golden-ratio walk over the ids)
   if (remotes.has(id) || id === MP.id) return remotes.get(id);
   const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'), nm = document.createElement('span'), mk = document.createElement('i'); tag.className = 'mp-tag'; nm.className = 'nm'; nm.textContent = name || '…'; mk.className = 'mk'; tag.append(nm, mk); tag.hidden = true; group.visible = false; group.userData.noProbe = true; group.userData.tall = 2.6; scene.add(group); addMover(group); $('mpTags').append(tag);
+  group.userData.puddleWalker = true;   // players and bots share the same reflected pose
   const r = { id, name, hue, group, buf: [], tag, nm, tagCls: '', aimT: 0, char: parseChar(char), figHead: group.userData.head, figArm: group.userData.arm }; remotes.set(id, r); attachAvatar(r); return r;
 }
 /* ---------- the models of the game, loaded with the city ----------
@@ -278,6 +281,7 @@ const savedChar = () => { try { return parseChar(JSON.parse(localStorage.getItem
 // onPart(f): the share of the files that have come (the loading bar)
 function loadModels(onPart) {
   if (modelsP) return modelsP;
+  onPuddleHit(puddleImpact);
   const files = [loadAK(), loadAvatar(savedChar()), new Promise(r => onProps(r))]; let n = 0;
   if (onPart) for (const f of files) f.then(() => onPart(++n / files.length));
   modelsP = Promise.all(files).then(([k, a]) => {
@@ -1732,6 +1736,7 @@ function onMsg(m) {
     case 'duplicate': el('mpMsg').textContent = 'Этот аккаунт уже в игре. Закройте другую вкладку.'; break;
     case 'full': el('mpMsg').textContent = 'На сервере нет мест.'; break;
     case 'auth-required': el('mpMsg').textContent = 'Сервер пускает только игроков с аккаунтом: войдите или зарегистрируйтесь.'; requireAccount(); break;
+    case 'nick-required': el('mpMsg').textContent = 'Чтобы играть, выберите ник на главном экране.'; break;
     case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
       const left = +m.left || 0, term = left ? ' ещё на ' + (left < 7200000 ? Math.ceil(left / 60000) + ' мин' : left < 172800000 ? Math.round(left / 3600000) + ' ч' : Math.round(left / 86400000) + ' дн') : ' навсегда';
       const text = m.t === 'kicked' ? 'Вас исключил администратор' + (m.why ? ': ' + m.why : '') + '.' : 'Аккаунт заблокирован администратором' + term + (m.why ? ': ' + m.why : '') + '.';
@@ -1847,6 +1852,7 @@ window.addEventListener('dpils-picture-lost', () => {   // the page will be load
 });
 function join() {
   if (!account()) { requireAccount(); return; }   // an account is mandatory for any game, the gate is already over the card
+  if (!account().name) { withNick(join); return; }
   const name = el('mpName').value.trim(), url = serverUrl(), msg = el('mpMsg');
   try { localStorage.setItem('dpils.mp', JSON.stringify({ name, spawn: el('mpSpawn').value, char: el('mpChar').value })); } catch (e) {}
   try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight
@@ -2209,6 +2215,7 @@ function mpTick(dt) {
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
   for (const r of remotes.values()) {
     const g = r.group;
+    g.userData.puddleSeat = null;
     // The carrier's light has to show when a building hides the figure (src/render/out-of-view.js).
     g.userData.round = r.markBeam ? undefined : r.fallT ? 30 : 2;
     if (r.fallT) {   // the killed fall by physics (ragdoll.js) and lie for three seconds
@@ -2227,6 +2234,7 @@ function mpTick(dt) {
       r.sx = undefined;
       const [c, i] = inCar;
       if (!r.av || !c.g.visible || (MP.dead && MP.specMode === 0 && r.id === MP.spec)) { g.visible = false; continue; }
+      g.userData.puddleSeat = c.g;   // the glass, body and crew share a depth buffer in the water
       const fk = flinchK(now, r.flinchT); seatGroup(g, c, i); far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); }
       seatPose(r.av, g, c, i, dt, { yaw: p.yaw, pitch: p.pitch, shotAt: r.shotAt, throwAt: r.throwAt, flinch: fk ? { k: fk, zone: r.flinchZone, side: (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) } : null });
       continue;
@@ -2324,11 +2332,25 @@ function footstep(vol, pan, low, at, run = false, d = 0, behind = 0, rear = 0) {
   } catch (e) {}
 }
 let street;
-function bootStreet() {
+function splashStreet() {
   return {
     ground: (x, z, y) => buildingAt(x, z, null, true) ? -Infinity : wheelGround(x, z, y),
-    pool: puddleUnder, paved: streetPaved, ripple: bootRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion
+    pool: puddleUnder, paved: streetPaved, ripple: bootRipple, shotRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion, reach: REACH
   };
+}
+// Every pellet displaces water. Only the ones with a sound callback play
+// the muted tap on the road under it and the splash.
+function puddleImpact(hit, dir, speed, pellet, audible) {
+  if (!STREET_ON || !GFX.mirror) return false;
+  const { d, pan, rear } = spot(hit.x, hit.y, hit.z);
+  const k = bulletSplash(street ??= splashStreet(), hit, dir, speed, pellet, d);
+  if (!k) return false;
+  if (audible && d < 45) try {
+    const gain = 4 / (4 + d) * (1 - d / 45);
+    hitSound(ac(), actx.master, 'ground', 0.28 * gain, d, pan, 'road');
+    wetStepSound(actx, actx.master, 0.46 * gain, k, d, pan, 0, rear);
+  } catch (e) {}
+  return true;
 }
 // One contact for both the heel and its splash. Other people's footsteps
 // retain their range and muffling.
@@ -2340,7 +2362,7 @@ function streetStep(b, p, vx, vz, moved, run, low, fall, av, now, remote = null)
   let splash = 0;
   if (STREET_ON && (side || fall)) {
     const sole = s => soleAt(p, s, vx, vz, fall, fall || av?.plant ? av : null);
-    splash = footSplash(street ??= bootStreet(), b, { sole, side, vx, vz, low, fall }, now);
+    splash = footSplash(street ??= splashStreet(), b, { sole, side, vx, vz, low, fall }, now);
   }
   if (fall) b.stride = 0;
   const sound = fall ? !remote : b.beat;

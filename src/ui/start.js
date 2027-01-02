@@ -3,6 +3,7 @@ import { $ } from '../core/env.js';
 import { openLobby, closeLobby, lobbyAside } from './lobby.js';
 import { lobbyStash } from '../game/stash.js';
 import { cameBack, comeBack } from '../game/server.js';
+import { withNick } from './nick.js';
 import '../render/context-loss.js';
 
 // The home screen also serves as the in-game menu. Only the lobby starts a new match.
@@ -26,7 +27,7 @@ function showOnline(note = '', again = false) {   // again: the card only covers
   $('stepTitle').focus({ preventScroll: true });
   $('start').scrollTop = 0;
 }
-online.onclick = () => showOnline();
+online.onclick = () => withNick(() => showOnline());   // a new account chooses its nick here, before its first fight
 $('stepBack').onclick = showHome;
 
 // A deep link or a teammate can request the lobby while the city is loading.
@@ -35,12 +36,12 @@ if (pending) history.replaceState(null, '', location.pathname + location.search)
 window.addEventListener('dpils-step', e => {
   if (e.detail !== 'online' || STATE.mp) return;
   if (card.hidden) pending = true;
-  else showOnline();
+  else withNick(() => showOnline());
 });
 window.addEventListener('dpils-ready', () => {
   card.hidden = false; online.disabled = false;
   const note = cameBack();   // the page was loaded anew in the middle of a fight
-  if ((pending || note) && !STATE.mp) showOnline(note);
+  if ((pending || note) && !STATE.mp) withNick(() => showOnline(note));
   else online.focus();
 });
 window.addEventListener('dpils-lobby', e => showOnline(e.detail?.note, e.detail?.again));
