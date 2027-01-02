@@ -29,6 +29,13 @@ function cutter(L) {
     for (let i = 0; i < m; i++) { const j = (i + 1) % m, a = side(i), b = side(j); if (a >= 0) A.push(P[2 * i], P[2 * i + 1]); if (a <= 0) C.push(P[2 * i], P[2 * i + 1]);
       if (a * b < 0) { const t = a / (a - b), x = P[2 * i] + (P[2 * j] - P[2 * i]) * t, z = P[2 * i + 1] + (P[2 * j + 1] - P[2 * i + 1]) * t; A.push(x, z); C.push(x, z); } }
     return Math.abs(area(A)) > 1e-3 && Math.abs(area(C)) > 1e-3 ? [A, C] : [P]; };
+  /* the polygon with every corner of the edge that lies on one of its sides: the works have a height of their own at each of
+     them, and a sheet that ran straight past it stood off them by what the ground bends there */
+  const alongRim = (P, rims) => { const o = [], m = P.length / 2; let more = false;
+    for (let i = 0; i < m; i++) { const j = (i + 1) % m, x = P[2 * i], z = P[2 * i + 1], dx = P[2 * j] - x, dz = P[2 * j + 1] - z, l = Math.hypot(dx, dz), on = []; o.push(x, z); if (l < 0.05) continue;
+      for (const k of rims) { const v = rim[2 * k], t = ((X[v] - x) * dx + (Z[v] - z) * dz) / l; if (t > 0.02 && t < l - 0.02 && Math.abs((X[v] - x) * dz - (Z[v] - z) * dx) / l < 0.004) on.push([t, v]); }
+      for (const [, v] of on.sort((a, b) => a[0] - b[0])) if (Math.hypot(o[o.length - 2] - X[v], o[o.length - 1] - Z[v]) > 0.02) { o.push(X[v], Z[v]); more = true; } }
+    return more ? o : P; };
   const cut = (P0, s, tris, ox = 0, oz = 0) => {
     const out = new Tris(tris.length + 3000), add = [], mix = [], on = [], n0 = P0.length / s; let gone = 0;
     for (let t = 0; t < tris.length; t += 3) {
@@ -49,7 +56,9 @@ function cutter(L) {
         const key = Math.round(x * 500) + ',' + Math.round(z * 500); let v = ids.get(key); if (v !== undefined) return v;
         const wb = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / D, wc = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / D;
         ids.set(key, v = n0 + add.length / 2); add.push(x - ox, z - oz); on.push(edge(x, z)); mix.push(a, b, c, 1 - wb - wc, wb, wc); return v; };
-      for (const R of keep) { const V = []; for (let i = 0; i < R.length; i += 2) V.push(id(R[i], R[i + 1])); for (let i = 2; i < V.length; i++) if (V[0] !== V[i - 1] && V[i - 1] !== V[i] && V[0] !== V[i]) out.push(V[0], V[i - 1], V[i]); }
+      for (const R0 of keep) { const R = alongRim(R0, rims), V = []; for (let i = 0; i < R.length; i += 2) V.push(id(R[i], R[i + 1]));
+        if (R !== R0) { let x = 0, z = 0; const m = R0.length / 2; for (let i = 0; i < m; i++) { x += R0[2 * i] / m; z += R0[2 * i + 1] / m; } const o = id(x, z); for (let i = 0; i < V.length; i++) { const j = (i + 1) % V.length; if (V[i] !== V[j] && V[i] !== o && V[j] !== o) out.push(o, V[i], V[j]); } continue; }   // round its middle: on a side there are corners in a line now
+        for (let i = 2; i < V.length; i++) if (V[0] !== V[i - 1] && V[i - 1] !== V[i] && V[0] !== V[i]) out.push(V[0], V[i - 1], V[i]); }
     }
     return gone ? { tris: out.list, n: n0, add, mix, on } : null;
   };
