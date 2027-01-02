@@ -86,6 +86,11 @@ RUNS.push(...[[-1632.3, 600.9, -1622.1, 605.3], [-1617, 607.6, -1591, 618.9, -15
   ['mesh', 1.7, [-1465, 698.4, -1432.4, 712.9, -1359.8, 744.4, -1352, 747.7, -1356.8, 759.3], '#8d9290', GREY_POST]);
 // Smilšu iela: the fences between its houses and its railings (tools/smilsu-fences.mjs); the hedge before the filling station is below
 RUNS.push(...require('./smilsu-fences.mjs').smFences());
+// Jātnieku iela: the fences between its houses, the wall and the railing at its bend, the railing over the concrete wall (tools/jatnieku-fences.mjs)
+RUNS.push(...require('./jatnieku-fences.mjs').jnFences());
+// Varšavas iela: its fences, railings and hedge (tools/varsavas-fences.mjs), and the fences of the works along the boundaries of the map that go for them
+const { VA_OUT, VA_OUT_GATES, vaFences, vaHedges } = require('./varsavas-fences.mjs');
+RUNS.push(...vaFences());
 /* Stacijas iela (Mapillary 2020 and 2025; at(s, d) of src/landmarks/stacijas-street.mjs): the bars between piers of concrete round the
    school's grounds by 18. novembra iela, the gate beside house 3, the green wire along the sports ground; on the side of the railway the low
    green railing over the bank, the yellow wall with iron rings before house 18, the wall that holds the bank past house 40, the frames of
@@ -119,12 +124,14 @@ HEDGES.push(['clip', 1, [-1342.7, 747.9, -1340.3, 742.3, -1302.2, 758.4], 1.1]);
 HEDGES.push(['free', 1.8, [126.5, 299.4, 134.5, 290.6], 1.3]);   // Smilšu iela, by the filling station
 HEDGES.push(...[[-1145.9, 402.2, -1163.9, 380.7], [-1167.3, 376.6, -1194.6, 343.8]].map(p => ['clip', 2.4, p, 0.7]),   // Stacijas iela: of thuja before the sheds
   ...[[-1183.1, 391.6, -1210, 359.3], [-1216.3, 351.5, -1259.9, 299.4], [-1296, 255.8, -1317.9, 229.1]].map(p => ['clip', 1.1, p, 0.9]), ['clip', 1.2, [-833.4, 814, -853.1, 784, -858.8, 775.5, -869.7, 757.1], 0.9], ['free', 2.2, [-1428.8, 80.8, -1436.9, 70], 1.6], ['free', 2.2, [-1453.8, 47, -1457.1, 42.7], 1.4]);
+OUT_WORKS.push(...VA_OUT); HEDGES.push(...vaHedges());
 // safe to call again: what it put there before goes first
 function byHand(Y) {
   const ours = ([, , p]) => RUNS.concat(HEDGES).some(([, , q]) => near(p, q[0], q[1]));
   if (Y.hedges) Y.hedges = Y.hedges.filter(e => !ours(e)).concat(HEDGES);
   Y.schoolWorks = Y.schoolWorks.filter(e => !ours(e) && !OUT.some(([x, z]) => near(e[2], x, z))).concat(RUNS);
   if (Y.works) Y.works = Y.works.filter(e => !OUT_WORKS.some(([x, z]) => near(e[2], x, z))).map(e => WORKS.some(([x, z]) => near(e[2], x, z)) ? [LIME[0], LIME[1], e[2], LIME[2], LIME[3]] : e);
+  if (Y.workGates) Y.workGates = Y.workGates.filter(g => !VA_OUT_GATES.some(([x, z]) => near(g, x, z)));
   if (Y.city) Y.city = Y.city.filter(e => !OUT_CITY.some(([x, z]) => near(e[2], x, z)));
   Y.schoolGates = Y.schoolGates.filter(g => !OUT_GATES.concat(GATES).some(([x, z]) => near(g, x, z))).concat(GATES);
 }
