@@ -318,6 +318,13 @@ const TAGS = [
   [0, 1192.1, 1248.6, 626.5, 715.7, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.1, 10.2] }],
   [0, 2175.4, 1870, 1192.1, 1248.6, { hw: 4.8, noWalk: true, noCentre: true, road: JE, front: [9.9, 10.3] }],
   [0, 2598, 1997.2, 2175.4, 1870, { hw: 3.5, noWalk: true, noCentre: true, road: JE, front: [9.4, 8.6] }],
+  // what runs into it past Stiklu iela: Mazā Rasas and Rasas iela and the ways by Graftio iela of gravel and earth, Graftio iela of asphalt without kerbs
+  [109361650, 1622.7, 1871.9, 1837.1, 1710.2, { rural: true, gravel: true, hw: 2.6 }],
+  [181647403, 1849.9, 1718.1, 1856.2, 1823.5, { rural: true, gravel: true, hw: 2.6 }],
+  [107658485, 2185.3, 2078.8, 2370.4, 1951.9, { rural: true, gravel: true, hw: 2.5 }],
+  [108006788, 2376.6, 1954.5, 2531.3, 1859, { rural: true, gravel: true, hw: 2.8 }],
+  [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3 }],
+  [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8 }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
