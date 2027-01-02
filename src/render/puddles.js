@@ -37,6 +37,26 @@ function bootRipple(x, z, dx, dz, k) {
   U.uBootCount.value = i + 1;
 }
 
+// Keep the narrow fronts of bullet impacts separate: a burst must not
+// evict the steps in the same puddle. Close pellets share a wave.
+const SHOTS = 8, SHOT_LIFE = 1.55;
+const shots = Array.from({ length: SHOTS }, () => new THREE.Vector4()), fired = new Float64Array(SHOTS);
+U.uShots = { value: shots }; U.uShotCount = { value: 0 };
+function shotRipple(x, z, k) {
+  if (!STREET_ON || (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 > 32 ** 2) return;
+  const now = performance.now() / 1000, count = U.uShotCount.value;
+  for (let i = 0; i < count && now - fired[i] < 0.025; i++) {
+    const b = shots[i];
+    if ((b.x - x) ** 2 + (b.y - z) ** 2 < 0.12 ** 2) {
+      b.w = Math.min(1.15, Math.hypot(b.w, k)); return;
+    }
+  }
+  const last = Math.min(SHOTS - 1, count);
+  for (let i = last; i > 0; i--) { shots[i].copy(shots[i - 1]); fired[i] = fired[i - 1]; }
+  shots[0].set(x, z, 0, k); fired[0] = now;
+  U.uShotCount.value = last + 1;
+}
+
 /* the noise of the puddles, the same sum as in streetWater (src/render/wet.js): over 0 the water begins */
 const DEPTH = `
 uniform sampler2D uMacro; uniform vec4 uWet; uniform vec2 uDamp;
@@ -119,6 +139,10 @@ function puddlesFrame() {
     crests[i].z = t - born[i];
     if (crests[i].z >= LIFE) { U.uBootCount.value = i; break; }
   }
+  for (let i = 0; i < U.uShotCount.value; i++) {
+    shots[i].z = t - fired[i];
+    if (shots[i].z >= SHOT_LIFE) { U.uShotCount.value = i; break; }
+  }
   if (t > until || !STREET.on) { if (STAT.on) { STAT.on = false; fresh = true; } U.uRipples.value.w = 0; tile.visible = false; count = later.length = 0; return; }
   for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= t) { const [, x, z, r, push] = later[i]; later[i] = later[later.length - 1]; later.pop(); stir(x, z, x, z, r, push); }
   STAT.on = true; step(dt); tile.visible = true; STAT.ms = +(performance.now() - t0).toFixed(2);
@@ -146,6 +170,28 @@ function puddleAt(x, z, gx = 0, gz = 0, setts = false) {
 /* GLSL for the ground: the slope of the water at p (xy) and the froth on it (z). After tStreet and uStreet (wet.js) */
 const PUDDLE_GLSL = `uniform vec4 uRipples;
 uniform vec4 uBoot[${BOOTS}]; uniform vec2 uSole[${BOOTS}]; uniform int uBootCount;
+uniform vec4 uShots[${SHOTS}]; uniform int uShotCount;
+// The initial cavity collapses into a narrow train of circular waves. The
+// front broadens as it travels. stir() carries the slower wake to the rim.
+vec3 shotWaves(vec2 p) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${SHOTS}; i++) {
+    if (i >= uShotCount) break;
+    vec4 b = uShots[i]; vec2 q = p - b.xy;
+    if (dot(q, q) > 4.84) continue;
+    float t = b.z, age = t / ${SHOT_LIFE}, r = length(q);
+    float front = 0.035 + t * (1.58 - 0.24 * t);
+    float x = (r - front) / (0.068 + 0.073 * t);
+    if (x > 1.4 || x < -4.1) continue;
+    vec2 bed = textureLod(uMacro, p * 0.19, 0.0).ba - 0.5;
+    x += 0.28 * bed.x;
+    float amp = b.w * (1.0 + 0.48 * bed.y) * smoothstep(0.0, 0.075, r)
+      * (1.0 - age) * (1.0 - age * age) * exp(-x * x * (x > 0.0 ? 3.2 : 0.24));
+    float ph = x * (4.6 - 0.48 * x);
+    sum += amp * vec3(-q / max(r, 0.001) * (0.155 * sin(ph)), 0.48 * cos(ph));
+  }
+  return sum;
+}
 vec3 bootWaves(vec2 p) {
   vec3 sum = vec3(0.0);
   for (int i = 0; i < ${BOOTS}; i++) {
@@ -177,4 +223,4 @@ vec3 puddleWaves(vec2 p) {
 }
 `;
 
-export { PUDDLE_GLSL, STAT as PUDDLES, bootRipple, puddleAt, puddlePasses, puddlesFrame, stir, stormWet };
+export { PUDDLE_GLSL, STAT as PUDDLES, bootRipple, shotRipple, puddleAt, puddlePasses, puddlesFrame, stir, stormWet };
