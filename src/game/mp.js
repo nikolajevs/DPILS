@@ -7,7 +7,7 @@ import { bootRipple, stir } from '../render/puddles.js';
 import { STREET_ON } from '../render/street-mirror.js';
 import { wheelGround } from '../world/road-surface.js';
 import { wetBlot, wetPrint } from './wet-tracks.js';
-import { followFoot } from './foot-camera.mjs';
+import { followFoot, footAim } from './foot-camera.mjs';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
@@ -816,7 +816,9 @@ function fire(now) {
   if (MP.ammo[MP.weapon] <= 0) { if (now - MP.dryT > 350) { MP.dryT = now; hand('dry', 0.5); } reload(now); return; }
   MP.shotN = now - MP.lastShot < w.gapMs * 1.6 + 60 ? MP.shotN + 1 : 0;   // which shot of the burst this is (gunplay.mjs kickOf)
   statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1; MP.heat = Math.min(1.6, MP.heat + (w.pellets > 1 ? 0.2 : 0.05));
-  const yaw0 = P.yaw + punch.y + hold.y, pitch0 = P.pitch + punch.p + hold.p;   // the rays fly where the crosshair stands (the flinch, the breath and the unrecovered recoil included): the shot's own kick lands only after they are computed
+  // The centre ray of the frame on screen already includes flinch and breath.
+  const target = MP.footCam?.aim;
+  const yaw0 = target?.yaw ?? P.yaw + punch.y + hold.y, pitch0 = target?.pitch ?? P.pitch + punch.p + hold.p;
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   const rays = Array.from({ length: w.pellets }, () => {
     const ang = Math.random() * Math.PI * 2, rad = spreadNow() * Math.sqrt(Math.random());
@@ -826,7 +828,7 @@ function fire(now) {
   fireFlash();
   camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements;   // the case leaves the port on the right of the receiver: back from the muzzle, out to the right of the view
   ejectShell(MP.weapon, [MV.x, MV.y, MV.z], [ce[0], ce[1], ce[2]], [ce[4], ce[5], ce[6]], [ce[8], ce[9], ce[10]]);
-  muzzleSmoke(MV.x, MV.y, MV.z, aim());
+  muzzleSmoke(MV.x, MV.y, MV.z, aim(yaw0, pitch0));
   ambReport();
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) bang(w.pellets > 1 ? 0.6 : w.scope ? 0.8 : (w.vol ?? FEEL.vol), true);
@@ -842,7 +844,7 @@ function launch(now, w, yaw0, pitch0) {
   MP.ws.send(gamePacket({ t: 'shoot', at: NET.drawn, aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
   kickRecoil(now);
   fireFlash();
-  muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
+  muzzleSmoke(MV.x, MV.y, MV.z, d); muzzleSmoke(MV.x, MV.y, MV.z, d);   // a 40 mm round leaves a fat puff
   ambReport();
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) { bang(w.vol, true); tone(120, 45, 0.18, 0.35, 'sine'); }
@@ -886,7 +888,10 @@ function knifeKey() {
   beforeKnife = MP.weapon; switchWeapon(w);
 }
 const blowStart = k => { MP.kick = Math.max(MP.kick, 0.25); try { swingSound(ac(), actx.master, k, 0.5); } catch (e) {} };
-const blowLand = k => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'knife', w: MP.weapon, k: k === 'stab' ? 1 : 0, at: NET.drawn, aim: aim(P.yaw + punch.y, P.pitch + punch.p) })); };
+const blowLand = k => {
+  const target = MP.footCam?.aim;
+  if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'knife', w: MP.weapon, k: k === 'stab' ? 1 : 0, at: NET.drawn, aim: aim(target?.yaw ?? P.yaw + punch.y, target?.pitch ?? P.pitch + punch.p) }));
+};
 const knifeStep = now => knifeTick(MP.weapon, now, knifeHands() && (STATE.locked || STATE.touch || STATE.pad), blowStart, blowLand);
 // a blow of anybody ('knife'): the swing of another's arm, the blood, or the scratch on what stood in the way
 function knifeBlow(m) {
@@ -1205,7 +1210,7 @@ function leaveGame(again) {
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', side: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
-  MP.footCam = null;
+  MP.footCam = foot.aim = foot.sights = null;
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false); coverOff();
   P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -2138,11 +2143,27 @@ function cameraBlocked(x, y, z) {
   return wall;
 }
 function footView(dt, grenade) {
-  if (!SET.thirdPerson || !STATE.started || MP.dead || P.fly || driving() || P.swim || MP.zoom || MP.scope || MP.glAim || grenade || !hasChar('soldier')) {
+  const outside = SET.thirdPerson && STATE.started && !MP.dead && !P.fly && !driving() && !P.swim && hasChar('soldier');
+  const sights = MP.zoom || MP.scope || MP.glAim || grenade;
+  // Carry the point under the reticle into first-person sights. Undo only
+  // this change on lowering the gun, preserving the player's mouse movement.
+  if (!outside) foot.sights = null;
+  else if (sights && MP.footCam?.aim) {
+    foot.sights = { yaw: foot.deltaYaw, pitch: foot.deltaPitch };
+    P.yaw += foot.sights.yaw; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch + foot.sights.pitch));
+    recoil.lastP = null;
+  } else if (!sights && foot.sights) {
+    P.yaw -= foot.sights.yaw; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - foot.sights.pitch));
+    foot.sights = null; recoil.lastP = null;
+  }
+  if (!outside || sights) {
     foot.distance = undefined; foot.outside = false; foot.gun = null;
+    foot.aim = null;
     return null;
   }
-  return followFoot(foot, P, dt, SET, cameraBlocked, carPath);
+  const view = followFoot(foot, P, dt, SET, cameraBlocked, carPath);
+  if (!view) foot.aim = null;
+  return view;
 }
 
 /* ---------- every frame ---------- */
@@ -2207,7 +2228,11 @@ function mpTick(dt) {
     const left = Math.max(0, (RULES.respawnMs - now + MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : PAD.on ? padName(padOk()) : MP.specMode === 2 ? 'Enter' : 'Пробел';
     if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
   }
-  else if ((MP.sendT -= dt) <= dt / 2 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.toldAt = now; MP.ws.send(gamePacket({ t: 'state', n: Math.round(now), s: NET.count, ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, f: handsTold(), c: carState() })); }   // the frame nearest to 50 ms; n: when it was made, by this page's clock (server/even.mjs); c: the car at the wheel (vehicles.js)
+  else if ((MP.sendT -= dt) <= dt / 2 && MP.ws.readyState === 1) {
+    const { yaw, pitch } = MP.footCam?.aim ?? P;
+    MP.sendT = 0.05; MP.toldAt = now;
+    MP.ws.send(gamePacket({ t: 'state', n: Math.round(now), s: NET.count, ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, f: handsTold(), c: carState() }));
+  }   // the frame nearest to 50 ms; n: when it was made, by this page's clock (server/even.mjs); c: the car at the wheel (vehicles.js)
   torchBegin(dt, !MP.dead && !driving(), vmSpeed);
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   const PPR = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), far = (r, p) => r.av.setFar(farLevel(PPR / Math.max(0.1, camera.position.distanceTo(p)), r.av.far));   // pixels a radian: how large a metre of the figure is on the screen
@@ -2467,26 +2492,29 @@ function inSight(g, cores) {
   const o = [P.x, P.y, P.z], dx = g.position.x - P.x, dy = g.position.y + 1.6 - P.y, dz = g.position.z - P.z, l = Math.hypot(dx, dy, dz) || 1, dir = [dx / l, dy / l, dz / l], m = l - SIGHT_GAP;
   return !(freePath(o, dir, l) < m || cityPhys.freePath(o, dir, l) < m || fenceSight(o, dir, m) < m || (cores.length && smokeHides(o, [g.position.x, g.position.y + 1.3, g.position.z], cores)));
 }
-// A shot still starts at the player's eyes. Project that line onto the picture
-// from above, up to the nearest surface or visible body. Never steer the weapon.
-function footCross(cores) {
-  const o = [P.x, P.y, P.z], d = aim(P.yaw + punch.y + hold.y, P.pitch + punch.p + hold.p);
-  let range = carPath(o, d, fenceSight(o, d, cityPhys.freePath(o, d, 60)));
+// Only a body actually intersected by the centre ray changes the depth.
+function footRange(o, d, cores) {
+  let range = carPath(o, d, fenceSight(o, d, cityPhys.freePath(o, d, W().range || 60)));
   for (const b of BODIES) {
-    const dx = b.x - P.x, dz = b.z - P.z;
+    const dx = b.x - o[0], dz = b.z - o[2];
     if (dx * dx + dz * dz > (range + 1) ** 2 || Math.abs(dx * d[2] - dz * d[0]) > 0.7) continue;
     const g = remotes.get(b.id).group;
     const hit = rayHit(o, d, range, { x: b.x, y: b.y + b.h, z: b.z, eye: b.h, yaw: g.rotation.y, pitch: g.userData.head.rotation.x });
     if (hit && !(cores.length && smokeHides(o, [b.x, b.y + b.h, b.z], cores))) range = hit.t;
   }
-  return V.set(P.x + range * d[0], P.y + range * d[1], P.z + range * d[2]).project(camera);
+  return range;
 }
 function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
-  const mark = MP.footCam && footCross(cores);
-  const cx = mark ? Math.round((1 + mark.x) * w / 2) : w / 2, cy = mark ? Math.round((1 - mark.y) * h / 2) : h / 2;
-  if (mark || crossEl.style.translate) crossEl.style.translate = el('mpHit').style.translate = mark ? `${cx - w / 2}px ${cy - h / 2}px` : '';
+  const cx = w / 2, cy = h / 2;
+  if (MP.footCam) {
+    const e = camera.matrixWorld.elements;
+    foot.aim = footAim(P, camera.position, [-e[8], -e[9], -e[10]], (o, d) => footRange(o, d, cores));
+    const dy = foot.aim.yaw - camera.rotation.y;
+    foot.deltaYaw = Math.atan2(Math.sin(dy), Math.cos(dy));
+    foot.deltaPitch = foot.aim.pitch - camera.rotation.x + foot.pitch - P.pitch;
+  }
   for (const r of remotes.values()) {
     const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { hide(r.tag); continue; }   // those who ride with you need no marker
     V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car

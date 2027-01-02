@@ -1,5 +1,5 @@
 // Orbit about the eyes, looking a little above them so the feet and the street ahead
-// both fit. The player's pitch stays the pitch of the weapon, including when aiming.
+// both fit. Only the look controls steer the orbit, never the depth under the reticle.
 const STEP = 0.16, MARGIN = 0.3;
 export function followFoot(state, p, dt, settings, blocked, path) {
   const { camDistance, camElevation, camSide, camReturn } = settings;
@@ -30,4 +30,15 @@ export function followFoot(state, p, dt, settings, blocked, path) {
   state.x = p.x + dx * d; state.y = p.y + dy * d; state.z = p.z + dz * d;
   state.pitch = 0.18 - angle;
   return state;
+}
+
+// Trace the centre of the picture from the plane through the eyes. Anything
+// between the camera and that plane is behind the shooter. The shot itself
+// starts at the eyes, so cover in front of the player can still stop it.
+export function footAim(p, camera, d, trace) {
+  const ahead = (p.x - camera.x) * d[0] + (p.y - camera.y) * d[1] + (p.z - camera.z) * d[2];
+  const o = [camera.x + ahead * d[0], camera.y + ahead * d[1], camera.z + ahead * d[2]];
+  const t = Math.max(0.3, trace(o, d));
+  const x = o[0] + t * d[0] - p.x, y = o[1] + t * d[1] - p.y, z = o[2] + t * d[2] - p.z;
+  return { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) };
 }
