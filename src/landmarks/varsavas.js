@@ -16,15 +16,6 @@ import { BENCHES, BINS, BRIDGES, CABINETS, CONTAINERS, FLAGS, GANTRIES, HULKS, I
    under the overpass, the clock of house 23, the tower of the villa past the filling station, and what one sees over the fences of the old
    works: the runways of the cranes, of concrete and of steel, and the walls of the empty shops. */
 const STONE = '#77736c';
-// a flag on its pole, hanging in a light wind: three pieces of cloth, each turned a little from the one before
-function flag(G, s, d, c) {
-  const [x, z] = V.at(s, d), col = hb(c); let px = x, pz = z, top = 8.3;
-  for (let i = 0; i < 3; i++) {
-    const a = 0.5 + 0.55 * i, qx = px + 0.5 * Math.cos(a), qz = pz + 0.5 * Math.sin(a), y = top - 0.16;
-    for (const n of [1, -1]) polyA(G, [[px, top, pz], [qx, y, qz], [qx, y - 1, qz], [px, top - 1, pz]], i % 2 ? sh(col, 0.9) : col, -Math.sin(a) * n, 0, Math.cos(a) * n);
-    px = qx; pz = qz; top = y;
-  }
-}
 // a flat shape of many corners (polyA takes four at most), cut into triangles round its middle
 function shape(G, P, col, nx, ny, nz) {
   if (P.length < 5) return polyA(G, P, col, nx, ny, nz);
@@ -84,7 +75,7 @@ function works(G, box) {
   for (const [a, b, y, c] of BRIDGES) { const A = V.at(...a), B = V.at(...b), col = hb(c); G.stuff = STUFF.paint; for (const o of [0, 0.55]) lmBar(G, [A[0], y + o, A[1]], [B[0], y + o, B[1]], 0.75, o ? col : sh(col, 0.85)); } G.stuff = STUFF.stone;
 }
 function lmVarsavasIela(K) {
-  const G = K.plain, { box, sign, cabinet, bin, flagpole } = streetThings(G, V);
+  const G = K.plain, { box, sign, cabinet, bin, flag } = streetThings(G, V);
   for (const q of SIGNS) sign(...q); for (const q of CABINETS) cabinet(...q); for (const q of BINS) bin(...q);
   for (const [s, d, side] of BENCHES) { const [x, z] = V.at(s, d), [, , ux, uz] = V.mid(s); bench(x, z, Math.atan2(-uz * side, -ux * side), { length: 1.9, floor: walkH(x, z), wood: '#3c2f2a' }); }
   for (const [s, d, c, bell] of CONTAINERS) {
@@ -92,7 +83,7 @@ function lmVarsavasIela(K) {
     if (bell) { lmLathe(G, x, z, 0, [[0.72, 0], [0.74, 0.12], [0.68, 0.18], [0.66, 0.9], [0.52, 1.3], [0.28, 1.52], [0, 1.58]], 16, col); continue; }
     box(s, d, 0.64, 0.5, 0.14, 1.12, col); box(s, d, 0.69, 0.55, 1.12, 1.22, sh(col, 0.8)); box(s, d, 0.5, 0.4, 0, 0.14, BLACK);
   }
-  for (const [s, d, c] of FLAGS) { flagpole(s, d); flag(G, s, d, c); }
+  for (const q of FLAGS) flag(...q);
   tower(G); clock(G); works(G, box);
   const { patch, done } = streetPatches(); for (const [s0, s1, d0, d1, e0, e1] of ISLANDS) patch(V.at, s0, s1, d0, d1, STONE, LAY.FIELD, WH, undefined, false, e0, e1); done();
   solidThings(vaSolids());

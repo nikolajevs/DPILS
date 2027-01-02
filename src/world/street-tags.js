@@ -6,8 +6,11 @@ import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vieni
 import { ST } from '../landmarks/stacijas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
 import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
+import { KU } from '../landmarks/kaunas-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
+import { JE } from '../landmarks/jelgavas-street.mjs';
+import { PK } from '../landmarks/piekrastes-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -308,6 +311,28 @@ const TAGS = [
   [22939650, -362.2, 616.1, -367.9, 553.7, { hw: 7.5, noWalk: true, noCentre: true, road: VA, front: [11, 14.2] }],
   [1598080126, -362.2, 616.1, -118.6, 1243.7, { hw: 4, noWalk: true, noCentre: true, road: VA, front: [13.9, 12.8] }],
   [1001752647, -118.6, 1243.7, -20.9, 1323.7, { hw: 4.5, noWalk: true, noCentre: true, road: VA, front: [12.9, 12.2] }],
+  /* Jelgavas iela (Mapillary 2016–2024, the orthophoto of LGIA; OSM API, December 2026): from Jātnieku iela to Nometņu iela, 3.3 km of a single
+     carriageway after a plan of its own (src/landmarks/jelgavas-street.mjs): kerbs and walks behind grass to Kūdras iela, past it a road
+     with shoulders of gravel. The lines of the map run from its far end to Jātnieku iela. front: as on Smilšu iela */
+  [0, 545, 639, -28.9, 101.5, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 583.3, 675.2, 545, 639, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 626.5, 715.7, 583.3, 675.2, { hw: 5.3, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 1192.1, 1248.6, 626.5, 715.7, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.1, 10.2] }],
+  [0, 2175.4, 1870, 1192.1, 1248.6, { hw: 4.8, noWalk: true, noCentre: true, road: JE, front: [9.9, 10.3] }],
+  [0, 2598, 1997.2, 2175.4, 1870, { hw: 3.5, noWalk: true, noCentre: true, road: JE, front: [9.4, 8.6] }],
+  // what runs into it past Stiklu iela: Mazā Rasas and Rasas iela and the ways by Graftio iela of gravel and earth, Graftio iela of asphalt without kerbs
+  [109361650, 1622.7, 1871.9, 1837.1, 1710.2, { rural: true, gravel: true, hw: 2.6 }],
+  [181647403, 1849.9, 1718.1, 1856.2, 1823.5, { rural: true, gravel: true, hw: 2.6 }],
+  [107658485, 2185.3, 2078.8, 2370.4, 1951.9, { rural: true, gravel: true, hw: 2.5 }],
+  [108006788, 2376.6, 1954.5, 2531.3, 1859, { rural: true, gravel: true, hw: 2.8 }],
+  [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3, lamps: 1 }],
+  [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8, lamps: 1 }],
+  /* Piekrastes iela (Mapillary 2020 and 2021, the orthophoto of LGIA; OSM API, January 2027): from Vidzemes iela over its bridge and along the
+     railway to Rēzeknes iela, one carriageway of 8–9 m after a plan of its own (src/landmarks/piekrastes-street.mjs), its walks behind strips of grass.
+     The bridge is laid by src/landmarks/junction.js. front: as on Smilšu iela */
+  [23750703, -830.1, -1286.9, -1057.3, -1129.4, { hw: 4.5, noWalk: true, noCentre: true, road: PK, front: [8.5, 8.5] }],
+  [37794107, -798.4, -1360.1, -315, -2130.3, { hw: 4.6, noWalk: true, noCentre: true, road: PK, front: [6, 16.5] }],
+  [865015454, -315, -2130.3, -116.3, -2493.7, { hw: 4.4, noWalk: true, noCentre: true, road: PK, front: [7, 16.8] }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
@@ -318,6 +343,17 @@ const TAGS = [
   [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
   [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, half: true, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
   [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
+  /* Kauņas iela (Mapillary 2016–2022, the orthophoto of LGIA; OSM API, January 2027): from Siguldas iela to the roundabout at its northern end a
+     single carriageway of 8–12 m after a plan of its own (src/landmarks/kaunas-street.mjs), with grass between the kerb and the walk */
+  [0, 550.4, 1397.3, 466.1, 1317.3, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 466.1, 1317.3, 395.1, 1250.3, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 395.1, 1250.3, 388.6, 1243.9, { hw: 4, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 388.6, 1243.9, 29.8, 906.2, { hw: 4.2, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, 29.8, 906.2, -46.4, 834.4, { hw: 4.3, noWalk: true, noCentre: true, road: KU, front: [11.2, 10.9] }],
+  [0, -46.4, 834.4, -111.8, 594.6, { hw: 4.6, noWalk: true, noCentre: true, road: KU, front: [10.2, 10.9] }],
+  [0, -111.8, 594.6, -127, 428.2, { hw: 4.7, noWalk: true, noCentre: true, road: KU, front: [9.6, 11] }],
+  [0, -127, 428.2, -268.1, -1064.7, { hw: 4.8, noWalk: true, noCentre: true, road: KU, front: [10.8, 11.2] }],
+  [0, -294.8, -1138.2, -268.1, -1064.7, { hw: 6.2, noWalk: true, noCentre: true, road: KU, front: [11, 10.2] }],
   /* Jātnieku iela (Mapillary 2016–2025, the orthophoto of LGIA; OSM API, January 2027): from Varšavas iela to Smilšu iela a single carriageway
      of 6–9 m, from there to Vaiņodes iela two with the trams between them, all after a plan of their own (src/landmarks/jatnieku-street.mjs), and
      the way along the houses 73–87. half: lines that were drawn as one of a pair before */

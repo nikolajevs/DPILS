@@ -16,6 +16,7 @@ import { fuelNoTree } from './fuel.js';
 import { serviceNoTree } from './service.js';
 import { addPole, rangeFall } from '../world/poles.js';
 import { trunkSite } from '../world/tree-sites.mjs';
+import { pkNoLamp } from './piekrastes-street.mjs';   // no lamp of a lot under the roof of the car park on Piekrastes iela
 
 /* ---- the car parks of the city (parking.js, from OpenStreetMap: every amenity=parking with its aisles and spaces) ----
    - the ground by its surface: asphalt, concrete, paving, gravel or earth, grass pavers; a low kerb where it borders
@@ -32,7 +33,7 @@ import { trunkSite } from '../world/tree-sites.mjs';
    The car parks that a landmark draws itself are left to it: by Vienības laukums and the Culture Palace (by their OSM
    ids), behind the police in the fortress, at the hospital and in the speedway's paddock (by where they are); only the
    lidar trees are kept off them, as off the others. */
-const OWN_ID = new Set([818019767, 366845896, 1456515895, 841891558, 841891559, 841891561]);   // unity-square.js, culture-palace.js, the bay of Sporta iela (sporta-street.mjs), those of Varšavas iela (varsavas-street.mjs)
+const OWN_ID = new Set([818019767, 366845896, 1456515895, 841891558, 841891559, 841891561, 372169400]);   // unity-square.js, culture-palace.js, the bay of Sporta iela (sporta-street.mjs), those of Varšavas iela (varsavas-street.mjs), the turning place of Jelgavas iela (jelgavas-street.mjs)
 const KOM = [-2804.8, -352.4, -0.8720, -0.4895];   // the Commandant's house in the fortress (FORT_CLASSIC 'kom' in src/fortress/arsenals.js): fortPolice draws its car park
 function owned(x, z) {
   const inF = (f, u0, u1, v0, v1) => { const [u, v] = lmL(f, x, z); return u > u0 - 6 && u < u1 + 6 && v > v0 - 6 && v < v1 + 6; };
@@ -151,7 +152,7 @@ function lmParking(K) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = r[2 * i], az = r[2 * i + 1], dx = r[2 * j] - ax, dz = r[2 * j + 1] - az, len = Math.hypot(dx, dz); if (len < 0.1) continue;
       const [nx, nz] = edgeN(r, i);
       for (let s = carry; s < len; s += 28) { const x = ax + dx * s / len - nx * 0.8, z = az + dz * s / len - nz * 0.8;
-        if (lampAt(x, z) || !inLot(L, x, z) || blocked(x, z) || inBuilding(x, z) || H.hit([x, z, 1, 0, 0.4, 0.4])) continue;
+        if (lampAt(x, z) || !inLot(L, x, z) || blocked(x, z) || inBuilding(x, z) || pkNoLamp(x, z) || H.hit([x, z, 1, 0, 0.4, 0.4])) continue;
         LAMPS.push(x, z, Math.atan2(nz, -nx)); lampNear.add(lk(x, z)); H.add([x, z, 1, 0, 0.45, 0.45]); PSTAT.lamps++; }
       carry = ((carry - len) % 28 + 28) % 28; }
   }

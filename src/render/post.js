@@ -11,6 +11,7 @@ import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
 import { peteraLod } from '../petera/inside.js';
 import { ledusLod } from '../ledus/inside.js';
+import { spwLod } from '../speedway/rooms.js';
 import { unityLod } from '../unity/house.js';
 import { shopLod } from '../buildings/shop-draw.js';
 import { fuelLod } from '../landmarks/fuel.js';
@@ -33,7 +34,8 @@ import { AIR_GLSL, AIR_ON, airCompile, airMaterials, airOff, airPass } from './a
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { puddlePasses, puddlesFrame } from './puddles.js';
-import { streetMirror } from './street-mirror.js';
+import { STREET_ON, streetMirror } from './street-mirror.js';
+import { matCarry } from './street-carry.js';
 import { lookIn } from './culling.js';
 import { OCC, hiddenBox, occFrame } from './occlusion.js';
 import { wheelGround } from '../world/road-surface.js';
@@ -680,7 +682,7 @@ const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
-PASSES.push(...puddlePasses());
+PASSES.push(...puddlePasses()); if (STREET_ON) PASSES.push([matCarry, () => PP.rt, 'mirror']);
 function compilePass([m, t, on]) { if (TOUCH && on && !GFX[on]) return; fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, roots) => askEarly(roots, before, camera, sceneTarget, nextFrame, [domeAsk, ...PASSES.map(p => () => compilePass(p))]);
 async function warmUp(report, nextFrame, only) {
@@ -745,6 +747,7 @@ function updateLod() {
   unityLod(x, z, y);   // the rooms of Vienības nams (src/unity/house.js)
   peteraLod(x, z, y);   // the church of St Peter from within (src/petera/inside.js)
   ledusLod(x, z, y);   // the ice hall from within (src/ledus/inside.js)
+  spwLod(x, z, y);   // the rooms of the stadium Lokomotīve (src/speedway/rooms.js)
   fuelLod(x, z, y);   // the shops and the small things of the filling stations (src/landmarks/fuel.js)
   serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)

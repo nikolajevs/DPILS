@@ -20,7 +20,7 @@ import { lampDepth, lampMaterial } from './lamp-material.js';
 import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from './bake.js';
 import { ADD } from '../render/add-blend.js';
-import { onPuddle } from '../render/street-mirror.js';
+import { STREET_ON, onPuddle } from '../render/street-mirror.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
@@ -46,7 +46,7 @@ import { onPuddle } from '../render/street-mirror.js';
    minutes later (poles.js). */
 const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5, NEAR_R = LITE ? 55 : 100, NEAR_N = LITE ? 48 : 128, THIN_R = LITE ? 120 : 350, ARM = 1.4;
 const LEVELS = [];   // the tiles of lamps: { b: the box, m: [the far model, the thin one] }
-let lampHalos = null, matLamp = null;
+let lampHalos = null, lampMarks = [], matLamp = null;
 /* The kind of a lamp (0 steel, 1 concrete, 2 that of the fortress) by the street it stands on: steel by the main streets and wherever there is no
    carriageway of a side street near (squares, car parks, footways); of the side streets three in four have concrete posts,
    all of one street the same */
@@ -67,9 +67,11 @@ function kindOf(x, z) {
    strip lower than a texel of that picture: as the eye moved it met one sample of them, or two, or none, and at the wheel
    the streaks and the spots of the lamps on the asphalt flared up and went out from frame to frame. So the glass is dark there, and its light
    comes from a soft spot in the middle of the halo, never less than SPOT texels in radius: as much light as the glass throws
-   that way (GLASS_L · GLASS_A · the sine of the angle it is seen at), however it falls on the texels. */
-const SPOT = 2.5, GLASS_L = 30, GLASS_A = 0.1, TEXEL = { value: 0 };   // GLASS_L: five times the glass of the scene — a lamp is some hundred times brighter than the street it lights, the glass there only as bright as the picture can bear; GLASS_A: m²; TEXEL: the angle of a texel, 0 in every other pass
-function haloMaterial() {
+   that way (GLASS_L · GLASS_A · the sine of the angle it is seen at), however it falls on the texels.
+   That picture is carried on from frame to frame by its depths (src/render/street-carry.js), and a light that leaves no depth would go with the
+   wall or the sky behind it. So after the halos their depth is drawn there, without colour (mark), as far as they are brighter than MARK. */
+const MARK = 0.05, SPOT = 2.5, GLASS_L = 30, GLASS_A = 0.1, TEXEL = { value: 0 };   // GLASS_L: five times the glass of the scene — a lamp is some hundred times brighter than the street it lights, the glass there only as bright as the picture can bear; GLASS_A: m²; TEXEL: the angle of a texel, 0 in every other pass
+function haloMaterial(mark = false) {
   return new THREE.ShaderMaterial({
     uniforms: { tGlow: { value: glowTex() }, uAir: U.air, uTexel: TEXEL },
     vertexShader: `#include <common>
@@ -88,11 +90,12 @@ function haloMaterial() {
     fragmentShader: `uniform sampler2D tGlow; varying vec2 vUv; varying float vA; varying vec3 vSpot;
       void main() {
         float g = texture2D( tGlow, vUv ).a, k = max( 0.0, 1.0 - dot( vSpot.xy, vSpot.xy ) );
-        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.42 ) * ( g * g * 0.5 * vA ) + vec3( 1.0, 0.8, 0.55 ) * ( k * k * vSpot.z ), 1.0 );
+        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.42 ) * ( g * g * 0.5 * vA ) + vec3( 1.0, 0.8, 0.55 ) * ( k * k * vSpot.z ), 1.0 );${mark ? `
+        if ( gl_FragColor.r < ${MARK.toFixed(2)} ) discard;` : ''}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, ...ADD, fog: false
+    transparent: true, ...(mark ? { depthWrite: true, colorWrite: false } : { depthWrite: false, ...ADD }), fog: false
   });
 }
 
@@ -119,7 +122,7 @@ async function buildLamps() {
   for (const i of ok) { const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], h = Math.sin(x * 3.71 + z * 9.13) * 43758.5453; kind[i] = kindOf(x, z) + 0.9 * (h - Math.floor(h)); }
   const halo = new THREE.PlaneGeometry(1, 1);
   matLamp = lampMaterial();
-  const matHalo = haloMaterial();
+  const matHalo = haloMaterial(), matMark = STREET_ON ? haloMaterial(true) : null;
   // the lamps by square tiles of `size` metres (their indices)
   const tilesOf = size => { const m = new Map(); for (const i of ok) { const k = Math.floor(LAMPS[3 * i] / size) * 1000 + Math.floor(LAMPS[3 * i + 1] / size); let t = m.get(k); if (!t) m.set(k, t = []); t.push(i); } return m; };
   const centre = list => { let cx = 0, cz = 0; for (const i of list) { cx += LAMPS[3 * i]; cz += LAMPS[3 * i + 1]; } return [cx / list.length, cz / list.length]; };
@@ -168,7 +171,9 @@ async function buildLamps() {
     });
     halos.position.set(cx, 0, cz); halos.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); halos.instanceMatrix.needsUpdate = true; scene.add(halos);
     halos.visible = false; halos.renderOrder = 5; halos.userData.noProbe = true;
-    lampHalos.push(halos);
+    lampHalos.push(halos); if (!matMark) continue;
+    const marks = new THREE.InstancedMesh(halo, matMark, 0); marks.instanceMatrix = halos.instanceMatrix; marks.count = list.length; marks.boundingSphere = halos.boundingSphere; marks.position.copy(halos.position);
+    marks.visible = false; marks.renderOrder = 6; marks.userData.noProbe = true; scene.add(marks); lampMarks.push(marks);   // seen in the picture of the street alone
   }
   nearMeshes();
   await buildLampLight();   // the park lamps and the lamps of the landmarks are registered by now (buildLandmarks)
@@ -234,6 +239,6 @@ function lampsOn(k) {
 }
 // the wet street draws its picture: the glass gives its light to the halo (haloMaterial)
 let lampWas = 0;
-onPuddle((on, texel) => { if (!matLamp) return; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = 0; TEXEL.value = texel; } else { matLamp.emissiveIntensity = lampWas; TEXEL.value = 0; } });
+onPuddle((on, texel) => { if (!matLamp) return; for (let i = 0; i < lampMarks.length; i++) lampMarks[i].visible = on && lampHalos[i].visible; if (on) { lampWas = matLamp.emissiveIntensity; matLamp.emissiveIntensity = 0; TEXEL.value = texel; } else { matLamp.emissiveIntensity = lampWas; TEXEL.value = 0; } });
 
 export { buildLamps, lampsNear, lampsOn };

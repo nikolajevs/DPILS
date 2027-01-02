@@ -16,6 +16,7 @@ async function frontGardens(check, front) {
   const { walkH } = await import('/src/world/walkgrid.js');
   const { terrainH } = await import('/src/world/terrain.js');
   const { treeTiles } = await import('/src/world/trees.js');
+  const { kuStrip } = await import('/src/landmarks/kaunas-street.mjs');
   const { inParking } = await import('/src/landmarks/parking.js');
   const { ENTRY_WIDTH, FENCE_TAG, GATE_TAG } = await import('/src/landmarks/fences.js');
   const { YARD_TAG } = await import('/src/landmarks/gardens.js');
@@ -83,8 +84,17 @@ async function frontGardens(check, front) {
     rows.get(key).houses.push({ id, u, left, right, r, line: front < offset + 1.8 });
   }
 
+  // Streets after a plan of their own (src/landmarks/street-plan.mjs) are wider at the corners than their lines: no fence between their kerbs.
+  const plans = new Map();
+  for (const { cls, pts } of LINES) {
+    const T = cls <= 3 && tagsOf(pts)?.road; if (!T?.kerbAt) continue;
+    const S = [T.along(pts[0], pts[1])[0], T.along(pts[pts.length - 2], pts[pts.length - 1])[0]], was = plans.get(T) || [Infinity, -Infinity];
+    plans.set(T, [Math.min(was[0], ...S), Math.max(was[1], ...S)]);
+  }
+  const betweenKerbs = (x, z) => [...plans].some(([T, [a, b]]) => { const [s, d] = T.along(x, z); return s > a && s < b && d > T.kerbAt(-1, s) - 0.5 && d < T.kerbAt(1, s) + 0.5; });
+
   function clearGround(x, z) {
-    if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || !outside(x, z)) return false;
+    if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || kuStrip(x, z) || !outside(x, z) || betweenKerbs(x, z)) return false;
     // At a corner allow for the whole width of an end post, its cap and the letter box.
     return !(walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4));
   }
@@ -338,11 +348,12 @@ const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
 const { lines, counts, fronts, gates, open } = result;
 const file = new URL('../fences.js', import.meta.url);
-if (front) {   // the other houses keep what the file has
-  const w = {}, hand = new Set(result.hand); new Function('window', readFileSync(file, 'utf8'))(w);
+if (front) {   // the other houses keep what the file has, but not in the grass beside the kerb of Kauņas iela
+  const { kuStrip } = await import('../src/landmarks/kaunas-street.mjs'), w = {}, hand = new Set(result.hand); new Function('window', readFileSync(file, 'utf8'))(w);
   const own = lines.filter(l => hand.has(l[0])), was = w.FENCES.filter(l => hand.has(l[0]));
+  const lost = new Set(w.FENCES.filter(([, x, z, u, v]) => kuStrip((x + u) / 2, (z + v) / 2)).map(l => l[0]));
   if (check && JSON.stringify(own) !== JSON.stringify(was)) throw Error('Rebuild fences.js --front');
-  lines.splice(0, Infinity, ...(check ? w.FENCES : [...w.FENCES.filter(l => !hand.has(l[0])), ...own]));
+  lines.splice(0, Infinity, ...(check ? w.FENCES : [...w.FENCES.filter(l => !hand.has(l[0]) && !lost.has(l[0])), ...own]));
   for (const k of ['gateWays', 'entries']) result[k] = result[k].filter(l => hand.has(l[0]));
 }
 const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance; 3 a gate between neighbours with flags 1 open, 2 wicket at x1). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
