@@ -55,8 +55,9 @@ const rail = (u0, v0, u1, v1, y, y1 = y, h = 1.05) => { rails.push([u0, v0, y, u
 const HALL = [WALL, HU - WALL, -HV + WALL, HV - WALL], ceil = v => gable(v) - 0.45;
 hollow(boxRing(...HALL), FL, 14.15, { kind: 'room', room: 'hall', look: 'hall', top: (u, v) => ceil(v) }); rooms.set('hall', { id: 'hall', look: 'hall', y0: FL, y1: 14.15, parts: [voids[voids.length - 1]] });
 // the foyer: behind the curved glass, under the low roof with the pyramid; the podium before the doors to the ice
-const IR = CR - 0.32, IA = Math.asin(11.46 / IR);
-hollow([...Array.from({ length: BAYS + 1 }, (_, i) => onCurve(-IA + 2 * IA * i / BAYS, IR)), [BF + 0.2, 11.46], [BF + 0.2, -11.46]], LOW, 6.6, { kind: 'room', room: 'foyer', look: 'foyer' });
+const IR = CR - 0.32, ARCH = Array.from({ length: BAYS + 1 }, (_, i) => onCurve(-CA + 2 * CA * i / BAYS, IR)), EV = CV - 0.32;   // the inner face, its flat bays parallel to the outer ones; where its sides are
+for (const [i, j] of [[0, 1], [BAYS, BAYS - 1]]) { const [p, q] = [ARCH[i], ARCH[j]], t = (Math.sign(p[1]) * EV - p[1]) / (q[1] - p[1]); ARCH[i] = [p[0] + (q[0] - p[0]) * t, Math.sign(p[1]) * EV]; }
+hollow([...ARCH, [BF + 0.2, EV], [BF + 0.2, -EV]], LOW, 6.6, { kind: 'room', room: 'foyer', look: 'foyer' });
 const inner = u => lerp(LOW_ROOF, u) - 0.35;
 hollow(boxRing(BF + 0.19, -0.4, -IN + 0.2, IN - 0.2), LOW, 7.65, { kind: 'room', room: 'foyer', look: 'foyer', top: inner, open: true });
 hollow(boxRing(PYRAMID.u - PYRAMID.h + 0.15, PYRAMID.u + PYRAMID.h - 0.15, PYRAMID.v - PYRAMID.h + 0.15, PYRAMID.v + PYRAMID.h - 0.15), 6.9, PYRAMID.top, { kind: 'vault', top: (u, v) => pyramid(u, v) - 0.15 });
@@ -89,11 +90,11 @@ door('v', 0.2 - HV, 4.6, 1.7, FL, 2.15, { leaf: 'street', g: 1.2 }); door('v', 0
 /* ---------- the glass ---------- */
 // the curved front: a bay is a flat pane of wall between two corners; at(s, d, y): s along it, d into it
 const BAY = Array.from({ length: BAYS }, (_, i) => { const [p, q] = [CORNERS[i], CORNERS[i + 1]], w = Math.hypot(q[0] - p[0], q[1] - p[1]), u = (p[0] + q[0]) / 2, v = (p[1] + q[1]) / 2, a = -CA + 2 * CA * (i + 0.5) / BAYS, nu = -Math.cos(a), nv = Math.sin(a); return { i, u, v, nu, nv, w, at: (s, d) => [u - nv * s - nu * d, v + nu * s - nv * d] }; });
-const FRONT = [3, 7, 11], DOOR_H = 2.2, THICK = 0.36;
+const FRONT = [3, 7, 11], DOOR_H = 2.2, THICK = 0.32 * Math.cos(CA / BAYS);
 for (const b of BAY) {
-  const ring = (h, t) => [b.at(-h, -0.2), b.at(h, -0.2), b.at(h, t), b.at(-h, t)], y0 = FRONT.includes(b.i) ? LOW + DOOR_H + 0.06 : GLASS[0];
-  if (y0 > GLASS[0]) { const d = { ax: null, u: b.u, v: b.v, nu: b.nu, nv: b.nv, c: b.v, lo: 0, hi: THICK, w: 1.5, y0: LOW, y1: LOW + DOOR_H, out: 1, leaf: 'front', bay: b }; hollow(ring(0.75, THICK + 0.3), LOW, LOW + DOOR_H, { kind: 'door', door: d }); doors.push(d); }
-  const w = { ax: null, c: 0, u: b.u, v: b.v, nu: b.nu, nv: b.nv, w: b.w - 0.02, y0, y1: GLASS[1], look: 'front', grid: [1, y0 > GLASS[0] ? 3 : 5], deep: DEEP, t: THICK, room: 'foyer', bay: b }; hollow(ring(w.w / 2, THICK + 0.3), y0, GLASS[1], { kind: 'win', win: w }); wins.push(w);
+  const ring = h => [b.at(-h, 0), b.at(h, 0), b.at(h, THICK), b.at(-h, THICK)], y0 = FRONT.includes(b.i) ? LOW + DOOR_H + 0.06 : GLASS[0];
+  if (y0 > GLASS[0]) { const d = { ax: null, u: b.u, v: b.v, nu: b.nu, nv: b.nv, c: b.v, lo: 0, hi: THICK, w: 1.5, y0: LOW, y1: LOW + DOOR_H, out: 1, leaf: 'front', bay: b }; hollow(ring(0.75), LOW, LOW + DOOR_H, { kind: 'door', door: d }); doors.push(d); }
+  const w = { ax: null, c: 0, u: b.u, v: b.v, nu: b.nu, nv: b.nv, w: b.w - 0.02, y0, y1: GLASS[1], look: 'front', grid: [1, y0 > GLASS[0] ? 3 : 5], deep: DEEP, t: THICK, room: 'foyer', bay: b }; hollow(ring(w.w / 2), y0, GLASS[1], { kind: 'win', win: w }); wins.push(w);
 }
 for (const s of SD) {
   win('v', CV * s, s, (onCurve(CA)[0] + BF) / 2 + 0.08, 1.5, ...GLASS, 'front', [1, 5]);   // the short glass sides of the curve
