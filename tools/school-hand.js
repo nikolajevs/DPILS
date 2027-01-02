@@ -86,6 +86,8 @@ RUNS.push(...[[-1632.3, 600.9, -1622.1, 605.3], [-1617, 607.6, -1591, 618.9, -15
   ['mesh', 1.7, [-1465, 698.4, -1432.4, 712.9, -1359.8, 744.4, -1352, 747.7, -1356.8, 759.3], '#8d9290', GREY_POST]);
 // Smilšu iela: the fences between its houses and its railings (tools/smilsu-fences.mjs); the hedge before the filling station is below
 RUNS.push(...require('./smilsu-fences.mjs').smFences());
+// Jātnieku iela: the fences between its houses, the wall and the railing at its bend, the railing over the concrete wall (tools/jatnieku-fences.mjs)
+RUNS.push(...require('./jatnieku-fences.mjs').jnFences());
 // Varšavas iela: its fences, railings and hedge (tools/varsavas-fences.mjs), and the fences of the works along the boundaries of the map that go for them
 const { VA_OUT, VA_OUT_GATES, vaFences, vaHedges } = require('./varsavas-fences.mjs');
 RUNS.push(...vaFences());
