@@ -5,7 +5,11 @@ import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
 import { EDGE_VERT } from './materials.js';
 import { PART, REC, kindOf, part } from './parts.js';
 import { meet } from './uploads.js';
-import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } from './order-list.mjs';
+import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SETTLE, SHAPE, SHUT, STAMP, arrange } from './order-list.mjs';
+import { SLOPE_ATTR } from './world-space.js';
+import { TOUCH } from './device.js';
+import { terrainH } from '../world/terrain.js';
+import { FIELD } from '../world/shore-field.mjs';
 
 /* ---------- each point of the picture is worked out once ----------
    The ground of the city is painted in layers, the lower first (renderOrder −51 … −30: the fields, the lawns, the
@@ -37,11 +41,12 @@ import { AGAIN, EMPTY, FILL, LAYER, MARK, NONE, OVER, SHAPE, SHUT, arrange } fro
    Only on a page that draws into a target of its own (POST: the canvas has no stencil), only while the city is drawn for
    the eye (OCC.main).
    localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare); ORDER.once = true the crowns of the trees in one go,
+   ORDER.sheer = true the ground without its sheets of depth (the crests let through what is behind them),
    ORDER.apart = true the solid things by the numbers of their materials, not by their programs. */
-const ORDER = { able: POST, off: false, once: false, apart: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
+const ORDER = { able: POST, off: false, once: false, apart: false, sheer: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
-const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc, [SHAPE]: THREE.AlwaysStencilFunc };
+const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.GreaterEqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc, [SHAPE]: THREE.AlwaysStencilFunc, [STAMP]: THREE.AlwaysStencilFunc, [SETTLE]: THREE.EqualStencilFunc };
 /* The crowns go twice (src/render/order-list.mjs) with the very same program: another one would put the corners a hair
    elsewhere, and FILL asks for the very same depth. U.shape at 1: the shader stops once it knows how much of a leaf is there. */
 // a triangle over the whole screen at the farthest depth, made in the shader: it never goes through the scene, so three uploads no vertices for it
@@ -55,16 +60,55 @@ const CORE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false,
     s.fragmentShader = `varying vec3 vCore;\n${FAR_GLSL}\n` + s.fragmentShader.replace('void main() {', 'void main() {\n  if (vCore.z > 0.0 || !offMouth(vCore.xy)) discard;');
   };
   CORE.customProgramCacheKey = () => 'ground-core'; }
+/* The ground as a sheet of depth (arrange, src/render/order-list.mjs): the very triangles of its layers, every corner moved
+   away from the eye along its look, so the outline of a hill stays where it is painted and hides what is behind it. How
+   far: as far as the look goes to get uSink metres under the ground there (what stands on the ground may sink into
+   it that much: the layers lie on the heights to within some decimetres, the things on the heights themselves), but on
+   a crest, where the look runs along the ground, no farther than on level ground at that distance (uEyeUp: the eye over
+   the ground). Not over the water, whose surface lies about as high as the ground drawn under it. Not where the ground
+   stands steeper than STEEP: that is no slope but the step of the heights behind a wall, some decimetres wide, and a
+   triangle of three metres over it comes out through the foot of the wall (Kārklu iela under the railway). */
+const STEEP = 0.62;   // the cosine: 52°
+const NO_SHORE = new THREE.DataTexture(new Uint8Array(4), 1, 1); NO_SHORE.needsUpdate = true;
+const SHORE = { tex: { value: NO_SHORE }, a: { value: new THREE.Vector4(0, 0, 0, 0) } }, EYE_UP = { value: 1.7 };
+function sheet(sink, writes = true) {
+  const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: writes, fog: false }), base = m.onBeforeCompile, k = { value: sink };
+  m.onBeforeCompile = function (s, r) {
+    base.call(this, s, r); Object.assign(s.uniforms, { uSink: k, uEyeUp: EYE_UP, uShore: SHORE.tex, uShoreA: SHORE.a });
+    s.vertexShader = SLOPE_ATTR + 'attribute float aEdge; varying vec3 vCore; varying vec3 vLies; uniform float uSink; uniform float uEyeUp;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vCore = vec3((modelMatrix * vec4(transformed, 1.0)).xz, ${EDGE_VERT}); vLies = mvPosition.xyz;
+      if (uSink > 0.0) {
+        #ifdef TERR_BAKED
+        vec3 up = vec3(aSlope.x, sqrt(max(0.0, 1.0 - dot(aSlope, aSlope))), aSlope.y);
+        #else
+        vec2 lean = terrSlope(terrWorld.xz); vec3 up = normalize(vec3(-lean.x, 1.0, -lean.y));
+        #endif
+        float off = max(length(mvPosition.xyz), 0.01), dive = abs(dot(mvPosition.xyz, mat3(viewMatrix) * up)) / off;
+        gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + min(uSink / max(dive, 1e-3), 0.5 + off * uSink / uEyeUp) / off), 1.0);
+      }`);
+    s.fragmentShader = `varying vec3 vCore; varying vec3 vLies; uniform float uSink; uniform sampler2D uShore; uniform vec4 uShoreA;\n${FAR_GLSL}\n` + s.fragmentShader.replace('void main() {', `void main() {
+  if (vCore.z > 0.0 || !offMouth(vCore.xy) || uShoreA.z > 0.0 && texture2D(uShore, (vCore.xy - uShoreA.xy) * uShoreA.zw).r * ${FIELD.span.toFixed(1)} > ${(FIELD.land - 1).toFixed(1)}) discard;
+  vec3 face = cross(dFdx(vLies), dFdy(vLies)); if (uSink > 0.0 && abs(dot(face, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) < ${STEEP} * length(face)) discard;`);
+  };
+  m.customProgramCacheKey = () => 'ground-sheet'; m.userData.near = true; return m;
+}
+const SHEETS = ORDER.able && !TOUCH ? { stamp: sheet(0, false), near: sheet(0.2), far: sheet(0.7) } : null;
+const PARTS = new Set([WIPE.material, CORE, ...(SHEETS ? Object.values(SHEETS) : [])]); CORE.userData.near = true;
 const inHand = o => { for (let p = o.parent; p; p = p.parent) if (p === camera) return true; return false; };
 const means = { inHand, wipe: WIPE, core: CORE }, programOf = m => renderer.properties.get(m).currentProgram;
 let list = null, at = 0, more = null;
 // Before the city is drawn: its list of draws (three makes one a scene and keeps it) sorts itself our way
+// shore: the distances from the banks (waterSsr, src/world/water.js), for the sheets of the ground
 // kept: called with what three has listed as opaque, before it is sorted, while the city is drawn for the eye (src/render/post.js)
-function orderFrame(kept = null) {
+function orderFrame(kept = null, shore = null) {
   if (!ORDER.able) return; more = kept;
+  if (SHEETS) {
+    if (shore?.shoreTex) { SHORE.tex.value = shore.shoreTex; SHORE.a.value = shore.shoreA; }
+    const e = camera.matrixWorld.elements; EYE_UP.value = Math.min(6, Math.max(1, e[13] - terrainH(e[12], e[14])));
+  }
   const l = renderer.renderLists.get(scene, 0); if (l === list) return;
   list = l; const sort = l.sort;
-  l.sort = function (a, b) { if (OCC.main) more?.(l.opaque); sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; means.program = ORDER.apart ? null : programOf; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; meet(l.opaque); meet(l.transparent); ORDER.chosen = performance.now(); } };
+  l.sort = function (a, b) { if (OCC.main) more?.(l.opaque); sort(a, b); if (OCC.main) { at = 0; means.once = ORDER.once; means.sheets = ORDER.sheer ? null : SHEETS; means.program = ORDER.apart ? null : programOf; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; meet(l.opaque); meet(l.transparent); ORDER.chosen = performance.now(); } };
 }
 /* A layer of the ground is drawn by a batch and, where a piece of it stayed alone, as a mesh, both by one material: three
    sorts by its number (src/render/batch.js). At every change from the one to the other three worked out the program of the
@@ -83,13 +127,13 @@ if (ORDER.able) {
   // the materials are shared, the places are not: the stencil is set draw by draw, walking along the list with three
   renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
     let mark = NONE, place = 0;
-    if (REC.on && OCC.main && cam === camera) part(material === WIPE.material || material === CORE ? PART.ground : kindOf(object, material, camera));
+    if (REC.on && OCC.main && cam === camera) part(PARTS.has(material) ? PART.ground : kindOf(object, material, camera));
     if (ORDER.on && OCC.main && sc === scene && cam === camera) {
       const q = list.opaque; let i = at;
       while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;
       if (i < q.length) { ({ mark, place } = q[i]); at = i + 1; }
     }
-    if (material === CORE && object.userData.near) {   // what is near only (src/render/batch.js)
+    if (material.userData.near && object.userData.near) {   // what is near only (src/render/batch.js)
       const { starts, counts, count } = object.userData.near; if (!count) return;
       object._multiDrawStarts = starts; object._multiDrawCounts = counts; object._multiDrawCount = count;
     }
@@ -102,7 +146,7 @@ if (ORDER.able) {
     else if (mark === FILL) { material.stencilWrite = material.depthWrite = false; material.depthFunc = THREE.EqualDepth; GL.disable(GL.SAMPLE_ALPHA_TO_COVERAGE); }   // the samples of a leaf are told by the depth
     else {
       material.stencilWrite = true; material.stencilRef = place; material.stencilFunc = FUNC[mark];
-      material.stencilZPass = mark === MARK || mark === LAYER || mark === SHAPE ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
+      material.stencilZPass = mark === MARK || mark === LAYER || mark === SHAPE || mark === STAMP ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
       if (mark === AGAIN || mark === SHAPE) material.colorWrite = false;
       if (mark === SHUT) material.depthWrite = false;   // the depth of the thing it takes away stays: farther than the sheet, so the streets a finger under the sheet are not cut
     }
