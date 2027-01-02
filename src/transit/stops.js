@@ -137,7 +137,7 @@ function buildStops(ctx) {
   for (let si = 0; si < TR.cityStops; si++) { const n = TR.stops[si][0]; if (n && !seen.has(n)) { seen.add(n); names.push(n); } }
   const AT = inkAtlas(names);
   const placed = [], s6 = CARROAD.s;
-  const onCarriage = (x, z) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + 0.4) on = true; }); return on; };
+  const onCarriage = (x, z, r = 0.4) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + r) on = true; }); return on; };
   TR.stops.forEach((st, si) => {
     if (si >= TR.cityStops) return;   // the regional buses stop at the city's stops; the bus station has its platform (lmAutoosta)
     if (!st[0]) return;   // a stop with no name is where a run crosses the edge of the map (tools/crop-city.js): nothing stands there
@@ -161,7 +161,9 @@ function buildStops(ctx) {
     const own = mine?.at, kind = !own && (tram || hash(si) < 0.4) ? 0 : 1, half = kind ? 1.8 : 2.1;
     // off a house or another carriageway: along the kerb (its ends and its back clear of the houses)
     const free = (x, z) => !inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !inBuilding(x + tx * (half + 0.2) + rx * 0.7, z + tz * (half + 0.2) + rz * 0.7) && !inBuilding(x - tx * (half + 0.2) + rx * 0.7, z - tz * (half + 0.2) + rz * 0.7) && !onCarriage(x, z);
-    let ok = !!own; if (own) [cx, cz] = own[0]; else if (!mine) for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (free(x, z)) { cx = x; cz = z; ok = true; break; } }
+    // none of it on the asphalt: ten stood with an end or the back up to a metre into a side street or a drive behind (tools/road-swarm.mjs). Where there is no such place, only its middle is off it
+    const whole = (x, z) => free(x, z) && [-half, 0, half].every(u => [-0.72, 0.7].every(v => !onCarriage(x + tx * u + rx * v, z + tz * u + rz * v, 0)));
+    let ok = !!own; if (own) [cx, cz] = own[0]; else if (!mine) for (const fits of [whole, free]) for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (!ok && fits(x, z)) { cx = x; cz = z; ok = true; } }
     placed.push([cx, cz]);
     let lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
     // the others of the feed at the same place (the regional buses' own stops): their departures on the same board

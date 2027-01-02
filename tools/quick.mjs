@@ -152,14 +152,15 @@ async function takeShot(page, t, view) {
     c.camera.fov = fov; c.camera.updateProjectionMatrix();
     const three = async () => { for (let k = 0; k < 3; k++) await tick(); };
     if (!S.still) return three();
-    // the details and the fences round the eye are built a few milliseconds a frame: all of them, then one frame
+    // the details and the fences round the eye are built a few milliseconds a frame: all of them, then one frame (two
+    // where the water mirrors the city: it shows what the frame before it found, src/world/water.js MET)
     const [lazy, loop] = await Promise.all([import('/src/landmarks/lazy-tiles.js'), import('/src/game/loop.js')]).catch(() => []);
     if (!loop) { S.still = false; await three(); S.still = true; return; }   // a built page (dist/) has no modules to ask
     const { lazyLeft } = lazy, { frame } = loop;
     S.lodTimer = 0;
     for (let calm = 0, until = performance.now() + 30000; calm < 8 && performance.now() < until;) { await tick(); calm = lazyLeft() ? 0 : calm + 1; }
     S.lodTimer = 0; S.shadowDirty = true; S.still = false;
-    try { frame(performance.now(), false); } finally { S.still = true; }
+    try { if (c.GFX.ssr) frame(performance.now(), false); frame(performance.now(), false); } finally { S.still = true; }
   }, [t, view]);
   return page.screenshot({ type: 'jpeg', quality: 84, timeout: 600000 });
 }

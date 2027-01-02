@@ -53,7 +53,7 @@ import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf } from './film.js';
 import { LITE, TOUCH } from './device.js';
-import { WATER_SKY, waterDepthOn, waterSkyU, waterSsr } from '../world/water.js';
+import { MET, WATER_SURFACE, waterDepthOn, waterSsr } from '../world/water.js';
 import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
 import { litterFrame } from '../world/litter.js';
@@ -248,97 +248,103 @@ void main() {
 }`;
 /* Screen-space reflections for the water. No extra geometry pass: the mask is rebuilt from the depth buffer alone —
    a flat normal near the terrain where the shore field says water stands. The ripples, the Fresnel and the roughness
-   are the water's own (WATER_SKY in src/world/water.js), so the mirror agrees with what the surface already shows. The ray marches the depth of
-   the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
-   buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
-   the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
-   edge and with the ray's distance; «низкая»/«минимум» skip it (GFX.ssr, lighting.js).
+   are the water's own (WATER_SURFACE in src/world/water.js). What the ray meets is not laid over the picture here: the
+   water takes it in the next frame, in place of its sky and of the static city cube (MET in src/world/water.js), and
+   keeps those where the ray leaves the screen. rgb: the colour met times how surely, alpha: 1 + how surely, less than
+   1: no water there. A target just cleared (alpha 1) thus mirrors nothing, not black.
+   The ground does not mirror: the damp-asphalt puddles shimmered at eye level and hid the far players. Half the
+   resolution, faded at the screen edge and with the ray's distance; «низкая»/«минимум» skip it (GFX.ssr, lighting.js).
    The camera is the city's, in uView and uCamPos: the pass itself is drawn by fsCam, an orthographic camera at the
    origin, so the viewMatrix and cameraPosition three.js gives a shader here are the identity and zero. With them the
    world point of a pixel landed far from where it is, the terrain and the shore field were read there, and the mask
-   of the water almost never held: the mirror showed nothing at all. */
+   of the water almost never held: the mirror showed nothing at all.
+   The pass runs at half the size: like the AO it stands on the centre of one texel of the full depth (uv0). Read on the
+   border of two, a neighbour could be the very texel of the centre, the surface stood on edge there and was no water:
+   rows of bright gaps across every mirrored tree. */
 const SSR_FRAG = `${DEPTH_GLSL}
 #include <common>
 uniform mat4 uView; uniform vec3 uCamPos;   // the city camera's view matrix and position (not fsCam's)
 uniform sampler2D tScene; uniform sampler2D uShore;
 uniform vec4 uShoreA; uniform vec2 uPx; uniform vec2 uSsrPx; uniform float uTime;
-uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec2 vUv;
-${WATER_SKY}
+${WATER_SURFACE}
+const float FAR = 420.0; const int STEPS = 32;   // FAR: how far a ray goes, metres
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec3 viewN(vec3 P) {
-  vec3 l = posAt(vUv - vec2(uPx.x, 0.0)), r = posAt(vUv + vec2(uPx.x, 0.0)), dn = posAt(vUv - vec2(0.0, uPx.y)), up = posAt(vUv + vec2(0.0, uPx.y));
+vec3 viewN(vec2 uv, vec3 P) {
+  vec3 l = posAt(uv - vec2(uPx.x, 0.0)), r = posAt(uv + vec2(uPx.x, 0.0)), dn = posAt(uv - vec2(0.0, uPx.y)), up = posAt(uv + vec2(0.0, uPx.y));
   vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(dn.z - P.z) < abs(up.z - P.z) ? P - dn : up - P;
   vec3 cn = cross(dy, dx); float cl = length(cn); return cl > 1e-12 ? cn / cl : vec3(0.0, 0.0, -1.0);
 }
-/* ry: how fast the ray rises (the world y of R). No hit counts till the ray stands h0 over the water: the surface it
+/* The steps are even on the screen, from the water to where the ray ends or leaves the frame (1/z runs evenly along it).
+   They grew by a quarter each in metres: on the far bank a step was 30 m, whether it fell on a tree or on a gap between
+   the leaves was chance, and another chance in the next frame.
+   ry: how fast the ray rises (the world y of R). No hit counts till the ray stands h0 over the water: the surface it
    starts on is a plane at a grazing angle, its depth steps a long way from one texel to the next, and the nearest
    texel put the ray "behind" the water itself — the river mirrored its own glints in white specks all over. h0 grows
-   with the distance, as those steps do; what stands lower than that over the water mirrors into the waterline. */
-/* The steps grow by a quarter each (G), from half a metre, so the 28 of them reach maxD: they grew by a tenth after a
-   few of 0.4 m, and the ray gave up 26 m out — nothing of the far bank could ever be found. The jitter shifts them by
-   up to one step, and a hit may lie behind the depth by as much as the ray moved in depth over its last step (a
-   coarse step jumps over the surface it crosses). */
-vec3 march(vec3 P, vec3 R, float ry, float maxD, float rough, out float conf) {
-  conf = 0.0;
-  const float G = 1.27;
-  float t = 0.5 * pow(G, ign(gl_FragCoord.xy)), prev = 0.0, pz = P.z, h0 = 0.2 + P.z * 0.002;
-  vec2 uv = vUv; bool hit = false;
-  for (int i = 0; i < 28; i++) {
-    vec3 Q = P + R * t;
-    if (Q.z <= 0.05) break;
-    uv = Q.xy / (Q.z * uProj.zw) * 0.5 + 0.5;
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-    if (textureLod(tDepth, uv, 0.0).x >= 0.999999) break;   // the sky: nothing to mirror
-    float dz = Q.z - zAt(uv);
-    if (t * ry > h0 && dz > 0.02 + t * 0.002 && dz < max(0.5, abs(Q.z - pz) + t * 0.03)) {   // behind the surface, but not through it
-      float lo = prev, hi = t;
-      for (int k = 0; k < 5; k++) {
-        float m = (lo + hi) * 0.5; vec3 Qm = P + R * m;
-        vec2 um = Qm.xy / (Qm.z * uProj.zw) * 0.5 + 0.5;
-        if (Qm.z - zAt(um) > 0.0) hi = m; else lo = m;
-      }
-      t = hi; hit = true; break;
-    }
-    prev = t; pz = Q.z; t *= G;
-    if (t > maxD) break;
+   with the distance, as those steps do; what stands lower than that over the water mirrors into the waterline.
+   A hit may lie behind the depth by as much as the ray moved in depth over its last step. The sky between two things
+   does not stop the ray, and one that ends in the sky mirrors the sky it sees, with all that hangs in the air and
+   writes no depth: the wall of the storm stood in the river in shreds, only where a tree happened to be behind it. */
+vec4 march(vec2 uv0, vec3 P, vec3 R, float ry, float rough) {
+  float end = R.z < 0.0 ? min(FAR, (P.z - 0.1) / -R.z) : FAR; vec3 E = P + R * end;
+  vec2 d = E.xy / (E.z * uProj.zw) * 0.5 + 0.5 - uv0, room = mix(uv0, 1.0 - uv0, step(0.0, d)) / max(abs(d), 1e-6);
+  float cut = min(1.0, min(room.x, room.y)), ia = 1.0 / P.z, ib = 1.0 / E.z, h0 = 0.2 + P.z * 0.002;
+  float j = ign(gl_FragCoord.xy), s0 = 0.0, s1 = 0.0, pz = P.z, t = 0.0; bool hit = false, sky = false;
+  for (int i = 0; i < STEPS; i++) {
+    s1 = cut * (float(i) + j) / float(STEPS);
+    float z = 1.0 / mix(ia, ib, s1); t = s1 * end * ib * z;
+    vec2 uv = uv0 + d * s1; sky = textureLod(tDepth, uv, 0.0).x >= 0.999999;
+    float dz = z - zAt(uv);
+    if (!sky && t * ry > h0 && dz > 0.02 + t * 0.002 && dz < max(0.5, abs(z - pz) + t * 0.03)) { hit = true; break; }   // behind the surface, but not through it
+    s0 = s1; pz = z;
   }
-  if (!hit) return vec3(0.0);
-  vec3 Q = P + R * t; uv = Q.xy / (Q.z * uProj.zw) * 0.5 + 0.5;
-  float edge = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x) * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.90, uv.y);
-  conf = edge * (1.0 - smoothstep(maxD * 0.55, maxD, t));
+  if (hit) {
+    for (int k = 0; k < 5; k++) { float m = (s0 + s1) * 0.5; if (1.0 / mix(ia, ib, m) > zAt(uv0 + d * m)) s1 = m; else s0 = m; }
+    t = s1 * end * ib / mix(ia, ib, s1);
+  } else if (sky) { s1 = cut; t = FAR; }
+  else return vec4(0.0);
+  /* At the top and the bottom the mirror fades out before the edge. At the sides only as far as the ray went aside:
+     it mostly runs straight up the screen, and the water at the very side mirrors what stands over it there. One that
+     leaves by the side with the sky behind it keeps the sky of the edge: it changes little from there on. */
+  vec2 uv = uv0 + d * s1, e = smoothstep(vec2(0.0), vec2(clamp(2.0 * abs(uv.x - uv0.x), 0.004, 0.10), 0.10), min(uv, 1.0 - uv));
+  float conf = e.y * (hit ? e.x * (1.0 - smoothstep(FAR * 0.55, FAR, t)) : 1.0);
   // the ripples too small to be drawn smear the mirror up and down, the farther the thing stands behind the water the
-  // more: a pillar runs down the river in one long streak
+  // more: a pillar runs down the river in one long streak. The disc of the sun is cut off: the water has its own glints
   float sm = min(16.0, 1.0 + rough * t / (t + P.z) / uProj.w * 0.9 / uSsrPx.y), sum = 0.0; vec3 c = vec3(0.0);
-  for (int i = -3; i <= 3; i++) { float k = exp(-0.22 * float(i * i)); c += textureLod(tScene, uv + vec2(0.0, float(i) * 0.65 * sm * uSsrPx.y), 0.0).rgb * k; sum += k; }
-  return c / sum;
+  for (int i = -3; i <= 3; i++) {
+    vec3 q = textureLod(tScene, uv + vec2(0.0, float(i) * 0.65 * sm * uSsrPx.y), 0.0).rgb; if (badV(q)) continue;
+    float k = exp(-0.22 * float(i * i)); c += min(q, vec3(4.0)) * k; sum += k;
+  }
+  return sum > 0.0 ? vec4(c / sum, 1.0) * conf : vec4(0.0);
 }
 void main() {
-  gl_FragColor = vec4(0.0, 0.0, 0.0, ${NOZ});   // no mirror here (NOZ)
-  if (textureLod(tDepth, vUv, 0.0).x >= 0.999999) return;
-  vec3 P = posAt(vUv);
-  vec3 n = viewN(P);
+  gl_FragColor = vec4(0.0);   // no water here
+  vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
+  if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) return;
+  vec3 P = posAt(uv0);
+  vec3 n = viewN(uv0, P);
   vec3 nw = normalize(vec3(n.x, n.y, -n.z) * mat3(uView));
   if (nw.y < 0.6) return;   // the mirror lies flat: water, not walls, roofs or boats' sides
   vec3 w = uCamPos + vec3(P.x, P.y, -P.z) * mat3(uView);
-  float th = terrainH(w.xz);
   float shore = outline(uShore, uShoreA, w.xz);
-  vec3 Vw = normalize(uCamPos - w);
-  vec3 col = vec3(0.0); float conf = 0.0;
-  if (shore > 0.3 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
-    vec3 wn; float F, rough, sm = waterline(w.xz, shore, 1.0);
-    surface(w.xz, Vw, sm, 0.0, wn, F, rough);
-    if (F < 0.03) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
-    vec3 Rw = reflect(-Vw, wn); Rw.y = abs(Rw.y);
-    vec3 rv = mat3(uView) * Rw;
-    vec3 hit = march(P, normalize(vec3(rv.xy, -rv.z)), max(Rw.y, 0.02), 420.0, rough, conf);
-    // what the water mirrors there now (src/world/water.js): the city cubes, or the sky beyond their reach
-    vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z)), pc = vec3(0.0); float lod = min(3.0, log2(1.0 + 160.0 * rough));
-    if (conf > 0.0) pc = mix(waterSky(Rw, rough), mix(textureLod(uProbeA, Rp, lod).rgb, textureLod(uProbeB, Rp, lod).rgb, uProbeMix), uProbeOn);
-    // the mirror fades in over the first metres from the bank, as the water does
-    col = F * conf * smoothstep(0.0, 3.5, sm) * smoothstep(0.03, 0.06, F) * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
-  }
-  gl_FragColor = vec4(col, P.z);
+  if (shore < 0.3 || w.y - terrainH(w.xz) > 1.2) return;   // the depth of water is its surface: waterDepth in src/world/water.js; dry ground mirrors nothing
+  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 Vw = normalize(uCamPos - w), wn; float F, rough;
+  surface(w.xz, Vw, waterline(w.xz, shore, 1.0), 0.0, wn, F, rough);
+  if (F < 0.03) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
+  vec3 Rw = reflect(-Vw, wn); Rw.y = abs(Rw.y);
+  vec3 rv = mat3(uView) * Rw;
+  gl_FragColor += march(uv0, P, normalize(vec3(rv.xy, -rv.z)), max(Rw.y, 0.02), rough) * smoothstep(0.03, 0.06, F);
+}`;
+/* A ray meets a leaf or misses it, a ripple turns it up or down: one texel of the mirror says «tree», the next «sky», and
+   they change places with every step of the eye. A small blur, across and then down, makes of them how much of each. */
+const MET_BLUR_FRAG = `uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+void main() {
+  gl_FragColor = textureLod(tSrc, vUv, 0.0);
+  if (gl_FragColor.a < 1.0) return;
+  vec4 s = vec4(0.0); float w = 0.0;
+  for (int i = -2; i <= 2; i++) { vec4 t = textureLod(tSrc, vUv + uDir * float(i), 0.0); float k = t.a < 1.0 ? 0.0 : exp(-0.62 * float(i * i)); s += t * k; w += k; }
+  gl_FragColor = s / w;
 }`;
 /* Single scattering in the air between the eye and the first visible surface. The near sun cascade already
    covers the first 90 m of the view, even on foot. Its projection is orthographic, so we transform the eye
@@ -370,8 +376,8 @@ const FINAL_FRAG = `${DEPTH_GLSL}
 ${RAY_GLSL}
 ${SMOKE_GLSL}
 uniform mat4 uView; uniform vec3 uCamPos;
-uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tGlow;
-uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
+uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tGlow;
+uniform vec2 uAoPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSeed; uniform float uCarSpeed;
 uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
 uniform vec4 uHaze; uniform vec2 uHazeZT;
 uniform vec3 uFilm; uniform float uSat; uniform float uLeaf; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
@@ -453,16 +459,6 @@ void main() {
     // Keep the full outdoor response on everything else, including the street seen through a window.
     col *= mix(1.0, c, uContact * min(abs(sceneSample.a), 1.0) * (1.0 - smoothstep(40.0, 140.0, z)));
   }
-  if (uSsr > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {   // the mirror, upsampled by depth like the AO
-    float z = zAt(vUv); vec3 s = vec3(0.0); float w = 0.0;
-    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-      vec4 t = textureLod(tSSR, vUv + (vec2(float(i), float(j)) - 0.5) * uSsrPx, 0.0);
-      float k = (t.a < ${NOZ} ? max(0.0, 1.0 - abs(t.a - z) / (0.05 * z + 0.03)) : 0.0) + 1e-3;   // off the water: NOZ
-      s += t.rgb * k; w += k;
-    }
-    vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
-    col += m * (uExposure * (1.0 - smk));   // read from the scene before its exposure, as the scene itself above
-  }
 ${MIST_ON ? '  if (uMistPx.z > 0.0) { vec2 m = mistAt(zAt(vUv)) * (1.0 - smk); col = col * (1.0 - m.g) + (uMistSky * m.g + uMistSun * m.r) * uExposure; }   // the mist over the water (mist.js)\n' : ''}  if (uBloom > 0.0) col = col * (1.0 - uBloom * ${VEIL}) + texture2D(tGlow, vUv).rgb * uBloom;
   if (uRayMode != 0) {
     vec3 ray = viewRay(vUv);
@@ -486,19 +482,20 @@ const PROJ = new THREE.Vector4(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THR
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // All targets stay at the scene's resolution or below. Only the last pass goes to the larger canvas.
 const PP = { rt: null, half: null, ao: null, ao2: null, ssr: null, air: null, air2: null, mist: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
-let matHalf, matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale, matsAir = [];
+let matHalf, matAO, matAoBlur, matSSR, matMetBlur, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale, matsAir = [];
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matHalf = fsMat(HALF_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uGrass: { value: 0 }, uPx: v2(), uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } });
   terrUniforms(matHalf);
   matAO = fsMat(AO_FRAG, { tDepth: t(), tHalf: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tSun: t(), uViewToSun: { value: new THREE.Matrix4() } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
-  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
+  matSSR = fsMat(SSR_FRAG, { tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } });
+  matMetBlur = fsMat(MET_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matGlowDown = fsMat(GLOW_DOWN_FRAG, { tSrc: t(), uPx: v2() });
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tGlow: t(), uAoPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
     uSmoke: U.smoke, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uLeaf: { value: 0 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 }, tAir: t(), uAirPx: { value: new THREE.Vector3() }, tMist: t(), uMistPx: { value: new THREE.Vector3() }, uMistSky: { value: new THREE.Vector3() }, uMistSun: U.sunCol });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
   matsAir = [...airMaterials(DEPTH_GLSL, PROJ, fsMat), ...mistMaterials(DEPTH_GLSL, PROJ, fsMat)];
@@ -515,7 +512,7 @@ function ppTargets() {
 }
 function allocateTargets(w, h, msaa) {
   for (const t of [PP.rt, PP.half, PP.ao, PP.ao2, PP.ssr, PP.air, PP.air2, PP.mist, PP.pic, ...PP.bl]) if (t) t.dispose();
-  PP.w = w; PP.h = h; PP.msaa = msaa;
+  PP.w = w; PP.h = h; PP.msaa = msaa; met = false;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
   PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o, { stencilBuffer: ORDER.able, resolveStencilBuffer: false }));
   PP.rt.depthTexture = depthOf(w, h);
@@ -558,6 +555,17 @@ function renderCity() {
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; sent(); }
 }
+/* What the rays of the water met stays for the next frame, with the camera that saw it: the water finds its own points in
+   it, so a turn of the head moves nothing. Not after a frame without the pass, nor after a jump (a respawn, another
+   player's eyes): one frame then mirrors the sky and the cubes. */
+const metAt = new THREE.Vector3(), eyeAt = new THREE.Vector3(), TO_UV = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+let met = false;
+function metOn(ssr) { const on = met && ssr && eyeAt.setFromMatrixPosition(camera.matrixWorld).distanceTo(metAt) < 5; met = false; return on ? 1 : 0; }
+function metKeep() {
+  met = true; metAt.setFromMatrixPosition(camera.matrixWorld);
+  MET.tMet.value = PP.ssr.texture; MET.uMetPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height, 0);
+  MET.uMetM.value.copy(TO_UV).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+}
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;
 const CITY = { sky, terrainH, awake, occ: OCC, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
@@ -577,7 +585,7 @@ function renderFrame() {
   puddlesFrame();   // the waves of the puddles: they go into that picture (src/render/puddles.js)
   streetMirror(MIRROR[q.mirror], PP.w, PP.h, STATE.started || STATE.warmView, T.wet, T.pools, CITY);   // the wet street of the night: the city in it (src/render/street-mirror.js)
   part(PART.grass); grassFrame(q.grass); litterFrame(q.grass);
-  part(PART.pick); renderer.setRenderTarget(PP.rt); renderCity(); part(PART.effects);
+  part(PART.pick); MET.uMetPx.value.z = metOn(q.ssr); renderer.setRenderTarget(PP.rt); renderCity(); MET.uMetPx.value.z = 0; part(PART.effects);
   if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
@@ -594,7 +602,6 @@ function renderFrame() {
     b.tSrc.value = PP.ao.texture; b.uDir.value.set(1 / PP.ao.width, 0); fsPass(matAoBlur, PP.ao2);
     b.tSrc.value = PP.ao2.texture; b.uDir.value.set(0, 1 / PP.ao.height); fsPass(matAoBlur, PP.ao);
   }
-  let ssrOn = false;
   if (q.ssr) {
     const wu = waterSsr();   // the shore field appears while the city is built; till then, no mirror
     if (wu.shoreTex) {
@@ -603,7 +610,11 @@ function renderFrame() {
       u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height);
       u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA);
       u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);   // uView is camera.matrixWorldInverse itself, brought up to date by the render above
-      fsPass(matSSR, PP.ssr); ssrOn = true;
+      fsPass(matSSR, PP.ssr);
+      const b = matMetBlur.uniforms;
+      b.tSrc.value = PP.ssr.texture; b.uDir.value.set(1 / PP.ssr.width, 0); fsPass(matMetBlur, PP.ao2);
+      b.tSrc.value = PP.ao2.texture; b.uDir.value.set(0, 1 / PP.ssr.height); fsPass(matMetBlur, PP.ssr);
+      metKeep();
     }
   }
   if (q.bloom) {
@@ -615,8 +626,8 @@ function renderFrame() {
     renderer.autoClear = true;
   }
   const u = matFinal.uniforms; u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
-  u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tGlow.value = PP.bl[0].texture;
-  u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
+  u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tGlow.value = PP.bl[0].texture;
+  u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
   filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uLeaf.value = T.leaf; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;
   // the hot air over a fire: seen within 60 m, weaker with the distance
   u.uHaze.value.w = 0;
@@ -664,7 +675,7 @@ const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTa
 /* The passes, each with the target it draws into and the setting that turns it on. A phone at «низкая» draws
    none of them but matFinal, and it compiles its programs one after another: there only those in use are asked for. One that
    the player turns on in the settings is compiled by its first frame. */
-const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
+const PASSES = POST ? [[matHalf, () => PP.half, 'ao'], [matAO, () => PP.ao, 'ao'], [matAoBlur, () => PP.ao2, 'ao'], [matSSR, () => PP.ssr, 'ssr'], [matMetBlur, () => PP.ao2, 'ssr'], [matGlowIn, () => PP.bl[0], 'bloom'], [matGlowDown, () => PP.bl[1], 'bloom'], [matGlowUp, () => PP.bl[0], 'bloom'],
   [matRays, () => PP.ao2, 'shadow'], [matFinal, () => PP.end], [matEdge, () => PP.smooth, 'edge']] : [];
 if (matUpscale) PASSES.push([matUpscale, () => null]);
 for (const m of matsAir) PASSES.push([m, () => PP.air, 'bloom']);
