@@ -149,4 +149,7 @@ const kuSolids = () => [...CABINETS.map(([s, d, w, h]) => [s, d, w, 0.24, h]), .
 // the lamps of the streets that cross it do not stand on its carriageway
 const kuNoLamp = (x, z) => { if (!near(x, z)) return false; const [s, d] = K.along(x, z); return s > 1 && s < K.length && d > kerb(LEFT, s) - 0.4 && d < kerb(RIGHT, s) + 0.4; };
 
-export { BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES, FEET, GRASS_L, GRASS_R, ISLANDS, K, KIOSK, KU, KU_BARE, KU_TREES, LAMPS, LEFT, PATHS, RAIL_H, REFUGES, RIGHT, ROWS, SIGNS, STOPS, STROKES, TAILS, TREES, WALKS, kuNoLamp, kuPaths, kuSolids, kuStrokes, kuWalk, railAt, rails };
+// from the axis to the far edge of the walks, the grass beside the kerb too: no front garden stands here (tools/fences.mjs, tools/gardens-page.mjs)
+const kuStrip = (x, z) => { if (!near(x, z)) return false; const [s, d] = K.along(x, z), w = WALKS.find(w => w.side === Math.sign(d) && s >= w.from && s <= w.to); return !!w && Math.abs(d) < table(w.edge, s) + 0.15; };
+
+export { BINS, CABINETS, CONTAINERS, CROSSINGS, EDGES, FEET, GRASS_L, GRASS_R, ISLANDS, K, KIOSK, KU, KU_BARE, KU_TREES, LAMPS, LEFT, PATHS, RAIL_H, REFUGES, RIGHT, ROWS, SIGNS, STOPS, STROKES, TAILS, TREES, WALKS, kuNoLamp, kuPaths, kuSolids, kuStrip, kuStrokes, kuWalk, railAt, rails };

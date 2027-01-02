@@ -129,6 +129,22 @@ const KIM_HOUSES = [
   // outside Ķīmija: the two blocks across the street from Maxima XX on Cietokšņa iela (Mapillary 2020–21: pebble-finish panels between red-brick pilasters, red-brick ends)
   [-1135.7, 801.7, "Cietokšņa iela, opposite Maxima XX (west block)", {p: "P", c: "#aeaca5", w: "-+"}],
   [-1084.4, 820, "Cietokšņa iela, opposite Maxima XX (east block)", {p: "P", c: "#aeaca5", t: "k5", w: "+-"}],
+  // outside Ķīmija: the blocks of Piekrastes iela and behind them (Mapillary 2020–21, the sections on the orthophoto)
+  [-655.3, -1767.6, "Piekrastes iela 25", {p: "G", c: "#aaa9a3", e: "NW", bal: ["#4a2c22", "#4a2c22", "#3f5a45"]}],
+  [-584.7, -1815.9, "Piekrastes iela 27", {p: "G", c: "#aaa9a3", e: "NW", bal: ["#4a2c22", "#3f5a45", "#6f6a5e"]}],
+  [-605.3, -1875, "Raipoles iela 1", {p: "G", c: "#a5a39d", e: "NE", bal: ["#1f4d42", "#4a2327", "#6f6a5e"]}],
+  [-588.4, -1920.5, "Raipoles iela 2", {p: "P", c: "#b9b7ae", t: "k5", w: "++++"}],
+  [-496.6, -1936.7, "Piekrastes iela 31", {p: "P", c: "#9b9a95", t: "k5", e: "SE", bal: ["#3a2a22", "#222222", "#3a2a22"]}],
+  [-450.1, -2002.1, "Piekrastes iela 33", {p: "P", c: "#c6c4bd", t: "k5", w: "--", bal: ["#8b8d8f", "#d4cfbe", "#a24e36"]}],
+  [-422.4, -2033.6, "Piekrastes iela 33 (the end block)", {p: "P", c: "#c6c4bd", t: "k5", e: "NW", bal: ["#8b8d8f", "#d4cfbe", "#a24e36"]}],
+  [-516.1, -1994.2, "Piekrastes iela 33A", {p: "P", c: "#c8c5bc", t: "k5", e: "NW", bal: ["#8d9299", "#d4cfbe", "#4a1f1c", "#dfe8e4"]}],
+  [-379.3, -2098.2, "Piekrastes iela 35", {p: "P", c: "#c9c7c0", t: "k5", w: "+++", bal: ["#a24e36", "#8b8d8f", "#d4cfbe"]}],
+  [-295.2, -2242.4, "Piekrastes iela 41", {p: "P", c: "#a3a29d", t: "k5", w: "++", bal: ["#a24e36", "#a24e36", "#8b8d8f"]}],
+  [-307.1, -2318.8, "Piekrastes iela 41A", {p: "G", c: "#aaa4ae", e: "NW", bal: ["#e4e2dc", "#2f7a5a", "#e4e2dc"]}],
+  [-244.8, -2324.9, "Piekrastes iela 43", {p: "P", c: "#a9a8a3", t: "k5", w: "+++", bal: ["#8b8d8f", "#a24e36"]}],
+  [-192.8, -2420.2, "Piekrastes iela 45", {p: "P", c: "#b3ac9e", t: "k5", w: "---", bal: ["#8d8f90", "#8d8f90", "#a24e36"]}],
+  [-243.2, -2430.5, "Piekrastes iela 47", {p: "G", c: "#b5ad9b", e: "NW", bal: ["#8a9a86", "#6b3a30", "#c9c4b6"]}],
+  [-195.2, -2497.5, "Rēzeknes iela 1", {p: "P", c: "#d8cdb4", t: "k5", w: "-----", bal: ["#b5573a", "#d8cdb4"]}],
 ];
 
 export { KIM_HOUSES };

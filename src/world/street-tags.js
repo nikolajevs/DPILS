@@ -9,6 +9,7 @@ import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 import { KU } from '../landmarks/kaunas-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
+import { PK } from '../landmarks/piekrastes-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -309,6 +310,12 @@ const TAGS = [
   [22939650, -362.2, 616.1, -367.9, 553.7, { hw: 7.5, noWalk: true, noCentre: true, road: VA, front: [11, 14.2] }],
   [1598080126, -362.2, 616.1, -118.6, 1243.7, { hw: 4, noWalk: true, noCentre: true, road: VA, front: [13.9, 12.8] }],
   [1001752647, -118.6, 1243.7, -20.9, 1323.7, { hw: 4.5, noWalk: true, noCentre: true, road: VA, front: [12.9, 12.2] }],
+  /* Piekrastes iela (Mapillary 2020 and 2021, the orthophoto of LGIA; OSM API, January 2027): from Vidzemes iela over its bridge and along the
+     railway to Rēzeknes iela, one carriageway of 8–9 m after a plan of its own (src/landmarks/piekrastes-street.mjs), its walks behind strips of grass.
+     The bridge is laid by src/landmarks/junction.js. front: as on Smilšu iela */
+  [23750703, -830.1, -1286.9, -1057.3, -1129.4, { hw: 4.5, noWalk: true, noCentre: true, road: PK, front: [8.5, 8.5] }],
+  [37794107, -798.4, -1360.1, -315, -2130.3, { hw: 4.6, noWalk: true, noCentre: true, road: PK, front: [6, 16.5] }],
+  [865015454, -315, -2130.3, -116.3, -2493.7, { hw: 4.4, noWalk: true, noCentre: true, road: PK, front: [7, 16.8] }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
