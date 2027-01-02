@@ -10,7 +10,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `chatbox/stable-aim-01a2d1bf` | Стабильный прицел и направление выстрела за спиной | src/game/{mp,loop,mirror-self}.js, src/game/foot-camera.mjs, tools/foot-camera-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
