@@ -119,6 +119,7 @@ const B = makeStand({
 const CUT_B = B.dOf(4), TOP_B = B.hOf(15), FRAMES_B = Array.from({ length: 20 }, (_, k) => BU[0] + 0.2 + 5.979 * k), COL_B = [7.6, 13.2];
 B.hollow(B.box(...BU, 0, CUT_B), Y(B.walkH), SKY, { kind: 'air' }); B.hollow(B.box(...BU, CUT_B, 15.8), FL, SKY, { kind: 'room', room: 'under', look: 'yard' });
 for (const e of [-1, 1]) { B.endStair(e); const [a, b] = e < 0 ? [BU[0] - 1.7, BU[0]] : [BU[1], BU[1] + 1.7]; B.hollow(B.box(a, b, B.BACK + 0.1, 15.8), FL, SKY, { kind: 'air' }); }
+for (const [a, b] of [[BU[0], VOM_B[0][0]], [VOM_B[0][1], VOM_B[1][0]], [VOM_B[1][1], BU[1]]]) B.block(a, b, ...B.across(CUT_B - 0.2, CUT_B), Y(B.walkH) - 0.05, Y(B.hOf(3) - B.drop), { shut: true, low: true });   // what closes the space under the first rows from behind
 B.rail(BU[0] - 1.5, 0.08, BU[1] + 1.5, 0.08, B.walkH); for (const u of BU) B.sideRail(u);
 for (const u of FRAMES_B) { B.beam(u, CUT_B + 0.05, 15.1); for (const d of COL_B) B.block(u - 0.2, u + 0.2, ...B.across(d - 0.2, d + 0.2), FL, Y(B.under(Math.min(d, B.dOf(15))) - 0.55), { column: true }); }
 B.block(...BU, ...B.across(B.BACK, B.BACK + WALL), Y(TOP_B - B.drop), Y(TOP_B + 1), { breast: true });
@@ -132,7 +133,7 @@ const roofOf = (K, roofAt) => (x, z) => { const [u, v] = [(x - F[0]) * F[2] + (z
 function planOf(id, key, K, { outline, roofAt, panes = [], navs, posts }) {
   const outer = K.world(outline), wins = K.wins.map(K.pane), glass = panes.map(K.pane), PL = {
     id, key, house: true, hand: true, landmark: true, tight: true, f: F, floor: FL, yb: 0, h: Y(K.top), ceil: 2.6, fh: 3, floors: 1, outer, inner: outer, drop: [], solids: [],
-    doors: [], navs, wins, glass, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, ways: [], posts
+    doors: [], navs, wins, glass, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, stops: K.stops, ways: [], posts
   };
   PL.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: 2.6, doors: [], props: [], pf: null, fh: 3, slabs: [], ramps: [], ways: [], top: Y(K.top), floor: FL, house: true, at: K.at, stand: K.stand, over: K.over, roof: roofOf(K, roofAt), wins: [...wins, ...glass], gb: 0, ser: true });
   return PL;

@@ -73,7 +73,7 @@ function spwFlag(G, x, z, yt, dir, F) {
   else { const xs = [0, 0.33, 0.47, 1], ys = [0, 0.43, 0.57, 1]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) quad(xs[i], xs[i + 1], ys[j], ys[j + 1], i === 1 || j === 1 ? F.cross : F.bg); }
 }
 function lmSpeedway(K) {
-  const f = SPW.f, G = K.plain, T = spwRings(), n = T.n, P = spwP, W2 = (u, v) => lmW(f, u, v), L = new GB(false), SEATS = [], pools = [];
+  const f = SPW.f, G = K.plain, T = spwRings(), n = T.n, P = spwP, W2 = (u, v) => lmW(f, u, v), L = new GB(false), pools = [];
   const WHITE = hb('#ecebe6'), IRON = hb('#2a2e32');
   LMM.spwLamp = lmStd({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: new THREE.Color(0.86, 0.93, 1), emissiveIntensity: 0 }, 'spw-lamp');
   const spwCol = (a, b) => { const A = W2(a[0], a[1]), B = W2(b[0], b[1]); COL.add(A[0], A[1], B[0], B[1], 0, 0); };

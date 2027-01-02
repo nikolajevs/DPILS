@@ -3,7 +3,7 @@ import { lmW } from '../landmarks/core.js';
 import { place } from '../petera/shapes.js';
 import { addLight } from '../world/lamp-light.js';
 import { SD, T4, clad, far, flight, jambs, level, of, ord, railing, ribs, slat, upright, word } from './brush.js';
-import { A, AU, B, BAY, BOARDS, BU, CABINS, CUT_B, F, FL, GLASS, HALL, JURY, LID, POSTS, ROOF, ST, TALK, TOP, TOP_B, VIP, VOM_A, Y, rampLine, valley, vault } from './plan.mjs';
+import { A, AU, AV, B, BAY, BOARDS, BU, CABINS, CUT_B, F, FL, GLASS, HALL, JURY, LID, POSTS, ROOF, ST, TALK, TOP, TOP_B, VIP, VOM_A, Y, rampLine, valley, vault } from './plan.mjs';
 import { RAIL, SLAB, without } from './stand-kit.mjs';
 
 /* ---------- the two stands, drawn by their plan (plan.mjs) ----------
@@ -58,12 +58,12 @@ function breast(P, K, k, foot) { for (const t of K.things) if (t.breast) { const
 /* ---- stand A: the wall of its rooms, the yard behind it, the ramp ---- */
 const TILE = { steel: 'lhLeaf', slot: 'lhPane' };
 function rooms(P, det) {
-  const v = A.D(HALL), yard = A.rooms.get('yard');
+  const v = A.D(HALL);
   clad(P, A, [AU[0], v], [AU[1], v], [0, 1], FL, Y(LID), RENDER); clad(P, A, [AU[0], v], [AU[1], v], [0, 1], FL, FL + 0.28, sh(RENDER, 0.72), 0.02);
   ribs(P, 'v', v, ...AU, Y(LID), Y(A.under(HALL)) - 0.02, 1, YEL, 0.55); P.box(...AU, v, v + 0.06, Y(LID) - 0.06, Y(LID) + 0.08, BLUE);
   for (const [u, n] of [[AU[0], -1], [AU[1], 1]]) { clad(P, A, [u, A.D(A.walkD)], [u, v], [n, 0], FL, Y(LID), RENDER); const d = [A.dOf(3), HALL], h = d.map(x => Y(A.under(x))); P.face([[u, A.D(d[0]), Y(LID) - 0.15], [u, v, Y(LID) - 0.15], [u, v, h[1]], [u, A.D(d[0]), h[0]]], [n, 0, 0], T4, YEL); }
   for (const [a, b] of VOM_A) { const d = [A.dOf(A.cut), HALL]; for (const [u, n] of [[a, 1], [b, -1]]) clad(P, A, [u, A.D(d[0])], [u, A.D(d[1])], [n, 0], FL, Y(A.lintel), RENDER); level(P, a, b, ...A.across(...d), Y(A.lintel), WHITE, false); }
-  for (const q of yard.parts) level(P, q.u0, q.u1, q.v0, q.v1, FL, FLOOR);
+  for (const q of [[-60.5, 55.7, v, 63.45], [AU[1], 55.7, A.D(A.walkD), v], [-70, -60.3, AV, 57.4]]) level(P, ...q, FL, FLOOR);
   for (const w of A.wins) { const X = place(w), h = w.w / 2; jambs(P, w, X, 0, 0.06, WHITE); of(P, 'paint', () => { for (const s of SD) slat(P, X, ...ord(s * h, s * (h - 0.05)), w.y0, w.y1, WHITE); slat(P, X, -0.025, 0.025, w.y0, w.y1, WHITE); for (const y of [w.y0, w.y1 - 0.05]) slat(P, X, -h, h, y, y + 0.05, WHITE); }); far(det, w, X, 0.05, TILE.slot, 2, 1); }
   for (const d of A.doors) { const X = place({ ...d, out: 1 }), h = d.w / 2; steel(P, det, d, X, h, BLUE); }
   // the lamps over the yard, in its ceiling of concrete
@@ -149,7 +149,7 @@ function seats() {
 function drawStands(P, K, glow, lens) {
   rowsOf(P, A, HALL - 0.2); frame(P, A); front(P, A); breast(P, A, YEL, 0.25); rooms(P, K.far); ramp(P); roof(P, glow, lens); cabins(P);
   rowsOf(P, B, CUT_B); frame(P, B); front(P, B); breast(P, B, YEL, 0.1); boards(P);
-  { const v = B.D(CUT_B); clad(P, B, [BU[0], v], [BU[1], v], [0, -1], FL, Y(B.walkH) + 1.9, CONC); for (const q of B.voids) if (q.y0 === FL && q.room !== 'way') level(P, q.u0, q.u1, q.v0, q.v1, FL, sh(FLOOR, 0.9)); }
+  { const v = B.D(CUT_B); clad(P, B, [BU[0], v], [BU[1], v], [0, -1], FL, Y(B.walkH), CONC); for (const t of B.things) if (t.shut) upright(P, 'v', t.v0, t.u0, t.u1, Y(B.walkH), Y(B.lintel), -1, CONC); for (const q of [[-60.2, BU[0], -64.2, B.D(B.walkD)], [...BU, -64.2, v], [BU[1], 57.2, -64.2, B.D(B.walkD)]]) level(P, ...q, FL, sh(FLOOR, 0.9)); }
   for (let u = -50; u < 55; u += 16) { const [x, z] = lmW(F, u, B.D(9.5)); addLight(x, Y(3.8), z, 2); }
 }
 

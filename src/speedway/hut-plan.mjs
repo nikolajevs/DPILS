@@ -21,7 +21,7 @@ function hut({ id, key, name, at, roof, top, lift = 0.1, ...o }) {
 function planOf(K) {
   const outer = K.world(boxRing(...K.box)), wins = K.wins.map(K.pane), PL = {
     id: K.id, key: 'spwHut', hut: K.key, house: true, hand: true, landmark: true, tight: true, f: F, floor: K.floorY, yb: 0, h: Y(K.top), ceil: 2.6, fh: 3, floors: 1, outer, inner: outer, drop: [], solids: [],
-    doors: K.doors.filter(d => d.out).map(K.rec), navs: K.doors.filter(d => !d.out).map(K.rec), wins, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, ways: []
+    doors: K.doors.filter(d => d.out).map(K.rec), navs: K.doors.filter(d => !d.out).map(K.rec), wins, parts: [], furn: [], flights: [], rails: [], pits: [], botWalls: K.botWalls, stops: K.stops, ways: []
   };
   PL.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: 2.6, doors: [], props: [], pf: null, fh: 3, slabs: [], ramps: [], ways: [], top: Y(K.top), floor: K.floorY, house: true, at: K.at, stand: K.stand, over: K.over, roof: K.roof, wins, gb: 0, ser: true });
   return PL;
