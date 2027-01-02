@@ -8,6 +8,7 @@ import { SP } from '../landmarks/sporta-street.mjs';
 import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
 import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 import { VA } from '../landmarks/varsavas-street.mjs';
+import { JE } from '../landmarks/jelgavas-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -308,6 +309,15 @@ const TAGS = [
   [22939650, -362.2, 616.1, -367.9, 553.7, { hw: 7.5, noWalk: true, noCentre: true, road: VA, front: [11, 14.2] }],
   [1598080126, -362.2, 616.1, -118.6, 1243.7, { hw: 4, noWalk: true, noCentre: true, road: VA, front: [13.9, 12.8] }],
   [1001752647, -118.6, 1243.7, -20.9, 1323.7, { hw: 4.5, noWalk: true, noCentre: true, road: VA, front: [12.9, 12.2] }],
+  /* Jelgavas iela (Mapillary 2016–2024, the orthophoto of LGIA; OSM API, December 2026): from Jātnieku iela to Nometņu iela, 3.3 km of a single
+     carriageway after a plan of its own (src/landmarks/jelgavas-street.mjs): kerbs and walks behind grass to Kūdras iela, past it a road
+     with shoulders of gravel. The lines of the map run from its far end to Jātnieku iela. front: as on Smilšu iela */
+  [0, 545, 639, -28.9, 101.5, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 583.3, 675.2, 545, 639, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 626.5, 715.7, 583.3, 675.2, { hw: 5.3, noWalk: true, noCentre: true, road: JE, front: [10.9, 10.8] }],
+  [0, 1192.1, 1248.6, 626.5, 715.7, { hw: 5.1, noWalk: true, noCentre: true, road: JE, front: [10.1, 10.2] }],
+  [0, 2175.4, 1870, 1192.1, 1248.6, { hw: 4.8, noWalk: true, noCentre: true, road: JE, front: [9.9, 10.3] }],
+  [0, 2598, 1997.2, 2175.4, 1870, { hw: 3.5, noWalk: true, noCentre: true, road: JE, front: [9.4, 8.6] }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
