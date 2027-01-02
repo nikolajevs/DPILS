@@ -12,6 +12,8 @@
    /health (the field servers).
      PORT, SERVER_NAME (the name of the list: with several servers they are «<name> 1», «<name> 2»…), SERVERS (1–8), SERVER_STEP_MIN, WIN_SCORE (only with MATCH=off: a match has no kill target), ARENA, BOTS, BOTS_MIN, BOT_LEVEL, LEADERBOARD (file of the leaderboard, default server/data/leaderboard.json; off = none),
      ACCOUNTS (file of the accounts, default server/data/accounts.json; off = none: joins are not checked, but the page's mandatory gate cannot register on such a server),
+     AUTH (file of the keys of the sign-in — Google and the SMTP server of the letters with the codes, auth-settings.mjs; typed into
+       the admin panel; default auth.json next to accounts.json),
      TEAMS (file of the teams of the players, default server/data/teams.json; off = no teams; they need the accounts — teams.mjs,
        the live side on the WebSocket path /social — social.mjs),
      STATIC (a folder, e.g. dist after npm run build: the server also gives out the page, so the city and its server live on one address;
@@ -40,6 +42,8 @@ import { BOT_HUBS, ECON } from './combat.mjs';
 import { cityPlaces } from './city-cars.mjs';
 import { createBoard } from './leaderboard.mjs';
 import { createAccounts } from './accounts.mjs';
+import { createAuth } from './auth.mjs';
+import { createAuthSettings } from './auth-settings.mjs';
 import { createTeams } from './teams.mjs';
 import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
@@ -71,6 +75,9 @@ const onChat = line => { if (chatSink) chatSink(line); };
 const EVENTS = createEvents({ file: process.env.EVENTS === 'off' ? null : EV_FILE });
 const LB = process.env.LEADERBOARD === 'off' ? null : createBoard({ file: LB_FILE });
 const ACC = process.env.ACCOUNTS === 'off' ? null : createAccounts({ file: ACC_FILE });
+// the keys of the sign-in (auth-settings.mjs) and its doors /auth/… (auth.mjs)
+const AUTH_SETTINGS = createAuthSettings({ file: process.env.AUTH || path.join(ACC ? path.dirname(ACC_FILE) : DATA, 'auth.json') });
+const AUTH = createAuth({ accounts: ACC, settings: AUTH_SETTINGS });
 // the teams of the players (teams.mjs) live on the accounts: a fight reads the tag and the allies of a nick through clans
 const TM = !ACC || process.env.TEAMS === 'off' ? null : createTeams({ file: TM_FILE });
 // the stashes of the accounts (stash.mjs): the fights take the kit out at the join and put the things back on leaving alive
@@ -114,7 +121,7 @@ const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.
 const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: onChat, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
-const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, settings, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
+const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, settings, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, auth: ACC && AUTH_SETTINGS, clients: () => wss.clients.size,
   sockets: () => [...wss.clients].map(c => ({ ip: c.ip || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
   files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }, { name: 'settings.json', path: SETTINGS_FILE }] });
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
@@ -161,44 +168,7 @@ function serveFile(req, res) {
   });
 }
 
-/* accounts: /auth/register and /auth/login take {name, pass} and answer {ok, name, key}; /auth/me?key= checks a key.
-   The page may live on another address (legacy GitHub Pages), so the answers carry the CORS headers; OPTIONS is the preflight.
-   Production (dvinsk.lat) serves the page from this same process (STATIC=dist).
-   A simple limit per address: 30 attempts in 10 minutes, so a password cannot be guessed fast. */
-const hits = new Map();
-function rateOk(ip) {
-  const t = Date.now(); let h = hits.get(ip);
-  if (!h || t - h.t > 600000) { h = { n: 0, t }; hits.set(ip, h); }
-  if (hits.size > 4096) for (const [k, v] of hits) if (t - v.t > 600000) hits.delete(k);
-  return ++h.n <= 30;
-}
-function authReply(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function authRoute(req, res) {
-  const url = new URL(req.url, 'http://x');
-  res.setHeader('access-control-allow-origin', '*');
-  if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }); res.end(); return; }
-  if (!ACC) { authReply(res, 501, { ok: false, error: 'off' }); return; }
-  if (url.pathname === '/auth/me' && req.method === 'GET') {
-    const r = ACC.byKey(url.searchParams.get('key') || '');
-    if (!r) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
-    authReply(res, 200, { ok: true, name: r.name }); return;
-  }
-  if ((url.pathname === '/auth/register' || url.pathname === '/auth/login') && req.method === 'POST') {
-    if (!rateOk(addressOf(req))) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
-    let body = '';
-    req.on('data', c => { body += c; if (body.length > 4096) { authReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
-    req.on('end', () => {
-      if (res.writableEnded) return;
-      let m; try { m = JSON.parse(body || '{}'); } catch (e) { authReply(res, 400, { ok: false, error: 'bad-request' }); return; }
-      const r = url.pathname === '/auth/register' ? ACC.register(m.name, m.pass) : ACC.login(m.name, m.pass);
-      if (r.error) { authReply(res, r.error === 'taken' ? 409 : r.error === 'bad-login' ? 401 : 400, { ok: false, error: r.error }); return; }
-      ACC.save();
-      authReply(res, 200, { ok: true, name: r.name, key: r.key });
-    });
-    return;
-  }
-  authReply(res, 404, { ok: false, error: 'bad-request' });
-}
+function jsonReply(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
 
 /* the stash of an account (stash.mjs): POST /stash with {key, op, …} — the key of the account in the body, never in the
    address. op: 'get' the view; 'kit' {kit} the kit put together in the lobby; 'buy' / 'sell' {item, n} the shop. The
@@ -214,21 +184,22 @@ function stashRateOk(ip) {
 function stashRoute(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }); res.end(); return; }
-  if (!STASH) { authReply(res, 501, { ok: false, error: 'off' }); return; }
-  if (req.method !== 'POST') { authReply(res, 405, { ok: false, error: 'bad-request' }); return; }
-  if (!stashRateOk(addressOf(req))) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
+  if (!STASH) { jsonReply(res, 501, { ok: false, error: 'off' }); return; }
+  if (req.method !== 'POST') { jsonReply(res, 405, { ok: false, error: 'bad-request' }); return; }
+  if (!stashRateOk(addressOf(req))) { jsonReply(res, 429, { ok: false, error: 'rate' }); return; }
   let body = '';
-  req.on('data', c => { body += c; if (body.length > 8192) { authReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
+  req.on('data', c => { body += c; if (body.length > 8192) { jsonReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
   req.on('end', () => {
     if (res.writableEnded) return;
-    let m; try { m = JSON.parse(body || '{}'); } catch (e) { authReply(res, 400, { ok: false, error: 'bad-request' }); return; }
+    let m; try { m = JSON.parse(body || '{}'); } catch (e) { jsonReply(res, 400, { ok: false, error: 'bad-request' }); return; }
     const who = ACC.byKey(m && m.key);
-    if (!who) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
+    if (!who) { jsonReply(res, 401, { ok: false, error: 'no-account' }); return; }
+    if (!who.name) { jsonReply(res, 409, { ok: false, error: 'no-name' }); return; }   // the stash is kept by the nick
     const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : (op === 'buy' || op === 'sell') ? STASH.trade(who.name, op, m.item, m.n, m.order, m.unitPrice) : op === 'get' ? { ok: true } : { error: 'bad-request' };
     const { kill, botKill, head, cargo, win, logoutMs } = ECON;
     const view = { ...STASH.view(who.name), price: ECON.price, sell: ECON.sell, rewards: { kill, botKill, head, cargo, win, logoutMs }, tuning: settings.rules };
-    if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...view }); return; }
-    authReply(res, 200, { ok: true, ...view, cost: r.cost, gain: r.gain, repeated: r.repeated });
+    if (r.error) { jsonReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...view }); return; }
+    jsonReply(res, 200, { ok: true, ...view, cost: r.cost, gain: r.gain, repeated: r.repeated });
   });
 }
 
@@ -236,7 +207,7 @@ const server = http.createServer((req, res) => {
   res.on('finish', () => ADMIN.note(res.statusCode));   // the admin panel's http counters
   if (ADMIN.route(req, res)) return;
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(health())); return; }
-  if (req.url.split('?')[0].startsWith('/auth/')) { authRoute(req, res); return; }
+  if (req.url.split('?')[0].startsWith('/auth/')) { AUTH.route(req, res); return; }
   if (req.url.split('?')[0] === '/stash') { stashRoute(req, res); return; }
   if (LB && req.url.startsWith('/leaderboard')) {   // ?period=all|week&sort=kills|kd|acc|wins&limit=50&me=<id: sha256 of the key, 32 hex>
     const q = new URL(req.url, 'http://x').searchParams, me = q.get('me');

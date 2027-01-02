@@ -2,6 +2,7 @@ import { $ } from '../core/env.js';
 import { STATE } from '../core/state.js';
 import { serverHttp, serverReady } from './server.js';
 import { account, playerKey } from './identity.js';
+import { withNick } from '../ui/nick.js';
 import { ARMS, CARS, ECON, INV, LOADOUT, SIGHT_KEYS, WEAPONS as WSRV, armOf, armOfKey, cleanKit, isCarKey, isSightKey, kitCounts } from '../../server/combat.mjs';
 import { ABOUT, KEY_ORDER, SHORT, itemName, knifeTag, setPic, sightName } from './inventory.js';
 import { onPic } from './inv-icons.js';
@@ -37,6 +38,7 @@ const ERR = {
   none: 'Этого нет на складе.',
   'bad-item': 'Такого товара нет.',
   'no-account': 'Нужен аккаунт: войдите или зарегистрируйтесь, чтобы пользоваться складом.',
+  'no-name': 'Сначала выберите ник: склад привязан к нему.',
   rate: 'Слишком часто — подождите немного.',
   off: 'Склад на этом сервере выключен.',
 };
@@ -573,7 +575,7 @@ window.addEventListener('keydown', e => {
   if (box.classList.contains('inspecting')) inspect(false);
   else closeStash();
 }, true);
-$('bStashStart').onclick = () => openStash('kit');
+$('bStashStart').onclick = () => withNick(() => openStash('kit'));
 $('bStashLobby').onclick = () => openStash('kit');
 $('lobbyKitRow').onclick = e => {
   const b = e.target.closest('button[data-open]');
