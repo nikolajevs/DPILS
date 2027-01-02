@@ -1,7 +1,7 @@
 import { STATE } from '../core/state.js';
 import { GB } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
-import { lmW } from '../landmarks/core.js';
+import { LM_TREES, lmW } from '../landmarks/core.js';
 import { lmBoxL, lmLathe } from '../landmarks/helpers.js';
 import { place } from '../petera/shapes.js';
 import { scene } from '../render/renderer.js';
@@ -11,7 +11,7 @@ import { SD, T4, clad, far, jambs, level, of, ord, railing, ribs, slat, upright,
 import { HUTS, KASSA, OFFICE, TECH, WORK } from './hut-plan.mjs';
 import { F, Y } from './plan.mjs';
 import { G0 } from './stand-kit.mjs';
-import { CABINS, GATES, KIT, MAIN, MAST, MASTS, PITS, SIDE, SUB, leaves, pitV } from './yard-plan.mjs';
+import { CABINS, GATES, KIT, MAIN, MAST, MASTS, PITS, SIDE, SUB, TREES, leaves, pitV } from './yard-plan.mjs';
 
 /* ---------- round the track: the paddock, the small houses, the entrances, the masts ----------
    What yard-plan.mjs and hut-plan.mjs lay out, drawn, by the orthophoto of LGIA (June 2022) and Mapillary (Jelgavas iela,
@@ -153,6 +153,7 @@ function masts(K, P, L, pools, spwN, seg) {
   }
 }
 
+for (const [u, v, h, r] of TREES) LM_TREES.push([...lmW(F, u, v), 1, h, r]);
 function drawYard(P, K) { ground(); pits(P); for (const h of HUTS) hut(P, h, K.far, { ribbed: h === OFFICE }); signs(P); entrances(P); things(P); }
 
 export { bike, drawYard, masts };

@@ -43,6 +43,7 @@ const SPW_FLAGS = [[['#9e3039', 0.4], ['#f3f1ec', 0.2], ['#9e3039', 0.4]], [['#f
   [['#fdb913', 1 / 3], ['#006a44', 1 / 3], ['#c1272d', 1 / 3]], { bg: '#006aa7', cross: '#fecc00' }, [['#1b1b1b', 1 / 3], ['#dd0000', 1 / 3], ['#ffce00', 1 / 3]],
   [['#0072ce', 1 / 3], ['#1b1b1b', 1 / 3], ['#f3f1ec', 1 / 3]], [['#0057b7', 0.5], ['#ffd700', 0.5]]];   // LV, PL, DK, LT, SE, DE, EE, UA
 function spwTrackLine(cls, pts) { if (cls !== 7) return false; for (let i = 0; i < pts.length; i += 2) if (spwCap(pts[i], pts[i + 1]) > 47) return false; return true; }
+// the trees of the site are set by hand (TREES, src/speedway/yard-plan.mjs)
 function spwNoTree(x, z) { const [u, v] = lmL(SPW.f, x, z); return u > -116 && u < 106 && v > -66 && v < 70; }
 /* The edges of the track: both OSM rings at 1 m steps, smoothed (three passes of a 7-point mean keep the straights
    straight and round off the corners of the mapped polygon); the inner edge is resampled at 1 m, and along its outward
@@ -162,7 +163,7 @@ function lmSpeedway(K) {
   { const sg = new GB(false), I0 = [0, 0, 1, 0];
     lmBoxL(sg, I0, -0.22, 0.22, 0.1, 0.5, 0.34, 0.43, LMWHITE, true); lmBoxL(sg, I0, -0.22, 0.22, 0.03, 0.09, 0.43, 0.84, LMWHITE, true);
     const geo = sg.mesh(matPlain).geometry, cnt = SEATS.length / 5, mat = lmStd({ roughness: 0.45, metalness: 0 }, 'spw-seat'), im = new THREE.InstancedMesh(geo, mat, cnt);
-    const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UPY = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color(), TONES = ['#3f78bd', '#e1b52b', '#d9cfae'].map(lin), LEVEL = levelled(0);
+    const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UPY = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color(), TONES = ['#4c6cae', '#dcb136', '#d6cdb0'].map(lin), LEVEL = levelled(0);
     for (let i = 0; i < cnt; i++) { Q4.setFromAxisAngle(UPY, SEATS[5 * i + 3]); M4.compose(V3.set(SEATS[5 * i], SEATS[5 * i + 1] + LEVEL(SEATS[5 * i], 0, SEATS[5 * i + 2]), SEATS[5 * i + 2]), Q4, S1); im.setMatrixAt(i, M4);
       im.setColorAt(i, C3.copy(TONES[SEATS[5 * i + 4]]).multiplyScalar(0.88 + hash(i * 13 + 5) * 0.18)); }
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.receiveShadow = true;

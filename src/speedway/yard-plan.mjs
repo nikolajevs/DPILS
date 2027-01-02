@@ -27,6 +27,9 @@ const KIT = [['tyres', -100.9, -99.7, 21.5, 24.5, 1.2], ['tank', -108.9, -107.6,
 const MASTS = [[-56.6, 45.4], [-50, -46], [-92, -3.2], [-84.5, 27.3], [-77.9, -30.5], [-17.2, -46.2], [15.4, -46.5], [49.9, -46.4], [76.8, -32.9], [90.9, -4.6], [82.9, 26], [55.4, 45.6]];
 const MAST = { top: 15.2, r: 0.2, head: 2.7, lamps: 7 };
 
+/* the tall old trees between stand A and the fence along Jelgavas iela and behind the pits: [u, v, height, the radius of the crown],
+   where the laser scan found them (lidar-trees.js), their crowns kept clear of the stand */
+const TREES = [[-98.1, 66.9, 16, 4.6], [-75.4, 65.6, 18, 5.4], [-65.5, 66.2, 18, 5], [-47.1, 66.3, 18, 3.7], [-40.1, 66.9, 19, 4], [-33, 66.4, 18.5, 3.7], [-27.6, 66.5, 18.5, 3.7], [-18.1, 66.6, 19, 3.9], [13, 67, 16, 3.9], [31.5, 66.9, 17, 3.9], [46.4, 66.9, 15, 3.8], [-112.6, -9.7, 15, 3.9], [-112.6, 0.7, 15, 3.7], [-112.6, 17.7, 18, 4.3]];
 const thin = ([a, b], [c, d], t) => { const L = Math.hypot(c - a, d - b), p = -(d - b) / L * t / 2, q = (c - a) / L * t / 2; return [[a + p, b + q], [c + p, d + q], [c - p, d - q], [a - p, b - q]]; };
 const SOLIDS = [
   { ring: boxRing(PITS.u0, PITS.u0 + 0.2, PITS.v0, PITS.v1), h: PITS.back }, ...[...Array(PITS.n + 1).keys()].map(i => ({ ring: boxRing(PITS.u0 + 0.2, PITS.u1 - 0.9, pitV(i) - 0.1, pitV(i) + 0.1), h: i % PITS.n ? PITS.board : PITS.back })),
@@ -42,4 +45,4 @@ const spwPlates = () => PLATES.map(p => ({ ring: flat(p.ring), top: p.y - p.y0 +
 const spwPosts = () => POSTS.map(([u, v, r]) => { const [x, z] = lmW(F, u, v); return [x, z, x, z, r]; });
 const solidsOf = () => SOLIDS.map(o => ({ ring: flat(o.ring), y: o.y }));
 
-export { CABINS, GATES, KIT, MAIN, MAST, MASTS, PITS, PLATES, POSTS, SIDE, SOLIDS, SUB, flat, leaves, pitV, solidsOf, spwPlates, spwPosts, thin };
+export { CABINS, GATES, KIT, MAIN, MAST, MASTS, PITS, PLATES, POSTS, SIDE, SOLIDS, SUB, TREES, flat, leaves, pitV, solidsOf, spwPlates, spwPosts, thin };
