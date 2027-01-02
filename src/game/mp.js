@@ -2330,8 +2330,8 @@ function bootStreet() {
     pool: puddleUnder, paved: streetPaved, ripple: bootRipple, stir, spray: wheelSpray, blot: wetBlot, print: wetPrint, calm: reduceMotion
   };
 }
-// One contact for the water and its sound. The boot itself is still heard on
-// the game's usual beat. Other people's footsteps retain their range and muffling.
+// One contact for both the heel and its splash. Other people's footsteps
+// retain their range and muffling.
 function streetStep(b, p, vx, vz, moved, run, low, fall, av, now, remote = null) {
   const side = fall ? 0 : stepSide(b, moved, run, low, av?.plant);
   if (!fall && !side && !b.beat) return;
@@ -2340,7 +2340,7 @@ function streetStep(b, p, vx, vz, moved, run, low, fall, av, now, remote = null)
   let splash = 0;
   if (STREET_ON && (side || fall)) {
     const sole = s => soleAt(p, s, vx, vz, fall, fall || av?.plant ? av : null);
-    splash = b.wet = footSplash(street ??= bootStreet(), b, { sole, side, vx, vz, low, fall }, now);
+    splash = footSplash(street ??= bootStreet(), b, { sole, side, vx, vz, low, fall }, now);
   }
   if (fall) b.stride = 0;
   const sound = fall ? !remote : b.beat;

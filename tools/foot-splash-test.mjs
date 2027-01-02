@@ -30,6 +30,26 @@ const press = (h, props, b = boots(), now = 1000) => footSplash(h, b, { ...step,
   assert.ok(l.x < p.x && r.z < p.z && l.z > p.z && l.y === 2);
   assert.deepEqual(soleAt(p, 1, 0, 0, 0, { sole }), { ...sole(1), y: 2 });
 }
+// The distance beat and the visible plant need not coincide. In the water
+// there is only one sound per plant, even when their rates drift apart.
+{
+  const h = street(), b = boots();
+  function advance(moved, plant) {
+    const side = stepSide(b, moved, false, false, plant);
+    if (side) press(h, { side }, b);
+    return b.beat;
+  }
+  assert.equal(advance(1.7, -1), true);
+  assert.equal(advance(2.2, 0), false);
+  assert.equal(advance(0.1, 1), true);
+  h.pool = () => 0;
+  assert.equal(advance(1.65, -1), true);
+  assert.equal(advance(0.46, 0), false);
+  assert.equal(advance(1.65, 0), true);
+  h.pool = () => 1;
+  assert.equal(advance(0.1, 1), false);
+  assert.equal(h.events.ripple.length, 3);
+}
 {
   const dry = street(() => 0), air = street(), crouch = street(), walk = street(), run = street(), land = street();
   assert.equal(press(dry), 0);

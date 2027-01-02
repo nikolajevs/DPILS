@@ -13,10 +13,10 @@ export function boots() {
 export function stepSide(b, moved, run, low, plant) {
   b.beat = false;
   if (moved < 0.0001) return 0;
+  if (b.wet && plant != null) return plant;   // in the water the boot and the splash sound together
   const stride = low ? 1.05 : run ? 3 : 2.1;
   b.stride += moved;
-  // Keep the cadence of the underlying footstep sounds independent of the
-  // chosen character, whether it is visible and the level of detail.
+  // On dry ground preserve the same cadence for everyone.
   if (b.stride >= stride) { b.stride = 0; b.beat = true; b.side = -b.side; }
   return plant ?? (b.beat ? b.side : 0);
 }
@@ -93,7 +93,18 @@ function press(H, b, step, side) {
 export function footSplash(H, b, step, now) {
   const dry = Math.exp(-Math.max(0, now - b.then) / 6000);
   b.left *= dry; b.right *= dry; b.then = now;
-  if (!step.fall) return press(H, b, step, step.side);
-  b.stride = 0;
-  return Math.max(press(H, b, step, -1), press(H, b, step, 1));
+  if (step.fall) {
+    b.stride = 0; b.beat = false;
+    b.wet = Math.max(press(H, b, step, -1), press(H, b, step, 1));
+  } else {
+    const k = press(H, b, step, step.side);
+    if (k || b.wet) {
+      // Include the first dry footfall on the way out. On entry, if the
+      // distance clock just played the heel, add only the water to it.
+      b.beat = b.wet > 0 || b.beat || b.stride > 0.65;
+      b.side = step.side; b.stride = 0;
+    }
+    b.wet = k;
+  }
+  return b.wet;
 }
