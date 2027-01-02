@@ -62,7 +62,7 @@ const VA = street(V, { edges: EDGES, walks: WALKS, strips: BAYS });
 VA.exact = true;   // its kerbs lie off the line of the map: what stands beside the street goes by them
 
 /* The lamps, [s, d, which way the arm reaches: 1 to +d]: on the west side to the overpass, on both to Ludzas iela, on the east after it */
-const LAMPS_E = [363, 394, 424, 454, 484, 517, 552, 584, 616, 649, 683, 717, 751, 784.5, 817.5, 849, 881, 914.5, 946.5, 979.5, 1011.5, 1042, 1078, 1115, 1146, 1177, 1204.5, 1237, 1268.5, 1299, 1329];
+const LAMPS_E = [363, 394, 424, 454, 484, 517, 552, 584, 616, 650, 683, 717, 751, 784.5, 817.5, 849, 881, 914.5, 946.5, 979.5, 1011.5, 1042, 1078, 1115, 1146, 1177, 1204.5, 1237, 1272.5, 1299, 1329];
 const LAMPS_W = [[8.5, 5.6], [45.5, 5.2], [83, 5.6], [119, 4.9], [151, 5.3], [189, 7.3], [213, 7.6], [241, 7.7], [272.5, 7.6], [310.5, 7.3], [363.5, 7.5], [401, 7.5], [424.5, 9], [454.5, 9.4], [484, 10.7], [517, 11.3], [551.7, 10.9], [585.3, 10.7]];
 const LAMPS = [...LAMPS_E.map(s => [s, kerb(LEFT, s) - 0.62, 1]), ...LAMPS_W.map(([s, d]) => [s, d, -1])];
 VA.lamps = () => LAMPS.map(([s, d, g]) => { const [x, z] = V.at(s, d), m = V.mid(s); return [x, z, -m[3] * g, m[2] * g, true]; });

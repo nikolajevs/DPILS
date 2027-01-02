@@ -25,6 +25,11 @@ function flag(G, s, d, c) {
     px = qx; pz = qz; top = y;
   }
 }
+// a flat shape of many corners (polyA takes four at most), cut into triangles round its middle
+function shape(G, P, col, nx, ny, nz) {
+  if (P.length < 5) return polyA(G, P, col, nx, ny, nz);
+  const m = [0, 1, 2].map(k => P.reduce((v, p) => v + p[k], 0) / P.length); P.forEach((p, i) => polyA(G, [p, P[(i + 1) % P.length], m], col, nx, ny, nz));
+}
 /* A tower of the villa: peach walls with white corners, round windows, the door under its arch, a balustrade, over it on four posts the pointed roof
    with a white curved gable on every side */
 function tower(G) {
@@ -32,7 +37,7 @@ function tower(G) {
   const o = V.at(s0, d0), [, , ux, uz] = V.mid(s0), P = (a, b, y) => [o[0] + ux * a - uz * b, y, o[1] + uz * a + ux * b];
   // the four sides: f(u, o, y), u along the side, o out of it; n: which way it looks
   const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => ({ at: (u, q, y) => P(a * q - b * u, b * q + a * u, y), n: [ux * a - uz * b, uz * a + ux * b] }));
-  const face = ({ at, n }, pts, q, col) => polyA(G, pts.map(([u, y]) => at(u, q, y)), col, n[0], 0, n[1]), rect = (a, b, y0, y1) => [[a, y0], [b, y0], [b, y1], [a, y1]], ring = (k, y, e, u = 0) => Array.from({ length: k }, (_, i) => [u + e * Math.cos(i * 2 * Math.PI / k), y + e * Math.sin(i * 2 * Math.PI / k)]);
+  const face = ({ at, n }, pts, q, col) => shape(G, pts.map(([u, y]) => at(u, q, y)), col, n[0], 0, n[1]), rect = (a, b, y0, y1) => [[a, y0], [b, y0], [b, y1], [a, y1]], ring = (k, y, e, u = 0) => Array.from({ length: k }, (_, i) => [u + e * Math.cos(i * 2 * Math.PI / k), y + e * Math.sin(i * 2 * Math.PI / k)]);
   const slab = (e, y0, y1, col) => { for (const F of SIDES) face(F, rect(-e, e, y0, y1), e, col); for (const [y, up] of [[y0, -1], [y1, 1]]) polyA(G, [[-e, -e], [e, -e], [e, e], [-e, e]].map(([a, b]) => P(a, b, y)), sh(col, up > 0 ? 1.05 : 0.8), 0, up, 0); };
   const post = (a, b, e, y0, y1, col) => lmLathe(G, ...[P(a, b, 0)].flatMap(p => [p[0], p[2]]), y0, [[e, 0], [e, y1 - y0]], 4, col);
   for (const F of SIDES) {
@@ -42,7 +47,7 @@ function tower(G) {
     for (let k = 0; k < 8; k++) { const u = -r + (k + 0.5) * r / 4; for (const g of [-1, 1]) face(F, rect(u - 0.1, u + 0.1, H + 0.6, H + 1.5), r + 0.1 * g, g > 0 ? WHITE : sh(WHITE, 0.85)); }
     // the gable: a wide low arch over two shoulders
     const A = [[-1.95, 12.35], [1.95, 12.35], [1.9, 12.75], [1.35, 12.85], [1.15, 13.3], [0.7, 13.75], [0, 13.9], [-0.7, 13.75], [-1.15, 13.3], [-1.35, 12.85], [-1.9, 12.75]];
-    face(F, A, r + 0.36, WHITE); polyA(G, A.map(([u, y]) => F.at(u, r + 0.2, y)).reverse(), sh(WHITE, 0.8), -F.n[0], 0, -F.n[1]); face(F, A.map(([u, y]) => [u * 0.72, 12.5 + (y - 12.35) * 0.68]), r + 0.38, sh(WHITE, 0.9));
+    face(F, A, r + 0.36, WHITE); shape(G, A.map(([u, y]) => F.at(u, r + 0.2, y)).reverse(), sh(WHITE, 0.8), -F.n[0], 0, -F.n[1]); face(F, A.map(([u, y]) => [u * 0.72, 12.5 + (y - 12.35) * 0.68]), r + 0.38, sh(WHITE, 0.9));
   }
   slab(r + 0.14, H, H + 0.5, WHITE); slab(r + 0.2, H + 1.45, H + 1.62, sh(WHITE, 0.95));
   for (const a of [-1, 1]) for (const b of [-1, 1]) { post(a * r, b * r, 0.24, H + 0.5, H + 1.7, WHITE); post(a * 1.25, b * 1.25, 0.15, H + 0.5, 12.45, WHITE); }
@@ -55,10 +60,10 @@ function tower(G) {
 // the clock in the gable of house 23: a white dial in a dark rim, its hours and hands
 function clock(G) {
   const a = [-365.8, 872.1], b = [-368.9, 824], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx, at = (u, y, o) => [a[0] + tx * (24.6 + u) + nx * o, y, a[1] + tz * (24.6 + u) + nz * o];
-  const disc = (r, o, col) => polyA(G, Array.from({ length: 28 }, (_, i) => at(r * Math.cos(i * Math.PI / 14), 12.9 + r * Math.sin(i * Math.PI / 14), o)), col, nx, 0, nz), hand = (ang, r0, r1, w, o) => { const c = Math.sin(ang), d = Math.cos(ang); polyA(G, [[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([r, v]) => at(r * c + v * d, 12.9 + r * d - v * c, o)), BLACK, nx, 0, nz); };
+  const disc = (r, o, col) => shape(G, Array.from({ length: 28 }, (_, i) => at(r * Math.cos(i * Math.PI / 14), 12.9 + r * Math.sin(i * Math.PI / 14), o)), col, nx, 0, nz), hand = (ang, r0, r1, w, o) => { const c = Math.sin(ang), d = Math.cos(ang); polyA(G, [[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([r, v]) => at(r * c + v * d, 12.9 + r * d - v * c, o)), BLACK, nx, 0, nz); };
   disc(0.86, CLOCK, hb('#4a2f26')); disc(0.74, CLOCK + 0.02, hb('#f0eee6')); for (let i = 0; i < 12; i++) hand(i * Math.PI / 6, 0.56, 0.68, i % 3 ? 0.018 : 0.035, CLOCK + 0.035); hand(5.27, 0, 0.36, 0.035, CLOCK + 0.045); hand(0.84, 0, 0.56, 0.022, CLOCK + 0.05);
 }
-const CLOCK = 1.06;   // how far its dial stands before the wall of the house
+const CLOCK = 0.07;   // how far its dial stands before the wall of the house, whose gable is flush with it
 /* The runway of a crane: of concrete, each column two posts with rungs between them and a broad beam on top, or of riveted steel with braces
    from every post to the next; along the beam a thin rail */
 function gantry(G, { concrete, top, legs }) {
