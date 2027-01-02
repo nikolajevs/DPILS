@@ -81,9 +81,9 @@ function cyclones(G) {
 /* ---- the shop Fix Price at 18. novembra iela ---- a tent of glass in red frames over its doors at the corner: u metres along the front from the
    corner, o out of it; the slope comes down to the side of 18. novembra iela */
 const FRONT = [[617.8, 686.2], [631.6, 700.5]];
-const fixAt = (u, o, y) => { const [[ax, az], [bx, bz]] = FRONT, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L; return [ax + tx * u + tz * o, y, az + tz * u - tx * o]; };
+const fixAt = (u, o, y) => { const [[ax, az], [bx, bz]] = FRONT, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L; return [ax + tx * u - tz * o, y, az + tz * u + tx * o]; };
 function tent(G) {
-  const A = fixAt(0, 0, 0), B = fixAt(1, 0, 0), t = [B[0] - A[0], 0, B[2] - A[2]], n = [t[2], 0, -t[0]], GLASS = hb('#5f7178'), FRAME = hb('#8a2c34'), o = 0.45, back = -6.5, W = (u, y, e = o) => fixAt(u, e, y), eave = [-2.6, 4], tip = [2.4, 9.9], right = [6.8, 6.4];
+  const A = fixAt(0, 0, 0), B = fixAt(1, 0, 0), t = [B[0] - A[0], 0, B[2] - A[2]], n = [-t[2], 0, t[0]], GLASS = hb('#5f7178'), FRAME = hb('#8a2c34'), o = 0.45, back = -6.5, W = (u, y, e = o) => fixAt(u, e, y), eave = [-2.6, 4], tip = [2.4, 9.9], right = [6.8, 6.4];
   const on = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], bar = (p, q, w = 0.1) => lmBar(G, p, q, w, FRAME); G.stuff = STUFF.gloss;
   plate(G, [W(...eave), W(...tip), W(4.6, 4)], GLASS, n); plate(G, [W(...tip), W(...right), W(6.8, 5.5), W(4.6, 4)], sh(GLASS, 1.06), n); const slope = [-(tip[1] - eave[1]), tip[0] - eave[0]], sl = Math.hypot(...slope); plate(G, [W(...eave), W(...eave, back), W(0.1, 7.1, back), W(0.1, 7.1)], sh(GLASS, 1.15), [t[0] * slope[0] / sl, slope[1] / sl, t[2] * slope[0] / sl]);
   plate(G, [W(0, 7.1), W(...tip), W(...tip, 0), W(0, 7.1, 0)], sh(GLASS, 1.1), [0, 1, 0]); plate(G, [W(...tip), W(...right), W(...right, 0), W(...tip, 0)], sh(GLASS, 1.1), [0, 1, 0]); plate(G, [W(-2.6, 4), W(4.6, 4), W(4.6, 4, back), W(-2.6, 4, back)], hb('#c9cbc9'), [0, -1, 0]); plate(G, [W(...eave, back), W(0.1, 7.1, back), W(0.1, 4, back)], GLASS, n.map(q => -q));
@@ -97,12 +97,12 @@ function tent(G) {
    field; and the name on the wall of the shop. One texture: two rows of the wall, the sign under them */
 const PX = 34, ROW = 76, HALF = (MURAL.to - MURAL.from) / 2, SIGN = { w: 5.6, h: 1.3 };
 function paint() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), X = s => (s - MURAL.from) * PX;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), X = s => (MURAL.to - s) * PX;   // from the street one reads it against s
   const PICS = [[1004.8, 1018, '#1f4f8f', '#7fb4dd', 'HOCKEY', '#c9302c', '#f2f2ee'], [1018, 1030.5, '#2f7a3a', '#8fc65a', 'VOLLEY', '#f0a62a', '#ffffff'], [1030.5, 1041, '#3f8a45', '#c9d94a', 'SPORTS', '#e8d23a', '#6b2a1e'], [1041, 1051, '#1d5fae', '#3f9a4a', 'FOOTBALL', '#f4f2ea', '#20242a'], [1051, 1063.8, '#2f7fc4', '#56c0cf', 'SAILING', '#b9303a', '#f6efe0']];
   const ball = (x, y, r) => { g.fillStyle = '#f2f0ea'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#2a2c30'; g.lineWidth = 1.5; g.stroke(); for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(x, y, r, r * 0.35, k * Math.PI / 3, 0, Math.PI); g.stroke(); } };
   const draw = (r, off) => { g.save(); g.beginPath(); g.rect(0, r * ROW, 1024, ROW); g.clip(); g.translate(-off, r * ROW);
     PICS.forEach(([a, b, c0, c1, word, ink, edge], i) => {
-      const x = X(a), w = X(b) - x, q = g.createLinearGradient(0, 0, 0, ROW); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.fillRect(x, 0, w, ROW);
+      const x = X(b), w = X(a) - x, q = g.createLinearGradient(0, 0, 0, ROW); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.fillRect(x, 0, w, ROW);
       for (let k = 0; k < 9; k++) { g.fillStyle = k % 2 ? c1 : c0; g.globalAlpha = 0.35; g.beginPath(); g.ellipse(x + w * (k + 0.5) / 9, ROW * (0.25 + 0.5 * (k * 7 % 5) / 5), w * 0.09, ROW * 0.16, k, 0, 7); g.fill(); } g.globalAlpha = 1;
       if (i === 4) { g.fillStyle = '#f2c230'; g.beginPath(); g.moveTo(x + 40, 8); g.quadraticCurveTo(x + 84, 30, x + 78, 62); g.lineTo(x + 36, 60); g.fill(); g.fillStyle = '#b9303a'; g.beginPath(); g.moveTo(x + 40, 8); g.quadraticCurveTo(x + 62, 30, x + 52, 61); g.lineTo(x + 36, 60); g.fill(); g.fillStyle = '#f2f0ea'; g.fillRect(x + 20, 62, 78, 5); }
       else if (i === 2) { g.fillStyle = '#d9c93a'; g.fillRect(x + 8, 10, 78, 56); g.fillStyle = '#2f6a3a'; g.font = '700 9px sans-serif'; ['LATVIJA', 'LIETUVA', 'IGAUNIJA', 'POLIJA'].forEach((t, k) => g.fillText(t, x + 16, 24 + 12 * k)); }
@@ -116,11 +116,11 @@ function paint() {
 function painted() {
   const pos = [], uv = [], nrm = [], idx = [], quad = (P, U, n) => { const k = pos.length / 3; P.forEach((p, i) => { pos.push(...p); uv.push(U[i][0] / 1024, 1 - U[i][1] / 256); nrm.push(...n); }); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }, { from, to, d, y0, y1 } = MURAL, N = 24;
   for (let i = 0; i < N; i++) {   // seen from the street s grows to the left
-    const a = from + (to - from) * i / N, b = from + (to - from) * (i + 1) / N, r = i < N / 2 ? 0 : 1, U = s => (s - from - r * HALF) * PX, A = J.at(a, d), B = J.at(b, d), [, , ux, uz] = J.mid((a + b) / 2), top = r * ROW + 1, low = (r + 1) * ROW - 1;
+    const a = from + (to - from) * i / N, b = from + (to - from) * (i + 1) / N, r = i < N / 2 ? 1 : 0, U = s => (to - s - r * HALF) * PX, A = J.at(a, d), B = J.at(b, d), [, , ux, uz] = J.mid((a + b) / 2), top = r * ROW + 1, low = (r + 1) * ROW - 1;
     quad([[B[0], y0, B[1]], [A[0], y0, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]]], [[U(b), low], [U(a), low], [U(a), top], [U(b), top]], [uz, 0, -ux]);
   }
   // the name of the shop on the slope over its tent, to those who come down 18. novembra iela: on the front beside the apex
-  const t = [fixAt(8, 0.06, 0), fixAt(8 + SIGN.w, 0.06, 0)], L = SIGN.w, n = [(t[1][2] - t[0][2]) / L, 0, -(t[1][0] - t[0][0]) / L]; quad([[t[0][0], 6.9, t[0][2]], [t[1][0], 6.9, t[1][2]], [t[1][0], 6.9 + SIGN.h, t[1][2]], [t[0][0], 6.9 + SIGN.h, t[0][2]]], [[0, 252], [440, 252], [440, 156], [0, 156]], n);
+  const t = [fixAt(8, 0.06, 0), fixAt(8 + SIGN.w, 0.06, 0)], L = SIGN.w, n = [(t[0][2] - t[1][2]) / L, 0, (t[1][0] - t[0][0]) / L]; quad([[t[0][0], 6.9, t[0][2]], [t[1][0], 6.9, t[1][2]], [t[1][0], 6.9 + SIGN.h, t[1][2]], [t[0][0], 6.9 + SIGN.h, t[0][2]]], [[0, 252], [440, 252], [440, 156], [0, 156]], n);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   const m = new THREE.Mesh(g, std({ map: paint(), roughness: 0.88, metalness: 0, side: THREE.DoubleSide }, 'lm-jel-mural')); m.receiveShadow = true; scene.add(m);
 }

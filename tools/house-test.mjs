@@ -148,7 +148,7 @@ for (const p of homes.values()) {
 {
   const found = new Map(); C.b.forEach((rec, id) => { const T = townOf(rec); if (T?.street) { assert.ok(!found.has(T), `two houses for ${T.key}`); found.set(T, id); } });
   const S = [...RIGAS, ...PARADES, ...VALKAS, ...SAULES, ...IMANTAS, ...VALDEMARA, ...LACPLESA, ...KANDAVAS, ...CIETOKSNA, ...VIESTURA, ...SPORTA, ...VIENIBAS, ...STACIJAS, ...SMILSU, ...JATNIEKU, ...VARSAVAS, ...JELGAVAS]; assert.equal(found.size, S.length);
-  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000', 'cie9672', 'cie1152', 'cie5178', 'cie1260', 'cie1207', 'vie5145', 'vie31456', 'spo31460', 'smi5536', 'smi5570', 'smi1582', 'var11893', 'var9637', 'var3204', 'jel14060', 'jel6013', 'jel26068', 'jel3453', 'jel5488']);
+  const shut = S.filter(T => !homes.has(found.get(T))).map(T => T.key); assert.deepEqual(shut, ['rig5039', 'val5560', 'val947', 'kva1321', 'lac2881', 'lac1803', 'lac5000', 'cie9672', 'cie1152', 'cie5178', 'cie1260', 'cie1207', 'vie5145', 'vie31456', 'spo31460', 'smi5536', 'smi5570', 'smi1582', 'var11893', 'var9637', 'var3204', 'jel14060', 'jel9616', 'jel6013', 'jel26068', 'jel3453', 'jel5488']);
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
 

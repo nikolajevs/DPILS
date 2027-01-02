@@ -323,8 +323,8 @@ const TAGS = [
   [181647403, 1849.9, 1718.1, 1856.2, 1823.5, { rural: true, gravel: true, hw: 2.6 }],
   [107658485, 2185.3, 2078.8, 2370.4, 1951.9, { rural: true, gravel: true, hw: 2.5 }],
   [108006788, 2376.6, 1954.5, 2531.3, 1859, { rural: true, gravel: true, hw: 2.8 }],
-  [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3 }],
-  [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8 }],
+  [107467274, 2175.4, 1870, 2752.5, 1842, { rural: true, hw: 3, lamps: 1 }],
+  [917499987, 2505.2, 2018.5, 2505.8, 1988.4, { rural: true, hw: 2.8, lamps: 1 }],
   /* Smilšu iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from the overpass to the roundabout of Ventspils iela
      and from there to Jātnieku iela one carriageway of 13–18 m after a plan of its own (src/landmarks/smilsu-street.mjs), behind its kerbs
      strips of grass and walks. front: how far from the middle the fences of the houses stand, on the side of + across the way it runs, on
