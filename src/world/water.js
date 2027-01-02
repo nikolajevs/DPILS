@@ -28,14 +28,12 @@ void main() {
   vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-/* The mirror of the water, the same in the shader of the water and in the screen-space mirror (src/render/post.js),
-   which takes away the sky or the city cubes where it finds the city itself. It needs uTime declared first.
+/* The surface of the water, the same in its own shader and in the pass that finds what it mirrors (SSR_FRAG in
+   src/render/post.js): the ray must leave the very ripple one sees. It needs uTime declared first.
    surface: the normal, how much is mirrored and how rough the water still is (the ripples too small to see at this
-   distance, waves.js). calm: 0 the open river, 1 a moat with no wind down in it. waterSky: the sky along R without the
-   city — the gradient, the glow round the sun, the clouds (their uniforms: waterSkyU). */
-const WATER_SKY = `uniform vec3 uSunDir; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform float uCover;
-${WAVES_GLSL}
-${LITE ? CLOUD_GLSL : ''}float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+   distance, waves.js). calm: 0 the open river, 1 a moat with no wind down in it. */
+const WATER_SURFACE = `${WAVES_GLSL}
+float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
 // metres from the outline of the water (less than 0: on the land), and from the waterline one sees. That one leaves the
@@ -53,10 +51,12 @@ vec3 surface(vec2 p, vec3 V, float shore, float calm, out vec3 n, out float F, o
   vec2 s = w.xy - normalize(V.xz + 1e-5) * (rough * 0.3 * low * low);
   n = normalize(vec3(-s.x, 1.0, -s.y));
   // Fresnel over what the ripples hide from each other (Bruneton et al.): a rough sea never mirrors whole
-  F = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * rough * sqrt(rough));
+  F = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * rough * sqrt(rough));
   return w;
-}
-${DOME_GLSL}
+}`;
+// waterSky: the sky along R without the city — the gradient, the glow round the sun, the clouds (their uniforms: waterSkyU)
+const WATER_SKY = `uniform vec3 uSunDir; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform float uCover;
+${LITE ? CLOUD_GLSL : ''}${DOME_GLSL}
 vec3 waterSky(vec3 R, float rough) {
   float ry = max(R.y, 0.0), sd = max(dot(R, uSunDir), 0.0);
   vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
@@ -67,6 +67,13 @@ ${DOME ? '  if (uDome.y > 0.5) return domeOver(skyc, normalize(vec3(R.x, ry, R.z
   return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
 }`;
 const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover, ...CLOUD_U, ...DOME_U }; };
+/* What the rays of the mirror met in the frame before this one (src/render/post.js, SSR_FRAG), for the water to lay over
+   its sky: tMet, seen through the camera uMetM; uMetPx: its texel, and 1 while it holds (only the eye's own frame:
+   the cubes and the other mirrors look from elsewhere). The pass used to add «what it met less the sky the water shows
+   there» to the finished picture. It reckoned that sky for itself, at half the size and with the ripple of another point,
+   and where the water showed a dark house and the pass took a bright cloud away, less than nothing was left: black and
+   brown spots, other ones in every frame of a moving eye. Laid here, nothing is taken away from anything. */
+const MET = { tMet: { value: null }, uMetM: { value: new THREE.Matrix4() }, uMetPx: { value: new THREE.Vector3() } };
 const SMALL_WATER = 6;   // metres from the bank, for a water without the field: the ditches of the fortress, the tiniest ponds
 const FRAG = `uniform float uTime; uniform sampler2D uShore; uniform vec4 uShoreA;
 uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;
@@ -74,7 +81,22 @@ uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMi
 varying vec3 vWorld; varying float vBank;
 #include <common>
 #include <fog_pars_fragment>
+${WATER_SURFACE}
 ${WATER_SKY}
+uniform sampler2D tMet; uniform mat4 uMetM; uniform vec3 uMetPx;
+// rgb: the city there times a, a: how surely it was met. Smoothed over 3 × 3 texels (a quadratic B-spline), without those that are not water (their alpha is under 1)
+vec4 met() {
+  if (uMetPx.z <= 0.0) return vec4(0.0);
+  vec4 c = uMetM * vec4(vWorld, 1.0); vec2 uv = c.xy / c.w;
+  if (c.w <= 0.0 || any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return vec4(0.0);
+  vec2 g = uv / uMetPx.xy - 0.5, i = floor(g + 0.5), f = g - i; vec4 s = vec4(0.0); float w = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y)), k = mix(0.5 * (0.5 + o * f) * (0.5 + o * f), 0.75 - f * f, step(abs(o), vec2(0.5)));
+    vec4 t = textureLod(tMet, (i + o + 0.5) * uMetPx.xy, 0.0);
+    float a = t.a < 1.0 ? 0.0 : k.x * k.y; s += vec4(t.rgb, t.a - 1.0) * a; w += a;
+  }
+  return w > 0.01 ? s / w : vec4(0.0);
+}
 void main() {
   vec2 p = vWorld.xz;
   bool field = uShoreFix < 0.0 && vBank > 0.0;
@@ -93,6 +115,7 @@ void main() {
     float lod = min(3.0, log2(1.0 + 160.0 * rough));   // the smaller copies of the cube are its blur
     skyc = mix(skyc, mix(textureLod(uProbeA, Rp, lod).rgb, textureLod(uProbeB, Rp, lod).rgb, uProbeMix), uProbeOn);
   }
+  vec4 m = met(); skyc = skyc * (1.0 - m.a) + m.rgb;   // and the city as it stands on the screen now, its trees and who walks by
   // the water itself: brown-green over the sand by the banks, nearly black out in the stream
   float dark = 1.0 - 0.6 * uNight - 0.3 * pow(uNight, 4.0);   // 1 by day, 0.4 in the evening (uNight 0.8), 0.1 at night
   vec3 body = mix(vec3(0.060, 0.078, 0.046), vec3(0.009, 0.025, 0.028), smoothstep(1.0, 26.0, shore));
@@ -105,7 +128,7 @@ void main() {
      feet, where the ripples are drawn, a path of light where they are too small to be. 0.0007: the disc itself */
   vec3 H = normalize(V + uSunDir); float var = 0.5 * rough * rough + 0.0007; vec2 off = -H.xz / max(H.y, 0.05) - w.xy;
   float glint = exp(-dot(off, off) / (2.0 * var)) / (6.2831853 * var * H.y * H.y * H.y * H.y);
-  glint *= (0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0)) * 0.785 / max(V.y, 0.08);
+  glint *= (0.02 + 0.98 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0)) * 0.785 / max(V.y, 0.08);
   col += uSunCol * min(glint, 9.0) * smoothstep(-0.02, 0.06, uSunDir.y) / alpha;
   // a faint wet line where the water begins, broken by the ripples
   float foam = smoothstep(0.6, 2.4, shore) * (1.0 - smoothstep(2.4, 5.0, shore)) * smoothstep(-0.02, 0.08, w.x + w.y) * 0.10 * (1.0 - uMurk.a);
@@ -167,7 +190,7 @@ function waterMat(shoreFix = -1, murk = false) {
   const key = murk ? 'murk' : shoreFix; if (MATS.has(key)) return MATS.get(key);
   if (!SHORE) SHORE = shoreTexture();
   const m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
-  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uWaves: WAVE_TEX, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
+  Object.assign(m.uniforms, PU, MET, waterSkyU(), { uTime: U.time, uWaves: WAVE_TEX, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
   m.userData.stays = true; MATS.set(key, m);   // its shader only lifts it (src/render/culling.js)
   return m;
 }
@@ -195,4 +218,4 @@ const waterDepthOn = on => { if (DEPTH) DEPTH.visible = on; };
 // depth buffer; it appears while the city is built. wet: some water is there to be drawn
 const waterSsr = () => ({ shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a });
 
-export { SMALL_WATER, WATER_SKY, bankAt, bankOf, prepShore, waterDepth, waterDepthOn, waterMat, waterSkyU, waterSsr };
+export { MET, SMALL_WATER, WATER_SURFACE, bankAt, bankOf, prepShore, waterDepth, waterDepthOn, waterMat, waterSkyU, waterSsr };
