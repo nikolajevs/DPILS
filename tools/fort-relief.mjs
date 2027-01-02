@@ -204,8 +204,16 @@ say(`${set.size} nodes of the grid under the zone, ${free.length} of them free`)
 // ---- 6. the triangles
 const U = 16, OX = Math.round(CX - 700) * U, OZ = Math.round(CZ - 700) * U, SIZE = 1400 * U, iu = v => Math.round(v * U);
 const segs = [], WALL = 2, EDGE = 1, BLOCK = 3, SLOPE = 4, zi = (x, z) => at(Z, x, z) && !inBlock(x, z, -0.05);
-for (const r of outlines(Z, G.W, G.H, 1.1)) { const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; segs.push([iu(G.X0 + r[2 * i] * G.st), iu(G.Z0 + r[2 * i + 1] * G.st), iu(G.X0 + r[2 * j] * G.st), iu(G.Z0 + r[2 * j + 1] * G.st), EDGE]); } }
-const nEdge = segs.length;
+/* A side of the edge is straight between its two ends, the ground of the city beside it is not: where the edge crosses a
+   rampart (RAD ends the zone across two of them) a side of 34 m ran 4 m under the crest, a rift with the sky in it. So a
+   side is halved where the ground is furthest from it until it follows the ground to within RIM. */
+const RIM = 0.02, along = (ax, az, bx, bz, out) => {
+  const l = Math.hypot(bx - ax, bz - az) / U, n = Math.ceil(l / 0.25), h0 = ground(ax / U, az / U), h1 = ground(bx / U, bz / U); let far = RIM, at = 0;
+  for (let i = 2; i < n - 1; i++) { const t = i / n, d = Math.abs(ground((ax + (bx - ax) * t) / U, (az + (bz - az) * t) / U) - h0 - (h1 - h0) * t); if (d > far) { far = d; at = t; } }
+  if (!at) { out.push([ax, az, bx, bz, EDGE]); return; }
+  const x = Math.round(ax + (bx - ax) * at), z = Math.round(az + (bz - az) * at); along(ax, az, x, z, out); along(x, z, bx, bz, out);
+};
+for (const r of outlines(Z, G.W, G.H, 1.1)) { const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; along(iu(G.X0 + r[2 * i] * G.st), iu(G.Z0 + r[2 * i + 1] * G.st), iu(G.X0 + r[2 * j] * G.st), iu(G.Z0 + r[2 * j + 1] * G.st), segs); } }
 for (const r of blocks) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, dx = r[2 * j] - r[2 * i], dz = r[2 * j + 1] - r[2 * i + 1], m = Math.max(1, Math.round(Math.hypot(dx, dz) / 2.5)); for (let k = 0; k < m; k++) segs.push([iu(r[2 * i] + dx * k / m), iu(r[2 * i + 1] + dz * k / m), iu(r[2 * i] + dx * (k + 1) / m), iu(r[2 * i + 1] + dz * (k + 1) / m), BLOCK]); }
 // a wall that is the side of a block is told already
 const onSide = w => blocks.some(r => { for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, dx = r[2 * j] - r[2 * i], dz = r[2 * j + 1] - r[2 * i + 1], l = Math.hypot(dx, dz), d = (x, z) => Math.abs((x - r[2 * i]) * dz - (z - r[2 * i + 1]) * dx) / l, t = (x, z) => ((x - r[2 * i]) * dx + (z - r[2 * i + 1]) * dz) / l; if (d(w[0], w[1]) < 0.1 && d(w[2], w[3]) < 0.1 && t((w[0] + w[2]) / 2, (w[1] + w[3]) / 2) > 0 && t((w[0] + w[2]) / 2, (w[1] + w[3]) / 2) < l) return true; } return false; });
@@ -217,8 +225,9 @@ for (const d of DITCH) for (const w of [d.hw - 0.05, d.hw + BANK]) { const l = b
 let S = segs, more = true; for (let it = 0; more && it < 6; it++) [S, more] = split(S);
 const tin = new Tin(OX, OZ, OX + SIZE, OZ + SIZE); for (const s of S) { s[5] = tin.add(s[0], s[1]); s[6] = tin.add(s[2], s[3]); } for (const s of S) tin.fix(s[5], s[6], s[4]);
 say(`${S.length} fixed sides`);
-// in the zone and outside the blocks of the gates: the middle of a triangle tells
-const rings = segs.slice(0, nEdge), odd = (x, z) => { let c = false; for (const [ax, az, bx, bz] of rings) if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; return c; };
+/* in the zone and outside the blocks of the gates: the middle of a triangle tells, by the sides as they were split: by those
+   before it a sliver where a wall meets the edge lay outside, and the refining made a hole of 2 m² in the scarp of it */
+const rings = S.filter(s => s[4] === EDGE), odd = (x, z) => { let c = false; for (const [ax, az, bx, bz] of rings) if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; return c; };
 for (let t = 0; t < tin.dom.length; t++) { const a = tin.tv[3 * t], b = tin.tv[3 * t + 1], c = tin.tv[3 * t + 2], x = (tin.x[a] + tin.x[b] + tin.x[c]) / 3, z = (tin.z[a] + tin.z[b] + tin.z[c]) / 3; tin.dom[t] = odd(x, z) && !inBlock(x / U, z / U) ? 1 : 0; }
 /* the heights of the fixed vertices: at the edge of the zone the ground outside; at a wall and at the block of a gate one
    for each part between two fixed sides, by the points seen from there */

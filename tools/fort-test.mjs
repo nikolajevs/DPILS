@@ -21,6 +21,17 @@ const PAGE = [[-2700, -200, -1.8], [-3100, -640, -0.9], [-2757.2, -113.4, -1.29]
   [SIEGE.altar.x, SIEGE.altar.z, -1.2]];
 for (const [x, z, y] of PAGE) assert.ok(Math.abs(world.floorAt(x, z) - y) < 0.15, `the ground at ${x}, ${z}: ${world.floorAt(x, z).toFixed(2)}, in the page ${y}`);
 
+/* the works end level with the ground of the city all along their edge: where it crosses a rampart a long side of it ran
+   4 m under the crest, a rift with the sky in it, and a triangle missing in a scarp is an edge too. The house of the
+   Nicholas gate and the cut of the Konstantin gate stand in the works with sides of their own */
+const LD = FS.land, own = (x, z) => [[-2750, -122], [-3081, -633]].some(([a, b]) => Math.hypot(x - a, z - b) < 17); let sides = 0;
+for (let k = 0; k < LD.rim.length; k += 2) {
+  const a = LD.rim[k], b = LD.rim[k + 1], dx = LD.X[b] - LD.X[a], dz = LD.Z[b] - LD.Z[a], l = Math.hypot(dx, dz);
+  for (let s = Math.min(0.25, l / 2); s < l; s += 0.5) { const x = LD.X[a] + dx * s / l + dz / l * 0.1, z = LD.Z[a] + dz * s / l - dx / l * 0.1; if (own(x, z) || LD.find(x, z) >= 0) continue;
+    const d = LD.H[a] + (LD.H[b] - LD.H[a]) * s / l - FS.zero - world.ground(x, z); sides++; assert.ok(Math.abs(d) < 0.8, `a rift of ${d.toFixed(2)} m at the edge of the works at ${x.toFixed(1)}, ${z.toFixed(1)}`); }
+}
+assert.ok(sides > 2e4, `${sides} places at the edge of the works`);
+
 // a look and a grenade meet a rampart: from the moat no line to the town behind the wall
 const eye = (x, z) => [x, world.ground(x, z) + 1.7, z], look = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return world.sightPath(a, [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d], d) > d - 1; };
 assert.ok(!look(eye(-2353.63, -193.79), eye(SIEGE.altar.x, SIEGE.altar.z)), 'the altar is seen from the moat through the ramparts');
