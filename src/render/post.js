@@ -10,6 +10,7 @@ import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
 import { peteraLod } from '../petera/inside.js';
+import { ledusLod } from '../ledus/inside.js';
 import { unityLod } from '../unity/house.js';
 import { shopLod } from '../buildings/shop-draw.js';
 import { fuelLod } from '../landmarks/fuel.js';
@@ -34,7 +35,8 @@ import { mirrorPass } from './mirror.js';
 import { puddlePasses, puddlesFrame } from './puddles.js';
 import { streetMirror } from './street-mirror.js';
 import { lookIn } from './culling.js';
-import { OCC, occFrame } from './occlusion.js';
+import { OCC, hiddenBox, occFrame } from './occlusion.js';
+import { wheelGround } from '../world/road-surface.js';
 import { awake } from './awake.js';
 import { look, offScreen, unseen } from './out-of-view.js';
 import { goNow, sent } from './first-draw.js';
@@ -567,7 +569,7 @@ function metKeep() {
 }
 // what the mirror of the wet street asks of the city; hard: asphalt or paving there
 let squares = null;
-const CITY = { sky, terrainH, awake, occ: OCC, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
+const CITY = { sky, terrainH, awake, occ: OCC, hiddenBox, wheelGround, hard: (x, z) => onRoad(x, z, 12) || walkH(x, z) > 0 || (squares ||= AREAS.filter(a => a.cls === 12)).some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0])) };
 function renderFrame() {
   renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   cloudsReady();   // the clouds have drifted on (src/render/clouds.js)
@@ -742,6 +744,7 @@ function updateLod() {
   shopLod(x, z, y);   // the shops (src/buildings/shop-draw.js)
   unityLod(x, z, y);   // the rooms of Vienības nams (src/unity/house.js)
   peteraLod(x, z, y);   // the church of St Peter from within (src/petera/inside.js)
+  ledusLod(x, z, y);   // the ice hall from within (src/ledus/inside.js)
   fuelLod(x, z, y);   // the shops and the small things of the filling stations (src/landmarks/fuel.js)
   serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)

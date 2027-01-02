@@ -1,5 +1,6 @@
 import { SOC, onSocial, socialSend } from '../game/social.js';
 import { account } from '../game/identity.js';
+import { withNick } from './nick.js';
 import { SET, keyName, onChange } from '../game/settings.js';
 import { keys } from '../game/player.js';
 import { addLine } from '../game/chat.js';
@@ -85,7 +86,7 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); e.stopPropagation();
   if (panel.open) closeTeam(); else openTeam();
 }, true);
-for (const id of ['bTeamStart', 'bTeamLobby', 'bTeam']) { $(id).onclick = openTeam; $(id).disabled = false; }
+for (const id of ['bTeamStart', 'bTeamLobby', 'bTeam']) { $(id).onclick = () => withNick(openTeam); $(id).disabled = false; }
 
 function status(text, kind) {
   const s = $('teamMsg');

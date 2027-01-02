@@ -6,7 +6,7 @@ import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
-import { THRU, WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
+import { THRU, WEAPONS, bulletAt, bulletDir, bulletDrop, bulletSpeed, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { carGlassEvents, passCarGlass } from './car-glass.js';
 import { rideAt, ridePast } from './ride-shot.mjs';
@@ -300,14 +300,21 @@ function passFences(tr, h) {
   const q = tr.pass;
   while (q && q.length && q[0].t <= h) { const e = q.shift(); if (e.t < tr.len - 0.05) fencePass(tr, e); }
 }
-function surfaceImpact(o, d, len, w, ev, walls) {
-  const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0, ev, walls), ground = s.kind === 'ground';
+let puddleHit;
+const onPuddleHit = fn => { puddleHit = fn; };
+// True if the surface supplies its own sound as well as the visible impact.
+function surfaceImpact({ o, d, s: len, speed, walls }, tr, ev) {
+  const { w, k } = tr, s = refine(o, d, len, speed, k, ev, walls), ground = s.kind === 'ground';
   if (ground && waterAt(s.x, s.z)) {   // the river takes the bullet: a crown of spray, no hole in the water
     for (let i = 0; i < 10; i++) puff(s.x, s.y + 0.04, s.z, rnd(-1.4, 1.4), rnd(1.2, 3.2), rnd(-1.4, 1.4), rnd(0.35, 0.7), 0.05, 0.02, 0xd5e4ea, 0.85, -9);
     puff(s.x, s.y + 0.1, s.z, 0, 1.4, 0, 0.7, 0.16, 0.55, 0xe7f1f4, 0.55, -2);
     return;
   }
-  if (s.kind !== 'fence' && glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
+  if (s.kind !== 'fence') {
+    const dir = bulletDir(d, len, speed, k, [0, 0, 0], walls);
+    if (glassHit(s, w, dir)) return true;
+    if (ground && puddleHit && puddleHit(s, dir, bulletSpeed(len, speed, k, walls), w === 1, !!tr.onArrive)) return true;
+  }
   strike(s, w);
 }
 /* the blade of a knife stopped by something within len of o along d: a scratch, a few sparks off what is hard, crumbs off
@@ -399,7 +406,7 @@ function pathFlown(tr) {
 }
 function showImpact(tr) {
   const L = onPath(tr, tr.len);
-  if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(L.o, L.d, L.s, tr.w, tr.leg1 != null && tr.len > tr.leg1 ? fenceEvents(L.o, L.d, L.s, L.speed, tr.k, L.walls) : tr.ev, L.walls);
+  if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(L, tr, L.leg ? fenceEvents(L.o, L.d, L.s, L.speed, tr.k, L.walls) : tr.ev);
   if (tr.kind === 'body') { const [x, y, z] = pointOn(tr, tr.len); bodyImpact(x, y, z, L.d); }
   else if (tr.kind === 'nade') nadeImpact(L.o, L.d, L.s, tr.w);
 }
@@ -423,7 +430,7 @@ function hitTracer(bid, dist, body, thru = false) {
     if (!tr.domed) { const at = pointOn(tr, dist); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
   } else if (body === 'nade') tr.kind = 'nade'; else if (body) tr.kind = 'body';
   if (tr.done || pathFlown(tr) >= tr.len) {   // already there or past: the impact now, not on a later frame
-    if (!tr.done) { tr.done = true; const pane = showImpact(tr); if (tr.onArrive && !tr.domed && !pane) tr.onArrive(); }
+    if (!tr.done) { tr.done = true; const handled = showImpact(tr); if (tr.onArrive && !tr.domed && !handled) tr.onArrive(); }
     else if (body === 'nade' || (body && body !== 'dome')) showImpact(tr);
   }
 }
@@ -565,8 +572,8 @@ function tickFx(dt) {
     if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); while (tr.plates.length && tr.plates[0] <= local) platePass(tr, tr.plates.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
-      const pane = showImpact(tr);
-      if (tr.onArrive && !tr.domed && !pane) tr.onArrive();
+      const handled = showImpact(tr);
+      if (tr.onArrive && !tr.domed && !handled) tr.onArrive();
     }
     if (tr.done) { tr.fade += dt; tr.op = Math.max(0, Math.min(tr.op, 0.85 - tr.fade * 14)); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
     tr.tail = streakOn(tr, tail); tr.tail[1] -= 0.05; tr.head = streakOn(tr, head);
@@ -670,4 +677,4 @@ function fxSamples() {
   return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells, puffs];
 }
 
-export { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke };
+export { bladeImpact, bodyImpact, fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, ejectSpark, onShellBounce, onFencePass, onRico, onPuddleHit, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke, powderSmoke };

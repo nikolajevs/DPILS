@@ -13,7 +13,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createAccounts } from '../server/accounts.mjs';
+import { createAccounts, hashPass } from '../server/accounts.mjs';
 import { createBoard, idOf } from '../server/leaderboard.mjs';
 import { createTeams } from '../server/teams.mjs';
 import { createAdmin } from '../server/admin.mjs';
@@ -33,14 +33,15 @@ console.log('admin books (accounts, leaderboard, teams):');
   const A = createAccounts({ file: path.join(dir, 'accounts.json') });
   const B = createBoard({ file: path.join(dir, 'leaderboard.json') });
   const T = createTeams({ file: path.join(dir, 'teams.json') });
-  const r1 = A.register('Аня', 'parol123'), r2 = A.register('Боря', 'parol123');
-  ok(r1.key && r2.key, 'two accounts made');
+  const make = async (name, email) => A.setNick(A.create({ email, ...await hashPass('parol123') }).key, name);
+  const r1 = await make('Аня', 'anna@example.com'), r2 = await make('Боря', 'boris@example.com');
+  ok(r1.key && r1.name === 'Аня' && r2.key, 'two accounts made');
   const l = A.list({});
   ok(l.total === 2 && l.rows.every(u => u.name && u.created && u.seen && /^[0-9a-f]{32}$/.test(u.id)) && !JSON.stringify(l).includes(r1.key), 'the list: nicks, dates, public ids — never the keys');
-  ok(A.list({ q: 'аня' }).rows.length === 1 && A.list({ q: 'аня' }).rows[0].name === 'Аня', 'the search by nick (any case)');
+  ok(A.list({ q: 'аня' }).rows.length === 1 && A.list({ q: 'аня' }).rows[0].name === 'Аня' && A.list({ q: 'BORIS@' }).rows[0].name === 'Боря', 'the search by nick and by email (any case)');
   ok(A.setPass('Аня', 'short').error === 'bad-pass' && A.setPass('Никого', 'parol123').error === 'no-user', 'a short password and a missing nick refused');
   ok(A.setPass('Аня', 'novyj-parol').name === 'Аня', 'the password reset');
-  ok(A.login('Аня', 'parol123').error === 'bad-login' && A.login('Аня', 'novyj-parol').key === r1.key, 'the old password is out, the new one opens — the key stayed');
+  ok((await A.login('Аня', 'parol123')).error === 'bad-login' && (await A.login('Аня', 'novyj-parol')).key === r1.key, 'the old password is out, the new one opens — the key stayed');
   B.identify(r1.key, 'Аня'); B.identify(r2.key, 'Боря');
   const bl = B.list({});
   ok(bl.total === 2 && bl.rows.every(r => /^[0-9a-f]{32}$/.test(r.id)), 'the board list keeps the ids');
@@ -178,8 +179,12 @@ try {
   ok((await api('no-such-door')).status === 404, 'an unknown door is a 404');
 
   // a human comes in over a real WebSocket: the account, the fight, the kick, the chat
-  const reg = await req('/auth/register', { method: 'POST', body: { name: 'Аня', pass: 'parol123' } });
-  ok(reg.j.ok && reg.j.key, 'an account registered');
+  const signUp = async (name, email, pass) => {
+    const r = await req('/auth/register', { method: 'POST', body: { email, pass } });
+    return req('/auth/nick', { method: 'POST', body: { key: r.j.key, name } });
+  };
+  const reg = await signUp('Аня', 'anna@example.com', 'parol123');
+  ok(reg.j.ok && reg.j.key && reg.j.name === 'Аня', 'an account registered, the nick chosen after');
   // the stash of the account over http (POST /stash, server/stash.mjs): the key in the body, never in the address
   const sv = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } });
   ok(sv.status === 200 && sv.j.ok && sv.j.coins > 0 && sv.j.kit.guns[0] === 5 && !JSON.stringify(sv.j).includes(reg.j.key), 'the stash answers the account: the coins and the starting kit, never the key');
@@ -377,6 +382,15 @@ try {
   ok((await api('accounts?q=' + encodeURIComponent('аня'))).j.rows.length === 1, 'the search works over http');
   ok((await api('accounts/pass', { method: 'POST', body: { name: 'Аня', pass: 'novyj-parol' } })).j.ok, 'the password reset over http');
   ok((await req('/auth/login', { method: 'POST', body: { name: 'Аня', pass: 'novyj-parol' } })).j.key === reg.j.key, 'the new password opens, the key stayed');
+  // the keys of the sign-in (the tab «Вход и почта»): the secrets go in and never come out, neither to the panel nor to the journal
+  ok((await req('/admin/api/auth')).status === 401 && (await api('auth')).j.google === null, 'the keys of the sign-in need a session; none at first');
+  ok((await api('auth', { method: 'POST', body: { google: { id: 'x', secret: 's' } } })).j.error === 'bad-google-id', 'a wrong client id is refused');
+  const keys = await api('auth', { method: 'POST', body: { site: BASE, google: { id: 'abc.apps.googleusercontent.com', secret: 'google-secret-1' }, smtp: { host: '127.0.0.1', port: 1, user: 'u', pass: 'smtp-secret-1', from: 'no-reply@example.com' } } });
+  ok(keys.j.ok && keys.j.google.id && keys.j.smtp.host === '127.0.0.1' && !/secret-1/.test(JSON.stringify([keys.j, (await api('auth')).j, (await api('logs')).j, (await api('debug')).j])), 'the keys saved, the secrets stay on the server');
+  const can = (await req('/auth/config')).j; ok(can.google && can.mail, 'the page is told at once, without a restart');
+  ok((await api('auth/test', { method: 'POST', body: { to: 'me@example.com' } })).j.error === 'mail-failed', 'a trial letter that cannot go is told');
+  await api('auth', { method: 'POST', body: { google: null, smtp: null } });
+  ok(!(await req('/auth/config')).j.mail && !fs.readFileSync(path.join(dir, 'auth.json'), 'utf8').includes('secret-1'), 'switched off: the secrets are gone from the file');
   // the coins of an account: credit, take, set (POST /accounts/coins, server/stash.mjs)
   const c0 = acc.rows[0].coins;
   ok(acc.stash && Number.isFinite(c0), 'the accounts list shows the coins of the stash');
@@ -414,7 +428,7 @@ try {
   ok((await api('board/reset', { method: 'POST', body: { period: 'week' } })).j.n >= 1, 'the week reset for all');
 
   // the teams over the social door, then the admin takes them apart
-  const reg2 = await req('/auth/register', { method: 'POST', body: { name: 'Боря', pass: 'parol123' } });
+  const reg2 = await signUp('Боря', 'boris@example.com', 'parol123');
   const soc = new WebSocket('ws://127.0.0.1:' + PORT + '/social');
   await new Promise((res, rej) => { soc.once('open', res); soc.once('error', rej); });
   const socState = waitFor(soc, m => m.t === 'state');
@@ -502,7 +516,7 @@ try {
   ok(restored[2].name === 'Парк' && restored[2].closed && restored[2].max === 12 && restored[2].win === 17 && !restored[2].match && restored[2].day.len === 2700000, 'server three boot settings took effect');
   const shop = (await api('accounts/stash', { q: '?name=' + encodeURIComponent('Боря') })).j;
   ok(shop.catalog.find(x => x.key === 'med').price === 77 && (await readSettings('economy')).cfg.kill === 45, 'admin catalog and game rewards survive');
-  const newcomer = (await req('/auth/register', { method: 'POST', body: { name: 'Лена', pass: 'newcomer123' } })).j;
+  const newcomer = (await signUp('Лена', 'lena@example.com', 'newcomer123')).j;
   const firstStash = (await req('/stash', { method: 'POST', body: { key: newcomer.key, op: 'get' } })).j;
   ok(firstStash.coins === 1300 && firstStash.price.med === 77 && firstStash.tuning.hp === 125, 'new accounts use the saved economy, the lobby gets current rules');
   const enter = async srv => {

@@ -12,6 +12,7 @@
     "loop": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/improve-loop.ps1"
   },
   "dependencies": {
+    "nodemailer": "11.4.1",
     "three": "0.187.0",
     "ws": "8.18.0"
   },

@@ -6,7 +6,8 @@
       order of their import statements, and a module of an import cycle may be evaluated before a module it needs. The
       check follows that order from src/main.js and reports any module whose top-level code (with the functions it
       calls, transitively) reads a const, let or class of a module that has not been evaluated yet. Functions declared
-      with `function` are ready before any code runs, so they never count. */
+      with `function` are ready before any code runs, so they never count;
+   4. no shader takes pow() of 1.0 minus a varying without a clamp. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,6 +119,10 @@ for (const f of order) {
   }
   done.add(f);
 }
+
+// 4. a varying goes past its ends at the rim of a triangle (multisampling), and pow() of a negative number is NaN on a
+// video card, though not on SwiftShader: one such point in the picture of the wet street blackened the road in blocks
+for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (/\bpow\(1\.0 - v[A-Z]/.test(l)) problems.push(`${rel(f)}:${i + 1}: pow(1.0 - varying) may be NaN, write pow(clamp(1.0 - …, 0.0, 1.0), …)`); });
 
 if (problems.length) { for (const p of problems) console.error(p); console.error(`${problems.length} problem(s)`); process.exit(1); }
 console.log(`${files.length} modules checked: imports resolve, no undeclared names, evaluation order is safe`);

@@ -79,7 +79,7 @@ const TR_N = 24, TR_MAX = 12, TR_LEN = 2.6;   // 12: a drum of the RG-6 in the a
 const trailMat = aimMat('attribute vec3 aT; varying vec3 vT;\nvoid main() { vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   `varying vec3 vT;
 void main() {
-  float a = (1.0 - vT.x * vT.x) * pow(1.0 - vT.y, 1.7) * vT.z * 0.42;
+  float a = (1.0 - vT.x * vT.x) * pow(clamp(1.0 - vT.y, 0.0, 1.0), 1.7) * vT.z * 0.42;
   gl_FragColor = vec4(0.95, 0.93, 0.88, a);`, {}, { side: THREE.DoubleSide });
 const trails = Array.from({ length: TR_MAX }, () => {
   const geo = new THREE.BufferGeometry(), ix = [];
