@@ -6,6 +6,7 @@ import { VN_A, VN_DOWN, VN_N, VN_P, VN_R, VN_S, VN_UP } from '../landmarks/vieni
 import { ST } from '../landmarks/stacijas-street.mjs';
 import { SP } from '../landmarks/sporta-street.mjs';
 import { SM_A, SM_B, SM_C, SM_D } from '../landmarks/smilsu-street.mjs';
+import { CE, CW, DT, JT } from '../landmarks/jatnieku-street.mjs';
 
 /* ---------- tags from OpenStreetMap that the city data do not keep ----------
    A line of citydata.js holds the class, the name and the shape of a street, but not the number of lanes or whether it
@@ -307,9 +308,32 @@ const TAGS = [
   [366850286, 789.4, -778.1, 116.1, 293.4, { hw: 6.5, noWalk: true, noCentre: true, road: SM_A, front: [11.9, 10.9] }],
   [0, 59.7, 352.9, 21.6, 371.9, { hw: 2.8, half: true, noWalk: true, noCentre: true, way: true, road: SM_C }],   // from it into the roundabout
   [0, 29.9, 390.8, 59.7, 352.9, { hw: 3.75, noWalk: true, noCentre: true, way: true, road: SM_D }],   // and out of it
-  // where it ends among the three streets of Jātnieku iela their kerbs left corners of grass in the middle of the asphalt
-  [0, 789.4, -778.1, 1002.1, -1009.1, { apron: [[793.9, -778.4], [796.1, -782], [797, -780.6], [796.7, -778.7]] }],
-  [0, 783.2, -804.5, 789.4, -778.1, { apron: [[781.3, -776.9], [785.3, -778.2], [784.1, -782.7], [781.7, -780]] }],
+  /* Jātnieku iela (Mapillary 2016–2025, the orthophoto of LGIA; OSM API, January 2027): from Varšavas iela to Smilšu iela a single carriageway
+     of 6–9 m, from there to Vaiņodes iela two with the trams between them, all after a plan of their own (src/landmarks/jatnieku-street.mjs), and
+     the way along the houses 73–87. half: lines that were drawn as one of a pair before */
+  [0, -360.9, 117.3, -331.2, 112, { hw: 3.8, noWalk: true, noCentre: true, road: JT, front: [9.9, 10.2] }],
+  [0, -331.2, 112, -308.1, 114.2, { hw: 3.8, noWalk: true, noCentre: true, road: JT, front: [9.9, 10.2] }],
+  [0, -308.1, 114.2, -146.9, 102.9, { hw: 3.8, noWalk: true, noCentre: true, road: JT, front: [9.9, 10.2] }],
+  [0, -146.9, 102.9, -113, 100, { hw: 3.8, noWalk: true, noCentre: true, road: JT, front: [9.9, 10.2] }],
+  [0, -113, 100, 748.7, -755.2, { hw: 3.2, noWalk: true, noCentre: true, road: JT, front: [9.9, 10.2] }],
+  [0, 783.2, -804.5, 748.7, -755.2, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 980.2, -1015.4, 783.2, -804.5, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 996, -1031.4, 980.2, -1015.4, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 1225.9, -1344.6, 996, -1031.4, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 1233.2, -1354.5, 1225.9, -1344.6, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 1420.6, -1630.4, 1233.2, -1354.5, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 1453.3, -1659.7, 1420.6, -1630.4, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CW }],
+  [0, 748.7, -755.2, 789.6, -775.8, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 789.4, -778.1, 1002.1, -1009.1, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 1002.1, -1009.1, 1243.8, -1335.2, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 1243.8, -1335.2, 1312.2, -1436.7, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 1312.2, -1436.7, 1432.7, -1622.4, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 1432.7, -1622.4, 1453.3, -1659.7, { hw: 3.7, half: true, noWalk: true, noCentre: true, way: true, road: CE }],
+  [0, 783.2, -804.5, 789.4, -778.1, { noWalk: true, noCentre: true }],   // from Smilšu iela over the tracks to the western one
+  [0, 739.4, -744.9, 733.9, -749.6, { hw: 3.4, noWalk: true, noCentre: true, road: DT }],
+  [0, 733.9, -749.6, 617.8, -853.1, { hw: 3.4, noWalk: true, noCentre: true, road: DT }],
+  [0, 617.8, -853.1, 592.7, -875.7, { hw: 3.4, noWalk: true, noCentre: true, road: DT }],
+  [0, 592.7, -875.7, 590.2, -881.4, { hw: 3.4, noWalk: true, noCentre: true, road: DT }],
   /* Sporta iela (Mapillary 2020–2024, the orthophoto of LGIA; OSM API, December 2026): from Cietokšņa iela to the fork before the
      roundabout of Kandavas iela a single carriageway of 11–12 m after a plan of its own (src/landmarks/sporta-street.mjs), the walk
      apart from it behind grass; past the fork two one-way lanes with a kerb and no walk */
