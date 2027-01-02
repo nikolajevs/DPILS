@@ -168,7 +168,7 @@ export function createSocial({ accounts, teams, now = Date.now, onTeams = () => 
         if (!s.name) {
           if (m.t !== 'auth') return;
           const who = accounts && accounts.byKey(m.key);
-          if (!who) { conn.send(enc({ t: 'auth-required' })); conn.close(); return; }
+          if (!who || !who.name) { conn.send(enc({ t: who ? 'nick-required' : 'auth-required' })); conn.close(); return; }   // the teams know a player by his nick
           s.name = who.name; s.where = WHERE[m.where] ? m.where : 'lobby'; s.srv = okSrv(s.where, m.srv);
           let u = users.get(low(s.name)); const first = !u;
           if (!u) { u = { name: s.name, sessions: new Set() }; users.set(low(s.name), u); }
