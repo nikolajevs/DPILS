@@ -3,8 +3,10 @@
    joins a server. The server keeps only a hash of it, so the results belong to this browser and nobody can take its
    nick. The same hash (sha256, the first 32 characters) tells the server which row of the table is "me". The account
    key itself is always sent: an account is mandatory, the server refuses a join without one.
-   With an account (the login page, src/ui/auth.js) the key is the one the server gave at the registration: it is kept
-   in dpils.account together with the nick and the server, and the results follow the account to any browser. */
+   With an account (the login page, src/ui/auth.js) the key is the one the server gave at the login: it is kept in
+   dpils.account together with the nick ('' until it is chosen, src/ui/nick.js), the email and the server, and the results
+   follow the account to any browser. After a recovered password the key is a new one while the results stay under the
+   old, so the server tells the id of the table itself (id). */
 const KEY = 'dpils.key', ACC = 'dpils.account';
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 export function account() {
@@ -21,6 +23,7 @@ export function playerKey() {
   return mem;
 }
 export async function keyId() {
+  const a = account(); if (a && a.id) return a.id;
   const k = playerKey(); if (!k || !crypto.subtle) return '';
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k))).slice(0, 32);
 }

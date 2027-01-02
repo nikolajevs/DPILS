@@ -1577,6 +1577,8 @@ export function createGame(opts) {
         if (m.t === 'join' && !p.joined) {
           const who = acc ? acc.byKey(m.key) : null;
           if (acc && !who) { send(p, { t: 'auth-required' }); conn.close(); return; }   // an account is mandatory: the key must belong to an account of this server
+          if (who && !who.name) { send(p, { t: 'nick-required' }); conn.close(); return; }   // signed in, but the nick is not chosen yet
+          const key = who?.key || m.key;   // the key of the results: the page may hold another one (rekey in accounts.mjs)
           const ban = who && opts.mod ? opts.mod.banOf(who.name) : null;   // a banned account stays out (moderation.mjs): the term and the reason go to its screen
           if (ban) { send(p, { t: 'banned', left: ban.until ? Math.max(0, ban.until - t0) : 0, why: ban.why || undefined }); conn.close(); return; }
           // the same page comes back while its dead connection is still open here (a phone after a call, another network): the
@@ -1585,7 +1587,7 @@ export function createGame(opts) {
           p.sid = /^[0-9a-f]{24}$/.test(m.sid || '') ? m.sid : ''; p.leave = () => { handle.close(); conn.close(); };
           if (old && p.sid && old.sid === p.sid) old.leave();
           if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }
-          const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
+          const mkey = MATCH && validKey(key) ? key : '', out = !!mkey && stormFight() && match.out.has(mkey);
           if (access === 'closed' && !match?.roster.has(mkey)) { send(p, { t: 'maintenance' }); conn.close(); return; }
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took
           const was = mkey && match.back.get(mkey), body = bodyBack(was, t0);   // he has played in this match: the score, and the body if it still stands (comeback.mjs)
@@ -1597,9 +1599,9 @@ export function createGame(opts) {
             p.dac.sequenced = true;
           }
           p.mkey = mkey; if (mkey) match.roster.add(mkey);
-          if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
+          if (lb && m.board !== false && validKey(key) && ![...players.values()].some(q => q.key === key)) { p.key = key; const r = lb.identify(key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
-          if (p.dac && who) history?.connect(p, m.key, serverId);
+          if (p.dac && who) history?.connect(p, key, serverId);
           if (players.size >= botTarget) detachBot(spareBot() || null);
           p.wire = m.net === 1; p.flow = snapFlow(p.wire); p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           if (was) { match.back.delete(mkey); p.kills = was.kills; p.deaths = was.deaths; p.st = was.st; }
