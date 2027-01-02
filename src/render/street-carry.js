@@ -34,8 +34,23 @@ vec2 cameFrom(vec2 v, float i, vec2 size) {   // where the picture has what the 
   vec2 s = (v + uStep.xy * i) / max(1.0 - uStep.z * i, 0.1);
   return clamp((0.5 * (s * uLens.xy - uLens.zw) + 0.5) * size, vec2(0.5), size - 0.5);
 }
+vec3 colour(vec2 at) {   // a point that is not a number: nothing
+  vec3 c = texelFetch(tCity, ivec2(at), 0).rgb; uvec3 bits = floatBitsToUint(c) & 0x7f800000u;
+  return any(equal(bits, uvec3(0x7f800000u))) ? vec3(0.0) : c;
+}
+vec4 weights(float t) { float a = t * t, b = a * t; return vec4(a - 0.5 * (t + b), 1.0 - 2.5 * a + 1.5 * b, 0.5 * t + 2.0 * a - 1.5 * b, 0.5 * (b - a)); }
+// between the texels by sixteen of them (Catmull-Rom): by four the picture was an eighth softer in the frames between, and the windows shimmered.
+// Held within the four nearest, or a lamp would have a dark ring
+vec3 between(vec2 at, vec2 size) {
+  vec2 c = floor(at - 0.5) + 0.5; vec4 x = weights(at.x - c.x), y = weights(at.y - c.y); vec3 sum = vec3(0.0), lo = vec3(1e9), hi = vec3(0.0);
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec3 t = colour(clamp(c + vec2(i - 1, j - 1), vec2(0.5), size - 0.5)); sum += t * (x[i] * y[j]);
+    if ((i == 1 || i == 2) && (j == 1 || j == 2)) { lo = min(lo, t); hi = max(hi, t); }
+  }
+  return clamp(sum, lo, hi);
+}
 void main() {
-  col = texelFetch(tCity, ivec2(gl_FragCoord.xy), 0);
+  col = vec4(colour(gl_FragCoord.xy), texelFetch(tCity, ivec2(gl_FragCoord.xy), 0).a);
   if (uStep.w > 0.5) {
     vec2 size = vec2(textureSize(tCity, 0)), v = look(gl_FragCoord.xy, size), far = cameFrom(v, 0.0, size), from = far; bool found = false;
     int n = int(clamp(ceil(length(cameFrom(v, NEAREST, size) - far)), 1.0, float(STEPS))); float e = NEAREST / float(n);
@@ -49,9 +64,8 @@ void main() {
       float i = max(max(nearness(vec2(a.x, from.y)), nearness(vec2(b.x, from.y))), max(nearness(vec2(from.x, a.y)), nearness(vec2(from.x, b.y))));
       if (i > 0.0) from = cameFrom(v, i, size);
     }
-    col.rgb = textureLod(tCity, from / size, 0.0).rgb;
+    col.rgb = between(from, size);
   }
-  uvec3 bits = floatBitsToUint(col.rgb) & 0x7f800000u; if (any(equal(bits, uvec3(0x7f800000u)))) col.rgb = vec3(0.0);
 }`
 });
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), matCarry), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; scene.add(quad);
